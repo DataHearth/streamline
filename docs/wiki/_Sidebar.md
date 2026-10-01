@@ -15,6 +15,7 @@
 - [NixOS and Nix](NixOS)
 - [Proxmox VE (LXC)](Proxmox)
 - [Troubleshooting](Troubleshooting)
+- [Upgrading](Upgrading)
 - [Roadmap](Roadmap)
 
 **⚙️ Advanced**

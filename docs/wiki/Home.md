@@ -31,6 +31,7 @@ For anyone running Streamline for themselves, their family, or a handful of frie
 | **[NixOS and Nix](NixOS)** | The flake, the NixOS module and the home-manager module |
 | **[Proxmox VE (LXC)](Proxmox)** | Installing and updating in a Proxmox container |
 | **[Troubleshooting](Troubleshooting)** | Nothing downloads, nothing imports, and other common walls |
+| **[Upgrading](Upgrading)** | What each release needs from you before or after you move to it |
 | **[Roadmap](Roadmap)** | What is shipped and what is planned |
 
 ---
