@@ -18,7 +18,7 @@ import (
 	entmovie "github.com/datahearth/streamline/ent/movie"
 	"github.com/datahearth/streamline/internal/db"
 	mockdownload "github.com/datahearth/streamline/internal/download/mocks"
-	mockposters "github.com/datahearth/streamline/internal/imagecache/mocks"
+	mockimagecache "github.com/datahearth/streamline/internal/imagecache/mocks"
 	"github.com/datahearth/streamline/internal/metadata"
 	mockmeta "github.com/datahearth/streamline/internal/metadata/mocks"
 	"github.com/datahearth/streamline/internal/testutil/configtest"
@@ -31,8 +31,8 @@ var _ = Describe("MovieService end-to-end", Label("integration", "movies"), func
 		client  *ent.Client
 		store   *db.DB
 		meta    *mockmeta.MockProvider
-		posters *mockposters.MockStore
-		images  *mockposters.MockManager
+		posters *mockimagecache.MockStore
+		images  *mockimagecache.MockManager
 		svc     *Service
 	)
 
