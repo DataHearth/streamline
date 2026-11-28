@@ -802,7 +802,7 @@ var _ = Describe("Manager", Label("unit", "downloads"), func() {
 				DeleteDownloadRecord(mock.Anything, uint32(3)).
 				Return(nil).Once()
 			store.EXPECT().
-				RevertMovieToWantedIfNoFile(mock.Anything, uint32(5)).
+				SettleMovieAfterDownload(mock.Anything, uint32(5)).
 				Return(nil).Once()
 			store.EXPECT().
 				RevertOrphanedDownloadingEpisodes(mock.Anything).
@@ -914,7 +914,7 @@ var _ = Describe("Manager", Label("unit", "downloads"), func() {
 				DeleteDownloadRecord(mock.Anything, uint32(7)).
 				Return(nil).Once()
 			store.EXPECT().
-				RevertMovieToWantedIfNoFile(mock.Anything, uint32(5)).
+				SettleMovieAfterDownload(mock.Anything, uint32(5)).
 				Return(nil).Once()
 			store.EXPECT().
 				RevertOrphanedDownloadingEpisodes(mock.Anything).

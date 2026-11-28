@@ -22218,12 +22218,12 @@ func (_c *MockStore_RetryTranscodeJob_Call) RunAndReturn(run func(ctx context.Co
 	return _c
 }
 
-// RevertMovieToWantedIfNoFile provides a mock function for the type MockStore
-func (_mock *MockStore) RevertMovieToWantedIfNoFile(ctx context.Context, movieID uint32) error {
+// SettleMovieAfterDownload provides a mock function for the type MockStore
+func (_mock *MockStore) SettleMovieAfterDownload(ctx context.Context, movieID uint32) error {
 	ret := _mock.Called(ctx, movieID)
 
 	if len(ret) == 0 {
-		panic("no return value specified for RevertMovieToWantedIfNoFile")
+		panic("no return value specified for SettleMovieAfterDownload")
 	}
 
 	var r0 error
@@ -22235,19 +22235,19 @@ func (_mock *MockStore) RevertMovieToWantedIfNoFile(ctx context.Context, movieID
 	return r0
 }
 
-// MockStore_RevertMovieToWantedIfNoFile_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'RevertMovieToWantedIfNoFile'
-type MockStore_RevertMovieToWantedIfNoFile_Call struct {
+// MockStore_SettleMovieAfterDownload_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'SettleMovieAfterDownload'
+type MockStore_SettleMovieAfterDownload_Call struct {
 	*mock.Call
 }
 
-// RevertMovieToWantedIfNoFile is a helper method to define mock.On call
+// SettleMovieAfterDownload is a helper method to define mock.On call
 //   - ctx context.Context
 //   - movieID uint32
-func (_e *MockStore_Expecter) RevertMovieToWantedIfNoFile(ctx any, movieID any) *MockStore_RevertMovieToWantedIfNoFile_Call {
-	return &MockStore_RevertMovieToWantedIfNoFile_Call{Call: _e.mock.On("RevertMovieToWantedIfNoFile", ctx, movieID)}
+func (_e *MockStore_Expecter) SettleMovieAfterDownload(ctx any, movieID any) *MockStore_SettleMovieAfterDownload_Call {
+	return &MockStore_SettleMovieAfterDownload_Call{Call: _e.mock.On("SettleMovieAfterDownload", ctx, movieID)}
 }
 
-func (_c *MockStore_RevertMovieToWantedIfNoFile_Call) Run(run func(ctx context.Context, movieID uint32)) *MockStore_RevertMovieToWantedIfNoFile_Call {
+func (_c *MockStore_SettleMovieAfterDownload_Call) Run(run func(ctx context.Context, movieID uint32)) *MockStore_SettleMovieAfterDownload_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -22265,12 +22265,12 @@ func (_c *MockStore_RevertMovieToWantedIfNoFile_Call) Run(run func(ctx context.C
 	return _c
 }
 
-func (_c *MockStore_RevertMovieToWantedIfNoFile_Call) Return(err error) *MockStore_RevertMovieToWantedIfNoFile_Call {
+func (_c *MockStore_SettleMovieAfterDownload_Call) Return(err error) *MockStore_SettleMovieAfterDownload_Call {
 	_c.Call.Return(err)
 	return _c
 }
 
-func (_c *MockStore_RevertMovieToWantedIfNoFile_Call) RunAndReturn(run func(ctx context.Context, movieID uint32) error) *MockStore_RevertMovieToWantedIfNoFile_Call {
+func (_c *MockStore_SettleMovieAfterDownload_Call) RunAndReturn(run func(ctx context.Context, movieID uint32) error) *MockStore_SettleMovieAfterDownload_Call {
 	_c.Call.Return(run)
 	return _c
 }

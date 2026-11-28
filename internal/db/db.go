@@ -921,7 +921,7 @@ type Store interface {
 		ctx context.Context,
 		keepHashes []string,
 	) (int, error)
-	RevertMovieToWantedIfNoFile(ctx context.Context, movieID uint32) error
+	SettleMovieAfterDownload(ctx context.Context, movieID uint32) error
 	RevertOrphanedDownloadingEpisodes(ctx context.Context) (int, error)
 	RevertOrphanedDownloadingAlbumsAndBooks(ctx context.Context) (int, error)
 	SyncDownloadStateForRecord(

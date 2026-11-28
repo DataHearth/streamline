@@ -2063,24 +2063,34 @@ func (db *DB) DeleteAllCompletedDownloadRecords(
 	)...).Exec(ctx)
 }
 
-// RevertMovieToWantedIfNoFile flips a movie back to "wanted" only when it has
-// no MediaFile, so cancelling a download doesn't clobber an available movie
-// that already has a prior file from an upgrade grab.
-func (db *DB) RevertMovieToWantedIfNoFile(
+// SettleMovieAfterDownload gives a movie the status it has without the
+// download that just went away (cancelled, refused, purged): "wanted" when it
+// holds no file on disk, and "available" again when it does, the download
+// having been an upgrade. A grab marks the movie "downloading" whether or not
+// it has a file, so leaving an upgraded movie alone left it "downloading" with
+// nothing in the queue, and out of every later upgrade search. The way back to
+// "available" filters on the in-flight statuses it moves from.
+func (db *DB) SettleMovieAfterDownload(
 	ctx context.Context,
 	movieID uint32,
 ) error {
-	has, err := db.client.MediaFile.Query().
+	files, err := db.client.MediaFile.Query().
 		Where(mediafile.HasMovieWith(movie.ID(movieID))).
-		Exist(ctx)
+		All(ctx)
 	if err != nil {
 		return fmt.Errorf("check media files: %w", err)
 	}
-	if has {
-		return nil
+	if len(PresentFiles(files)) == 0 {
+		return db.client.Movie.UpdateOneID(movieID).
+			SetStatus(movie.StatusWanted).
+			Exec(ctx)
 	}
-	return db.client.Movie.UpdateOneID(movieID).
-		SetStatus(movie.StatusWanted).
+	return db.client.Movie.Update().
+		Where(
+			movie.ID(movieID),
+			movie.StatusIn(movie.StatusDownloading, movie.StatusImporting),
+		).
+		SetStatus(movie.StatusAvailable).
 		Exec(ctx)
 }
 

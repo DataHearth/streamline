@@ -1831,7 +1831,7 @@ var _ = Describe("Download record store", Label("integration", "db"), func() {
 		})
 	})
 
-	Describe("RevertMovieToWantedIfNoFile", func() {
+	Describe("SettleMovieAfterDownload", func() {
 		It("reverts a file-less movie but leaves a movie with a file", func() {
 			// movieID (from BeforeEach) has no media file — flip to available
 			// then expect revert to wanted.
@@ -1853,14 +1853,54 @@ var _ = Describe("Download record store", Label("integration", "db"), func() {
 				SetReleaseGroup("G").SetMovieID(m2.ID).Save(ctx)
 			Expect(err).NotTo(HaveOccurred())
 
-			Expect(store.RevertMovieToWantedIfNoFile(ctx, movieID)).To(Succeed())
-			Expect(store.RevertMovieToWantedIfNoFile(ctx, m2.ID)).To(Succeed())
+			Expect(store.SettleMovieAfterDownload(ctx, movieID)).To(Succeed())
+			Expect(store.SettleMovieAfterDownload(ctx, m2.ID)).To(Succeed())
 
 			a, _ := client.Movie.Get(ctx, movieID)
 			b, _ := client.Movie.Get(ctx, m2.ID)
 			Expect(a.Status).To(Equal(entmovie.StatusWanted))
 			Expect(b.Status).To(Equal(entmovie.StatusAvailable))
 		})
+
+		// A grab marks the movie downloading whether or not it has a file, so
+		// the upgrade that is cancelled has to give "available" back.
+		It("gives an upgraded movie its file's status back", func() {
+			_, err := client.MediaFile.Create().
+				SetPath("/lib/dune.mkv").SetSize(10).
+				SetQuality("1080p").SetFormat("mkv").
+				SetReleaseGroup("G").SetMovieID(movieID).Save(ctx)
+			Expect(err).NotTo(HaveOccurred())
+			_, err = client.Movie.UpdateOneID(movieID).
+				SetStatus(entmovie.StatusDownloading).Save(ctx)
+			Expect(err).NotTo(HaveOccurred())
+
+			Expect(store.SettleMovieAfterDownload(ctx, movieID)).To(Succeed())
+
+			m, err := client.Movie.Get(ctx, movieID)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(m.Status).To(Equal(entmovie.StatusAvailable))
+		})
+
+		It(
+			"sends a movie whose only file is missing from disk back to wanted",
+			func() {
+				_, err := client.MediaFile.Create().
+					SetPath("/lib/gone.mkv").SetSize(10).
+					SetQuality("1080p").SetFormat("mkv").
+					SetReleaseGroup("G").SetMovieID(movieID).
+					SetMissingSince(time.Now()).Save(ctx)
+				Expect(err).NotTo(HaveOccurred())
+				_, err = client.Movie.UpdateOneID(movieID).
+					SetStatus(entmovie.StatusDownloading).Save(ctx)
+				Expect(err).NotTo(HaveOccurred())
+
+				Expect(store.SettleMovieAfterDownload(ctx, movieID)).To(Succeed())
+
+				m, err := client.Movie.Get(ctx, movieID)
+				Expect(err).NotTo(HaveOccurred())
+				Expect(m.Status).To(Equal(entmovie.StatusWanted))
+			},
+		)
 	})
 
 	Describe("RevertOrphanedDownloadingEpisodes", func() {

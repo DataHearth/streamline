@@ -721,7 +721,7 @@ func (d *download) CancelQueueItem(ctx context.Context, recordID uint32) error {
 		return fmt.Errorf("delete download record: %w", err)
 	}
 	if m := rec.Edges.Movie; m != nil {
-		if err := d.db.RevertMovieToWantedIfNoFile(ctx, m.ID); err != nil {
+		if err := d.db.SettleMovieAfterDownload(ctx, m.ID); err != nil {
 			return fmt.Errorf("revert movie: %w", err)
 		}
 	}
@@ -1812,7 +1812,7 @@ func (d *download) failRefusedRecord(
 		}
 	}
 	if m := rec.Edges.Movie; m != nil {
-		if err := d.db.RevertMovieToWantedIfNoFile(ctx, m.ID); err != nil {
+		if err := d.db.SettleMovieAfterDownload(ctx, m.ID); err != nil {
 			slog.WarnContext(ctx, "fail refused record: revert movie failed",
 				"movie.id", m.ID, "error", err)
 		}
@@ -1836,7 +1836,7 @@ func (d *download) purgeOrphanedRecord(
 		return
 	}
 	if m := rec.Edges.Movie; m != nil {
-		if err := d.db.RevertMovieToWantedIfNoFile(ctx, m.ID); err != nil {
+		if err := d.db.SettleMovieAfterDownload(ctx, m.ID); err != nil {
 			slog.WarnContext(ctx, "purge orphan: revert movie failed",
 				"movie.id", m.ID, "error", err)
 		}
@@ -2024,7 +2024,7 @@ func (d *download) PurgeOrphanedTorrents(ctx context.Context) error {
 				continue
 			}
 			if m := rec.Edges.Movie; m != nil {
-				if err := d.db.RevertMovieToWantedIfNoFile(
+				if err := d.db.SettleMovieAfterDownload(
 					ctx, m.ID,
 				); err != nil {
 					slog.WarnContext(ctx, "orphan scan: revert movie failed",
