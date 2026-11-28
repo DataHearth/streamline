@@ -421,16 +421,38 @@ var _ = Describe("Transmission Client", Label("unit", "downloads"), func() {
 })
 
 var _ = Describe("mapTransmissionState", Label("unit", "downloads"), func() {
-	DescribeTable("maps Transmission status to TorrentStatus",
-		func(status int, pct float64, errStr string, want TorrentStatus) {
-			Expect(mapTransmissionState(status, pct, errStr)).To(Equal(want))
+	DescribeTable(
+		"maps Transmission status to TorrentStatus",
+		func(status int, pct float64, errCode int, want TorrentStatus) {
+			Expect(mapTransmissionState(status, pct, errCode)).To(Equal(want))
 		},
-		Entry("error string wins", 4, 0.5, "tracker down", StatusError),
-		Entry("downloading", 4, 0.5, "", StatusDownloading),
-		Entry("verify wait", 1, 0.0, "", StatusDownloading),
-		Entry("seeding", 6, 1.0, "", StatusSeeding),
-		Entry("queued to seed", 5, 1.0, "", StatusSeeding),
-		Entry("stopped + complete", 0, 1.0, "", StatusCompleted),
-		Entry("stopped + partial", 0, 0.3, "", StatusPaused),
+		Entry("a local error wins", 4, 0.5, 3, StatusError),
+		Entry(
+			"a tracker warning leaves a seeding torrent seeding",
+			6,
+			1.0,
+			1,
+			StatusSeeding,
+		),
+		Entry(
+			"a tracker error leaves a finished torrent finished",
+			0,
+			1.0,
+			2,
+			StatusCompleted,
+		),
+		Entry(
+			"a tracker error leaves a download downloading",
+			4,
+			0.5,
+			2,
+			StatusDownloading,
+		),
+		Entry("downloading", 4, 0.5, 0, StatusDownloading),
+		Entry("verify wait", 1, 0.0, 0, StatusDownloading),
+		Entry("seeding", 6, 1.0, 0, StatusSeeding),
+		Entry("queued to seed", 5, 1.0, 0, StatusSeeding),
+		Entry("stopped + complete", 0, 1.0, 0, StatusCompleted),
+		Entry("stopped + partial", 0, 0.3, 0, StatusPaused),
 	)
 })

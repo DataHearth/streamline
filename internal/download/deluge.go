@@ -504,7 +504,10 @@ func (d *Deluge) SetWantedFiles(
 
 // mapDelugeState maps a Deluge state string to a TorrentStatus. A finished
 // torrent that is paused (seeding disabled) reports Completed so the monitor
-// still imports it.
+// still imports it, and one that is queued is waiting for a seeding slot, not
+// for data: it is Seeding. is_finished is read for those two states only. A
+// finished torrent Deluge is still Moving has part of its data at neither
+// place and must stay Downloading.
 func mapDelugeState(state string, isFinished bool) TorrentStatus {
 	switch state {
 	case "Seeding":
@@ -514,9 +517,14 @@ func mapDelugeState(state string, isFinished bool) TorrentStatus {
 			return StatusCompleted
 		}
 		return StatusPaused
+	case "Queued":
+		if isFinished {
+			return StatusSeeding
+		}
+		return StatusDownloading
 	case "Error":
 		return StatusError
-	default: // Downloading, Checking, Allocating, Queued, Moving
+	default: // Downloading, Checking, Allocating, Moving
 		return StatusDownloading
 	}
 }

@@ -513,6 +513,8 @@ var _ = Describe("mapDelugeState", Label("unit", "downloads"), func() {
 		Entry("downloading", "Downloading", false, StatusDownloading),
 		Entry("checking", "Checking", false, StatusDownloading),
 		Entry("queued", "Queued", false, StatusDownloading),
+		Entry("queued for a seeding slot", "Queued", true, StatusSeeding),
+		Entry("finished but still being moved", "Moving", true, StatusDownloading),
 		Entry("seeding", "Seeding", true, StatusSeeding),
 		Entry("paused mid-download", "Paused", false, StatusPaused),
 		Entry("paused + finished (seeding off)", "Paused", true, StatusCompleted),

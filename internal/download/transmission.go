@@ -156,7 +156,7 @@ func (t *Transmission) AddTorrent(
 // per the Transmission RPC spec (unlike the hyphenated method names).
 var trFields = []string{
 	"hashString", "name", "percentDone", "totalSize",
-	"downloadDir", "rateDownload", "eta", "status", "errorString",
+	"downloadDir", "rateDownload", "eta", "status", "error",
 }
 
 type trTorrent struct {
@@ -168,7 +168,7 @@ type trTorrent struct {
 	RateDownload int64   `json:"rateDownload"`
 	Eta          int64   `json:"eta"`
 	Status       int     `json:"status"`
-	ErrorString  string  `json:"errorString"`
+	Error        int     `json:"error"`
 }
 
 // get runs torrent-get; ids nil fetches all torrents.
@@ -196,7 +196,7 @@ func (t *Transmission) get(ctx context.Context, ids any) ([]Torrent, error) {
 			Status: mapTransmissionState(
 				tr.Status,
 				tr.PercentDone,
-				tr.ErrorString,
+				tr.Error,
 			),
 			Progress:      tr.PercentDone,
 			Size:          tr.TotalSize,
@@ -406,15 +406,22 @@ func complementIndexes(total int, wanted []int) []int {
 	return skipped
 }
 
+// trLocalError is Transmission's `error` value for a failure of the torrent
+// itself (missing files, a full disk). 1 and 2 are a tracker's warning and
+// error: an announce that went wrong, on a torrent whose data is fine.
+const trLocalError = 3
+
 // mapTransmissionState maps the numeric torrent status to a TorrentStatus.
-// A non-empty errorString wins; a stopped-but-complete torrent (seeding
-// disabled) reports Completed so the monitor still imports it.
+// Only a local error wins over it: a finished torrent whose tracker answers
+// "unregistered torrent" is still finished, and reported as an error it would
+// never be imported. A stopped-but-complete torrent (seeding disabled) reports
+// Completed so the monitor still imports it.
 func mapTransmissionState(
 	status int,
 	percentDone float64,
-	errString string,
+	errCode int,
 ) TorrentStatus {
-	if errString != "" {
+	if errCode == trLocalError {
 		return StatusError
 	}
 	switch status {
