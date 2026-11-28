@@ -147,7 +147,7 @@ A configured `auth.session_secret_file` has to hold the secret by the time Strea
 
 A secret you supply, inline or by file, must be **at least 16 bytes** — shorter also stops the start. That is a floor against placeholders and files that only look empty (a byte-order mark, an empty UTF-16 file), not a recommendation: use `openssl rand -hex 32`. `streamline config validate` reports both conditions before you restart, and the other `streamline` commands (`auth`, `backup`, `restore`) refuse such a config as well.
 
-Rotating it logs everyone out. There's also `POST /api/v1/auth/jwt/rotate` for doing that deliberately.
+Rotating it logs everyone out. There's also `POST /api/v1/auth/jwt/rotate` (Settings → Authentication, or your account page) for doing that deliberately: it signs out every session, the one that asked included, and answers the new bearer token for an API caller to carry on with. It needs a signed-in admin account, so the `trusted-network` admin gets a `403`, as does an instance whose secret comes from `session_secret_file` or the environment, where the secret is rotated at its source.
 
 ---
 

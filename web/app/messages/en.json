@@ -194,7 +194,6 @@
 	"auth_have_account": "Already have an account?",
 	"auth_invite_invalid": "Invite invalid",
 	"auth_invite_required": "An invite token is required. Use the link an admin sent you.",
-	"auth_jwt_rotated_others": "JWT secret rotated — other sessions invalidated",
 	"auth_jwt_secret": "JWT signing secret",
 	"auth_lockout": "Account lockout",
 	"auth_lockout_duration": "Lockout",

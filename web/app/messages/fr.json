@@ -194,7 +194,6 @@
 	"auth_have_account": "Vous avez déjà un compte ?",
 	"auth_invite_invalid": "Invitation invalide",
 	"auth_invite_required": "Un jeton d'invitation est requis. Utilisez le lien envoyé par un administrateur.",
-	"auth_jwt_rotated_others": "Secret JWT renouvelé — les autres sessions sont invalidées",
 	"auth_jwt_secret": "Secret de signature JWT",
 	"auth_lockout": "Verrouillage du compte",
 	"auth_lockout_duration": "Durée du verrou",

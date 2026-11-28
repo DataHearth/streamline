@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/datahearth/streamline/ent"
 	"github.com/datahearth/streamline/internal/config"
 	"github.com/datahearth/streamline/internal/otelx"
 	"go.opentelemetry.io/otel/attribute"
@@ -74,7 +75,11 @@ func (s *auth) ConfirmJWTRotation(
 	if time.Now().After(p.expiresAt) {
 		return "", otelx.RecordSpanError(span, ErrNoPendingRotation)
 	}
-	return s.applyJWTSecret(ctx, span, callerID, p.secret)
+	caller, err := s.db.FindUserByID(ctx, callerID)
+	if err != nil {
+		return "", otelx.RecordSpanError(span, fmt.Errorf("load caller: %w", err))
+	}
+	return s.applyJWTSecret(ctx, span, caller, p.secret)
 }
 
 // RotateJWTSecret generates a new 32-byte HMAC secret, persists it via
@@ -96,6 +101,19 @@ func (s *auth) RotateJWTSecret(
 	)
 	defer span.End()
 
+	// The account the new session is for is loaded before anything is
+	// persisted, swapped or truncated: past that point the rotation has
+	// happened, and failing to find the caller would report as failed a
+	// change that signed everyone out.
+	caller, err := s.db.FindUserByID(ctx, callerID)
+	if err != nil {
+		return "", otelx.RecordSpanError(span, fmt.Errorf("load caller: %w", err))
+	}
+	// A secret read from a file is the file's to change: writing an inline one
+	// beside it would only fail the config's own validation, less clearly.
+	if config.Get().Auth.SessionSecretFile != "" {
+		return "", otelx.RecordSpanError(span, config.ErrSecretFileManaged)
+	}
 	encoded, err := generateJWTSecret()
 	if err != nil {
 		return "", otelx.RecordSpanError(span, err)
@@ -117,7 +135,7 @@ func (s *auth) RotateJWTSecret(
 			"caller.id", callerID, "error", err)
 	}
 
-	return s.applyJWTSecret(ctx, span, callerID, encoded)
+	return s.applyJWTSecret(ctx, span, caller, encoded)
 }
 
 func generateJWTSecret() (string, error) {
@@ -129,11 +147,11 @@ func generateJWTSecret() (string, error) {
 }
 
 // applyJWTSecret swaps the signing secret in memory, drops every session, and
-// re-issues a token for the caller so they survive their own rotation.
+// re-issues a token for the caller.
 func (s *auth) applyJWTSecret(
 	ctx context.Context,
 	span trace.Span,
-	callerID uint32,
+	caller *ent.User,
 	encoded string,
 ) (string, error) {
 	newSecret := []byte(encoded)
@@ -143,19 +161,15 @@ func (s *auth) applyJWTSecret(
 	// secret). Failure here is benign; cleanup eventually reaps dead rows.
 	if err := s.db.TruncateSessions(ctx); err != nil {
 		slog.WarnContext(ctx, "failed to truncate the jwt secret file",
-			"user.id", callerID, "error", err)
+			"user.id", caller.ID, "error", err)
 	}
 
-	caller, err := s.db.FindUserByID(ctx, callerID)
-	if err != nil {
-		return "", otelx.RecordSpanError(span, fmt.Errorf("reload caller: %w", err))
-	}
 	tok, err := s.issueToken(ctx, caller, SessionMeta{})
 	if err != nil {
 		return "", otelx.RecordSpanError(span, err)
 	}
 
 	slog.InfoContext(ctx, "jwt signing secret rotated",
-		"caller.id", callerID, "caller.email", caller.Email)
+		"caller.id", caller.ID, "caller.email", caller.Email)
 	return tok, nil
 }

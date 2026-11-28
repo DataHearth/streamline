@@ -62,8 +62,11 @@
 				pendingSecret = resp.secret ?? "";
 				return;
 			}
+			// The cookie this page holds was signed with the old secret: the
+			// rotation signed this session out with every other one.
 			pendingSecret = null;
-			toast.ok(i18n.auth_jwt_rotated_others());
+			toast.ok(i18n.jwt_rotated_signing_out());
+			window.location.href = "/login";
 		},
 		onError: (err) => toast.err(errorText(err)),
 	}));

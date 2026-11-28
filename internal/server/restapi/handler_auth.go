@@ -120,6 +120,15 @@ func (s *Server) RotateJWTSecret(
 			ForbiddenJSONResponse: notAdminResp,
 		}, nil
 	}
+	// A rotation ends with a session for its caller, and the trusted-network
+	// principal is an admin with no account to hold one.
+	if claims.UserID == 0 {
+		return RotateJWTSecret403JSONResponse{
+			ForbiddenJSONResponse: forbiddenResp(
+				"sign in with an account to rotate the signing secret",
+			),
+		}, nil
+	}
 
 	// Read-only can't persist the secret, so the operator has to copy it into
 	// the config they manage before the swap — hand it out first, apply only
@@ -129,7 +138,7 @@ func (s *Server) RotateJWTSecret(
 	}
 
 	tok, err := s.auth.RotateJWTSecret(ctx, claims.UserID)
-	if configLocked(err) {
+	if configLocked(err) || errors.Is(err, config.ErrEnvOwned) {
 		return RotateJWTSecret403JSONResponse{
 			ForbiddenJSONResponse: forbiddenResp(err.Error()),
 		}, nil

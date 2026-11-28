@@ -4694,8 +4694,14 @@ paths:
       description: |
         Generates a fresh HMAC signing secret, persists it to the config file,
         atomically swaps the in-memory secret, truncates all sessions, and
-        re-issues a fresh bearer token for the caller. Every other active
-        session is invalidated immediately.
+        re-issues a fresh bearer token for the caller. Every active session is
+        invalidated immediately, the caller's cookie included: only the
+        returned token carries on, so a browser signs in again.
+
+        `403` when the caller has no account to re-issue for (the
+        `trusted-network` admin), and when the secret is not the API's to
+        write: read from `auth.session_secret_file`, or supplied by the
+        environment. Nothing is rotated in either case.
 
         On a read-only instance the secret cannot be persisted, so rotation is
         two-step: the first call returns the generated secret with

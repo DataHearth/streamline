@@ -11,10 +11,18 @@
 	// "rotate" is the literal word to type, so it stays as is in every language.
 	const typeToConfirm = parts(i18n.jwt_type_to_confirm, ["word"]);
 
-	const rotate = createMutation<{ token: string }, Error, void>(() => ({
+	type RotateResult = { token?: string; pending?: boolean };
+
+	const rotate = createMutation<RotateResult, Error, void>(() => ({
 		mutationFn: () =>
-			api<{ token: string }>("/auth/jwt/rotate", { method: "POST" }),
-		onSuccess: () => {
+			api<RotateResult>("/auth/jwt/rotate", { method: "POST" }),
+		onSuccess: (resp) => {
+			// A read-only instance applied nothing yet: it hands the secret
+			// over to copy into the config first, on the page built for that.
+			if (resp.pending) {
+				window.location.href = "/settings/auth";
+				return;
+			}
 			toast.ok(i18n.jwt_rotated_signing_out());
 			window.location.href = "/login";
 		},

@@ -67,14 +67,27 @@ var _ = Describe("RotateJWTSecret", Label("unit", "auth"), func() {
 		Expect(tok).NotTo(BeEmpty())
 	})
 
-	It("returns an error when caller reload fails", func() {
-		storeMock.TruncateSessions(mock.AnythingOfType(ctxType)).
-			Return(nil).Once()
-		storeMock.FindUserByID(mock.AnythingOfType(ctxType), uint32(1)).
+	// The trusted-network principal is such a caller: an admin with no row.
+	It("changes nothing when the caller has no account to re-issue for", func() {
+		before := *svc.jwtSecret.Load()
+		storeMock.FindUserByID(mock.AnythingOfType(ctxType), uint32(0)).
 			Return(nil, errors.New("not found")).Once()
 
-		_, err := svc.RotateJWTSecret(ctx, 1)
-		Expect(err).To(MatchError(ContainSubstring("reload caller")))
+		_, err := svc.RotateJWTSecret(ctx, 0)
+		Expect(err).To(MatchError(ContainSubstring("load caller")))
+		Expect(*svc.jwtSecret.Load()).To(Equal(before))
+	})
+
+	It("changes nothing when a confirmed rotation has no such caller", func() {
+		before := *svc.jwtSecret.Load()
+		_, err := svc.PrepareJWTRotation(ctx, 0)
+		Expect(err).NotTo(HaveOccurred())
+		storeMock.FindUserByID(mock.AnythingOfType(ctxType), uint32(0)).
+			Return(nil, errors.New("not found")).Once()
+
+		_, err = svc.ConfirmJWTRotation(ctx, 0)
+		Expect(err).To(MatchError(ContainSubstring("load caller")))
+		Expect(*svc.jwtSecret.Load()).To(Equal(before))
 	})
 
 	Describe("two-step rotation", func() {
