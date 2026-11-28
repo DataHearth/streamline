@@ -16,8 +16,6 @@ import (
 	"github.com/datahearth/streamline/internal/scheduler"
 )
 
-const minScheduleInterval = 10 * time.Second
-
 func (s *Server) ListSchedules(
 	ctx context.Context,
 	_ ListSchedulesRequestObject,
@@ -83,7 +81,7 @@ func (s *Server) UpdateSchedule(
 			),
 		}, nil
 	}
-	if d < minScheduleInterval {
+	if d < config.MinScheduleInterval {
 		return UpdateSchedule422JSONResponse{
 			UnprocessableEntityJSONResponse: errUnprocessable(
 				"interval must be at least 10s",

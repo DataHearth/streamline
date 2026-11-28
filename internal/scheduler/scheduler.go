@@ -425,6 +425,9 @@ func (s *Scheduler) runJob(
 	job *registeredJob,
 	firstDelay time.Duration,
 ) {
+	// The config refuses an interval a ticker would panic on, but this
+	// goroutine has nothing above it: a panic here takes the process down.
+	defer observability.RecoverPanic(ctx, "scheduler ticker "+job.name, nil)
 	if firstDelay > 0 {
 		select {
 		case <-ctx.Done():

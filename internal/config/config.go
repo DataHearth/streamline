@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -712,6 +713,38 @@ func (c *Config) Validate() error {
 	return errors.Join(validator.New().Struct(c), c.checkInvariants())
 }
 
+// MinScheduleInterval is the shortest interval a scheduled job may be given,
+// in the file or through the API.
+const MinScheduleInterval = 10 * time.Second
+
+// checkDurations refuses a duration that parses but is too short to mean
+// anything. Each of these was accepted and then acted on: an events.retention
+// of zero puts the purge cutoff at now and wipes the activity history, a zero
+// or negative auth.session_ttl issues cookies and tokens that are already
+// expired, and a zero or negative schedule panics its ticker, at every boot.
+// One that does not parse is left to the code that reads it.
+func (c *Config) checkDurations() []error {
+	var errs []error
+	atLeast := func(key, v string, floor time.Duration) {
+		if d, err := time.ParseDuration(v); err == nil && d < floor {
+			errs = append(errs, fmt.Errorf(
+				"%s: %s is too short, the minimum is %s", key, v, floor))
+		}
+	}
+	atLeast("events.retention", c.Events.Retention, time.Second)
+	atLeast("auth.session_ttl", c.Auth.SessionTTL, time.Second)
+	atLeast("auth.lockout.window", c.Auth.Lockout.Window, time.Second)
+	atLeast("auth.lockout.duration", c.Auth.Lockout.Duration, time.Second)
+	schedules := reflect.ValueOf(c.Schedule)
+	for i := range schedules.NumField() {
+		atLeast(
+			"schedules."+schedules.Type().Field(i).Tag.Get("koanf"),
+			schedules.Field(i).String(), MinScheduleInterval,
+		)
+	}
+	return errs
+}
+
 // ParseBitrate reads a bitrate as ffmpeg's own CLI flags do: digits
 // optionally suffixed with k/K (kilobits) or m/M (megabits, SI, not binary),
 // or a bare bits-per-second count. Used to validate
@@ -843,6 +876,7 @@ func (c *Config) checkInvariants() error {
 	errs = append(errs, c.checkMusicBookProfiles()...)
 	errs = append(errs, c.checkIndexers()...)
 	errs = append(errs, c.checkExtensions()...)
+	errs = append(errs, c.checkDurations()...)
 	if d, err := time.ParseDuration(
 		c.Cardigann.SolverTimeout,
 	); err != nil ||

@@ -71,7 +71,7 @@ Seven sections are readable and patchable at runtime (`/config/{auth,library,ffm
 
 A missing `--config` file is written at boot from `config init`'s defaults (`config.Seed`), with only `data_dir` and the library paths taken from `STREAMLINE_*` — never a secret.
 
-**Adding or removing a config field means `defaults()` AND `api/config.schema.json`.** Bounded ints go through `narrowUint8` and durations through `checkDuration` — both must reject *before* conversion, since nothing validates a request body against the spec.
+**Adding or removing a config field means `defaults()` AND `api/config.schema.json`.** Bounded ints go through `narrowUint8` and durations through `checkDuration` — both must reject *before* conversion, since nothing validates a request body against the spec. A duration that parses but is too short to act on (zero or negative `events.retention`, `auth.session_ttl`, `auth.lockout.*`, a `schedules.*` under `config.MinScheduleInterval`) is refused by `checkDurations` in `checkInvariants`, so the file, `config validate` and every patch share one rule.
 
 **The full section-by-section rules and the resource CRUD contract: [`docs/agents/config-surface.md`](docs/agents/config-surface.md) — read it before touching `internal/config/` or the `/config/*` handlers.**
 

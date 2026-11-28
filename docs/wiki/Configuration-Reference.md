@@ -244,15 +244,15 @@ Defaults shown are the built-in ones, as emitted by `streamline config init`.
 | `auth.trusted_role` | enum | `member` | Role granted to trusted-network requests |
 | `auth.session_secret` | string | *generated* | JWT HMAC key. When set, at least 16 bytes |
 | `auth.session_secret_file` | path | — | Mutually exclusive with the above. A missing or empty file, or one under 16 bytes, stops the start |
-| `auth.session_ttl` | duration | `168h` | Session lifetime |
+| `auth.session_ttl` | duration | `168h` | Session lifetime. At least `1s` |
 | `auth.registration_mode` | enum | `disabled` | `disabled` \| `open` \| `invite` |
 | `auth.default_role` | enum | `member` | Role a self-registering user lands on, local or SSO. Fallback only, and `admin` is clamped to `member` — see [Authentication and SSO](Authentication-and-SSO). `auth.oidc_default_role` is **not read at all**: rename it to this key |
 | `auth.seed_admin.email` | string | `""` | Bootstrap admin. No-op once any user exists |
 | `auth.seed_admin.password` | string | `""` | Generated and printed once to stdout if left empty (default email only); never persisted |
 | `auth.seed_admin.password_file` | path | `""` | Mutually exclusive with `password` |
 | `auth.lockout.threshold` | int | `10` | Failed logins before an account locks |
-| `auth.lockout.window` | duration | `15m` | Window those failures are counted over |
-| `auth.lockout.duration` | duration | `15m` | How long the lock lasts |
+| `auth.lockout.window` | duration | `15m` | Window those failures are counted over. At least `1s` |
+| `auth.lockout.duration` | duration | `15m` | How long the lock lasts. At least `1s` |
 | `auth.oidc[]` | array | `[]` | See [Authentication and SSO](Authentication-and-SSO#oidc) |
 | `auth.oidc[].scopes` | list | `[]` | Scopes requested on top of `openid email profile` — e.g. `[groups]` for an IdP that sends the groups claim only when asked. File-only. See [Role mapping](Authentication-and-SSO#role-mapping) |
 
@@ -325,7 +325,7 @@ book checks read tags, names and metadata, and still hold.
 
 ### schedules
 
-All values are Go duration strings. Every job is pausable and runnable on demand, and [most intervals](Scheduled-Jobs#driving-them) are runtime-editable — see [Scheduled Jobs](Scheduled-Jobs).
+All values are Go duration strings of at least `10s`; a shorter, zero or negative one is refused when the config loads. Every job is pausable and runnable on demand, and [most intervals](Scheduled-Jobs#driving-them) are runtime-editable — see [Scheduled Jobs](Scheduled-Jobs).
 
 | Key | Type | Default | Notes |
 | --- | --- | --- | --- |
@@ -458,7 +458,7 @@ File-only and read at startup: it is not reachable through the settings API, and
 
 | Key | Type | Default | Notes |
 | --- | --- | --- | --- |
-| `events.retention` | duration | `2160h` | 90 days. How long activity events are kept |
+| `events.retention` | duration | `2160h` | 90 days. How long activity events are kept. At least `1s`: zero is refused, it does not mean "keep forever" |
 
 ### backup
 
