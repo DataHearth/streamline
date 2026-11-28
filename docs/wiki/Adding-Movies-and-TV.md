@@ -50,7 +50,7 @@ Shows have one extra decision, and it's the one worth reading carefully — **wh
 | **None** | Nothing |
 
 > [!NOTE]
-> Specials (season 0) follow the option you pick, like any other season: **All episodes**, the one selected when you add a show, monitors them too. Most people don't want them, and they're the most poorly-named releases on any tracker: switch season 0 off on the show's page. A show that arrives without an option (an approved request, an import) and a season 0 discovered by a later refresh are left unmonitored, unless Settings → Series (`library.monitor_specials`) says otherwise.
+> Specials (season 0) are left unmonitored unless Settings → Series (`library.monitor_specials`) says otherwise, whichever way a show arrives: **All episodes**, **Future** and **Missing** monitor a special only when that setting is on, and so do an approved request, an import and a season 0 discovered by a later refresh. Most people don't want them, and they're the most poorly-named releases on any tracker. **Existing** keeps the specials you already have a file for, and you can always switch season 0 or a single special on from the show's page.
 
 Changing that setting doesn't retroactively touch shows already in your library — there's an explicit **Apply to existing series** action for that. It leaves alone any special season or episode you monitored or unmonitored by hand; switching a show's monitoring off and on, or picking a monitoring preset for it, starts that show over.
 

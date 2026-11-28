@@ -490,10 +490,17 @@ func (s *Service) applyPreset(ctx context.Context, id uint32, preset string) err
 		epOn, epOff         []uint32
 		seasonOn, seasonOff []uint32
 	)
+	// "All", "future" and "missing" speak of the series, and its specials
+	// follow library.monitor_specials as they do on every other way in: most
+	// people do not want them, and "all" is what the add dialog sends unless
+	// told otherwise. "Existing" still keeps a special that holds a file.
+	noSpecials := !config.Get().Library.MonitorSpecials &&
+		(preset == "all" || preset == "future" || preset == "missing")
 	for _, se := range show.Edges.Seasons {
 		seasonMon := false
 		for _, e := range se.Edges.Episodes {
-			if presetWants(preset, e, now, e == pilot) {
+			if presetWants(preset, e, now, e == pilot) &&
+				(se.Number != 0 || !noSpecials) {
 				epOn = append(epOn, e.ID)
 				seasonMon = true
 			} else {

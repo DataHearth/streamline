@@ -368,6 +368,45 @@ var _ = Describe("TVShow service", Label("unit", "series"), func() {
 		Expect(err).NotTo(HaveOccurred())
 	})
 
+	// "All" is what the add dialog sends unless told otherwise, so it must not
+	// be what turns the specials on for someone who never asked for them.
+	DescribeTable(
+		"Update's 'all' preset leaves the specials to library.monitor_specials",
+		func(monitorSpecials bool, on, off, seasonsOn, seasonsOff []uint32) {
+			configtest.Setup(map[string]any{
+				"library": map[string]any{"monitor_specials": monitorSpecials},
+			})
+			show := &ent.TVShow{ID: 1, Edges: ent.TVShowEdges{Seasons: []*ent.Season{
+				{ID: 10, Number: 0, Edges: ent.SeasonEdges{Episodes: []*ent.Episode{
+					{ID: 100, Number: 1},
+				}}},
+				{ID: 11, Number: 1, Edges: ent.SeasonEdges{Episodes: []*ent.Episode{
+					{ID: 101, Number: 1},
+				}}},
+			}}}
+			storeMk.FindTVShowByID(mock.Anything, uint32(1)).
+				Return(show, nil).
+				Twice()
+			storeMk.SetEpisodesMonitored(mock.Anything, on, true).Return(nil).Once()
+			storeMk.SetEpisodesMonitored(mock.Anything, off, false).
+				Return(nil).
+				Once()
+			storeMk.SetSeasonsMonitored(mock.Anything, seasonsOn, true).
+				Return(nil).
+				Once()
+			storeMk.SetSeasonsMonitored(mock.Anything, seasonsOff, false).
+				Return(nil).
+				Once()
+
+			_, err := svc.Update(ctx, 1, UpdateParams{Preset: "all"})
+			Expect(err).NotTo(HaveOccurred())
+		},
+		Entry("off, the default: the special and season 0 stay unmonitored", false,
+			[]uint32{101}, []uint32{100}, []uint32{11}, []uint32{10}),
+		Entry("on: the special is monitored with the rest", true,
+			[]uint32{100, 101}, []uint32(nil), []uint32{10, 11}, []uint32(nil)),
+	)
+
 	It("Update's 'pilot' preset monitors S01E01, not the first special", func() {
 		show := &ent.TVShow{ID: 1, Edges: ent.TVShowEdges{Seasons: []*ent.Season{
 			{ID: 10, Number: 0, Edges: ent.SeasonEdges{Episodes: []*ent.Episode{
@@ -1244,6 +1283,6 @@ func withWantedEpisodes(n int) *ent.TVShow {
 	for i := range n {
 		eps = append(eps, &ent.Episode{ID: uint32(i + 1)})
 	}
-	season := &ent.Season{ID: 1, Edges: ent.SeasonEdges{Episodes: eps}}
+	season := &ent.Season{ID: 1, Number: 1, Edges: ent.SeasonEdges{Episodes: eps}}
 	return &ent.TVShow{ID: 1, Edges: ent.TVShowEdges{Seasons: []*ent.Season{season}}}
 }
