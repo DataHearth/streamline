@@ -119,3 +119,29 @@ var _ = Describe("MatchEpisode", Label("unit", "library"), func() {
 		Expect(ep).To(BeNil())
 	})
 })
+
+var _ = Describe("a title with an ampersand", Label("unit", "library"), func() {
+	DescribeTable(
+		"equals the release that spells it \"and\", or leaves it out",
+		func(release, title string) {
+			Expect(TitleNamesSameWork(release, title)).To(BeTrue())
+			Expect(TitleMatches(release, title)).To(BeTrue())
+			Expect(TitleMatchesStrict(release, title)).To(BeTrue())
+		},
+		Entry("Law & Order", "Law and Order", "Law & Order"),
+		Entry("Rick & Morty", "Rick.and.Morty", "Rick & Morty"),
+		Entry(
+			"the ampersand on the release side",
+			"Mr & Mrs Smith",
+			"Mr. and Mrs. Smith",
+		),
+		Entry("a release that drops it", "Law Order", "Law & Order"),
+	)
+
+	It(
+		"does not make \"and\" optional between two titles that both spell it",
+		func() {
+			Expect(TitleMatches("Law and Order", "Law Order")).To(BeFalse())
+		},
+	)
+})

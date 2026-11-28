@@ -57,7 +57,7 @@ func SplitCreatorTitle(name string) (string, string, bool) {
 // Artist", and every RuTracker release was refused as another artist's.
 func ReleaseNamesWork(name, creator, title string) bool {
 	for _, r := range releaseReadings(name, creator) {
-		if sameCreator(r[0], creator) && sameWork(r[1], title) {
+		if TitleMatchesStrict(r[0], creator) && TitleNamesSameWork(r[1], title) {
 			return true
 		}
 	}
@@ -70,7 +70,7 @@ func ReleaseNamesWork(name, creator, title string) bool {
 // words could be another's ("Nirvana Tribute Discography").
 func ReleaseNamedByCreator(name, creator string) bool {
 	for _, r := range releaseReadings(name, "") {
-		if sameCreator(r[0], creator) {
+		if TitleMatchesStrict(r[0], creator) {
 			return true
 		}
 	}
@@ -83,7 +83,7 @@ func ReleaseNamedByCreator(name, creator string) bool {
 // ReleaseNamedByCreator needs to call a release the creator's.
 func ReleaseOpensOnCreator(name, creator string) bool {
 	for _, r := range releaseReadings(name, creator) {
-		if sameCreator(r[0], creator) {
+		if TitleMatchesStrict(r[0], creator) {
 			return true
 		}
 	}
@@ -151,22 +151,6 @@ func alternateNames(part string) []string {
 	}
 	return out
 }
-
-// sameCreator and sameWork also read "&" as "and" on both sides, since
-// normalizing drops the one and keeps the other: "Avatar.Feathers.And.Flesh"
-// never equalled "Feathers & Flesh". The plain comparison stays for a name
-// that drops the "&" altogether.
-func sameCreator(release, creator string) bool {
-	return TitleMatchesStrict(release, creator) ||
-		TitleMatchesStrict(ampersandAsAnd(release), ampersandAsAnd(creator))
-}
-
-func sameWork(release, title string) bool {
-	return TitleNamesSameWork(release, title) ||
-		TitleNamesSameWork(ampersandAsAnd(release), ampersandAsAnd(title))
-}
-
-func ampersandAsAnd(s string) string { return strings.ReplaceAll(s, "&", " and ") }
 
 // splitAtCreator splits a release name with no " - " separator after the
 // leading words that normalize to creator, then cuts the title the way
