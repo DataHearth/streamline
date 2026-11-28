@@ -3,6 +3,7 @@ package web
 import (
 	"crypto/tls"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -289,4 +290,30 @@ var _ = Describe("oidcRedirectURI", Label("unit", "server"), func() {
 			"https://streamline.internal/auth/oidc/keycloak/callback",
 		))
 	})
+})
+
+var _ = Describe("oidcRefusalCode", Label("unit", "server"), func() {
+	DescribeTable(
+		"names each refusal by the code the login page translates",
+		func(err error, code string) {
+			Expect(oidcRefusalCode(fmt.Errorf("login: %w", err))).To(Equal(code))
+		},
+		Entry(
+			"an unverified email",
+			auth.ErrOIDCEmailUnverified,
+			"oidc_email_unverified",
+		),
+		Entry(
+			"registration off",
+			auth.ErrOIDCRegDisabled,
+			"oidc_registration_disabled",
+		),
+		Entry("no invite", auth.ErrOIDCNoInvite, "oidc_no_invite"),
+		Entry("an account email_linking does not let the provider adopt",
+			auth.ErrOIDCLinkNotAllowed, "oidc_link_not_allowed"),
+		Entry("an account set to password only",
+			auth.ErrOIDCPasswordOnly, "oidc_password_only"),
+		Entry("anything else, which is a failure and not a refusal",
+			errors.New("query oidc identity: database is locked"), ""),
+	)
 })

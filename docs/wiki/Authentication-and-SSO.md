@@ -306,7 +306,7 @@ On callback, in order:
 
 1. **Known `(provider, subject)`** → log that user in.
 2. **`email_verified` is false** → reject (`oidc_email_unverified`). Streamline will not link on an unverified email; that would let anyone who can assert an address take over the matching account.
-3. **Existing user with that (lowercased) email** → linked only if the provider's `email_linking` allows adopting that account (`non_admin` or `all`; the default `disabled` never does), then `auth_method` goes from `local` to `both`. Otherwise the login is refused with `oidc_provider_error`, and the log says `oidc login refused: unlinked identity matched an existing account by email`.
+3. **Existing user with that (lowercased) email** → linked only if the provider's `email_linking` allows adopting that account (`non_admin` or `all`; the default `disabled` never does), then `auth_method` goes from `local` to `both`. Otherwise the login is refused with `oidc_link_not_allowed`, and the log says `oidc login refused: unlinked identity matched an existing account by email`.
 4. **New user** → apply `registration_mode`:
    - `open` → create with `auth.default_role`
    - `invite` → consume the earliest unused, unexpired invite bound to that email; no match → `oidc_no_invite`, or `auth.default_role` when the provider sets `auto_provision`
@@ -349,7 +349,8 @@ Callback failures redirect to `/login?error=<code>`:
 | `oidc_registration_disabled` | New user, `registration_mode: disabled` |
 | `oidc_no_invite` | New user, `invite` mode, no matching invite, provider without `auto_provision` |
 | `oidc_password_only` | The account is linked to this provider, but an administrator set its sign-in method to *Local* |
-| `oidc_provider_error` | The IdP returned an error, the login failed on the server, or an account with that email exists that the provider's `email_linking` does not allow adopting. The log says which |
+| `oidc_link_not_allowed` | An account with that email exists and the provider's `email_linking` does not allow adopting it. The page opens the password form |
+| `oidc_provider_error` | The IdP returned an error, or the login failed on the server. The log says which |
 
 ### Restart requirement
 
