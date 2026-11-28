@@ -4483,6 +4483,10 @@ paths:
     post:
       operationId: changePassword
       summary: Change current user's password; revokes all other sessions and all API keys
+      description: |
+        A wrong `current_password` answers `401` with
+        `code: current_password_invalid`. The caller is still signed in: the
+        code is what tells it from the `401` of a session that is gone.
       tags: [auth]
       security:
         - BearerAuth: []

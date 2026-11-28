@@ -822,6 +822,7 @@
 	"err_bad_request": "That request wasn't valid.",
 	"err_body_too_large": "That's too large to send. Check the upload size limit.",
 	"err_conflict": "That conflicts with something that already exists.",
+	"err_current_password_invalid": "The current password is not the right one.",
 	"err_email_required": "An email address is required.",
 	"err_forbidden": "You don't have permission to do that.",
 	"err_forbidden_upstream": "Something in front of Streamline (a reverse proxy or firewall) refused this request before it arrived. Check that it allows PATCH and DELETE.",

@@ -62,8 +62,11 @@ func (s *Server) ChangePassword(
 	case err == nil:
 		return ChangePassword204Response{}, nil
 	case errors.Is(err, auth.ErrPasswordInvalid):
+		// The code is what tells this 401 from a lost session: the caller is
+		// signed in, and what was refused is a field of the body.
+		code := "current_password_invalid"
 		return ChangePassword401JSONResponse{
-			UnauthorizedJSONResponse: unauthorizedResp("current password invalid"),
+			Message: "current password invalid", Code: &code,
 		}, nil
 	case errors.Is(err, auth.ErrPasswordWeak):
 		return ChangePassword422JSONResponse{

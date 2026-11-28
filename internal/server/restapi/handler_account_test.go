@@ -150,22 +150,33 @@ var _ = Describe(
 
 		// --- POST /api/v1/auth/password ----------------------------------------
 		Describe("POST /api/v1/auth/password", func() {
-			It("returns 401 when current password is wrong", func() {
-				app.auth.EXPECT().
-					ChangePassword(
-						mock.Anything, app.adminID, "wrongone", "newpassw0rd", "admin-jti",
-					).
-					Return(auth.ErrPasswordInvalid).
-					Once()
+			It(
+				"returns 401 with a code of its own when current password is wrong",
+				func() {
+					app.auth.EXPECT().
+						ChangePassword(
+							mock.Anything, app.adminID, "wrongone", "newpassw0rd", "admin-jti",
+						).
+						Return(auth.ErrPasswordInvalid).
+						Once()
 
-				resp := postJSON(
-					app, app.adminKey,
-					"/api/v1/auth/password",
-					`{"current_password":"wrongone","new_password":"newpassw0rd"}`,
-				)
-				defer resp.Body.Close()
-				Expect(resp.StatusCode).To(Equal(http.StatusUnauthorized))
-			})
+					resp := postJSON(
+						app,
+						app.adminKey,
+						"/api/v1/auth/password",
+						`{"current_password":"wrongone","new_password":"newpassw0rd"}`,
+					)
+					defer resp.Body.Close()
+					Expect(resp.StatusCode).To(Equal(http.StatusUnauthorized))
+					// What tells it from a lost session, which the SPA answers by
+					// leaving for /login.
+					var body Error
+					Expect(json.NewDecoder(resp.Body).Decode(&body)).To(Succeed())
+					Expect(
+						body.Code,
+					).To(HaveValue(Equal("current_password_invalid")))
+				},
+			)
 
 			It("returns 422 on weak new password", func() {
 				app.auth.EXPECT().

@@ -54,6 +54,7 @@ export type ApiOptions = {
 // English.
 const BY_CODE: Record<string, () => string> = {
 	invalid_credentials: i18n.err_invalid_credentials,
+	current_password_invalid: i18n.err_current_password_invalid,
 	invite_invalid: i18n.err_invite_invalid,
 	invite_required: i18n.err_invite_required,
 	email_required: i18n.err_email_required,
