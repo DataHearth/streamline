@@ -590,3 +590,58 @@ var _ = Describe("season spans", Label("unit", "library"), func() {
 			To(BeZero())
 	})
 })
+
+// The names a Russian tracker gives a season or a whole series. Their run of
+// episodes ("1-280") used to be read as an anime absolute number, so an
+// episode search offered each of them as one episode.
+var _ = Describe(
+	"a run of episodes in a release name",
+	Label("unit", "library"),
+	func() {
+		const show = "Теория большого взрыва / The Big Bang Theory / "
+
+		DescribeTable(
+			"is a pack of its season, with no absolute number",
+			func(name string, season uint16, span SeasonSpan) {
+				r := Parse(name)
+				Expect(r.SeasonPack).To(BeTrue())
+				Expect(r.Season).To(Equal(season))
+				Expect(r.Episode).To(BeZero())
+				Expect(r.AbsoluteNumber).To(BeZero())
+				Expect(ParseSeasonSpan(name)).To(Equal(span))
+				Expect(
+					TitleNamesSameWork(r.Title, "The Big Bang Theory"),
+				).To(BeTrue())
+			},
+			Entry("S1E1-280 (280)", show+"S1E1-280 (280) [2007-2019, WEB-DL 1080p]",
+				uint16(1), SeasonSpan{From: 1, To: 1}),
+			Entry("S10E1-24 of 24", show+"S10E1-24 of 24 [2016, WEB-DL 1080p]",
+				uint16(10), SeasonSpan{From: 10, To: 10}),
+			Entry(
+				"Сезон 1, Эпизод 1-17",
+				show+"Сезон 1, Эпизод 1-17 (17) [2007, WEB-DL 1080p]",
+				uint16(1),
+				SeasonSpan{From: 1, To: 1},
+			),
+			Entry(
+				"Сезоны: 1-12 / E1-280",
+				show+"Сезоны: 1-12 / E1-280 of 280 [2007-2019, BDRip 1080p]",
+				uint16(1),
+				SeasonSpan{From: 1, To: 12},
+			),
+		)
+
+		It("reads a spelled-out single episode as that episode", func() {
+			r := Parse(show + "Сезон 3, Эпизод 5 [2009, WEB-DL 1080p]")
+			Expect(r.Season).To(Equal(uint16(3)))
+			Expect(r.Episode).To(Equal(uint16(5)))
+			Expect(r.SeasonPack).To(BeFalse())
+		})
+
+		It("leaves an anime's absolute number alone", func() {
+			r := Parse("[SubsPlease] One Piece - 1071 (1080p) [ABCD1234]")
+			Expect(r.AbsoluteNumber).To(Equal(uint16(1071)))
+			Expect(r.SeasonPack).To(BeFalse())
+		})
+	},
+)

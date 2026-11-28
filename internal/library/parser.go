@@ -103,6 +103,25 @@ var (
 	// "complet"/"complète" are the French spellings, and they qualify whatever
 	// noun the name gives them — see IsWholeSeriesPack for why that matters.
 	completePackRe = regexp.MustCompile(`(?i)\b(compl[eè]te?|int[eé]grale?)\b`)
+	// episodeRunRe finds a run of episodes written as one token, the way the
+	// Russian trackers name a season or a whole series: "S10E1-24", "S1E1-280
+	// (280)", "E1-280 of 280", "Эпизод 1-17". It is a pack. Read by absoluteRe
+	// instead, the end of the run ("280") was an anime absolute number, and an
+	// episode search offered a 135 GB series as one episode. The season is
+	// optional and takes one digit here, which seasonEpRe cannot: the run
+	// after it is what tells this from a stray "S1E1". \b is ASCII-only in
+	// RE2, hence the explicit edges.
+	episodeRunRe = regexp.MustCompile(
+		`(?i)(?:^|[^\pL\pN])(?:S(\d{1,2}))?(?:E|Эпизоды?:?\s*)` +
+			`(\d{1,3})\s*-\s*E?(\d{1,3})(?:[^\pL\pN]|$)`,
+	)
+	// ruSeasonRe reads the same trackers' spelled-out season, one ("Сезон 7")
+	// or a span of them ("Сезоны: 1-12"), and ruEpisodeRe a single episode
+	// beside it ("Сезон 1, Эпизод 5").
+	ruSeasonRe = regexp.MustCompile(
+		`(?i)Сезон[ыа]?:?\s*(\d{1,2})(?:\s*-\s*(\d{1,2}))?`,
+	)
+	ruEpisodeRe = regexp.MustCompile(`(?i)Эпизод:?\s*(\d{1,3})(?:[^\pN-]|$)`)
 	// absoluteRe matches an anime absolute number like " - 18 ". It is
 	// deliberately conservative; false positives are acceptable since absolute
 	// matching is a fallback only used for type=anime shows downstream.
@@ -162,6 +181,33 @@ func Parse(filename string) ParseResult {
 		}
 	}
 
+	// A spelled-out Russian season, then a run of episodes: a run is a pack of
+	// its season, whichever spelling named that season.
+	episodeRun := false
+	if r.Season == 0 && r.Episode == 0 {
+		if m := ruSeasonRe.FindStringSubmatch(filename); m != nil {
+			if n, err := strconv.ParseUint(m[1], 10, 16); err == nil {
+				r.Season = uint16(n)
+			}
+			if m[2] != "" {
+				r.SeasonPack = true
+			} else if e := ruEpisodeRe.FindStringSubmatch(filename); e != nil {
+				if n, err := strconv.ParseUint(e[1], 10, 16); err == nil {
+					r.Episode = uint16(n)
+				}
+			}
+		}
+	}
+	if r.Episode == 0 {
+		if m := episodeRunRe.FindStringSubmatch(filename); m != nil {
+			episodeRun = true
+			if n, err := strconv.ParseUint(m[1], 10, 16); err == nil {
+				r.Season = uint16(n)
+			}
+			r.SeasonPack = r.SeasonPack || r.Season != 0
+		}
+	}
+
 	// Daily date (takes precedence; dailies have no SxxExx).
 	if m := dailyDateRe.FindStringSubmatch(filename); m != nil && r.Season == 0 {
 		y, _ := strconv.Atoi(m[1])
@@ -173,7 +219,7 @@ func Parse(filename string) ParseResult {
 		}
 	}
 	// Season pack: SXX (or a spelled-out season) present but no SXXEXX matched.
-	if r.Episode == 0 {
+	if r.Episode == 0 && !r.SeasonPack {
 		m := seasonPackRe.FindStringSubmatch(filename)
 		if m == nil {
 			m = longSeasonRe.FindStringSubmatch(filename)
@@ -189,7 +235,8 @@ func Parse(filename string) ParseResult {
 	}
 	// Anime absolute: only when no season token and no daily date. The digits
 	// of an S00 pack are its tags or its range, never an absolute number.
-	if !r.SeasonPack && r.Season == 0 && r.Episode == 0 && r.AirDate == nil {
+	if !r.SeasonPack && !episodeRun &&
+		r.Season == 0 && r.Episode == 0 && r.AirDate == nil {
 		if m := absoluteRe.FindStringSubmatch(filename); m != nil {
 			if n, err := strconv.Atoi(m[1]); err == nil && n > 0 && n < 2000 {
 				r.AbsoluteNumber = uint16(n)
@@ -434,6 +481,13 @@ type SeasonSpan struct {
 // Complete" is season 5 rather than the series (same reasoning as
 // IsWholeSeriesPack).
 func ParseSeasonSpan(name string) SeasonSpan {
+	if m := ruSeasonRe.FindStringSubmatch(name); m != nil && m[2] != "" {
+		from, _ := strconv.ParseUint(m[1], 10, 16)
+		to, _ := strconv.ParseUint(m[2], 10, 16)
+		if from > 0 && to >= from {
+			return SeasonSpan{From: uint16(from), To: uint16(to)}
+		}
+	}
 	if seasonRangeRe.MatchString(name) {
 		if from, to, specials := seasonRangeBounds(name); from > 0 {
 			return SeasonSpan{From: from, To: to, Specials: specials}
@@ -500,7 +554,11 @@ func extractTitle(filename string, r ParseResult, yearIdx int) string {
 	if marker == "" {
 		marker = longSeasonRe.FindString(filename)
 	}
-	markers := []string{marker}
+	// The Russian spellings cut the title too, wherever they stand.
+	markers := []string{
+		marker, ruSeasonRe.FindString(filename),
+		strings.TrimLeft(episodeRunRe.FindString(filename), " /([,.-_"),
+	}
 	if r.Resolution != "" {
 		// The stored value is normalised, so it need not appear in the name as
 		// written ("1080P", "4K"). Re-find the original text, like Source below.
