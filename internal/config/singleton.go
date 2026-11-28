@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"sync"
@@ -641,57 +642,83 @@ func reportLoadableLocked(ctx context.Context, next *koanf.Koanf) error {
 // carries is materialised, so the file after the first write-back is far longer
 // than the one the operator wrote.
 //
-// It stages the bytes in a temp file under the OS temp dir, then
-// renames it into place — atomic when dest shares the temp dir's filesystem.
-// When it does not (EXDEV), or dest is a single-file bind mount whose parent
-// dir is read-only so rename cannot replace it (EBUSY), it overwrites dest in
-// place instead. Staging in the OS temp dir rather than beside dest is what
-// lets a read-only config directory (e.g. a Docker single-file bind mount)
-// still be updated.
-// Does not fsync — config writes are admin-driven and infrequent; a torn write
-// on power loss is acceptable.
+// It stages the bytes in a hidden file beside dest, synced, and renames it into
+// place: dest is the old file or the new one, whole, whatever fails. Beside
+// dest and not in the OS temp dir because a rename only replaces a file on its
+// own filesystem, and a config on a volume or a bind mount never shares /tmp's.
+//
+// Two layouts cannot take the rename, and there dest is overwritten where it
+// stands (overwriteConfig): a config directory that refuses a new entry, and a
+// single-file bind mount, which the kernel will not let a rename replace
+// (EBUSY). A staged file that cannot be written is an error with dest
+// untouched, never a reason to fall back.
 func writeYAMLAtomic(ctx context.Context, dest string, k *koanf.Koanf) error {
 	data, err := k.Marshal(yaml.Parser())
 	if err != nil {
 		return err
 	}
 
-	tmp, err := os.CreateTemp("", "streamline-config-*.yaml")
+	tmp, err := os.CreateTemp(filepath.Dir(dest), ".streamline-config-*.yaml")
+	if err != nil {
+		return overwriteConfig(ctx, dest, data)
+	}
+	_, err = tmp.Write(data)
+	if err == nil {
+		err = tmp.Sync()
+	}
+	if closeErr := tmp.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return errors.Join(err, os.Remove(tmp.Name()))
+	}
+	if err := renameConfig(tmp.Name(), dest); err != nil {
+		return errors.Join(overwriteConfig(ctx, dest, data), os.Remove(tmp.Name()))
+	}
+	return nil
+}
+
+// renameConfig is os.Rename everywhere but in the specs, which cannot stage a
+// single-file bind mount.
+var renameConfig = os.Rename
+
+// overwriteConfig writes data over dest in place. The new bytes go over the
+// old ones before the file is cut to their length: truncating first frees the
+// file's blocks, and on a full volume the write that follows cannot get them
+// back, leaving the only copy of the configuration empty.
+func overwriteConfig(ctx context.Context, dest string, data []byte) error {
+	//nolint:gosec // dest is the --config path the operator started with
+	f, err := os.OpenFile(dest, os.O_WRONLY|os.O_CREATE, 0o600)
 	if err != nil {
 		return err
 	}
-	tmpName := tmp.Name()
-	if _, err := tmp.Write(data); err != nil {
-		return errors.Join(err, tmp.Close(), os.Remove(tmpName))
+	_, err = f.Write(data)
+	if err == nil {
+		err = f.Truncate(int64(len(data)))
 	}
-	if err := tmp.Close(); err != nil {
-		return errors.Join(err, os.Remove(tmpName))
+	if err == nil {
+		err = f.Sync()
 	}
-
-	if err := os.Rename(tmpName, dest); err != nil {
-		// Different filesystem (EXDEV) or single-file bind mount (EBUSY):
-		// the rename cannot land, so overwrite dest in place.
-		if err := errors.Join(
-			os.WriteFile(dest, data, 0o600),
-			os.Remove(tmpName),
-		); err != nil {
-			return err
-		}
-		// WriteFile's mode only applies to a file it creates, and dest already
-		// exists here — a 0644 file from `config init` stayed world-readable
-		// while it gained the session secret. The rename path gets 0600 from
-		// CreateTemp. A chmod refused on a bind mount the process does not own
-		// must not report a write that landed as failed.
-		if err := os.Chmod(dest, 0o600); err != nil {
-			slog.WarnContext(
-				ctx,
-				"config file written but its permissions could not be narrowed to owner-only",
-				"path",
-				dest,
-				"error",
-				err,
-			)
-		}
+	if closeErr := f.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return err
+	}
+	// The mode above only applies to a file this call creates. A 0644 file
+	// from `config init` would stay world-readable while it gains the session
+	// secret; the rename path gets 0600 from CreateTemp. A chmod refused on a
+	// bind mount the process does not own must not report a write that landed
+	// as failed.
+	if err := os.Chmod(dest, 0o600); err != nil {
+		slog.WarnContext(
+			ctx,
+			"config file written but its permissions could not be narrowed to owner-only",
+			"path",
+			dest,
+			"error",
+			err,
+		)
 	}
 	return nil
 }

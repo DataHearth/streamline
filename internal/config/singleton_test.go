@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 
 	"github.com/knadh/koanf/parsers/yaml"
 	"github.com/knadh/koanf/providers/confmap"
@@ -187,6 +188,71 @@ var _ = Describe("Singleton", Label("unit", "config"), func() {
 		reloaded, err := Load(cfgPath)
 		Expect(err).ToNot(HaveOccurred())
 		Expect(reloaded.Auth.Mode).To(Equal("trusted-network"))
+	})
+
+	Describe("the write-back", func() {
+		var dir, cfgPath string
+
+		BeforeEach(func() {
+			dir = GinkgoT().TempDir()
+			cfgPath = filepath.Join(dir, "cfg.yaml")
+			Expect(os.WriteFile(
+				cfgPath, []byte(minimalYAML(GinkgoT().TempDir())), 0o600,
+			)).To(Succeed())
+			_, err := Load(cfgPath)
+			Expect(err).ToNot(HaveOccurred())
+		})
+
+		update := func() error {
+			return Update(context.Background(), func(c *Config) error {
+				c.Auth.Mode = "trusted-network"
+				return nil
+			})
+		}
+		expectWritten := func() {
+			GinkgoHelper()
+			Expect(os.ReadDir(dir)).To(HaveLen(1), "a staged file was left behind")
+			ResetForTest()
+			reloaded, err := Load(cfgPath)
+			Expect(err).ToNot(HaveOccurred())
+			Expect(reloaded.Auth.Mode).To(Equal("trusted-network"))
+		}
+
+		It("replaces the file with one staged beside it", func() {
+			before, err := os.Stat(cfgPath)
+			Expect(err).ToNot(HaveOccurred())
+
+			Expect(update()).To(Succeed())
+
+			after, err := os.Stat(cfgPath)
+			Expect(err).ToNot(HaveOccurred())
+			Expect(os.SameFile(before, after)).To(BeFalse(), "written in place")
+			expectWritten()
+		})
+
+		It("overwrites a file a rename cannot replace, as a bind mount is", func() {
+			DeferCleanup(
+				func(orig func(string, string) error) { renameConfig = orig },
+				renameConfig,
+			)
+			renameConfig = func(from, to string) error {
+				return &os.LinkError{
+					Op:  "rename",
+					Old: from,
+					New: to,
+					Err: syscall.EBUSY,
+				}
+			}
+			before, err := os.Stat(cfgPath)
+			Expect(err).ToNot(HaveOccurred())
+
+			Expect(update()).To(Succeed())
+
+			after, err := os.Stat(cfgPath)
+			Expect(err).ToNot(HaveOccurred())
+			Expect(os.SameFile(before, after)).To(BeTrue(), "not written in place")
+			expectWritten()
+		})
 	})
 
 	It("Update narrows a world-readable file it overwrites in place", func() {
