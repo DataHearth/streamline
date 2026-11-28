@@ -2358,6 +2358,14 @@ func resolveTorrentSource(
 		strings.HasPrefix(loc, "magnet:") {
 		return TorrentSource{Magnet: loc}, nil
 	}
+	// A rate limit or a server error is the indexer not answering, which is
+	// no strike against the release; any other status is its link being dead.
+	if resp.StatusCode == http.StatusTooManyRequests ||
+		resp.StatusCode >= http.StatusInternalServerError {
+		return TorrentSource{}, fmt.Errorf(
+			"%w: indexer returned status %d", ErrUnreachable, resp.StatusCode,
+		)
+	}
 	if resp.StatusCode != http.StatusOK {
 		return TorrentSource{}, fmt.Errorf(
 			"indexer returned status %d", resp.StatusCode,

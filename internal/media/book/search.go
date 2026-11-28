@@ -292,7 +292,7 @@ func (s *Service) grabBest(
 		otelx.RecordSpanError(span, err)
 		slog.WarnContext(ctx, "book missing-search: grab failed",
 			"book.id", b.ID, "book.kind", kind, "error", err)
-		if !searchwindow.TransportFailure(err) {
+		if !searchwindow.ReleaseBlameless(err) {
 			if e := s.db.IncrementBookSlotGrabFailures(ctx, b.ID, kind); e != nil {
 				slog.WarnContext(
 					ctx,

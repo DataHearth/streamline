@@ -43,13 +43,35 @@ func Current(ctx context.Context) (Window, error) {
 	}, nil
 }
 
-// TransportFailure reports whether err is the indexer or the download client
-// being unreachable, or the download disk being full, rather than anything
-// about the release. grab_failures is
-// a strike count against a release choice and only a successful grab resets
-// it, so counting a timeout would retire an item after a few flaky ticks.
-func TransportFailure(err error) bool {
-	return errors.Is(err, download.ErrUnreachable) ||
-		errors.Is(err, download.ErrNoSpace) ||
-		errors.Is(err, indexer.ErrUnreachable)
+// ReleaseBlameless reports whether a failed grab says nothing against the
+// release: the indexer or the download client did not answer, or answered
+// that it cannot take anything right now (credentials refused, an unexpected
+// or malformed answer, the engine at its torrent cap, a full disk), or the
+// title is already downloading or its torrent already in the client.
+//
+// grab_failures is a strike count against a *release choice*, and nothing
+// resets it but a successful grab — so counting one of these retires the item
+// permanently after max_grab_failures (3 by default) unlucky ticks. A flaky
+// Prowlarr or a mistyped client password would do exactly that to a library:
+// titles with clean, accepted releases stop being searched at all, since the
+// eligibility query gates on the same counter, leaving no symptom beyond a row
+// that sits "wanted" forever. Anything not named here is a strike, so a
+// release whose link is dead or whose torrent cannot be read is given up on.
+func ReleaseBlameless(err error) bool {
+	for _, blameless := range []error{
+		download.ErrUnreachable,
+		download.ErrUnauthorized,
+		download.ErrUnexpectedStatus,
+		download.ErrBadResponse,
+		download.ErrClientFull,
+		download.ErrNoSpace,
+		download.ErrAlreadyDownloading,
+		download.ErrTorrentAlreadyExists,
+		indexer.ErrUnreachable,
+	} {
+		if errors.Is(err, blameless) {
+			return true
+		}
+	}
+	return false
 }

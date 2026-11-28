@@ -16,6 +16,7 @@ import (
 	"github.com/datahearth/streamline/internal/indexer"
 	"github.com/datahearth/streamline/internal/library"
 	"github.com/datahearth/streamline/internal/library/roothealth"
+	"github.com/datahearth/streamline/internal/media/searchwindow"
 	"github.com/datahearth/streamline/internal/otelx"
 	"github.com/datahearth/streamline/internal/quality"
 	"github.com/datahearth/streamline/internal/quality/qualityctx"
@@ -192,7 +193,7 @@ func (s *FeedScanner) processItems(
 			if _, err := s.grabber.Grab(ctx, item, m.ID); err != nil {
 				slog.WarnContext(ctx, "feed-scan: grab failed",
 					"movie", m.Title, "error", err)
-				if !transportFailure(err) {
+				if !searchwindow.ReleaseBlameless(err) {
 					if bumpErr := s.store.IncrementMovieGrabFailures(
 						ctx,
 						m.ID,
@@ -265,7 +266,7 @@ func (s *FeedScanner) tryUpgrade(
 	if err != nil {
 		slog.WarnContext(ctx, "feed-scan: upgrade grab failed",
 			"movie", m.Title, "release", item.Title, "error", err)
-		if !transportFailure(err) {
+		if !searchwindow.ReleaseBlameless(err) {
 			if bumpErr := s.store.IncrementMovieGrabFailures(
 				ctx,
 				m.ID,

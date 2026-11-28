@@ -23,6 +23,7 @@ import (
 	"github.com/datahearth/streamline/internal/indexer"
 	"github.com/datahearth/streamline/internal/library"
 	"github.com/datahearth/streamline/internal/library/roothealth"
+	"github.com/datahearth/streamline/internal/media/searchwindow"
 	"github.com/datahearth/streamline/internal/otelx"
 	"github.com/datahearth/streamline/internal/quality"
 	"github.com/datahearth/streamline/internal/quality/qualityctx"
@@ -420,7 +421,7 @@ func (s *TVFeedScanner) grabUpgrade(
 	if err != nil {
 		slog.WarnContext(ctx, "tv feed-scan: upgrade grab failed",
 			"show", us.show.Title, "release", item.Title, "error", err)
-		if !transportFailure(err) {
+		if !searchwindow.ReleaseBlameless(err) {
 			if ierr := s.store.IncrementEpisodeGrabFailures(
 				ctx, selected[0].ID,
 			); ierr != nil {
@@ -474,7 +475,7 @@ func (s *TVFeedScanner) grabOne(
 		slog.WarnContext(ctx, "tv feed-scan: episode grab failed",
 			"show", show.Title, "episode.id", e.ID,
 			"release", item.Title, "error", err)
-		if !transportFailure(err) {
+		if !searchwindow.ReleaseBlameless(err) {
 			if ierr := s.store.IncrementEpisodeGrabFailures(ctx, e.ID); ierr != nil {
 				slog.WarnContext(
 					ctx,

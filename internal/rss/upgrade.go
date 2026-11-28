@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/datahearth/streamline/internal/db"
+	"github.com/datahearth/streamline/internal/media/searchwindow"
 
 	"github.com/datahearth/streamline/ent"
 	entbook "github.com/datahearth/streamline/ent/book"
@@ -95,7 +96,7 @@ func (s *FeedScanner) tryAlbumUpgrade(
 	if err := s.albums.GrabAlbumRelease(ctx, a.ID, item); err != nil {
 		slog.WarnContext(ctx, "feed-scan: album upgrade grab failed",
 			"album", a.Title, "release", item.Title, "error", err)
-		if !transportFailure(err) {
+		if !searchwindow.ReleaseBlameless(err) {
 			if bumpErr := s.store.IncrementAlbumGrabFailures(
 				ctx,
 				a.ID,
@@ -236,7 +237,7 @@ func (s *FeedScanner) tryBookUpgrade(
 	); err != nil {
 		slog.WarnContext(ctx, "feed-scan: book upgrade grab failed",
 			"book", b.Title, "kind", kind, "release", item.Title, "error", err)
-		if !transportFailure(err) {
+		if !searchwindow.ReleaseBlameless(err) {
 			if bumpErr := s.store.IncrementBookSlotGrabFailures(
 				ctx, b.ID, kind,
 			); bumpErr != nil {

@@ -2,6 +2,7 @@ package searchwindow
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math"
 	"time"
@@ -60,18 +61,40 @@ var _ = Describe("searchwindow", Label("unit"), func() {
 			Expect(w.NotSearchedSince).To(BeTemporally("~", time.Now(), time.Minute))
 		})
 	})
+})
 
-	Describe("TransportFailure", func() {
-		It("recognises an unreachable download client or indexer", func() {
-			Expect(TransportFailure(
-				fmt.Errorf("grab: %w", download.ErrUnreachable))).To(BeTrue())
-			Expect(TransportFailure(
-				fmt.Errorf("search: %w", indexer.ErrUnreachable))).To(BeTrue())
-		})
+var _ = Describe("ReleaseBlameless", Label("unit", "searchwindow"), func() {
+	DescribeTable(
+		"spares the title a strike for a failure that is not the release's",
+		func(err error) {
+			Expect(
+				ReleaseBlameless(
+					fmt.Errorf("grab %q: %w", "Dune", err),
+				),
+			).To(BeTrue())
+		},
+		Entry("the download client is unreachable", download.ErrUnreachable),
+		Entry("its credentials are refused", download.ErrUnauthorized),
+		Entry("it answers an unexpected status", download.ErrUnexpectedStatus),
+		Entry("it answers something unreadable", download.ErrBadResponse),
+		Entry("it holds its maximum number of torrents", download.ErrClientFull),
+		Entry("its disk is full", download.ErrNoSpace),
+		Entry("the title is already downloading", download.ErrAlreadyDownloading),
+		Entry(
+			"the torrent is already in the client",
+			download.ErrTorrentAlreadyExists,
+		),
+		Entry("the indexer is unreachable", indexer.ErrUnreachable),
+	)
 
-		It("does not treat a release-level failure as transport", func() {
-			Expect(TransportFailure(download.ErrNoWantedFiles)).To(BeFalse())
-			Expect(TransportFailure(nil)).To(BeFalse())
-		})
-	})
+	DescribeTable("counts a strike for a failure that is the release's",
+		func(err error) {
+			Expect(ReleaseBlameless(err)).To(BeFalse())
+		},
+		Entry("none of its files is wanted", download.ErrNoWantedFiles),
+		Entry("its link is not the indexer's", download.ErrUntrustedSource),
+		Entry("its name cannot be a download path", download.ErrUnsafeTorrentName),
+		Entry("the client refused it", download.ErrTorrentRefused),
+		Entry("its link is dead", errors.New("indexer returned status 404")),
+	)
 })

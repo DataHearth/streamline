@@ -370,7 +370,7 @@ func (s *Service) searchAlbum(ctx context.Context, a *ent.Album) (bool, error) {
 		otelx.RecordSpanError(span, err)
 		slog.WarnContext(ctx, "music search: grab failed",
 			"album.id", a.ID, "error", err)
-		if !searchwindow.TransportFailure(err) {
+		if !searchwindow.ReleaseBlameless(err) {
 			if e := s.db.IncrementAlbumGrabFailures(ctx, a.ID); e != nil {
 				slog.WarnContext(ctx, "music search: bump grab_failures failed",
 					"album.id", a.ID, "error", e)

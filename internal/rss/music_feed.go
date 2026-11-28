@@ -13,6 +13,7 @@ import (
 	"github.com/datahearth/streamline/internal/indexer"
 	"github.com/datahearth/streamline/internal/library"
 	"github.com/datahearth/streamline/internal/library/roothealth"
+	"github.com/datahearth/streamline/internal/media/searchwindow"
 )
 
 const (
@@ -161,7 +162,7 @@ func (s *FeedScanner) processMusicItems(
 		if err := s.albums.GrabAlbumRelease(ctx, a.ID, item); err != nil {
 			slog.WarnContext(ctx, "feed-scan: album grab failed",
 				"album", a.Title, "release", item.Title, "error", err)
-			if !transportFailure(err) {
+			if !searchwindow.ReleaseBlameless(err) {
 				if bumpErr := s.store.IncrementAlbumGrabFailures(
 					ctx, a.ID,
 				); bumpErr != nil {
