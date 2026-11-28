@@ -54,7 +54,8 @@ type Authenticator interface {
 // decided at request time (an extension mount that checks its own
 // credentials); nil means none.
 //
-// In "disabled" mode all requests pass through without auth.
+// In "disabled" mode a request with no credential is let through as an admin
+// with no account, under the same refusals as the trusted-network grant.
 // In "trusted-network" mode requests from trusted CIDRs are assigned the
 // configured role; others must authenticate. In "full" mode requests under
 // /api/v1/ must carry a valid Bearer token, X-API-Key header, or — for
