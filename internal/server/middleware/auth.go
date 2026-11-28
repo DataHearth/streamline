@@ -105,7 +105,13 @@ func NewAuth(
 			// the cross-site check and can read responses too — would drive the
 			// API outright. Refused requests fall through to ordinary
 			// authentication, so a real credential still works from anywhere.
-			if mode == "trusted-network" && isTrusted(r, trustedNets) &&
+			//
+			// A request that presents a credential is never given the grant:
+			// the grant is a role with no account behind it, and it would
+			// otherwise outrank the login of someone on the trusted network,
+			// who could then never act as themselves.
+			if mode == "trusted-network" && !presentsCredential(r) &&
+				isTrusted(r, trustedNets) &&
 				unrebindableHost(r.Host) &&
 				(safeMethod(r.Method) || !httputil.CrossSiteRequest(r)) {
 				ctx := auth.ContextWithClaims(r.Context(), &auth.Claims{
@@ -122,6 +128,17 @@ func NewAuth(
 			authenticateWeb(svc, next, w, r)
 		})
 	}
+}
+
+// presentsCredential reports whether the request carries something ordinary
+// authentication would judge: an API key, a bearer token or the session
+// cookie, valid or not.
+func presentsCredential(r *http.Request) bool {
+	if r.Header.Get("X-API-Key") != "" || extractBearer(r) != "" {
+		return true
+	}
+	_, err := r.Cookie(auth.SessionCookie)
+	return err == nil
 }
 
 func authenticateAPI(
@@ -377,8 +394,12 @@ func authenticateWeb(
 		redirectToLogin(w, r)
 		return
 	}
+	// A cookie that no longer signs anyone in is expired on the way out: kept,
+	// it would go on being presented, and on a trusted network a presented
+	// credential is judged in place of the network's grant.
 	claims, err := svc.ValidateToken(c.Value)
 	if err != nil {
+		auth.ClearSession(w, r)
 		redirectToLogin(w, r)
 		return
 	}
@@ -387,6 +408,7 @@ func authenticateWeb(
 			rejectUnavailable(r.Context(), w, err)
 			return
 		}
+		auth.ClearSession(w, r)
 		redirectToLogin(w, r)
 		return
 	}

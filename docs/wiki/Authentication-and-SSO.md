@@ -28,6 +28,8 @@ Every request authenticates. This is the only mode appropriate for anything reac
 
 Requests originating from a CIDR in `auth.trusted_networks` are **automatically granted `auth.trusted_role`** without credentials. Everything else authenticates normally.
 
+The grant is a role with no account behind it. The web UI shows it as *Trusted network*, and everything that belongs to an account (your sessions, API keys, password, requests, extension credentials, sending a book to your device) is refused to it. A request that presents a credential (a session cookie, a bearer token or an API key) is never given the grant: it is checked like anywhere else, so signing in from a trusted machine makes you yourself, and signing out brings the grant back. A cookie that no longer signs anyone in is expired on the spot.
+
 A write (anything but `GET`/`HEAD`/`OPTIONS`) that a browser marks as coming from another site gets no grant: otherwise any web page opened on a trusted machine could post to Streamline with `trusted_role`. It falls back to ordinary authentication, so a script with a real token still works.
 
 The grant also depends on the address you typed into the browser. It applies when you reach Streamline by IP address, `localhost`, a bare machine name (`http://nas:8080`), a name under `.lan`, `.local`, `.home.arpa`, `.internal`, `.localdomain` or `.localhost`, or the host in `STREAMLINE_PUBLIC_URL`. Any other domain name gets a login page instead. This blocks *DNS rebinding*, where a malicious site points its own domain at your server's LAN address to drive it from your browser. If you reach Streamline through a public domain, set `STREAMLINE_PUBLIC_URL` to it.

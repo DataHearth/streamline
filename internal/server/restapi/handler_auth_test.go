@@ -338,3 +338,25 @@ var _ = Describe("RotateJWTSecret", Label("unit", "server", "auth"), func() {
 		Entry("supplied by the environment", config.ErrEnvOwned),
 	)
 })
+
+var _ = Describe(
+	"AuthMe for the trusted-network principal",
+	Label("unit", "server", "auth"),
+	func() {
+		It("answers a principal with the granted role and no account", func() {
+			resp, err := New(Deps{}).AuthMe(
+				auth.ContextWithClaims(context.Background(), &auth.Claims{Role: roleAdmin}),
+				AuthMeRequestObject{},
+			)
+			Expect(err).NotTo(HaveOccurred())
+
+			// Through the encoder: an email the response type refuses fails there.
+			raw, err := json.Marshal(resp)
+			Expect(err).NotTo(HaveOccurred())
+			var u User
+			Expect(json.Unmarshal(raw, &u)).To(Succeed())
+			Expect(u.Id).To(BeZero())
+			Expect(string(u.Role)).To(Equal(roleAdmin))
+		})
+	},
+)

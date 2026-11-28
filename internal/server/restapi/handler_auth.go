@@ -16,10 +16,22 @@ func (s *Server) AuthMe(
 	_ AuthMeRequestObject,
 ) (AuthMeResponseObject, error) {
 	claims := auth.ClaimsFromContext(ctx)
-	if claims == nil || claims.UserID == 0 {
+	if claims == nil {
 		return AuthMe401JSONResponse{
 			Message: "unauthorized",
 		}, nil
+	}
+	// The trusted-network grant is a role with no account. It is answered as
+	// a principal of its own, id 0, so the SPA has someone to load for; the
+	// endpoints that act on an account still refuse it.
+	if claims.UserID == 0 {
+		name := "Trusted network"
+		return AuthMe200JSONResponse(User{
+			Email:       "trusted-network@streamline.local",
+			DisplayName: &name,
+			Role:        UserRole(claims.Role),
+			AuthMethod:  UserAuthMethodLocal,
+		}), nil
 	}
 	u, err := s.auth.GetUserByID(ctx, claims.UserID)
 	if err != nil {
