@@ -12,6 +12,7 @@ import (
 
 	"github.com/datahearth/streamline/ent"
 	"github.com/datahearth/streamline/ent/apikey"
+	entuser "github.com/datahearth/streamline/ent/user"
 	"github.com/datahearth/streamline/internal/auth"
 	"github.com/datahearth/streamline/internal/config"
 	"github.com/datahearth/streamline/internal/otelx"
@@ -93,11 +94,6 @@ func NewAuth(
 				return
 			}
 
-			if mode == "disabled" {
-				next.ServeHTTP(w, r)
-				return
-			}
-
 			// The grant rides on the client's address alone, which a browser on
 			// the trusted network carries into any page it visits: a cross-site
 			// form post would otherwise execute with trusted_role, and a
@@ -110,13 +106,18 @@ func NewAuth(
 			// the grant is a role with no account behind it, and it would
 			// otherwise outrank the login of someone on the trusted network,
 			// who could then never act as themselves.
-			if mode == "trusted-network" && !presentsCredential(r) &&
-				isTrusted(r, trustedNets) &&
+			//
+			// `disabled` is the same grant with every address trusted and the
+			// admin role: no login, and the same refusals, since a page opened
+			// in the developer's browser is as hostile there as anywhere.
+			granted, role := mode == "disabled", string(entuser.RoleAdmin)
+			if mode == "trusted-network" {
+				granted, role = isTrusted(r, trustedNets), trustedRole
+			}
+			if granted && !presentsCredential(r) &&
 				unrebindableHost(r.Host) &&
 				(safeMethod(r.Method) || !httputil.CrossSiteRequest(r)) {
-				ctx := auth.ContextWithClaims(r.Context(), &auth.Claims{
-					Role: trustedRole,
-				})
+				ctx := auth.ContextWithClaims(r.Context(), &auth.Claims{Role: role})
 				next.ServeHTTP(w, r.WithContext(ctx))
 				return
 			}

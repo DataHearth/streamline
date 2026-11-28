@@ -50,7 +50,7 @@ The client IP is the TCP peer's address unless that peer is one of the reverse p
 
 ### `disabled`
 
-No authentication whatsoever. Every request passes through unauthenticated.
+No login. Every request is let through as an admin with no account: the web UI shows *Trusted network*, as it does for a [`trusted-network`](#trusted-network) grant, and the same things are held back from it: what belongs to an account, a write another site sends through your browser, and a host name that could be rebound (reach it by IP address, `localhost` or a local name).
 
 Reasonable for local development. Never for anything else — this is not "auth handled by my proxy", it's *no identity at all*, so every request is anonymous and unattributable.
 

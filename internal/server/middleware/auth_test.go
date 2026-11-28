@@ -575,6 +575,42 @@ var _ = g.Describe("api credential throttling", g.Label("unit"), func() {
 	})
 })
 
+var _ = g.Describe("NewAuth with authentication disabled", g.Label("unit"), func() {
+	serve := func(req *http.Request) (int, *auth.Claims) {
+		g.GinkgoHelper()
+		configtest.Setup(map[string]any{"auth": map[string]any{"mode": "disabled"}})
+		var got *auth.Claims
+		h := NewAuth(mocks.NewMockAuthenticator(g.GinkgoT()), nil, nil, nil)(
+			http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+				got = auth.ClaimsFromContext(r.Context())
+			}),
+		)
+		rr := httptest.NewRecorder()
+		h.ServeHTTP(rr, req)
+		return rr.Code, got
+	}
+
+	// Without claims every /api/v1 operation is refused by the RBAC guard.
+	g.It("lets every request through as an admin with no account", func() {
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/movies", nil)
+		req.Host = "localhost:8080"
+
+		code, claims := serve(req)
+		Expect(code).To(Equal(http.StatusOK))
+		Expect(claims).To(HaveValue(Equal(auth.Claims{Role: "admin"})))
+	})
+
+	g.It("still refuses a write another site sends through the browser", func() {
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/movies", nil)
+		req.Host = "localhost:8080"
+		req.Header.Set("Sec-Fetch-Site", "cross-site")
+
+		code, claims := serve(req)
+		Expect(code).To(Equal(http.StatusUnauthorized))
+		Expect(claims).To(BeNil())
+	})
+})
+
 var _ = g.Describe("NewAuth in trusted-network mode", g.Label("unit"), func() {
 	const roleHeader = "X-Test-Role"
 
