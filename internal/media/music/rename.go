@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -90,25 +89,8 @@ func (r *Renamer) move(
 	root string,
 ) error {
 	defer library.LockAlbumFiles(op.AlbumID)()
-	if to, err := os.Lstat(op.To); err == nil {
-		from, ferr := os.Lstat(op.From)
-		if ferr != nil || !os.SameFile(from, to) {
-			return fmt.Errorf("rename %s: %w", op.To, library.ErrDestExists)
-		}
-	}
-	if err := library.MkdirLibraryDir(filepath.Dir(op.To)); err != nil {
-		return fmt.Errorf("mkdir %s: %w", filepath.Dir(op.To), err)
-	}
-	if err := os.Rename(op.From, op.To); err != nil {
-		return fmt.Errorf("rename %s -> %s: %w", op.From, op.To, err)
-	}
-	if err := r.db.UpdateMediaFilePath(ctx, op.MediaFileID, op.To); err != nil {
-		if back := os.Rename(op.To, op.From); back != nil {
-			slog.ErrorContext(ctx, "rename: restoring a moved file failed",
-				"media_file.id", op.MediaFileID, "from", op.To, "to", op.From,
-				"error", back)
-		}
-		return fmt.Errorf("update media_file %d: %w", op.MediaFileID, err)
+	if err := library.RenameTracked(ctx, op, r.db.UpdateMediaFilePath); err != nil {
+		return err
 	}
 	library.PruneEmptyDirs(ctx, filepath.Dir(op.From), root)
 	return nil

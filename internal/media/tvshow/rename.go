@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -86,24 +85,16 @@ func (r *RenameService) Apply(
 		)
 	}
 	for _, op := range plan.Operations {
-		if err := library.MkdirLibraryDir(filepath.Dir(op.To)); err != nil {
-			return library.RenamePlan{}, otelx.RecordSpanError(span,
-				fmt.Errorf("mkdir %s: %w", filepath.Dir(op.To), err))
-		}
-		if err := os.Rename(op.From, op.To); err != nil {
-			return library.RenamePlan{}, otelx.RecordSpanError(span,
-				fmt.Errorf("rename %s → %s: %w", op.From, op.To, err))
+		if err := library.RenameTracked(
+			ctx, op, r.db.UpdateMediaFilePath,
+		); err != nil {
+			return library.RenamePlan{}, otelx.RecordSpanError(span, err)
 		}
 		library.MoveSidecars(ctx, op.From, op.To)
-		// The move can empty the directory the file came from — a path that split
-		// a title into a directory at each colon leaves one behind per title on a
-		// re-rename pass. Prune before the DB write: the file is already at
-		// op.To, so a failure here must not abort the rename.
+		// The move can empty the directory the file came from: a path that
+		// split a title into a directory at each colon leaves one behind per
+		// title on a re-rename pass.
 		library.PruneEmptyDirs(ctx, filepath.Dir(op.From), rules.root)
-		if err := r.db.UpdateMediaFilePath(ctx, op.MediaFileID, op.To); err != nil {
-			return library.RenamePlan{}, otelx.RecordSpanError(span,
-				fmt.Errorf("update media_file %d: %w", op.MediaFileID, err))
-		}
 	}
 	if len(plan.Operations) > 0 {
 		if err := events.Record(
@@ -175,13 +166,16 @@ func (r *RenameService) buildPlan(
 					)
 					continue
 				}
-				plan.Operations = append(plan.Operations, library.RenameOperation{
+				if !plan.Add(library.RenameOperation{
 					MediaFileID: f.ID,
 					From:        f.Path,
 					To:          target,
 					EpisodeID:   ep.ID,
 					Season:      se.Number,
-				})
+				}) {
+					slog.WarnContext(ctx, "rename skipped: the target is taken",
+						"tvshow.id", seriesID, "path", f.Path, "target", target)
+				}
 			}
 		}
 	}
