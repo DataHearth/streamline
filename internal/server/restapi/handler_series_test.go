@@ -438,17 +438,30 @@ var _ = Describe("Handler: Series", Label("unit", "server", "series"), func() {
 			Expect(resp.StatusCode).To(Equal(http.StatusNoContent))
 		})
 
-		It("maps a service error to 404", func() {
+		It("answers 404 for an episode holding no file", func() {
 			app.tvshows.EXPECT().
 				DeleteEpisodeFile(mock.Anything, uint32(9),
 					tvshow.DeleteFileOptions{RemoveTorrent: false}).
-				Return(errors.New("episode 9 has no media file")).Once()
+				Return(tvshow.ErrMediaFileNotFound).Once()
 
 			req := app.req(http.MethodDelete,
 				"/api/v1/series/3/episodes/9/file", app.adminKey, nil)
 			resp := app.do(req)
 			defer resp.Body.Close()
 			Expect(resp.StatusCode).To(Equal(http.StatusNotFound))
+		})
+
+		It("answers 500, not 404, when the file could not be removed", func() {
+			app.tvshows.EXPECT().
+				DeleteEpisodeFile(mock.Anything, uint32(9),
+					tvshow.DeleteFileOptions{RemoveTorrent: false}).
+				Return(errors.New("remove /series/x.mkv: permission denied")).Once()
+
+			req := app.req(http.MethodDelete,
+				"/api/v1/series/3/episodes/9/file", app.adminKey, nil)
+			resp := app.do(req)
+			defer resp.Body.Close()
+			Expect(resp.StatusCode).To(Equal(http.StatusInternalServerError))
 		})
 	})
 

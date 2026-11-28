@@ -3,6 +3,7 @@ package movie
 import (
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
 	"sort"
 	"time"
@@ -819,8 +820,8 @@ var _ = Describe("MovieService unit", Label("unit", "movies"), func() {
 		}
 
 		It("refuses a file outside the library root and keeps its row", func() {
-			storeMock.FindMediaFileByID(mock.Anything, uint32(7)).
-				Return(&ent.MediaFile{ID: 7, Path: "/elsewhere/escaped.mkv"}, nil).
+			storeMock.ListMediaFilesByMovieID(mock.Anything, uint32(3)).
+				Return([]*ent.MediaFile{{ID: 7, Path: "/elsewhere/escaped.mkv"}}, nil).
 				Once()
 
 			err := svc.DeleteFile(ctx, 3, 7, DeleteFileOptions{})
@@ -830,8 +831,10 @@ var _ = Describe("MovieService unit", Label("unit", "movies"), func() {
 		It(
 			"deletes the file, reverts the movie, and removes the torrent when asked",
 			func() {
-				storeMock.FindMediaFileByID(mock.Anything, uint32(7)).
-					Return(&ent.MediaFile{ID: 7, Path: underMovieRoot("does-not-exist.mkv")}, nil).
+				storeMock.ListMediaFilesByMovieID(mock.Anything, uint32(3)).
+					Return([]*ent.MediaFile{
+						{ID: 7, Path: underMovieRoot("does-not-exist.mkv")},
+					}, nil).
 					Once()
 				storeMock.DeleteMediaFileAndRevertMovie(mock.Anything, uint32(7), uint32(3)).
 					Return(nil).
@@ -856,8 +859,10 @@ var _ = Describe("MovieService unit", Label("unit", "movies"), func() {
 		)
 
 		It("skips torrent removal when not requested", func() {
-			storeMock.FindMediaFileByID(mock.Anything, uint32(7)).
-				Return(&ent.MediaFile{ID: 7, Path: underMovieRoot("does-not-exist.mkv")}, nil).
+			storeMock.ListMediaFilesByMovieID(mock.Anything, uint32(3)).
+				Return([]*ent.MediaFile{
+					{ID: 7, Path: underMovieRoot("does-not-exist.mkv")},
+				}, nil).
 				Once()
 			storeMock.DeleteMediaFileAndRevertMovie(mock.Anything, uint32(7), uint32(3)).
 				Return(nil).
@@ -869,12 +874,24 @@ var _ = Describe("MovieService unit", Label("unit", "movies"), func() {
 			Eventually(refreshed).Should(BeClosed())
 		})
 
-		It("returns a not-found error when the media file is absent", func() {
-			storeMock.FindMediaFileByID(mock.Anything, uint32(9)).
-				Return(nil, &ent.NotFoundError{}).Once()
+		It("refuses a file id that is another title's and deletes nothing", func() {
+			storeMock.ListMediaFilesByMovieID(mock.Anything, uint32(3)).
+				Return([]*ent.MediaFile{{ID: 7, Path: underMovieRoot("own.mkv")}}, nil).
+				Once()
 
-			err := svc.DeleteFile(ctx, 3, 9, DeleteFileOptions{})
-			Expect(err).To(MatchError(ContainSubstring("not found")))
+			err := svc.DeleteFile(ctx, 3, 9, DeleteFileOptions{RemoveTorrent: true})
+			Expect(err).To(MatchError(ErrMediaFileNotFound))
+		})
+
+		It("keeps the row of a file that could not be removed", func() {
+			// A folder with something in it: os.Remove refuses it.
+			stuck := underMovieRoot("stuck.mkv")
+			Expect(os.MkdirAll(filepath.Join(stuck, "inside"), 0o750)).To(Succeed())
+			storeMock.ListMediaFilesByMovieID(mock.Anything, uint32(3)).
+				Return([]*ent.MediaFile{{ID: 7, Path: stuck}}, nil).
+				Once()
+
+			Expect(svc.DeleteFile(ctx, 3, 7, DeleteFileOptions{})).NotTo(Succeed())
 		})
 	})
 })

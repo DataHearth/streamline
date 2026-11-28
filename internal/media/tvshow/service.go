@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"slices"
 	"strings"
@@ -64,8 +65,10 @@ func init() {
 }
 
 var (
-	ErrNoQualityProfile  = errors.New("no quality profile configured")
-	ErrSeriesNotFound    = errors.New("series not found")
+	ErrNoQualityProfile = errors.New("no quality profile configured")
+	ErrSeriesNotFound   = errors.New("series not found")
+	// ErrMediaFileNotFound is an episode that holds no file.
+	ErrMediaFileNotFound = errors.New("media file not found")
 	ErrInvalidSeriesType = errors.New("invalid series type")
 	ErrInvalidTVDBID     = errors.New("tvdb id must be non-zero")
 	ErrSameTVDBID        = errors.New("series already points at that tvdb id")
@@ -739,19 +742,16 @@ func (s *Service) DeleteEpisodeFile(
 	mf, err := s.db.FindMediaFileByEpisodeID(ctx, episodeID)
 	if err != nil {
 		if ent.IsNotFound(err) {
-			return otelx.RecordSpanError(span,
-				fmt.Errorf("episode %d has no media file", episodeID))
+			return otelx.RecordSpanError(span, fmt.Errorf(
+				"episode %d has no media file: %w", episodeID, ErrMediaFileNotFound))
 		}
 		return otelx.RecordSpanError(span, fmt.Errorf("find media_file: %w", err))
 	}
 	root := config.Get().Library.SeriesPath
-	if err := library.RemoveTrackedFile(ctx, mf, root); err != nil {
-		// See movie.DeleteFile: a file outside the root is refused, row kept.
-		if errors.Is(err, library.ErrOutsideRoot) {
-			return otelx.RecordSpanError(span, err)
-		}
-		slog.WarnContext(ctx, "delete episode file from disk failed",
-			"path", mf.Path, "error", err)
+	// See movie.DeleteFile: only a file already gone lets the row go.
+	if err := library.RemoveTrackedFile(ctx, mf, root); err != nil &&
+		!errors.Is(err, fs.ErrNotExist) {
+		return otelx.RecordSpanError(span, err)
 	}
 	mediaserver.RefreshInBackground(ctx, s.ms, "series", root, mf.Path)
 	if err := s.db.DeleteMediaFileAndRevertEpisode(
