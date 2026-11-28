@@ -62,16 +62,22 @@ func BuildArgs(
 	// mp4 takes video and audio only. `-map 0` hands the muxer the source's
 	// subtitle and attachment streams too, and mp4 refuses SRT/ASS/PGS and font
 	// attachments outright — which is most mkv sources, so an mp4 target would
-	// fail on nearly everything it is pointed at. mkv holds all of it, so it keeps
-	// the whole file.
-	if pol.To.Container == "mp4" {
-		args = append(args, "-map", "0:v", "-map", "0:a")
+	// fail on nearly everything it is pointed at. mkv keeps the whole file, less
+	// what Matroska has no form for and its muxer refuses: an mp4's data
+	// streams (the timecode track, QuickTime chapter text) are left out, and
+	// its mov_text subtitles become SRT (subtitleArgs).
+	mkv := pol.To.Container != "mp4"
+	if mkv {
+		args = append(args, "-map", "0", "-map", "-0:d")
 	} else {
-		args = append(args, "-map", "0")
+		args = append(args, "-map", "0:v", "-map", "0:a")
 	}
 
 	if action == ActionRemux {
 		args = append(args, "-c", "copy")
+		if mkv {
+			args = append(args, subtitleArgs(info)...)
+		}
 		return append(args, out)
 	}
 
@@ -94,8 +100,27 @@ func BuildArgs(
 	}
 	if pol.To.Container == "mkv" {
 		args = append(args, "-c:s", "copy", "-c:t", "copy")
+		args = append(args, subtitleArgs(info)...)
 	}
 	return append(args, out)
+}
+
+// subtitleArgs overrides the copy of each subtitle stream Matroska cannot hold
+// as it is. mov_text is mp4's own text format: nearly every mp4 with subtitles
+// carries it, and copied into mkv it fails the mux of the whole file. It is
+// text, so SRT loses nothing but styling. The overrides follow the blanket
+// copy on the command line, where the later, more specific option wins.
+func subtitleArgs(info *ffmpeg.Info) []string {
+	if info == nil {
+		return nil
+	}
+	var args []string
+	for i, codec := range info.SubCodecs {
+		if codec == "mov_text" {
+			args = append(args, fmt.Sprintf("-c:s:%d", i), "srt")
+		}
+	}
+	return args
 }
 
 func swVideoArgs(to config.TranscodeTo) []string {

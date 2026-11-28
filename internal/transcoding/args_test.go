@@ -22,7 +22,7 @@ var _ = Describe("BuildArgs", Label("unit", "transcoding"), func() {
 		args := BuildArgs("/in.mkv", "/out.mkv", info, pol, ActionTranscode, nil)
 		Expect(args).To(Equal([]string{
 			"-hide_banner", "-nostats", "-progress", "pipe:1", "-y",
-			"-i", "/in.mkv", "-map", "0",
+			"-i", "/in.mkv", "-map", "0", "-map", "-0:d",
 			"-c:v", "libx265", "-crf", "22", "-preset", "medium",
 			"-c:a:0", "copy", "-c:a:1", "aac",
 			"-c:s", "copy", "-c:t", "copy",
@@ -36,10 +36,52 @@ var _ = Describe("BuildArgs", Label("unit", "transcoding"), func() {
 		args := BuildArgs("/in.mp4", "/out.mkv", info, pol, ActionRemux, nil)
 		Expect(args).To(Equal([]string{
 			"-hide_banner", "-nostats", "-progress", "pipe:1", "-y",
-			"-i", "/in.mp4", "-map", "0",
+			"-i", "/in.mp4", "-map", "0", "-map", "-0:d",
 			"-c", "copy",
 			"/out.mkv",
 		}))
+	})
+
+	// An mp4's own text subtitles: copied into mkv they fail the whole mux.
+	It("converts mov_text subtitles to SRT on the way into mkv, by stream", func() {
+		info := &ffmpeg.Info{
+			AudioCodecs: []string{"aac"},
+			SubCodecs: []string{
+				"subrip",
+				"mov_text",
+				"hdmv_pgs_subtitle",
+				"mov_text",
+			},
+		}
+		pol := config.TranscodePolicy{To: config.TranscodeTo{
+			Container: "mkv", VideoCodec: "hevc", AudioCodec: "aac",
+		}}
+
+		remux := BuildArgs("/in.mp4", "/out.mkv", info, pol, ActionRemux, nil)
+		Expect(remux[len(remux)-7:]).To(Equal([]string{
+			"-c", "copy", "-c:s:1", "srt", "-c:s:3", "srt", "/out.mkv",
+		}))
+
+		transcode := BuildArgs(
+			"/in.mp4",
+			"/out.mkv",
+			info,
+			pol,
+			ActionTranscode,
+			nil,
+		)
+		Expect(transcode[len(transcode)-9:]).To(Equal([]string{
+			"-c:s", "copy", "-c:t", "copy",
+			"-c:s:1", "srt", "-c:s:3", "srt", "/out.mkv",
+		}))
+	})
+
+	It("leaves an mp4 target's subtitles out altogether", func() {
+		info := &ffmpeg.Info{SubCodecs: []string{"mov_text"}}
+		pol := config.TranscodePolicy{To: config.TranscodeTo{Container: "mp4"}}
+
+		Expect(BuildArgs("/in.mp4", "/out.mp4", info, pol, ActionRemux, nil)).
+			NotTo(ContainElement("srt"))
 	})
 
 	It("omits -crf entirely at 0, leaving the encoder's default", func() {
@@ -176,7 +218,7 @@ var _ = Describe("BuildArgs", Label("unit", "transcoding"), func() {
 			Expect(args).To(Equal([]string{
 				"-hide_banner", "-nostats", "-progress", "pipe:1", "-y",
 				"-vaapi_device", "/dev/dri/renderD128",
-				"-i", "/in.mkv", "-map", "0",
+				"-i", "/in.mkv", "-map", "0", "-map", "-0:d",
 				"-vf", "format=nv12,hwupload", "-c:v", "hevc_vaapi",
 				"-rc_mode", "CQP", "-qp", "22", "-compression_level", "4",
 				"-c:a:0", "aac",
