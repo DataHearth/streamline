@@ -205,6 +205,32 @@ var _ = Describe("Scheduler", Label("unit", "scheduler"), func() {
 			Expect(h.ends[0].HasError).To(BeFalse())
 		})
 
+		// "panic" is no status the persisted state knows: reported as one, the
+		// run was dropped and the job kept showing its last success.
+		It("reports a run that panicked as an error, with an error", func() {
+			h := &fakeHook{}
+			s := New(WithStateHook(h))
+			s.Register("explodes", time.Hour, func(context.Context) error {
+				panic("nil map write")
+			})
+
+			ctx, cancel := context.WithCancel(context.Background())
+			done := make(chan struct{})
+			go func() { s.Start(ctx); close(done) }()
+
+			Eventually(
+				func() int { h.mu.Lock(); defer h.mu.Unlock(); return len(h.ends) },
+			).
+				WithTimeout(2 * time.Second).
+				Should(Equal(1))
+
+			cancel()
+			<-done
+
+			Expect(h.ends[0].Status).To(Equal("error"))
+			Expect(h.ends[0].HasError).To(BeTrue())
+		})
+
 		It("reports status=error and propagates the run error to OnEnd", func() {
 			h := &fakeHook{}
 			s := New(WithStateHook(h))

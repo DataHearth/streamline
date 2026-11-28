@@ -504,7 +504,14 @@ func (s *Scheduler) executeJob(ctx context.Context, job *registeredJob) {
 	jobDuration.Record(ctx, dur.Seconds(), attrs)
 	jobRuns.Add(ctx, 1, attrs)
 
+	// "panic" is the metric's word. To the hook a run that panicked is one
+	// that failed, with errJobPanicked as its error: the persisted state
+	// knows success, error and skipped, and a status it does not know would
+	// leave the job showing its last success.
 	if s.hook != nil {
+		if outcome == "panic" {
+			outcome = "error"
+		}
 		s.hook.OnEnd(ctx, job.name, end, outcome, runErr, dur)
 	}
 }
