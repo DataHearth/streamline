@@ -362,7 +362,7 @@ func (s *Service) commitAttach(
 	// failed transaction takes the winner's file back out of the library.
 	// Under the lock the second lists the row the first one wrote. It is the
 	// only lock this goroutine takes, and nothing below re-enters.
-	defer s.movieFiles.lock(f.ExistingMovieID)()
+	defer s.movieFiles.Lock(f.ExistingMovieID)()
 	existing, err := s.store.ListMediaFilesByMovieID(ctx, f.ExistingMovieID)
 	if err != nil {
 		return commitFail("list existing files", err, 0)
