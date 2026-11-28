@@ -36,7 +36,12 @@ var (
 	// wins when it is there. The season stays at two: every spelling of a
 	// season past 99 is a different problem, and widening it makes "S1E1"
 	// ambiguous with tokens this regex is not anchored against.
-	seasonEpRe   = regexp.MustCompile(`(?i)S(\d{2})E(\d{2,3})`)
+	//
+	// One separator may stand between the two halves: "Show S02 E05" and
+	// "Show.S02.E05" are single episodes, common on public trackers, and read
+	// without it they are a bare "S02", a season pack, grabbed as one and
+	// sized against the whole season.
+	seasonEpRe   = regexp.MustCompile(`(?i)S(\d{2})[ ._-]?E(\d{2,3})`)
 	resolutionRe = regexp.MustCompile(`(?i)\b(720p|1080p|2160p|4K)\b`)
 	sourceRe     = regexp.MustCompile(
 		`(?i)\b(BluRay|WEB-DL|WEBDL|WEBRip|HDTV|DVDRip|BDRip|BRRip|Remux|WEB)\b`,

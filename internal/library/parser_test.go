@@ -340,6 +340,32 @@ var _ = Describe("Filename Parser", Label("unit", "library"), func() {
 				Resolution: "1080p",
 			},
 		),
+		// Read without the separator these are a bare "S02": a season pack,
+		// grabbed as one and sized against the whole season.
+		Entry(
+			"a single episode written with a space between season and episode",
+			"Show S02 E05 1080p WEB x264-GRP",
+			ParseResult{
+				Title: "Show", Season: 2, Episode: 5,
+				Resolution: "1080p", Source: "WEB", Codec: "x264", Group: "GRP",
+			},
+		),
+		Entry(
+			"a single episode written with a dot between season and episode",
+			"Show.S02.E05.1080p.WEB.x264-GRP",
+			ParseResult{
+				Title: "Show", Season: 2, Episode: 5,
+				Resolution: "1080p", Source: "WEB", Codec: "x264", Group: "GRP",
+			},
+		),
+		Entry(
+			"a season pack whose next tag starts with E stays a pack",
+			"Show.S02.EXTENDED.1080p.WEB.x264-GRP",
+			ParseResult{
+				Title: "Show", Season: 2, SeasonPack: true,
+				Resolution: "1080p", Source: "WEB", Codec: "x264", Group: "GRP",
+			},
+		),
 		Entry(
 			"numeric title keeps its digits and takes the trailing year",
 			"1917 - 2019 ",
