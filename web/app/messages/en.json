@@ -221,6 +221,7 @@
 	"auth_oidc_failed": "Sign-in failed.",
 	"auth_oidc_link_not_allowed": "An account already uses this email address. Sign in with your password, then ask an administrator to enable account linking for this provider.",
 	"auth_oidc_no_invite": "An invite is required to register.",
+	"auth_oidc_password_only": "Single sign-on is turned off for this account. Sign in with your password.",
 	"auth_oidc_provider_error": "The identity provider returned an error.",
 	"auth_oidc_registration_disabled": "Registration is disabled.",
 	"auth_oidc_session_expired": "Sign-in session expired. Please try again.",

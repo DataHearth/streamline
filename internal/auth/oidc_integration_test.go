@@ -584,6 +584,25 @@ var _ = Describe("LoginOIDC end-to-end", Label("integration", "auth"), func() {
 		Expect(got.Role).To(Equal(entuser.RoleMember))
 	})
 
+	It("refuses a linked account an admin set to password only", func() {
+		u, err := dbClient.User.Create().
+			SetEmail("local@x.com").SetPasswordHash("h").
+			SetRole(entuser.RoleMember).SetAuthMethod(entuser.AuthMethodLocal).
+			Save(ctx)
+		Expect(err).ToNot(HaveOccurred())
+		_, err = dbClient.OIDCIdentity.Create().
+			SetProvider("kc").SetSubject("sub-local").SetEmail("local@x.com").
+			SetOwnerID(u.ID).Save(ctx)
+		Expect(err).ToNot(HaveOccurred())
+		config.ResetForTest()
+		loadOIDCRoleMapConfig(config.OIDCEmailLinkingDisabled)
+
+		_, tok, err := svc.LoginOIDC(ctx, "kc", "sub-local", "local@x.com", "L",
+			true, map[string]any{}, SessionMeta{})
+		Expect(err).To(MatchError(ErrOIDCPasswordOnly))
+		Expect(tok).To(BeEmpty())
+	})
+
 	// What turning allow_admin off does to an admin that is already linked,
 	// measured rather than asserted — the README states both halves and this is
 	// where they come from.

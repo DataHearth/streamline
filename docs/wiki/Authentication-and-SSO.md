@@ -111,6 +111,18 @@ Music and books follow the same split as movies and series: browsing is open to 
 > [!IMPORTANT]
 > Streamline refuses to delete or demote the **last remaining admin** — regardless of who's asking.
 
+### Sign-in method
+
+Each account carries a sign-in method an admin can change on the user's page (`auth_method` on `PATCH /users/{uid}`):
+
+| Method | Password | SSO |
+| --- | --- | --- |
+| *Local* | ✅ | ❌ refused with `oidc_password_only`, even for an identity already linked |
+| *OIDC* | ❌ refused like a wrong password, whatever password is stored | ✅ |
+| *Both* | ✅ | ✅ |
+
+An account created with a password starts as *Local* and becomes *Both* when a provider adopts it; one created by an SSO login starts as *OIDC*. Changing the method ends no session and revokes no API key: revoke those on the same page when the change follows a leaked password.
+
 ---
 
 ## Sessions
@@ -336,6 +348,7 @@ Callback failures redirect to `/login?error=<code>`:
 | `oidc_email_unverified` | IdP reported the email as unverified |
 | `oidc_registration_disabled` | New user, `registration_mode: disabled` |
 | `oidc_no_invite` | New user, `invite` mode, no matching invite, provider without `auto_provision` |
+| `oidc_password_only` | The account is linked to this provider, but an administrator set its sign-in method to *Local* |
 | `oidc_provider_error` | The IdP returned an error, the login failed on the server, or an account with that email exists that the provider's `email_linking` does not allow adopting. The log says which |
 
 ### Restart requirement

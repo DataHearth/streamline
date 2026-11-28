@@ -602,6 +602,9 @@ func (h *Handler) oidcCallback(w http.ResponseWriter, r *http.Request) {
 		case errors.Is(err, auth.ErrOIDCNoInvite):
 			clearAll()
 			oidcFail(w, r, "oidc_no_invite")
+		case errors.Is(err, auth.ErrOIDCPasswordOnly):
+			clearAll()
+			oidcFail(w, r, "oidc_password_only")
 		default:
 			slog.ErrorContext(
 				r.Context(),

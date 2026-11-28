@@ -450,7 +450,7 @@ An import scan's `kind` takes `movie`, `series`, `music` or `book`. `music` and 
 | `GET` `POST` | `/auth/invites` | List / create invites | 🔒 Admin |
 | `DELETE` | `/auth/invites/{id}` | Revoke an invite | 🔒 Admin |
 | `GET` `POST` | `/users` | List (`?q=`, `?role=`, `?sort=name\|role\|auth\|created`, `?order=`, `?limit=` 1–100, default 25, `?offset=`) / create users | 🔒 Admin |
-| `GET` `PATCH` `DELETE` | `/users/{uid}` | Fetch / update / delete a user; a `PATCH` may send any subset of `email`, `role`, `display_name` and `auth_method`. `409` with `code: email_exists` for a taken address, `last_admin` for demoting or deleting the last admin, `self_delete_forbidden` for deleting yourself | 🔒 Admin |
+| `GET` `PATCH` `DELETE` | `/users/{uid}` | Fetch / update / delete a user; a `PATCH` may send any subset of `email`, `role`, `display_name` and `auth_method`. `auth_method` (`local` \| `oidc` \| `both`) decides which [sign-in method](Authentication-and-SSO#sign-in-method) the account accepts. `409` with `code: email_exists` for a taken address, `last_admin` for demoting or deleting the last admin, `self_delete_forbidden` for deleting yourself | 🔒 Admin |
 | `POST` | `/users/{uid}/password-reset` · `/unlock` | Reset a password or clear a lockout | 🔒 Admin |
 | `DELETE` | `/users/{uid}/api-keys/{kid}` · `/sessions/{sid}` | Revoke another user's key or session | 🔒 Admin |
 

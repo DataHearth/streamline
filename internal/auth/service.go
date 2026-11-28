@@ -540,7 +540,14 @@ func (s *auth) Login(
 		return "", otelx.RecordSpanError(span, ErrAccountLockedT{LockedUntil: until})
 	}
 
-	if err := comparePassword(ctx, u.PasswordHash, password); err != nil {
+	// An account an admin set to single sign-on only keeps its stored hash,
+	// and its password is tried against nothing: the same failure, at the
+	// same cost, as an account that never had one.
+	hash := u.PasswordHash
+	if u.AuthMethod == user.AuthMethodOidc {
+		hash = ""
+	}
+	if err := comparePassword(ctx, hash, password); err != nil {
 		next, locked, until, txErr := s.applyFailedAttempt(ctx, u.ID, now)
 		if txErr != nil {
 			outcome = "invalid_credentials"
