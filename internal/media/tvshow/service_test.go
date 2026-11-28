@@ -1099,6 +1099,50 @@ var _ = Describe("TVShow service", Label("unit", "series"), func() {
 		})
 
 		It(
+			"puts the files back and keeps the old id when the episode tree cannot be replaced",
+			func() {
+				storeMk.FindTVShowByID(mock.Anything, uint32(5)).
+					Return(&ent.TVShow{ID: 5, TvdbID: 111, Title: "Wrong Show"}, nil).
+					Once()
+				storeMk.FindTVShowByTVDBID(mock.Anything, uint32(999)).
+					Return(nil, nil).Once()
+				metaMk.GetSeries(mock.Anything, uint32(999)).
+					Return(newShow(), nil).
+					Once()
+				metaMk.GetSeriesCredits(mock.Anything, uint32(999)).
+					Return(nil, nil).
+					Once()
+				storeMk.UpdateTVShowMetadata(mock.Anything, uint32(5),
+					mock.AnythingOfType("db.UpdateTVShowMetadataParams")).
+					Return(nil).Once()
+				storeMk.UpdateTVShow(mock.Anything, uint32(5),
+					mock.AnythingOfType("db.UpdateTVShowParams")).
+					Return(&ent.TVShow{ID: 5}, nil).Once()
+				storeMk.DetachEpisodeMediaFiles(mock.Anything, uint32(5)).
+					Return([]*ent.MediaFile{
+						{
+							ID:   1,
+							Path: "/tv/Wrong/S01E01.mkv",
+							Edges: ent.MediaFileEdges{
+								Episode: &ent.Episode{ID: 11, Number: 1},
+							},
+						},
+					}, nil).Once()
+				storeMk.ReconcileEpisodes(mock.Anything, uint32(5),
+					mock.AnythingOfType("[]db.SeasonSeed"), false).
+					Return(nil, errors.New("database is locked")).Once()
+				// Back on the episode it came off. No SetTVShowTVDBID: the series
+				// still answers to 111, so the same re-identify can be asked again.
+				storeMk.AttachMediaFileToEpisode(mock.Anything, uint32(1), uint32(11)).
+					Return(nil).
+					Once()
+
+				_, _, err := svc.Reidentify(ctx, 5, 999)
+				Expect(err).To(MatchError(ContainSubstring("database is locked")))
+			},
+		)
+
+		It(
 			"detaches files before reconciling, then re-attaches them by S/E",
 			func() {
 				storeMk.FindTVShowByID(mock.Anything, uint32(5)).

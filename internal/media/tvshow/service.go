@@ -1151,16 +1151,12 @@ func (s *Service) Reidentify(
 			fmt.Errorf("tvdb get series: %w", err))
 	}
 
-	detached, err := s.db.DetachEpisodeMediaFiles(ctx, id)
-	if err != nil {
-		return nil, nil, otelx.RecordSpanError(span, err)
-	}
-	span.SetAttributes(attribute.Int("files.detached", len(detached)))
-
-	if err := s.db.SetTVShowTVDBID(ctx, id, tvdbID); err != nil {
-		return nil, nil, otelx.RecordSpanError(span, err)
-	}
+	// The cast is the last thing asked of the network. From here on a caller
+	// that hangs up cannot stop the sequence half-way: every file of the
+	// series is off its episode between the detach and the reattach below.
 	cast := s.seriesCast(ctx, tvdbID)
+	ctx = context.WithoutCancel(ctx)
+
 	if err := s.db.UpdateTVShowMetadata(ctx, id, db.UpdateTVShowMetadataParams{
 		Title:         d.Title,
 		OriginalTitle: d.OriginalTitle,
@@ -1180,7 +1176,6 @@ func (s *Service) Reidentify(
 	}); err != nil {
 		return nil, nil, otelx.RecordSpanError(span, err)
 	}
-	s.enrichPeople(ctx, id)
 	// A metadata refresh deliberately preserves `type` because an operator may
 	// have corrected it. Re-identify is the exception: this is a different show,
 	// so the correction was about the old one and re-inferring is right.
@@ -1190,15 +1185,31 @@ func (s *Service) Reidentify(
 	}); err != nil {
 		return nil, nil, otelx.RecordSpanError(span, err)
 	}
-	if _, err := s.db.ReconcileEpisodes(ctx, id, seedSeasons(d), false); err != nil {
-		return nil, nil, otelx.RecordSpanError(span, err)
-	}
 
-	unmatched, err := s.reattachFiles(ctx, id, detached)
+	// The files come off their episodes only for the time the episode tree is
+	// replaced, and a failure in between puts them back on the episodes that
+	// are still there. The TVDB id is written last: until it is, the series
+	// still answers to its old one and the same re-identify can be asked
+	// again, which a series already carrying the new id refuses.
+	detached, err := s.db.DetachEpisodeMediaFiles(ctx, id)
 	if err != nil {
 		return nil, nil, otelx.RecordSpanError(span, err)
 	}
+	span.SetAttributes(attribute.Int("files.detached", len(detached)))
+	if _, err := s.db.ReconcileEpisodes(ctx, id, seedSeasons(d), false); err != nil {
+		s.restoreFiles(ctx, detached)
+		return nil, nil, otelx.RecordSpanError(span, err)
+	}
+	unmatched, err := s.reattachFiles(ctx, id, detached)
+	if err != nil {
+		s.restoreFiles(ctx, detached)
+		return nil, nil, otelx.RecordSpanError(span, err)
+	}
 	span.SetAttributes(attribute.Int("files.unmatched", len(unmatched)))
+	if err := s.db.SetTVShowTVDBID(ctx, id, tvdbID); err != nil {
+		return nil, nil, otelx.RecordSpanError(span, err)
+	}
+	s.enrichPeople(ctx, id)
 
 	if err := s.db.SetTVShowRefreshedAt(ctx, id, time.Now()); err != nil {
 		return nil, nil, otelx.RecordSpanError(span, err)
@@ -1245,6 +1256,32 @@ func (s *Service) Reidentify(
 		return nil, nil, otelx.RecordSpanError(span, err)
 	}
 	return refreshed, unmatched, nil
+}
+
+// restoreFiles puts detached files back on the episodes they came off, for a
+// re-identify that failed with them detached. An episode the failed pass had
+// already replaced takes nothing back; its file keeps its row and its place
+// on disk, and the retry picks the rest up.
+func (s *Service) restoreFiles(ctx context.Context, detached []*ent.MediaFile) {
+	for _, mf := range detached {
+		if mf.Edges.Episode == nil {
+			continue
+		}
+		if err := s.db.AttachMediaFileToEpisode(
+			ctx, mf.ID, mf.Edges.Episode.ID,
+		); err != nil {
+			slog.WarnContext(
+				ctx,
+				"re-identify: could not put a file back on its episode",
+				"media_file.id",
+				mf.ID,
+				"episode.id",
+				mf.Edges.Episode.ID,
+				"error",
+				err,
+			)
+		}
+	}
 }
 
 // reattachFiles re-points each detached file at the new show's episode with the
