@@ -1,5 +1,6 @@
 import type { StatusKind } from "@components/shared/StatusPill.svelte";
 import { albumPosterUrl, bookPosterUrl, moviePosterUrl, tvPosterUrl } from "./posters";
+import { dayOf, parseDay } from "./dates";
 import { releaseTypeLabel } from "./music-books";
 import type {
 	EpisodeStatus,
@@ -70,9 +71,10 @@ const clock = new Intl.DateTimeFormat(getLocale(), {
 });
 
 // A date-only air date formats as 00:00, which reads as "airs at midnight"
-// rather than "we don't know". Only emit a time when the payload carries one.
+// rather than "we don't know". Only emit a time when the payload carries one:
+// a day comes as UTC midnight, which is not one (dates.ts, dayOf).
 function airTime(iso: string): string | undefined {
-	if (!/T\d{2}:\d{2}/.test(iso)) return undefined;
+	if (dayOf(iso)) return undefined;
 	const d = new Date(iso);
 	return Number.isNaN(d.getTime()) ? undefined : clock.format(d);
 }
@@ -88,7 +90,7 @@ export function toCalendarEvents(movies: UpcomingMovie[]): CalendarEvent[] {
 				: i18n.calendar_digital_release(),
 		poster: moviePosterUrl({ id: m.id }),
 		href: `/movies/${m.id}`,
-		date: new Date(m.digital_release_date),
+		date: new Date(parseDay(m.digital_release_date)),
 		status: "wanted",
 	}));
 }
@@ -109,16 +111,9 @@ export function episodesToCalendarEvents(
 		detail: e.title,
 		poster: tvPosterUrl(e.series_id),
 		href: `/series/${e.series_id}`,
-		date: new Date(e.air_date),
+		date: new Date(parseDay(e.air_date)),
 		status: e.status,
 	}));
-}
-
-// MusicBrainz and Hardcover date most releases to the day, so these carry no
-// time; parseDay keeps a bare day on the local calendar rather than UTC.
-function parseDay(iso: string): Date {
-	const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
-	return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : new Date(iso);
 }
 
 export function albumsToCalendarEvents(albums: UpcomingAlbum[]): CalendarEvent[] {
@@ -131,7 +126,7 @@ export function albumsToCalendarEvents(albums: UpcomingAlbum[]): CalendarEvent[]
 		poster: albumPosterUrl(a.id),
 		square: true,
 		href: `/music/${a.artist_id}?release=${a.id}`,
-		date: parseDay(a.release_date),
+		date: new Date(parseDay(a.release_date)),
 		status: a.status,
 	}));
 }
@@ -149,7 +144,7 @@ export function booksToCalendarEvents(books: UpcomingBook[]): CalendarEvent[] {
 			: b.series_title,
 		poster: bookPosterUrl(b.id),
 		href: b.series_id ? `/books/series/${b.series_id}` : `/books/${b.id}`,
-		date: parseDay(b.release_date),
+		date: new Date(parseDay(b.release_date)),
 		status: b.status,
 	}));
 }
@@ -300,22 +295,26 @@ export function gridRange(
 	weekStartsOn: 0 | 1,
 ): { from: string; to: string } {
 	const start = gridStartDate(year, month0, weekStartsOn);
-	const from = new Date(start.getFullYear(), start.getMonth(), start.getDate());
-	const to = new Date(
-		start.getFullYear(),
-		start.getMonth(),
-		start.getDate() + 42,
-	);
-	return { from: from.toISOString(), to: to.toISOString() };
+	return {
+		from: utcDay(start, 0),
+		to: utcDay(start, 42),
+	};
 }
 
-// The rolling window behind the agenda. `from` is now rather than midnight, so
-// the list is forward-only by construction: an episode that aired this morning
-// is already history, and history is the Activity page's job.
+// utcDay is UTC midnight of d's local calendar day, `add` days on. A release
+// dated to the day is stored as UTC midnight of that day, so a window is given
+// in the same terms: bounded by the viewer's local midnight instead, it would
+// lose its first day's releases west of UTC and gain the day before east of it.
+function utcDay(d: Date, add: number): string {
+	return new Date(
+		Date.UTC(d.getFullYear(), d.getMonth(), d.getDate() + add),
+	).toISOString();
+}
+
+// The rolling window behind the agenda and the dashboard's upcoming panel. It
+// starts with today, not with now: a release dated today is out all day, and
+// one whose time has passed is still today's.
 export function next30Range(): { from: string; to: string } {
-	const now = new Date();
-	return {
-		from: now.toISOString(),
-		to: new Date(now.getTime() + 30 * 86_400_000).toISOString(),
-	};
+	const today = new Date();
+	return { from: utcDay(today, 0), to: utcDay(today, 30) };
 }
