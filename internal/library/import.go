@@ -536,7 +536,7 @@ func transferFile(src, dst, mode string) error {
 	case "move":
 		return moveFile(src, dst)
 	case "copy":
-		return copyFile(src, dst)
+		return copyFile(src, dst, false)
 	default:
 		return fmt.Errorf("unknown import mode: %s", mode)
 	}
@@ -578,10 +578,8 @@ var ErrSourceNotRemovable = errors.New(
 
 // moveFile relocates src to dst. os.Rename does it in a single metadata op
 // when both sides share a filesystem; EXDEV means they don't, and the only way
-// across is a full copy. That copy is staged beside dst and renamed into place
-// once it is complete and synced, so dst is either what it was before the call
-// or whole: no truncated media file ever sits at a path the library considers
-// valid. The source is removed last, and only after the copy landed.
+// across is a full copy (copyFile). The source is removed last, and only after
+// the copy landed.
 func moveFile(src, dst string) error {
 	err := renameFile(src, dst)
 	if err == nil || !errors.Is(err, syscall.EXDEV) {
@@ -592,7 +590,7 @@ func moveFile(src, dst string) error {
 	if err := checkSourceRemovable(src); err != nil {
 		return err
 	}
-	if err := copyFileStaged(src, dst); err != nil {
+	if err := copyFile(src, dst, true); err != nil {
 		return err
 	}
 	if err := removeFile(src); err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -626,8 +624,8 @@ func checkSourceRemovable(src string) error {
 	return nil
 }
 
-// stagingPath names the temporary file a cross-filesystem move writes before
-// renaming it to dst. It lives in dst's directory so that rename stays on one
+// stagingPath names the temporary file copyFile writes before renaming it to
+// dst. It lives in dst's directory so that rename stays on one
 // filesystem, is dot-prefixed with a non-media extension so no scan or media
 // server takes it for a title, and is derived from dst so a copy orphaned by a
 // crash is overwritten by the retry and never piles up. The base name is
@@ -642,68 +640,15 @@ func stagingPath(dst string) string {
 	)
 }
 
-// copyFileStaged copies src to dst through stagingPath(dst). Sync and Close
-// errors count: a full disk or a network mount can report a lost write only
-// there, and the caller deletes the source on success. On any error the staged
-// file is removed and dst is untouched.
-func copyFileStaged(src, dst string) error {
-	//nolint:gosec // same operator-scoped paths as copyFile
-	in, err := os.Open(src)
-	if err != nil {
-		return err
-	}
-	defer in.Close()
-	info, err := in.Stat()
-	if err != nil {
-		return err
-	}
-
-	tmp := stagingPath(dst)
-	// A staged file left by a crashed run goes first. Opening it again would
-	// keep its mode, and one copied from a read-only source refuses the write.
-	if err := os.Remove(tmp); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("remove stale partial copy: %w", err)
-	}
-	// A rename keeps the file's mode, so the copy standing in for one does too.
-	//nolint:gosec // see above; tmp is a sibling of dst
-	out, err := os.OpenFile(
-		tmp,
-		os.O_WRONLY|os.O_CREATE|os.O_EXCL,
-		info.Mode().Perm(),
-	)
-	if err != nil {
-		return err
-	}
-	if err := writeStaged(out, in, tmp, dst); err != nil {
-		if rmErr := os.Remove(
-			tmp,
-		); rmErr != nil &&
-			!errors.Is(rmErr, fs.ErrNotExist) {
-			return errors.Join(err, fmt.Errorf("remove partial copy: %w", rmErr))
-		}
-		return err
-	}
-	return nil
-}
-
-// writeStaged fills the staged file, makes it durable, closes it and renames
-// it to dst. It always closes out.
-func writeStaged(out *os.File, in io.Reader, tmp, dst string) error {
-	if _, err := copyBytes(out, in); err != nil {
-		_ = out.Close()
-		return err
-	}
-	if err := out.Sync(); err != nil {
-		_ = out.Close()
-		return err
-	}
-	if err := out.Close(); err != nil {
-		return err
-	}
-	return os.Rename(tmp, dst)
-}
-
-func copyFile(src, dst string) error {
+// copyFile copies src to dst through stagingPath(dst), renamed into place once
+// it is complete and synced: dst is either what it was before the call or
+// whole, never a truncated file at a path the library considers valid, and a
+// file already at dst (a replaced ebook, a hardlink a torrent still seeds) is
+// swapped, never written into. Sync and Close errors count: a full disk or a
+// network mount can report a lost write only there, and a move deletes the
+// source on success. keepMode gives the copy the source's mode, as the rename
+// it stands in for would; a plain copy is a new file with the default one.
+func copyFile(src, dst string, keepMode bool) error {
 	//nolint:gosec // every caller hands it operator-scoped paths: placeFile
 	// renders dst through SanitizePath plus the ErrUnsafePath root check, and
 	// pathmigrate rewrites stored DB paths against operator-configured roots
@@ -712,14 +657,38 @@ func copyFile(src, dst string) error {
 		return err
 	}
 	defer in.Close()
+	perm := fs.FileMode(0o666)
+	if keepMode {
+		info, err := in.Stat()
+		if err != nil {
+			return err
+		}
+		perm = info.Mode().Perm()
+	}
 
-	//nolint:gosec // see above: both callers constrain dst to operator roots
-	out, err := os.Create(dst)
+	tmp := stagingPath(dst)
+	// A staged file left by a crashed run goes first. Opening it again would
+	// keep its mode, and one copied from a read-only source refuses the write.
+	if err := os.Remove(tmp); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("remove stale partial copy: %w", err)
+	}
+	//nolint:gosec // see above; tmp is a sibling of dst
+	out, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, perm)
 	if err != nil {
 		return err
 	}
-	defer out.Close()
-
-	_, err = io.Copy(out, in)
+	_, err = copyBytes(out, in)
+	if err == nil {
+		err = out.Sync()
+	}
+	if closeErr := out.Close(); err == nil {
+		err = closeErr
+	}
+	if err == nil {
+		err = os.Rename(tmp, dst)
+	}
+	if err != nil {
+		_ = os.Remove(tmp)
+	}
 	return err
 }

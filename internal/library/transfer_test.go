@@ -168,6 +168,32 @@ var _ = Describe("moving across filesystems", Label("unit", "library"), func() {
 		Expect(entries()).To(ConsistOf("dst.mkv"))
 	})
 
+	It("leaves nothing at the destination when a copy import fails", func() {
+		copyBytes = func(w io.Writer, _ io.Reader) (int64, error) {
+			n, _ := w.Write([]byte("by"))
+			return int64(n), errors.New("no space left on device")
+		}
+
+		Expect(transferFile(src, dst, "copy")).
+			To(MatchError(ContainSubstring("no space left on device")))
+
+		Expect(entries()).To(BeEmpty())
+	})
+
+	It("swaps a file already at a copy's destination, never writes into it", func() {
+		// What a replaced ebook is: the old file, here one a torrent still
+		// seeds through a hardlink.
+		seeded := filepath.Join(tmp, "seeded.mkv")
+		Expect(os.WriteFile(dst, []byte("previous"), 0o600)).To(Succeed())
+		Expect(os.Link(dst, seeded)).To(Succeed())
+
+		Expect(transferFile(src, dst, "copy")).To(Succeed())
+
+		Expect(os.ReadFile(dst)).To(Equal([]byte("bytes")))
+		Expect(os.ReadFile(seeded)).To(Equal([]byte("previous")))
+		Expect(entries()).To(ConsistOf("dst.mkv"))
+	})
+
 	It("overwrites a staged copy a crashed run left behind", func() {
 		// Read-only, as the staged copy of a 0444 source is: reopening it for
 		// writing is refused to everyone but root.
