@@ -601,9 +601,8 @@ func (s *Server) removeOldTorrent(ctx context.Context, pending *ent.DownloadReco
 	if err != nil {
 		return // ent.NotFound or transient: nothing to remove
 	}
-	// ponytail: the latest hash-carrying record is usually the pending proposal
-	// itself; act only on a distinct, still-tracked older torrent. Upgrade
-	// path: a status=completed-scoped "previous torrent" query.
+	// Both lookups answer a completed import, so never the proposal itself.
+	// The hash check is for a proposal of the very torrent that was imported.
 	if old.TorrentHash == "" ||
 		old.TorrentHash == pending.TorrentHash ||
 		old.DownloadClientName == "" {

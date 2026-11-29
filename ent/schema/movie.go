@@ -57,8 +57,7 @@ func (Movie) Fields() []ent.Field {
 
 func (Movie) Edges() []ent.Edge {
 	return []ent.Edge{
-		edge.To("download_records", DownloadRecord.Type).
-			Annotations(entsql.OnDelete(entsql.Cascade)),
+		edge.To("download_records", DownloadRecord.Type),
 		edge.To("media_files", MediaFile.Type).
 			Annotations(entsql.OnDelete(entsql.Cascade)),
 		edge.To("events", MediaEvent.Type).

@@ -62,8 +62,7 @@ func (Artist) Edges() []ent.Edge {
 			Annotations(entsql.OnDelete(entsql.Cascade)),
 		edge.To("members", ArtistMember.Type).
 			Annotations(entsql.OnDelete(entsql.Cascade)),
-		edge.To("download_records", DownloadRecord.Type).
-			Annotations(entsql.OnDelete(entsql.Cascade)),
+		edge.To("download_records", DownloadRecord.Type),
 		edge.To("events", MediaEvent.Type).
 			Annotations(entsql.OnDelete(entsql.Cascade)),
 		edge.To("metadata_changes", MetadataChange.Type).

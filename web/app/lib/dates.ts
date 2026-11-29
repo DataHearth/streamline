@@ -28,6 +28,8 @@ const weekday = new Intl.DateTimeFormat(locale, { weekday: "short" });
 
 export function formatDateTime(iso: string | null | undefined): string {
 	if (!iso) return "";
+	// A day has no time of day to show: see parseDay.
+	if (dayOf(iso)) return formatDate(iso);
 	return dtf.format(new Date(iso));
 }
 
@@ -41,12 +43,25 @@ export function formatDateShort(iso: string | null | undefined): string {
 	return dateShort.format(new Date(t));
 }
 
-// A date-only string is a wall-clock fact, not an instant: `Date.parse` reads
-// "2022-08-08" as UTC midnight, which then formats as the day before for every
-// viewer west of UTC. Ten characters means a day, so it is parsed as local
-// midnight; anything longer carries its own time and zone.
-function parseDay(iso: string): number {
-	return Date.parse(iso.length === 10 ? `${iso}T00:00:00` : iso);
+// A day with no time of day is a wall-clock fact, not an instant. It arrives
+// two ways: as ten characters ("2022-08-08"), or as exactly UTC midnight
+// ("2022-08-08T00:00:00Z"), which is how the API sends an air or release date
+// its provider gave as a day. Read as an instant, either formats as the day
+// before for every viewer west of UTC, and the second one shows a time of day
+// nobody announced (01:00 in Paris, 20:00 the evening before in New York).
+const UTC_MIDNIGHT = /^(\d{4}-\d{2}-\d{2})T00:00:00(?:\.0+)?Z$/;
+
+// dayOf returns the "YYYY-MM-DD" of a value that is a day, undefined for one
+// that carries a real time.
+export function dayOf(iso: string): string | undefined {
+	return iso.length === 10 ? iso : UTC_MIDNIGHT.exec(iso)?.[1];
+}
+
+// parseDay reads a day as local midnight of that day, and anything else as the
+// instant it is.
+export function parseDay(iso: string): number {
+	const day = dayOf(iso);
+	return Date.parse(day ? `${day}T00:00:00` : iso);
 }
 
 // A day, with its year, and no time of day — for dates that are facts about the
@@ -100,8 +115,14 @@ function span(abs: number): string {
 
 export function formatRelative(iso: string | null | undefined): string {
 	if (!iso) return "";
-	const diffMs = new Date(iso).getTime() - Date.now();
+	const diffMs = parseDay(iso) - Date.now();
 	const abs = Math.abs(diffMs);
+	// A day is counted in calendar days: "in 10 hours" for tomorrow's episode
+	// would be measuring to a midnight nobody announced.
+	if (dayOf(iso) && abs < MONTH) {
+		const today = new Date().setHours(0, 0, 0, 0);
+		return rtf.format(Math.round((parseDay(iso) - today) / DAY), "day");
+	}
 	if (abs < HR) return rtf.format(Math.round(diffMs / MIN), "minute");
 	if (abs < DAY) return rtf.format(Math.round(diffMs / HR), "hour");
 	if (abs < MONTH) return rtf.format(Math.round(diffMs / DAY), "day");

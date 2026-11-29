@@ -9,6 +9,7 @@ import (
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	"github.com/stretchr/testify/mock"
 
 	"github.com/datahearth/streamline/ent"
 	"github.com/datahearth/streamline/internal/db"
@@ -108,8 +109,10 @@ type fixture struct {
 	posters *fakePosters
 	idx     *idxmocks.MockManager
 	dl      *dlmocks.MockDownloader
-	svc     *Service
-	dir     string
+	// torrents is what a delete handed to RemoveTitleTorrents.
+	torrents []db.TorrentRef
+	svc      *Service
+	dir      string
 }
 
 func bookConfig() map[string]any {
@@ -169,6 +172,20 @@ func newFixture() *fixture {
 	f.posters = &fakePosters{}
 	f.idx = idxmocks.NewMockManager(GinkgoT())
 	f.dl = dlmocks.NewMockDownloader(GinkgoT())
+	// A delete with files reads the title's torrents from the store, as the
+	// manager does, and the removal is only recorded.
+	f.dl.EXPECT().TitleTorrents(mock.Anything, mock.Anything, mock.Anything).
+		RunAndReturn(func(
+			ctx context.Context, kind db.TitleKind, id uint32,
+		) []db.TorrentRef {
+			refs, err := f.store.TitleTorrents(ctx, kind, id)
+			Expect(err).NotTo(HaveOccurred())
+			return refs
+		}).Maybe()
+	f.dl.EXPECT().RemoveTitleTorrents(mock.Anything, mock.Anything).
+		Run(func(_ context.Context, refs []db.TorrentRef) {
+			f.torrents = append(f.torrents, refs...)
+		}).Return().Maybe()
 	f.svc = NewService(f.store, f.meta, f.posters, f.idx, f.dl, nil, nil)
 	return f
 }

@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
+	"sync"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -33,16 +35,39 @@ type QBFile struct {
 
 // QBittorrent serves the read side of qBittorrent's WebUI API — login, the
 // category-filtered torrent listing, per-torrent file lists, and the free
-// space a grab is checked against. That is everything the manual-torrent
-// adoption pass, the pending-proposal preview and a refused grab consume, and
-// nothing that writes: a spec that needs a real daemon's add / selection
-// behavior wants containers.StartQBittorrent instead.
+// space a grab is checked against — and one write, the removal of a torrent.
+// That is everything the manual-torrent adoption pass, the pending-proposal
+// preview, a refused grab and a title delete consume: a spec that needs a
+// real daemon's add / selection behavior wants containers.StartQBittorrent
+// instead.
 type QBittorrent struct {
 	URL string
 	// FreeSpace is the server_state.free_space_on_disk the fake reports.
 	FreeSpace int64
 
+	mu       sync.Mutex
 	torrents []QBTorrent
+	removed  []QBRemoval
+}
+
+// QBRemoval is one torrent the fake was asked to remove.
+type QBRemoval struct {
+	Hash        string
+	DeleteFiles bool
+}
+
+// Removed lists the removals the fake received, in order. A removed torrent
+// is gone from its listing.
+func (q *QBittorrent) Removed() []QBRemoval {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	return append([]QBRemoval(nil), q.removed...)
+}
+
+func (q *QBittorrent) listed() []QBTorrent {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	return append([]QBTorrent(nil), q.torrents...)
 }
 
 // NewQBittorrent starts the fake reporting torrents, all of them seeding and
@@ -86,8 +111,9 @@ func NewQBittorrent(torrents ...QBTorrent) *QBittorrent {
 	mux.HandleFunc(
 		"/api/v2/torrents/info",
 		func(w http.ResponseWriter, _ *http.Request) {
-			out := make([]map[string]any, 0, len(q.torrents))
-			for _, t := range q.torrents {
+			torrents := q.listed()
+			out := make([]map[string]any, 0, len(torrents))
+			for _, t := range torrents {
 				var size int64
 				for _, f := range t.Files {
 					size += f.Size
@@ -110,7 +136,7 @@ func NewQBittorrent(torrents ...QBTorrent) *QBittorrent {
 		func(w http.ResponseWriter, r *http.Request) {
 			hash := r.URL.Query().Get("hash")
 			out := make([]map[string]any, 0)
-			for _, t := range q.torrents {
+			for _, t := range q.listed() {
 				if t.Hash != hash {
 					continue
 				}
@@ -122,6 +148,22 @@ func NewQBittorrent(torrents ...QBTorrent) *QBittorrent {
 				}
 			}
 			writeQBJSON(w, out)
+		},
+	)
+
+	mux.HandleFunc(
+		"/api/v2/torrents/delete",
+		func(w http.ResponseWriter, r *http.Request) {
+			hash := r.FormValue("hashes")
+			q.mu.Lock()
+			q.removed = append(q.removed, QBRemoval{
+				Hash: hash, DeleteFiles: r.FormValue("deleteFiles") == "true",
+			})
+			q.torrents = slices.DeleteFunc(q.torrents, func(t QBTorrent) bool {
+				return t.Hash == hash
+			})
+			q.mu.Unlock()
+			w.WriteHeader(http.StatusOK)
 		},
 	)
 

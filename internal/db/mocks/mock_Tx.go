@@ -5777,6 +5777,72 @@ func (_c *MockTx_DeleteCompletedDownloadRecordsBefore_Call) RunAndReturn(run fun
 	return _c
 }
 
+// DeleteDismissedDownloadRecords provides a mock function for the type MockTx
+func (_mock *MockTx) DeleteDismissedDownloadRecords(ctx context.Context, keepHashes []string) (int, error) {
+	ret := _mock.Called(ctx, keepHashes)
+
+	if len(ret) == 0 {
+		panic("no return value specified for DeleteDismissedDownloadRecords")
+	}
+
+	var r0 int
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, []string) (int, error)); ok {
+		return returnFunc(ctx, keepHashes)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, []string) int); ok {
+		r0 = returnFunc(ctx, keepHashes)
+	} else {
+		r0 = ret.Get(0).(int)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, []string) error); ok {
+		r1 = returnFunc(ctx, keepHashes)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockTx_DeleteDismissedDownloadRecords_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'DeleteDismissedDownloadRecords'
+type MockTx_DeleteDismissedDownloadRecords_Call struct {
+	*mock.Call
+}
+
+// DeleteDismissedDownloadRecords is a helper method to define mock.On call
+//   - ctx context.Context
+//   - keepHashes []string
+func (_e *MockTx_Expecter) DeleteDismissedDownloadRecords(ctx any, keepHashes any) *MockTx_DeleteDismissedDownloadRecords_Call {
+	return &MockTx_DeleteDismissedDownloadRecords_Call{Call: _e.mock.On("DeleteDismissedDownloadRecords", ctx, keepHashes)}
+}
+
+func (_c *MockTx_DeleteDismissedDownloadRecords_Call) Run(run func(ctx context.Context, keepHashes []string)) *MockTx_DeleteDismissedDownloadRecords_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 []string
+		if args[1] != nil {
+			arg1 = args[1].([]string)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockTx_DeleteDismissedDownloadRecords_Call) Return(n int, err error) *MockTx_DeleteDismissedDownloadRecords_Call {
+	_c.Call.Return(n, err)
+	return _c
+}
+
+func (_c *MockTx_DeleteDismissedDownloadRecords_Call) RunAndReturn(run func(ctx context.Context, keepHashes []string) (int, error)) *MockTx_DeleteDismissedDownloadRecords_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // DeleteDownloadRecord provides a mock function for the type MockTx
 func (_mock *MockTx) DeleteDownloadRecord(ctx context.Context, id uint32) error {
 	ret := _mock.Called(ctx, id)
@@ -18414,8 +18480,8 @@ func (_c *MockTx_ListWantedBooks_Call) RunAndReturn(run func(ctx context.Context
 }
 
 // ListWantedMovies provides a mock function for the type MockTx
-func (_mock *MockTx) ListWantedMovies(ctx context.Context) ([]*ent.Movie, error) {
-	ret := _mock.Called(ctx)
+func (_mock *MockTx) ListWantedMovies(ctx context.Context, maxGrabFailures uint8) ([]*ent.Movie, error) {
+	ret := _mock.Called(ctx, maxGrabFailures)
 
 	if len(ret) == 0 {
 		panic("no return value specified for ListWantedMovies")
@@ -18423,18 +18489,18 @@ func (_mock *MockTx) ListWantedMovies(ctx context.Context) ([]*ent.Movie, error)
 
 	var r0 []*ent.Movie
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context) ([]*ent.Movie, error)); ok {
-		return returnFunc(ctx)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uint8) ([]*ent.Movie, error)); ok {
+		return returnFunc(ctx, maxGrabFailures)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context) []*ent.Movie); ok {
-		r0 = returnFunc(ctx)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uint8) []*ent.Movie); ok {
+		r0 = returnFunc(ctx, maxGrabFailures)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).([]*ent.Movie)
 		}
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context) error); ok {
-		r1 = returnFunc(ctx)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, uint8) error); ok {
+		r1 = returnFunc(ctx, maxGrabFailures)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -18448,18 +18514,24 @@ type MockTx_ListWantedMovies_Call struct {
 
 // ListWantedMovies is a helper method to define mock.On call
 //   - ctx context.Context
-func (_e *MockTx_Expecter) ListWantedMovies(ctx any) *MockTx_ListWantedMovies_Call {
-	return &MockTx_ListWantedMovies_Call{Call: _e.mock.On("ListWantedMovies", ctx)}
+//   - maxGrabFailures uint8
+func (_e *MockTx_Expecter) ListWantedMovies(ctx any, maxGrabFailures any) *MockTx_ListWantedMovies_Call {
+	return &MockTx_ListWantedMovies_Call{Call: _e.mock.On("ListWantedMovies", ctx, maxGrabFailures)}
 }
 
-func (_c *MockTx_ListWantedMovies_Call) Run(run func(ctx context.Context)) *MockTx_ListWantedMovies_Call {
+func (_c *MockTx_ListWantedMovies_Call) Run(run func(ctx context.Context, maxGrabFailures uint8)) *MockTx_ListWantedMovies_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
 			arg0 = args[0].(context.Context)
 		}
+		var arg1 uint8
+		if args[1] != nil {
+			arg1 = args[1].(uint8)
+		}
 		run(
 			arg0,
+			arg1,
 		)
 	})
 	return _c
@@ -18470,7 +18542,7 @@ func (_c *MockTx_ListWantedMovies_Call) Return(movies []*ent.Movie, err error) *
 	return _c
 }
 
-func (_c *MockTx_ListWantedMovies_Call) RunAndReturn(run func(ctx context.Context) ([]*ent.Movie, error)) *MockTx_ListWantedMovies_Call {
+func (_c *MockTx_ListWantedMovies_Call) RunAndReturn(run func(ctx context.Context, maxGrabFailures uint8) ([]*ent.Movie, error)) *MockTx_ListWantedMovies_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -19754,6 +19826,74 @@ func (_c *MockTx_MovieTMDBIndex_Call) Return(uint32ToUint32 map[uint32]uint32, e
 }
 
 func (_c *MockTx_MovieTMDBIndex_Call) RunAndReturn(run func(ctx context.Context) (map[uint32]uint32, error)) *MockTx_MovieTMDBIndex_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// OwnedTorrentHashes provides a mock function for the type MockTx
+func (_mock *MockTx) OwnedTorrentHashes(ctx context.Context, hashes []string) (map[string]struct{}, error) {
+	ret := _mock.Called(ctx, hashes)
+
+	if len(ret) == 0 {
+		panic("no return value specified for OwnedTorrentHashes")
+	}
+
+	var r0 map[string]struct{}
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, []string) (map[string]struct{}, error)); ok {
+		return returnFunc(ctx, hashes)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, []string) map[string]struct{}); ok {
+		r0 = returnFunc(ctx, hashes)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(map[string]struct{})
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, []string) error); ok {
+		r1 = returnFunc(ctx, hashes)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockTx_OwnedTorrentHashes_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'OwnedTorrentHashes'
+type MockTx_OwnedTorrentHashes_Call struct {
+	*mock.Call
+}
+
+// OwnedTorrentHashes is a helper method to define mock.On call
+//   - ctx context.Context
+//   - hashes []string
+func (_e *MockTx_Expecter) OwnedTorrentHashes(ctx any, hashes any) *MockTx_OwnedTorrentHashes_Call {
+	return &MockTx_OwnedTorrentHashes_Call{Call: _e.mock.On("OwnedTorrentHashes", ctx, hashes)}
+}
+
+func (_c *MockTx_OwnedTorrentHashes_Call) Run(run func(ctx context.Context, hashes []string)) *MockTx_OwnedTorrentHashes_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 []string
+		if args[1] != nil {
+			arg1 = args[1].([]string)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockTx_OwnedTorrentHashes_Call) Return(stringToVal map[string]struct{}, err error) *MockTx_OwnedTorrentHashes_Call {
+	_c.Call.Return(stringToVal, err)
+	return _c
+}
+
+func (_c *MockTx_OwnedTorrentHashes_Call) RunAndReturn(run func(ctx context.Context, hashes []string) (map[string]struct{}, error)) *MockTx_OwnedTorrentHashes_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -22380,63 +22520,6 @@ func (_c *MockTx_RetryTranscodeJob_Call) Return(err error) *MockTx_RetryTranscod
 }
 
 func (_c *MockTx_RetryTranscodeJob_Call) RunAndReturn(run func(ctx context.Context, id uint32) error) *MockTx_RetryTranscodeJob_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
-// RevertMovieToWantedIfNoFile provides a mock function for the type MockTx
-func (_mock *MockTx) RevertMovieToWantedIfNoFile(ctx context.Context, movieID uint32) error {
-	ret := _mock.Called(ctx, movieID)
-
-	if len(ret) == 0 {
-		panic("no return value specified for RevertMovieToWantedIfNoFile")
-	}
-
-	var r0 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32) error); ok {
-		r0 = returnFunc(ctx, movieID)
-	} else {
-		r0 = ret.Error(0)
-	}
-	return r0
-}
-
-// MockTx_RevertMovieToWantedIfNoFile_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'RevertMovieToWantedIfNoFile'
-type MockTx_RevertMovieToWantedIfNoFile_Call struct {
-	*mock.Call
-}
-
-// RevertMovieToWantedIfNoFile is a helper method to define mock.On call
-//   - ctx context.Context
-//   - movieID uint32
-func (_e *MockTx_Expecter) RevertMovieToWantedIfNoFile(ctx any, movieID any) *MockTx_RevertMovieToWantedIfNoFile_Call {
-	return &MockTx_RevertMovieToWantedIfNoFile_Call{Call: _e.mock.On("RevertMovieToWantedIfNoFile", ctx, movieID)}
-}
-
-func (_c *MockTx_RevertMovieToWantedIfNoFile_Call) Run(run func(ctx context.Context, movieID uint32)) *MockTx_RevertMovieToWantedIfNoFile_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		var arg0 context.Context
-		if args[0] != nil {
-			arg0 = args[0].(context.Context)
-		}
-		var arg1 uint32
-		if args[1] != nil {
-			arg1 = args[1].(uint32)
-		}
-		run(
-			arg0,
-			arg1,
-		)
-	})
-	return _c
-}
-
-func (_c *MockTx_RevertMovieToWantedIfNoFile_Call) Return(err error) *MockTx_RevertMovieToWantedIfNoFile_Call {
-	_c.Call.Return(err)
-	return _c
-}
-
-func (_c *MockTx_RevertMovieToWantedIfNoFile_Call) RunAndReturn(run func(ctx context.Context, movieID uint32) error) *MockTx_RevertMovieToWantedIfNoFile_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -26981,6 +27064,123 @@ func (_c *MockTx_SetTrackTagOverrides_Call) RunAndReturn(run func(ctx context.Co
 	return _c
 }
 
+// SettleMovieAfterDownload provides a mock function for the type MockTx
+func (_mock *MockTx) SettleMovieAfterDownload(ctx context.Context, movieID uint32) error {
+	ret := _mock.Called(ctx, movieID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for SettleMovieAfterDownload")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32) error); ok {
+		r0 = returnFunc(ctx, movieID)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MockTx_SettleMovieAfterDownload_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'SettleMovieAfterDownload'
+type MockTx_SettleMovieAfterDownload_Call struct {
+	*mock.Call
+}
+
+// SettleMovieAfterDownload is a helper method to define mock.On call
+//   - ctx context.Context
+//   - movieID uint32
+func (_e *MockTx_Expecter) SettleMovieAfterDownload(ctx any, movieID any) *MockTx_SettleMovieAfterDownload_Call {
+	return &MockTx_SettleMovieAfterDownload_Call{Call: _e.mock.On("SettleMovieAfterDownload", ctx, movieID)}
+}
+
+func (_c *MockTx_SettleMovieAfterDownload_Call) Run(run func(ctx context.Context, movieID uint32)) *MockTx_SettleMovieAfterDownload_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 uint32
+		if args[1] != nil {
+			arg1 = args[1].(uint32)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockTx_SettleMovieAfterDownload_Call) Return(err error) *MockTx_SettleMovieAfterDownload_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockTx_SettleMovieAfterDownload_Call) RunAndReturn(run func(ctx context.Context, movieID uint32) error) *MockTx_SettleMovieAfterDownload_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// SettleOwnerlessRecords provides a mock function for the type MockTx
+func (_mock *MockTx) SettleOwnerlessRecords(ctx context.Context) (int, error) {
+	ret := _mock.Called(ctx)
+
+	if len(ret) == 0 {
+		panic("no return value specified for SettleOwnerlessRecords")
+	}
+
+	var r0 int
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context) (int, error)); ok {
+		return returnFunc(ctx)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context) int); ok {
+		r0 = returnFunc(ctx)
+	} else {
+		r0 = ret.Get(0).(int)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context) error); ok {
+		r1 = returnFunc(ctx)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockTx_SettleOwnerlessRecords_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'SettleOwnerlessRecords'
+type MockTx_SettleOwnerlessRecords_Call struct {
+	*mock.Call
+}
+
+// SettleOwnerlessRecords is a helper method to define mock.On call
+//   - ctx context.Context
+func (_e *MockTx_Expecter) SettleOwnerlessRecords(ctx any) *MockTx_SettleOwnerlessRecords_Call {
+	return &MockTx_SettleOwnerlessRecords_Call{Call: _e.mock.On("SettleOwnerlessRecords", ctx)}
+}
+
+func (_c *MockTx_SettleOwnerlessRecords_Call) Run(run func(ctx context.Context)) *MockTx_SettleOwnerlessRecords_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		run(
+			arg0,
+		)
+	})
+	return _c
+}
+
+func (_c *MockTx_SettleOwnerlessRecords_Call) Return(n int, err error) *MockTx_SettleOwnerlessRecords_Call {
+	_c.Call.Return(n, err)
+	return _c
+}
+
+func (_c *MockTx_SettleOwnerlessRecords_Call) RunAndReturn(run func(ctx context.Context) (int, error)) *MockTx_SettleOwnerlessRecords_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // ShelfCountsFor provides a mock function for the type MockTx
 func (_mock *MockTx) ShelfCountsFor(ctx context.Context, p db.ShelfParams) (db.ShelfCounts, error) {
 	ret := _mock.Called(ctx, p)
@@ -27582,6 +27782,80 @@ func (_c *MockTx_TitleCredits_Call) Return(castEntrys []db.CastEntry, err error)
 }
 
 func (_c *MockTx_TitleCredits_Call) RunAndReturn(run func(ctx context.Context, owner db.CastOwner, ownerID uint32) ([]db.CastEntry, error)) *MockTx_TitleCredits_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// TitleTorrents provides a mock function for the type MockTx
+func (_mock *MockTx) TitleTorrents(ctx context.Context, kind db.TitleKind, id uint32) ([]db.TorrentRef, error) {
+	ret := _mock.Called(ctx, kind, id)
+
+	if len(ret) == 0 {
+		panic("no return value specified for TitleTorrents")
+	}
+
+	var r0 []db.TorrentRef
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, db.TitleKind, uint32) ([]db.TorrentRef, error)); ok {
+		return returnFunc(ctx, kind, id)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, db.TitleKind, uint32) []db.TorrentRef); ok {
+		r0 = returnFunc(ctx, kind, id)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]db.TorrentRef)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, db.TitleKind, uint32) error); ok {
+		r1 = returnFunc(ctx, kind, id)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockTx_TitleTorrents_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'TitleTorrents'
+type MockTx_TitleTorrents_Call struct {
+	*mock.Call
+}
+
+// TitleTorrents is a helper method to define mock.On call
+//   - ctx context.Context
+//   - kind db.TitleKind
+//   - id uint32
+func (_e *MockTx_Expecter) TitleTorrents(ctx any, kind any, id any) *MockTx_TitleTorrents_Call {
+	return &MockTx_TitleTorrents_Call{Call: _e.mock.On("TitleTorrents", ctx, kind, id)}
+}
+
+func (_c *MockTx_TitleTorrents_Call) Run(run func(ctx context.Context, kind db.TitleKind, id uint32)) *MockTx_TitleTorrents_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 db.TitleKind
+		if args[1] != nil {
+			arg1 = args[1].(db.TitleKind)
+		}
+		var arg2 uint32
+		if args[2] != nil {
+			arg2 = args[2].(uint32)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockTx_TitleTorrents_Call) Return(torrentRefs []db.TorrentRef, err error) *MockTx_TitleTorrents_Call {
+	_c.Call.Return(torrentRefs, err)
+	return _c
+}
+
+func (_c *MockTx_TitleTorrents_Call) RunAndReturn(run func(ctx context.Context, kind db.TitleKind, id uint32) ([]db.TorrentRef, error)) *MockTx_TitleTorrents_Call {
 	_c.Call.Return(run)
 	return _c
 }

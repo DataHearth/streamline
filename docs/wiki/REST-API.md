@@ -121,7 +121,7 @@ Everything database-backed (movies, series, requests, users, imports) uses numer
 
 **Secrets are never returned.** Read views expose booleans — `api_key_set`, `password_set`, `client_secret_set` — instead of values. On update, sending a blank secret **preserves** the existing one rather than clearing it, so you can round-trip a config object without leaking or destroying credentials. The exception is a **move**: an update that sends a media server, download client or indexer to another address (or an OIDC provider to another issuer, where a path change counts too) (scheme, host or port — a path or letter-case change is not a move) must carry the secret again, or it is refused with `422` `code: secret_required`, so a typo in the host never hands a stored token to the wrong machine. A secret read from a `*_file` path cannot be moved through the API at all (`403` `code: secret_file_managed`): change the address in the config file. On a download client only the secret it authenticates with is asked for; the other one, unused, is dropped on a move.
 
-**Sort direction follows the key.** `GET /series?sort=` defaults to the direction the key implies — `title` ascending, `year`, `rating`, `episodes` and `recent` descending, so "most episodes" means most. Pass `?order=asc|desc` to override. `sort=episodes` ranks by the same episode count the list response reports in `total_episodes` (monitored, or already on disk), not by every row the provider lists.
+**Sort direction follows the key.** `GET /series?sort=` defaults to the direction the key implies — `title` ascending, `year`, `rating`, `episodes` and `recent` descending, so "most episodes" means most. Pass `?order=asc|desc` to override. `sort=episodes` ranks by the same episode count the list response reports in `total_episodes` (monitored in a monitored show, or already on disk), not by every row the provider lists.
 
 **Series counts leave the specials out.** `total_seasons`, `total_episodes`, `have_episodes` and `wanted_episodes` cover the numbered seasons only — season 0 is reported as its own entry in the detail response's `seasons` array, with its own counts, but never folded into the show's totals or into `status=missing`. `total_seasons` counts the seasons themselves, so a season the library follows no episode of still counts as one. A show whose only files are specials therefore reports `have_episodes: 0`: to ask whether it has files on disk, read the `seasons` array, not the rollup.
 
@@ -180,7 +180,7 @@ A change to the files of an offline library root (rename, delete with files, upl
 | `PATCH` | `/series/{id}/episodes/{episodeId}` | Update an episode | Member |
 | `GET` | `/series/{id}/episodes/{episodeId}/credits` | The episode's guest stars and crew, read by the `tv-metadata-refresh` job | Authenticated |
 | `POST` | `/series/{id}/episodes/{episodeId}/search` · `/grab` | Search or grab an episode | Member |
-| `DELETE` | `/series/{id}/episodes/{episodeId}/file` | Delete the episode's file (`409` `outside_library` and `remove_torrent` as for movies) | Member |
+| `DELETE` | `/series/{id}/episodes/{episodeId}/file` | Delete the episode's file (`409` `outside_library` and `remove_torrent` as for movies; `404` when the episode is not one of series `{id}`'s) | Member |
 
 Each of the three search scopes filters the indexer's answer to its own scope — an episode search returns that episode, a season search returns season packs of that season, a series search returns complete/multi-season packs. The episode search additionally carries `hidden_packs` (present only when non-zero): how many packs covering that episode it excluded, so an empty `items` can be told apart from "it only exists inside a pack".
 
@@ -270,7 +270,7 @@ A book quality profile is `{name, upgrade_allowed, ebook: {formats, preferred}, 
 
 A slot with no usable quality profile answers `422` with `code: no_quality_profile`, and a refused grab `422` with `code: grab_rejected`. The grab flips the slot to `downloading`. A book's profile is its own, else its series', else the default of its kind.
 
-Books come from Hardcover, which needs `metadata.hardcover_api_key`. Without it the search, add, refresh and request-approve endpoints answer `503` with `code: hardcover_not_configured`, and with `code: hardcover_key_rejected` when a key is set but Hardcover refused it, while browsing the library keeps working. A rate-limited Hardcover is a separate `429` (`code: rate_limited`). The key itself is `hardcover_api_key` on `PATCH /config/metadata` (write-only, restart required, like the TMDB and TVDB keys); the view carries `hardcover_api_key_set` and `hardcover_api_key_file_managed`. There are no authors to follow: people are credits on a book or a series. Poster URLs are not in the payloads: clients build `/posters/books/{id}/poster.jpg` (a series uses its `cover_ids`, shelf items included, a book its own id), `/posters/authors/{author_id}/poster.jpg` for the author, writer and artist credits, and `/posters/lookup/books/{hardcover_id}/poster.jpg` for a lookup hit not in the library yet.
+Books come from Hardcover, which needs `metadata.hardcover_api_key`. Without it the search, add, refresh, request-approve and metadata-change follow endpoints answer `503` with `code: hardcover_not_configured`, and with `code: hardcover_key_rejected` when a key is set but Hardcover refused it, while browsing the library keeps working. A rate-limited Hardcover is a separate `429` (`code: rate_limited`). The key itself is `hardcover_api_key` on `PATCH /config/metadata` (write-only, restart required, like the TMDB and TVDB keys); the view carries `hardcover_api_key_set` and `hardcover_api_key_file_managed`. There are no authors to follow: people are credits on a book or a series. Poster URLs are not in the payloads: clients build `/posters/books/{id}/poster.jpg` (a series uses its `cover_ids`, shelf items included, a book its own id), `/posters/authors/{author_id}/poster.jpg` for the author, writer and artist credits, and `/posters/lookup/books/{hardcover_id}/poster.jpg` for a lookup hit not in the library yet.
 
 ### People (cast)
 
@@ -356,7 +356,7 @@ The `cast` array on a stored movie or series (`GET /movies/{id}`, `GET /series/{
 | `POST` | `/activity/history/{id}/retry` | Re-run a failed import — clears the attempt counter and re-queues the record (409 unless it failed) | 🔒 Admin |
 | `GET` | `/metadata-changes` | Provider changes a refresh left for you (`media=music\|series\|movies\|books`, `kind`, `page`, `limit` 1–100); each names its item (`owner`) and what changed (`details`) | 🔒 Admin |
 | `GET` | `/metadata-changes/counts` | Pending changes by media and by kind | 🔒 Admin |
-| `POST` | `/metadata-changes/{id}/follow` | Apply the provider's change; `409 not_followable` for an item the provider removed, `409 change_conflict` when it cannot be applied as it stands | 🔒 Admin |
+| `POST` | `/metadata-changes/{id}/follow` | Apply the provider's change; `409 not_followable` for an item the provider removed, `409 change_conflict` when it cannot be applied as it stands; a book's change answers `404` when Hardcover no longer has the book, and `429` or `503` as the other Hardcover calls, staying listed to follow again | 🔒 Admin |
 | `POST` | `/metadata-changes/{id}/keep` | Keep the item as it is; the same change is not asked again | 🔒 Admin |
 
 ### Requests
@@ -364,9 +364,9 @@ The `cast` array on a stored movie or series (`GET /movies/{id}`, `GET /series/{
 | Method | Path | What it does | Auth |
 | --- | --- | --- | --- |
 | `GET` `POST` | `/requests` | List (`?status=`, `?page=`, `?limit=` 1–100, default 50) / create requests (`409` `code: duplicate` for a title already requested or in the library). `?media_type=` takes a comma list (`book,book_series`; an unknown member is a `400`). A request is a `movie`, `tvshow`, `artist` (by `media_mbid`), `album` (by the release-group `media_mbid`, with `artist_mbid` and `artist_name` as display hints; the response carries the requester's wording as `requested_as` and the verified artist after approval, and approving answers `422` `code: album_not_found` when the release group is not on its artist), `book` or `book_series` (by Hardcover `media_id`) | Any (scoped for `request_only`) |
-| `GET` | `/requests/counts` · `/requests/{id}/metadata` | Counts, request metadata (an artist, book or series request answers the same detail as its lookup; `429` / `503` mean the provider is out of budget or unconfigured) | Any (scoped for `request_only`) |
+| `GET` | `/requests/counts` · `/requests/{id}/metadata` | Counts, request metadata (an artist, book or series request answers the same detail as its lookup; `429` / `502` / `503` mean the provider is out of budget, not answering or unconfigured) | Any (scoped for `request_only`) |
 | `POST` | `/requests/{id}/approve` | Approve a request with the reviewer's `quality_profile` (empty means the medium's default; a name outside the medium's profiles is a `422`; `429` with `Retry-After` when a book or series request hits Hardcover's limit, `503` without a Hardcover key; the request stays pending). An artist is added monitored `all`, a book `both`, a series `all`; the request turns `available` on the first imported album, or the first imported slot or volume | admin, member |
-| `POST` | `/requests/{id}/deny` · `/reopen` | Deny or reopen a request | admin, member |
+| `POST` | `/requests/{id}/deny` · `/reopen` | Deny a `pending` request, or reopen a `denied` one. Like approving, each starts from one status only: anything else is a `409` with `code: request_state`, as is reopening while another request for the title is open | admin, member |
 
 ### Config-backed resources
 
@@ -442,7 +442,7 @@ An import scan's `kind` takes `movie`, `series`, `music` or `book`. `music` and 
 | Method | Path | What it does | Auth |
 | --- | --- | --- | --- |
 | `GET` `PATCH` | `/auth/me` | Fetch / update your profile (`display_name`, and `device_email`, the e-reader address [Send to Kindle](Send-to-Kindle) mails to; an empty string clears it) | Any |
-| `POST` | `/auth/password` | Change your password; revokes your other sessions **and every API key you hold** | Any |
+| `POST` | `/auth/password` | Change your password; revokes your other sessions **and every API key you hold**. A wrong current password is a `401` with `code: current_password_invalid`, and the session stays valid | Any |
 | `GET` `POST` | `/auth/me/api-keys` | List / create your API keys | Any |
 | `GET` | `/auth/me/sessions` | List your sessions | Any |
 | `DELETE` | `/auth/me/api-keys/{id}` · `/auth/me/sessions/{id}` | Revoke your own key or session | Any |
@@ -450,7 +450,7 @@ An import scan's `kind` takes `movie`, `series`, `music` or `book`. `music` and 
 | `GET` `POST` | `/auth/invites` | List / create invites | 🔒 Admin |
 | `DELETE` | `/auth/invites/{id}` | Revoke an invite | 🔒 Admin |
 | `GET` `POST` | `/users` | List (`?q=`, `?role=`, `?sort=name\|role\|auth\|created`, `?order=`, `?limit=` 1–100, default 25, `?offset=`) / create users | 🔒 Admin |
-| `GET` `PATCH` `DELETE` | `/users/{uid}` | Fetch / update / delete a user; a `PATCH` may send any subset of `email`, `role`, `display_name` and `auth_method`. `409` with `code: email_exists` for a taken address, `last_admin` for demoting or deleting the last admin, `self_delete_forbidden` for deleting yourself | 🔒 Admin |
+| `GET` `PATCH` `DELETE` | `/users/{uid}` | Fetch / update / delete a user; a `PATCH` may send any subset of `email`, `role`, `display_name` and `auth_method`. `auth_method` (`local` \| `oidc` \| `both`) decides which [sign-in method](Authentication-and-SSO#sign-in-method) the account accepts. `409` with `code: email_exists` for a taken address, `last_admin` for demoting or deleting the last admin, `self_delete_forbidden` for deleting yourself | 🔒 Admin |
 | `POST` | `/users/{uid}/password-reset` · `/unlock` | Reset a password or clear a lockout | 🔒 Admin |
 | `DELETE` | `/users/{uid}/api-keys/{kid}` · `/sessions/{sid}` | Revoke another user's key or session | 🔒 Admin |
 
@@ -819,7 +819,8 @@ watch -n5 "curl -sS -H 'X-API-Key: $KEY' $SL/api/v1/activity/queue \
 A download that fails import verification sits in the queue with
 `"status": "held"` and a `hold_reasons` array — one entry per failed check,
 each naming the file, what was expected and what was found. `corrupt`,
-`resolution`, `duration`, `codec` and `always_ask` are the video checks; `tier`
+`resolution`, `duration` and `codec` are the video checks; `always_ask` holds
+any import that passed the rest; `tier`
 (a measured audio tier the profile does not tick), `album` (files tagged as
 another album), `track` (a file titled differently from the track its number
 lands on, or matching no track), `missing` (tracks the album would be left

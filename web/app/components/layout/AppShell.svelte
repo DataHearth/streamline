@@ -6,11 +6,7 @@
 	import AddButton from "./AddButton.svelte";
 	import TopBar from "./TopBar.svelte";
 	import CommandPalette from "./CommandPalette.svelte";
-	import AddMovieModal from "@components/movies/AddMovieModal.svelte";
-	import AddSeriesModal from "@components/series/AddSeriesModal.svelte";
-	import MediaLookupScreen from "@components/shared/MediaLookupScreen.svelte";
-	import AddMusicBookModal from "@components/shared/AddMusicBookModal.svelte";
-	import MusicBookLookupScreen from "@components/shared/MusicBookLookupScreen.svelte";
+	import Lazy from "@components/shared/Lazy.svelte";
 	import { restoreScrollOnBack } from "@lib/scroll-restore";
 	import { BELOW_MD, createMediaQuery } from "@lib/viewport.svelte";
 	import { keyboardUp } from "@lib/keyboard.svelte";
@@ -34,6 +30,14 @@
 	const belowMd = createMediaQuery(BELOW_MD);
 	let compact = $derived(belowMd());
 	let main = $state<HTMLElement | null>(null);
+
+	// The add flows are fetched when first opened: the shell is on every page,
+	// and these four pull in the lookup panels with them.
+	const addMovieModal = () => import("@components/movies/AddMovieModal.svelte");
+	const addSeriesModal = () => import("@components/series/AddSeriesModal.svelte");
+	const addMusicBookModal = () => import("@components/shared/AddMusicBookModal.svelte");
+	const mediaLookupScreen = () => import("@components/shared/MediaLookupScreen.svelte");
+	const musicBookLookupScreen = () => import("@components/shared/MusicBookLookupScreen.svelte");
 
 	onMount(() => (main ? restoreScrollOnBack(main) : undefined));
 
@@ -92,44 +96,46 @@
 {/if}
 
 {#if compact}
-	<MediaLookupScreen
-		kind="movie"
-		open={addMovieOpen}
-		seedQuery={addQuery}
-		onClose={() => (addMovieOpen = false)}
+	<Lazy
+		when={addMovieOpen}
+		load={mediaLookupScreen}
+		props={{ kind: "movie", open: addMovieOpen, seedQuery: addQuery, onClose: () => (addMovieOpen = false) }}
 	/>
-	<MediaLookupScreen
-		kind="series"
-		open={addSeriesOpen}
-		seedQuery={addQuery}
-		onClose={() => (addSeriesOpen = false)}
+	<Lazy
+		when={addSeriesOpen}
+		load={mediaLookupScreen}
+		props={{ kind: "series", open: addSeriesOpen, seedQuery: addQuery, onClose: () => (addSeriesOpen = false) }}
 	/>
-	<MusicBookLookupScreen
-		kind="artist"
-		open={addArtistOpen}
-		seedQuery={addQuery}
-		onClose={() => (addArtistOpen = false)}
+	<Lazy
+		when={addArtistOpen}
+		load={musicBookLookupScreen}
+		props={{ kind: "artist", open: addArtistOpen, seedQuery: addQuery, onClose: () => (addArtistOpen = false) }}
 	/>
-	<MusicBookLookupScreen
-		kind="book"
-		open={addBookOpen}
-		seedQuery={addQuery}
-		onClose={() => (addBookOpen = false)}
+	<Lazy
+		when={addBookOpen}
+		load={musicBookLookupScreen}
+		props={{ kind: "book", open: addBookOpen, seedQuery: addQuery, onClose: () => (addBookOpen = false) }}
 	/>
 {:else}
-	<AddMovieModal open={addMovieOpen} seedQuery={addQuery} onClose={() => (addMovieOpen = false)} />
-	<AddSeriesModal open={addSeriesOpen} seedQuery={addQuery} onClose={() => (addSeriesOpen = false)} />
-	<AddMusicBookModal
-		kind="artist"
-		open={addArtistOpen}
-		seedQuery={addQuery}
-		onClose={() => (addArtistOpen = false)}
+	<Lazy
+		when={addMovieOpen}
+		load={addMovieModal}
+		props={{ open: addMovieOpen, seedQuery: addQuery, onClose: () => (addMovieOpen = false) }}
 	/>
-	<AddMusicBookModal
-		kind="book"
-		open={addBookOpen}
-		seedQuery={addQuery}
-		onClose={() => (addBookOpen = false)}
+	<Lazy
+		when={addSeriesOpen}
+		load={addSeriesModal}
+		props={{ open: addSeriesOpen, seedQuery: addQuery, onClose: () => (addSeriesOpen = false) }}
+	/>
+	<Lazy
+		when={addArtistOpen}
+		load={addMusicBookModal}
+		props={{ kind: "artist", open: addArtistOpen, seedQuery: addQuery, onClose: () => (addArtistOpen = false) }}
+	/>
+	<Lazy
+		when={addBookOpen}
+		load={addMusicBookModal}
+		props={{ kind: "book", open: addBookOpen, seedQuery: addQuery, onClose: () => (addBookOpen = false) }}
 	/>
 {/if}
 

@@ -388,6 +388,65 @@ var _ = Describe("Transmission Client", Label("unit", "downloads"), func() {
 		})
 	})
 
+	Describe("ListTorrents", func() {
+		It("asks for labels and marks a torrent without streamline's foreign",
+			func() {
+				srv := trServer(
+					func(method string, args json.RawMessage) (string, any) {
+						Expect(method).To(Equal("torrent-get"))
+						var a struct {
+							Fields []string `json:"fields"`
+						}
+						Expect(json.Unmarshal(args, &a)).To(Succeed())
+						Expect(a.Fields).To(ContainElement("labels"))
+						return "success", map[string]any{
+							"torrents": []map[string]any{
+								{
+									"hashString": "AAA", "name": "ours",
+									"status": 6, "percentDone": 1.0,
+									"labels": []string{"streamline"},
+								},
+								{
+									"hashString": "BBB", "name": "tagged by hand",
+									"status": 6, "percentDone": 1.0,
+									"labels": []string{"films", "streamline"},
+								},
+								{
+									"hashString": "CCC", "name": "the operator's",
+									"status": 6, "percentDone": 1.0,
+									"labels": []string{"linux-isos"},
+								},
+								{
+									"hashString": "DDD", "name": "unlabelled",
+									"status": 6, "percentDone": 1.0,
+									"labels": []string{},
+								},
+								// A daemon older than 3.00 has no labels field.
+								{
+									"hashString": "EEE", "name": "old daemon",
+									"status": 6, "percentDone": 1.0,
+								},
+							},
+						}
+					},
+				)
+				DeferCleanup(srv.Close)
+
+				torrents, err := NewTransmission(srv.URL, "", "").
+					ListTorrents(context.Background())
+				Expect(err).NotTo(HaveOccurred())
+				foreign := map[string]bool{}
+				for _, t := range torrents {
+					foreign[t.Hash] = t.Foreign
+				}
+				Expect(foreign).To(Equal(map[string]bool{
+					"aaa": false, "bbb": false,
+					"ccc": true, "ddd": true, "eee": true,
+				}))
+			},
+		)
+	})
+
 	Describe("RemoveTorrent", func() {
 		It("sends ids and delete-local-data", func() {
 			srv := trServer(func(method string, args json.RawMessage) (string, any) {
@@ -421,16 +480,38 @@ var _ = Describe("Transmission Client", Label("unit", "downloads"), func() {
 })
 
 var _ = Describe("mapTransmissionState", Label("unit", "downloads"), func() {
-	DescribeTable("maps Transmission status to TorrentStatus",
-		func(status int, pct float64, errStr string, want TorrentStatus) {
-			Expect(mapTransmissionState(status, pct, errStr)).To(Equal(want))
+	DescribeTable(
+		"maps Transmission status to TorrentStatus",
+		func(status int, pct float64, errCode int, want TorrentStatus) {
+			Expect(mapTransmissionState(status, pct, errCode)).To(Equal(want))
 		},
-		Entry("error string wins", 4, 0.5, "tracker down", StatusError),
-		Entry("downloading", 4, 0.5, "", StatusDownloading),
-		Entry("verify wait", 1, 0.0, "", StatusDownloading),
-		Entry("seeding", 6, 1.0, "", StatusSeeding),
-		Entry("queued to seed", 5, 1.0, "", StatusSeeding),
-		Entry("stopped + complete", 0, 1.0, "", StatusCompleted),
-		Entry("stopped + partial", 0, 0.3, "", StatusPaused),
+		Entry("a local error wins", 4, 0.5, 3, StatusError),
+		Entry(
+			"a tracker warning leaves a seeding torrent seeding",
+			6,
+			1.0,
+			1,
+			StatusSeeding,
+		),
+		Entry(
+			"a tracker error leaves a finished torrent finished",
+			0,
+			1.0,
+			2,
+			StatusCompleted,
+		),
+		Entry(
+			"a tracker error leaves a download downloading",
+			4,
+			0.5,
+			2,
+			StatusDownloading,
+		),
+		Entry("downloading", 4, 0.5, 0, StatusDownloading),
+		Entry("verify wait", 1, 0.0, 0, StatusDownloading),
+		Entry("seeding", 6, 1.0, 0, StatusSeeding),
+		Entry("queued to seed", 5, 1.0, 0, StatusSeeding),
+		Entry("stopped + complete", 0, 1.0, 0, StatusCompleted),
+		Entry("stopped + partial", 0, 0.3, 0, StatusPaused),
 	)
 })

@@ -316,11 +316,11 @@ curl -sS -X POST -H "X-API-Key: $KEY" -H 'Content-Type: application/json' \
 
 Without `move_files`, the files must already be at the new path: a stored path whose file is not found there is left alone and counted in `skipped` (a record already marked missing from disk is rewritten all the same). `preview` reports that count first.
 
-Returns `202`; it runs in the background. Poll `GET /library/path-migration` for progress. Only one migration runs at a time (`409` otherwise).
+Returns `202`; it runs in the background. Poll `GET /library/path-migration` for progress. Only one migration runs at a time (`409` otherwise). While it runs, a change made by hand to that library's files (renaming, deleting a file, re-identifying a title) is refused with `409` and `code: library_moving`: wait for the migration to finish. Orphan reviews left open on the old path are closed, since they name files that have moved; the next orphan scan files what is still untracked under the new path.
 
 It's also available in the UI at **Settings → Advanced** — *"Maintenance tools that rewrite stored data. Preview before you run anything here."* Take that literally: preview first.
 
-Migration also re-points the config at the new root, however many records it skipped, unless the configured root lies outside `from`. Under `read_only: true` it leaves the configured root untouched and rewrites only the stored rows, so in a GitOps deploy, update the path in git and let the migration handle the rows.
+Migration also re-points the config at the new root, unless the configured root lies outside `from` or it found records and skipped every one: then the run ends with an error and the root stays where it was. A root with no records at all moves. Under `read_only: true` it leaves the configured root untouched and rewrites only the stored rows, so in a GitOps deploy, update the path in git and let the migration handle the rows.
 
 ---
 

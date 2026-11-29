@@ -20,6 +20,7 @@ import (
 	"github.com/datahearth/streamline/internal/indexer"
 	"github.com/datahearth/streamline/internal/library"
 	"github.com/datahearth/streamline/internal/library/roothealth"
+	"github.com/datahearth/streamline/internal/media/searchwindow"
 	"github.com/datahearth/streamline/internal/observability"
 	"github.com/datahearth/streamline/internal/otelx"
 	"github.com/datahearth/streamline/internal/quality"
@@ -123,24 +124,6 @@ func currentSearchWindow(ctx context.Context) (searchWindow, error) {
 		MaxGrabFailures:  c.Library.MaxGrabFailures,
 		NotSearchedSince: time.Now().Add(-cooldown),
 	}, nil
-}
-
-// transportFailure reports whether err is the indexer or the download client
-// being unreachable, the download disk being full, or the title already
-// downloading, rather than anything about the release.
-//
-// grab_failures is a strike count against a *release choice*, and nothing
-// resets it but a successful grab — so counting a timeout retires the item
-// permanently after max_grab_failures (3 by default) unlucky ticks. A flaky
-// Prowlarr would do exactly that to a library: episodes with clean, accepted
-// releases stop being searched at all, since the eligibility
-// query gates on the same counter, leaving no symptom beyond a row that sits
-// "wanted" forever.
-func transportFailure(err error) bool {
-	return errors.Is(err, download.ErrUnreachable) ||
-		errors.Is(err, download.ErrNoSpace) ||
-		errors.Is(err, download.ErrAlreadyDownloading) ||
-		errors.Is(err, indexer.ErrUnreachable)
 }
 
 // unthrottledWindow waives both throttles for user-triggered searches and
@@ -400,7 +383,7 @@ func (s *MissingSearcher) SearchOne(ctx context.Context, m *ent.Movie) error {
 		}
 		movieOutcome = "grab_failed"
 		span.SetAttributes(attribute.String("outcome", "grab_failed"))
-		if !transportFailure(err) {
+		if !searchwindow.ReleaseBlameless(err) {
 			if e := s.db.IncrementMovieGrabFailures(ctx, m.ID); e != nil {
 				slog.WarnContext(ctx,
 					"missing-search: failed to bump grab_failures",

@@ -78,6 +78,11 @@ func marshalOverrides(tmpDir string, overrides []map[string]any) []byte {
 			"movie_path":    filepath.Join(tmpDir, "movies"),
 			"series_path":   filepath.Join(tmpDir, "series"),
 		},
+		// The free-space check asks the host's real disk. Under the default
+		// reserve of 10 GB a spec that grabs or uploads a few bytes passes or
+		// fails with how full the machine running it is; a spec about the
+		// reserve sets one.
+		"download": map[string]any{"space_reserve_gb": 0},
 	}
 	k := koanf.New(".")
 	Expect(k.Load(confmap.Provider(base, "."), nil)).To(Succeed())

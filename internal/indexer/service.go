@@ -1,6 +1,7 @@
 package indexer
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -657,8 +658,8 @@ func filterProviderIDs(results []SearchResult, base SearchParams) []SearchResult
 	return out
 }
 
-// preferTitleMatches returns only the results whose parsed title names this
-// show, and every result when none does.
+// preferTitleMatches returns only the results whose parsed title names the
+// movie or show searched for, and every result when none does.
 //
 // The scope filters match on numbers alone, so an indexer answering a keyword
 // search offers every show sharing them: a search for one anime's S04E03 came
@@ -669,12 +670,12 @@ func filterProviderIDs(results []SearchResult, base SearchParams) []SearchResult
 // catch it.
 //
 // Dropping the non-matches outright is what this deliberately does not do.
-// titles is the show's own two names — TVShow stores no aliases and neither
-// caller loads TVDB's — so a library holding a show under a translated title
-// (`Moi, quand je me réincarne en Slime`, original `転生したらスライムだった件`)
-// matches none of its English releases, which are most of what its indexers
-// carry. Preferring keeps the wrong show from winning on score whenever the
-// right one is present, and costs nothing when it isn't.
+// titles is the work's own names and the aliases the library holds for it
+// (matchTitles), and a work its indexers carry under a name it has no alias
+// for (a library holding `Moi, quand je me réincarne en Slime`, original
+// `転生したらスライムだった件`, without its English title) matches none of
+// those releases. Preferring keeps the wrong work from winning on score
+// whenever the right one is present, and costs nothing when it isn't.
 //
 // The fallback set is stamped TitleMismatch so the automatic grabbers can
 // refuse what only a human should see: "prefer" is the right answer for a
@@ -894,15 +895,32 @@ func filterToEpisode(
 		// fallback would otherwise keep every integral in an episode search.
 		sp := library.ParseSeasonSpan(r.Title)
 		switch {
-		case sp.Complete ||
-			(sp.From != 0 && sp.From <= season && season <= sp.To):
+		case packCoversSeason(sp, season):
 			hiddenPacks++
-		case sp.From == 0 && p.Season == 0 && p.Episode == 0 &&
+		case season != 0 && sp == (library.SeasonSpan{}) &&
+			p.Season == 0 && p.Episode == 0 && !p.Specials &&
 			(p.AbsoluteNumber > 0 || p.AirDate != nil):
+			// A special has no absolute number, and nothing here tells a dated
+			// special from a dated episode.
 			out = append(out, r)
 		}
 	}
 	return out, hiddenPacks
+}
+
+// packCoversSeason reports whether a pack release holds the season, which
+// decides the hidden-packs count only: filterToEpisode drops a complete pack
+// whatever this answers. An integral's name rarely says whether it ships its
+// specials, so a complete pack is taken to hold the numbered seasons only, as
+// the show-level counts leave season 0 out: the hint then never sends anyone
+// to a whole-series pack for a special it most likely lacks, at the cost of
+// staying silent about one that has it. Season 0 is covered only by a pack
+// naming the specials season ("S00", "S00-S05", "S05+S00", "INTEGRALE + S00").
+func packCoversSeason(sp library.SeasonSpan, season uint16) bool {
+	if season == 0 {
+		return sp.Specials
+	}
+	return sp.Complete || (sp.From != 0 && sp.From <= season && season <= sp.To)
 }
 
 // fallbacks lists the wider queries to try, in order, while an indexer keeps
@@ -1080,6 +1098,7 @@ func (i *indexer) query(
 			res[k].Indexer = idx.Name
 		}
 		res[k].ConfiguredIndexer = idx.Name
+		res[k].IndexerPriority = idx.Priority
 	}
 	return res, nil
 }
@@ -1207,6 +1226,12 @@ func (i *indexer) searchAll(
 	// merged set is capped at.
 	kept := filterProviderIDs(results, base)
 	span.SetAttributes(attribute.Int("results.id_mismatch", len(results)-len(kept)))
+	// The indexers answer in whatever order they finish, and the dedup keeps
+	// the first copy it meets: put the higher-priority indexer's first, so a
+	// release two of them list is grabbed through the one the operator prefers.
+	slices.SortStableFunc(kept, func(a, b SearchResult) int {
+		return cmp.Compare(b.IndexerPriority, a.IndexerPriority)
+	})
 	results = dedupResults(kept)
 
 	sort.Slice(results, func(i, j int) bool {
@@ -1298,6 +1323,7 @@ func (i *indexer) Feed(
 			results[k].Indexer = row.Name
 		}
 		results[k].ConfiguredIndexer = row.Name
+		results[k].IndexerPriority = row.Priority
 	}
 	span.SetAttributes(attribute.Int("results.count", len(results)))
 	slog.InfoContext(ctx,

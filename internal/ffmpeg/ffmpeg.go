@@ -67,6 +67,10 @@ type Info struct {
 	// AudioCodecs lists every audio stream's codec in stream order — the encoder
 	// decides copy-vs-encode per stream, so the summary AudioCodec is not enough.
 	AudioCodecs []string
+	// SubCodecs lists every subtitle stream's codec in stream order, forced
+	// tracks included: a container that cannot hold one of them needs that
+	// stream converted, and the stream is named by its position.
+	SubCodecs []string
 }
 
 // AudioInfo is what ProbeAudio reports about the first audio stream of a music

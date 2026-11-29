@@ -15,6 +15,7 @@ import (
 	"github.com/datahearth/streamline/internal/events"
 	"github.com/datahearth/streamline/internal/indexer"
 	"github.com/datahearth/streamline/internal/library/roothealth"
+	"github.com/datahearth/streamline/internal/media/searchwindow"
 	"github.com/datahearth/streamline/internal/observability"
 	"github.com/datahearth/streamline/internal/otelx"
 	"github.com/datahearth/streamline/internal/quality"
@@ -506,7 +507,7 @@ func (s *EpisodeMissingSearcher) grabEpisode(
 			slog.WarnContext(ctx, "tv missing-search: episode grab failed",
 				"show", show.Title, "season", se.Number, "episode", e.Number,
 				"release", r.Title, "error", err)
-			if !transportFailure(err) {
+			if !searchwindow.ReleaseBlameless(err) {
 				if ierr := s.store.IncrementEpisodeGrabFailures(
 					ctx,
 					e.ID,

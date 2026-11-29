@@ -58,6 +58,10 @@ var _ = BeforeSuite(func() {
 			"download_path": downloadDir,
 			"movie_path":    moviesDir,
 		},
+		// The shipped reserve, which the test config otherwise zeroes: the
+		// free-space spec refuses a grab on it, against the free space its
+		// fake client reports.
+		"download": map[string]any{"space_reserve_gb": 10},
 	})
 	bootstrapIdentities()
 })

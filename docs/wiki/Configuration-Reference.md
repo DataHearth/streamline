@@ -245,15 +245,15 @@ Defaults shown are the built-in ones, as emitted by `streamline config init`.
 | `auth.trusted_role` | enum | `member` | Role granted to trusted-network requests |
 | `auth.session_secret` | string | *generated* | JWT HMAC key. When set, at least 16 bytes |
 | `auth.session_secret_file` | path | — | Mutually exclusive with the above. A missing or empty file, or one under 16 bytes, stops the start |
-| `auth.session_ttl` | duration | `168h` | Session lifetime |
+| `auth.session_ttl` | duration | `168h` | Session lifetime. At least `1s` |
 | `auth.registration_mode` | enum | `disabled` | `disabled` \| `open` \| `invite` |
 | `auth.default_role` | enum | `member` | Role a self-registering user lands on, local or SSO. Fallback only, and `admin` is clamped to `member` — see [Authentication and SSO](Authentication-and-SSO). `auth.oidc_default_role` is **not read at all**: rename it to this key |
 | `auth.seed_admin.email` | string | `""` | Bootstrap admin. No-op once any user exists |
 | `auth.seed_admin.password` | string | `""` | Generated and printed once to stdout if left empty (default email only); never persisted |
 | `auth.seed_admin.password_file` | path | `""` | Mutually exclusive with `password` |
 | `auth.lockout.threshold` | int | `10` | Failed logins before an account locks |
-| `auth.lockout.window` | duration | `15m` | Window those failures are counted over |
-| `auth.lockout.duration` | duration | `15m` | How long the lock lasts |
+| `auth.lockout.window` | duration | `15m` | Window those failures are counted over. At least `1s` |
+| `auth.lockout.duration` | duration | `15m` | How long the lock lasts. At least `1s` |
 | `auth.oidc[]` | array | `[]` | See [Authentication and SSO](Authentication-and-SSO#oidc) |
 | `auth.oidc[].scopes` | list | `[]` | Scopes requested on top of `openid email profile` — e.g. `[groups]` for an IdP that sends the groups claim only when asked. File-only. See [Role mapping](Authentication-and-SSO#role-mapping) |
 
@@ -277,7 +277,7 @@ Independently of `auth.lockout`, login, registration and the OIDC callback are r
 | `library.movie_naming` | template | `{title} ({year}) {tmdb-{tmdb_id}}/{title} ({year}) [{quality}].{ext}` | See [Quality Profiles and Naming](Quality-Profiles-and-Naming#file-naming) |
 | `library.series_naming` | template | `{title} ({year})/Season {season}/{title} - S{season:2}E{episode:2} - {episode_title} [{quality}].{ext}` | |
 | `library.import_mode` | enum | `hardlink` | `hardlink` \| `copy` \| `move`. `move` also removes the torrent from its client once the import lands, since it can no longer seed. Music copies instead of hardlinking only under `library.music_tags.seeding: copy` (with tagging on), and instead of moving while `keep_torrent_seeding` is on: tags are written into the library copy, which must not be the file the torrent is seeding |
-| `library.monitor_specials` | bool | `false` | Monitor season 0 when a season is created without a monitoring option (an import, an approved request, a refresh). An option picked when adding a show sets its specials too. **Runtime-editable** |
+| `library.monitor_specials` | bool | `false` | Whether season 0 is monitored: on a show that arrives without a monitoring option (an import, an approved request), on a season 0 a refresh discovers, and under the *All episodes*, *Future* and *Missing* options, which only monitor specials when this is on. **Runtime-editable** |
 | `library.music_monitored_types` | list | `[album, ep, single]` | Release types an artist monitored for *all* or *future* releases monitors: any of `album`, `ep`, `single`, `live`, `compilation`, `other`. The rest are added unmonitored. Applies when a policy is applied (add, refresh, monitor change); Settings → Music can re-apply it to existing artists. **Runtime-editable** |
 | `library.probe.always_ask` | bool | `false` | Hold every import for manual approval instead of importing straight away. Needs no ffprobe. **Runtime-editable** |
 | `library.music_tags.mode` | string | `import` | `off` never writes into a music file; `import` writes each file once, when it is imported (or adopted with tagging on); `managed` also rewrites files whenever the library's data for them changes, and undoes edits made elsewhere to the tags Streamline owns. **Runtime-editable** |
@@ -313,7 +313,7 @@ check.
 | `resolution` | The probed resolution is *below* what the release name claimed. Either dimension can reach a class, so a 1920×800 scope film and a 1440×1080 4:3 film both count as 1080p. Higher than claimed never holds |
 | `duration` | Probed duration is under `library.probe.min_duration_ratio` × the title's runtime. Skipped when the runtime is unknown |
 | `codec` | The profile's `allowed_codecs` is non-empty and the probed video codec is not in it |
-| `always_ask` | `library.probe.always_ask` is on and nothing else objected |
+| `always_ask` | `library.probe.always_ask` is on and nothing else objected. Music and book imports too; a discography pack is held once, before any album |
 
 Music and book downloads have checks of their own: `tier` (an album's measured tier is one its profile does not tick — a "FLAC" that is a lossy transcode), `album` (the files are tagged as another album), `track` (a file's title differs from its track or the file fits no track, such as another edition's bonus track; in a discography pack only when at least half the release's titles agree), `missing` (the import would leave some of the album's tracks empty), `folder` (a discography pack's folder names no album of the artist, or two name one), `format` (an audiobook mostly in an unticked format), `bitrate` (an audiobook under the profile's `min_bitrate`) and `metadata` (a book Hardcover has not delivered the details of yet, such as a series placeholder, which would otherwise be filed under a wrong name). See [Music and Books](Music-and-Books#searching-and-grabbing).
 
@@ -328,7 +328,7 @@ book checks read tags, names and metadata, and still hold.
 
 ### schedules
 
-All values are Go duration strings. Every job is pausable and runnable on demand, and [most intervals](Scheduled-Jobs#driving-them) are runtime-editable — see [Scheduled Jobs](Scheduled-Jobs).
+All values are Go duration strings of at least `10s`; a shorter, zero or negative one is refused when the config loads. Every job is pausable and runnable on demand, and [most intervals](Scheduled-Jobs#driving-them) are runtime-editable — see [Scheduled Jobs](Scheduled-Jobs).
 
 | Key | Type | Default | Notes |
 | --- | --- | --- | --- |
@@ -461,7 +461,7 @@ File-only and read at startup: it is not reachable through the settings API, and
 
 | Key | Type | Default | Notes |
 | --- | --- | --- | --- |
-| `events.retention` | duration | `2160h` | 90 days. How long activity events are kept |
+| `events.retention` | duration | `2160h` | 90 days. How long activity events are kept. At least `1s`: zero is refused, it does not mean "keep forever" |
 
 ### backup
 
@@ -528,7 +528,7 @@ Governs [selective file download](First-Run-Setup#selective-file-download) — g
 | `download.selective_files` | bool | `false` | Off is bit-for-bit today's whole-torrent grab, and the rollback path. **Runtime-editable** |
 | `download.selection_grace` | duration | `10m` | How long a magnet-sourced selection may sit unresolved before giving up and downloading the release whole |
 | `download.space_check` | bool | `true` | Refuse a grab that would not fit on the download client's disk once its active downloads finish. **Runtime-editable** |
-| `download.space_reserve_gb` | int (0–255) | `10` | Gigabytes the space check always leaves free on the download disk. **Runtime-editable** |
+| `download.space_reserve_gb` | int (0–255) | `10` | Gigabytes (10^9 bytes) the space check always leaves free on the download disk, for grabs and uploads. **Runtime-editable** |
 | `download.path_mappings` | list of `{from, to}` | `[]` | Translates a save path your download client reports into one Streamline can open. First matching prefix wins. Both sides must be absolute. **Runtime-editable** |
 
 #### Path mappings
@@ -598,7 +598,7 @@ The built-in engine treats what a release names as untrusted:
 | `path` | | Torznab endpoint path |
 | `api_key` / `api_key_file` | ✅ for `torznab` and `prowlarr` | |
 | `use_ssl` | | |
-| `priority` | | 0–255. Stored with the entry, but searches and feeds ask every enabled indexer whatever its value, and it does not affect which release is picked |
+| `priority` | | 0–255, the higher the more preferred, as for a download client. Every enabled indexer is still asked. The priority decides between equals: the feeds read the higher-priority indexer first, a release two indexers both list is grabbed through the higher-priority one, and between two releases your profile scores alike the higher-priority indexer's is taken before the better-seeded one. It never buys a worse release: the score comes first |
 | `enabled` | | |
 | `private` | | Default `false`. Marks the tracker as private (invite-only, ratio-tracked); manual search shows it on every release from this indexer. A Torznab feed carries no such flag, so this is your word for it. On a Prowlarr entry it applies to every tracker behind it |
 | `cardigann` | ✅ for `cardigann` | See below |

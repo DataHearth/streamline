@@ -2,6 +2,7 @@ package book
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"time"
@@ -12,7 +13,9 @@ import (
 
 	"github.com/datahearth/streamline/ent"
 	"github.com/datahearth/streamline/ent/book"
+	"github.com/datahearth/streamline/ent/downloadrecord"
 	"github.com/datahearth/streamline/ent/mediafile"
+	"github.com/datahearth/streamline/internal/db"
 	"github.com/datahearth/streamline/internal/download"
 	msmocks "github.com/datahearth/streamline/internal/mediaserver/mocks"
 	"github.com/datahearth/streamline/internal/metadata"
@@ -137,6 +140,35 @@ var _ = Describe("Book lifecycle", Label("unit", "integration", "books"), func()
 		})
 	})
 
+	Describe("DeleteBook and its torrents", func() {
+		It("hands the book's torrent over for removal with the files", func() {
+			b := f.addBook(1, "Elantris", "")
+			rec := f.client.DownloadRecord.Create().SetTitle("Elantris").
+				SetBookID(b.ID).SetBookKind(downloadrecord.BookKindEbook).
+				SetTorrentHash("H1").SetDownloadClientName("qb").
+				SetStatus(downloadrecord.StatusHeld).SaveX(f.ctx)
+
+			Expect(f.svc.DeleteBook(f.ctx, b.ID, true)).To(Succeed())
+
+			Expect(f.torrents).To(Equal([]db.TorrentRef{{Client: "qb", Hash: "H1"}}))
+			Expect(f.client.DownloadRecord.GetX(f.ctx, rec.ID).Status).
+				To(Equal(downloadrecord.StatusDismissed))
+		})
+
+		It("removes no torrent when the files are kept", func() {
+			b := f.addBook(1, "Elantris", "")
+			f.client.DownloadRecord.Create().SetTitle("Elantris").
+				SetBookID(b.ID).SetBookKind(downloadrecord.BookKindEbook).
+				SetTorrentHash("H1").SetDownloadClientName("qb").
+				SetStatus(downloadrecord.StatusCompleted).SaveX(f.ctx)
+
+			Expect(f.svc.DeleteBook(f.ctx, b.ID, false)).To(Succeed())
+
+			Expect(f.torrents).To(BeEmpty())
+			Expect(f.client.DownloadRecord.Query().CountX(f.ctx)).To(Equal(1))
+		})
+	})
+
 	Describe("DeleteSeries", func() {
 		It(
 			"removes the volumes, their files in both libraries and every poster",
@@ -165,6 +197,25 @@ var _ = Describe("Book lifecycle", Label("unit", "integration", "books"), func()
 				).To(ContainElement(fetch{kind: "books", id: s.Edges.Volumes[1].ID}))
 			},
 		)
+
+		It("hands every volume's torrent over for removal with the files", func() {
+			s := addSeries(2)
+			for i, v := range s.Edges.Volumes {
+				f.client.DownloadRecord.Create().SetTitle("v").
+					SetBookID(v.ID).SetBookKind(downloadrecord.BookKindEbook).
+					SetTorrentHash(fmt.Sprintf("H%d", i+1)).
+					SetDownloadClientName("qb").
+					SetStatus(downloadrecord.StatusCompleted).SaveX(f.ctx)
+			}
+
+			Expect(f.svc.DeleteSeries(f.ctx, s.ID, true)).To(Succeed())
+
+			Expect(f.torrents).To(ConsistOf(
+				db.TorrentRef{Client: "qb", Hash: "H1"},
+				db.TorrentRef{Client: "qb", Hash: "H2"},
+			))
+			Expect(f.client.DownloadRecord.Query().CountX(f.ctx)).To(Equal(2))
+		})
 
 		It("answers a series that does not exist", func() {
 			Expect(

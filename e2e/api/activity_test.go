@@ -1,12 +1,15 @@
 package api
 
 import (
+	"context"
 	"net/http"
 	"net/url"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+
+	"github.com/datahearth/streamline/ent/downloadrecord"
 )
 
 var _ = Describe("REST API activity", Label("e2e"), func() {
@@ -96,20 +99,30 @@ var _ = Describe("REST API activity", Label("e2e"), func() {
 			Expect(resp.StatusCode).To(Equal(http.StatusNotFound))
 		})
 
+		// It seeds its own record: a title that was deleted leaves its
+		// completed records in the history, so what other specs left there
+		// is not this one's to count.
 		It("clears completed records", func() {
+			ctx := context.Background()
+			rec := app.DB.DownloadRecord.Create().
+				SetTitle("Cleared.Flick.2024.1080p-GRP").
+				SetStatus(downloadrecord.StatusCompleted).SaveX(ctx)
+			DeferCleanup(func() {
+				app.DB.DownloadRecord.Delete().
+					Where(downloadrecord.ID(rec.ID)).ExecX(context.Background())
+			})
+
 			resp := post("/api/v1/activity/history/clear-completed", adminAuth, nil)
 			defer resp.Body.Close()
 			Expect(resp.StatusCode).To(Equal(http.StatusOK))
-			// Zero, not a delta: no hermetic spec ever completes a download,
-			// and the one that does — the container-backed pipeline — is an
-			// Ordered container whose specs never interleave with this one
-			// and whose teardown deletes its movie, cascading the completed
-			// record away with it.
 			var result struct {
 				Deleted int `json:"deleted"`
 			}
 			decode(resp, &result)
-			Expect(result.Deleted).To(BeZero())
+			Expect(result.Deleted).To(BeNumerically(">=", 1))
+			Expect(app.DB.DownloadRecord.Query().
+				Where(downloadrecord.StatusEQ(downloadrecord.StatusCompleted)).
+				CountX(ctx)).To(BeZero())
 		})
 	})
 

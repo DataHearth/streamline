@@ -160,7 +160,10 @@ var _ = Describe("FeedScanner.Run", Label("unit", "rss"), func() {
 
 	upgradeCandidates := func(movies ...*ent.Movie) {
 		GinkgoHelper()
-		store.EXPECT().ListWantedMovies(mock.Anything).Return(nil, nil).Once()
+		store.EXPECT().
+			ListWantedMovies(mock.Anything, mock.Anything).
+			Return(nil, nil).
+			Once()
 		store.EXPECT().ListUpgradeCandidateMovies(mock.Anything).
 			Return(movies, nil).Once()
 	}
@@ -192,7 +195,7 @@ var _ = Describe("FeedScanner.Run", Label("unit", "rss"), func() {
 			configtest.Setup(indexerConfig("a"))
 			newScanner()
 			roottest.Offline(db.RootMovies)
-			store.EXPECT().ListWantedMovies(mock.Anything).Return(
+			store.EXPECT().ListWantedMovies(mock.Anything, mock.Anything).Return(
 				[]*ent.Movie{{ID: 7, TmdbID: 42, Title: "Dune", Year: 2021}}, nil,
 			).Once()
 			noUpgrades()
@@ -215,7 +218,7 @@ var _ = Describe("FeedScanner.Run", Label("unit", "rss"), func() {
 			configtest.Setup(indexerConfig("a"))
 			newScanner()
 			roottest.Offline(db.RootMusic)
-			store.EXPECT().ListWantedMovies(mock.Anything).Return(
+			store.EXPECT().ListWantedMovies(mock.Anything, mock.Anything).Return(
 				[]*ent.Movie{{ID: 7, TmdbID: 42, Title: "Dune", Year: 2021}}, nil,
 			).Once()
 			noUpgrades()
@@ -243,7 +246,7 @@ var _ = Describe("FeedScanner.Run", Label("unit", "rss"), func() {
 		cfg["download_clients"] = []map[string]any{}
 		configtest.Setup(cfg)
 		newScanner()
-		store.EXPECT().ListWantedMovies(mock.Anything).
+		store.EXPECT().ListWantedMovies(mock.Anything, mock.Anything).
 			Return([]*ent.Movie{{ID: 7, TmdbID: 42, Title: "Dune", Year: 2021}}, nil).
 			Once()
 		// No Feed call: the whole point is not to pull feeds we can't act on.
@@ -252,10 +255,26 @@ var _ = Describe("FeedScanner.Run", Label("unit", "rss"), func() {
 		Expect(scanner.Run(ctx)).To(Succeed())
 	})
 
+	It("reads the wanted movies under library.max_grab_failures", func() {
+		cfg := indexerConfig("a")
+		cfg["library"].(map[string]any)["max_grab_failures"] = 5
+		configtest.Setup(cfg)
+		newScanner()
+		store.EXPECT().ListWantedMovies(mock.Anything, uint8(5)).
+			Return(nil, nil).Once()
+		noUpgrades()
+		feeder.EXPECT().Feed(mock.Anything, "a").Return(nil, nil).Once()
+
+		Expect(scanner.Run(ctx)).To(Succeed())
+	})
+
 	It("continues to the next indexer on per-indexer error", func() {
 		configtest.Setup(indexerConfig("a", "b"))
 		newScanner()
-		store.EXPECT().ListWantedMovies(mock.Anything).Return(nil, nil).Once()
+		store.EXPECT().
+			ListWantedMovies(mock.Anything, mock.Anything).
+			Return(nil, nil).
+			Once()
 		noUpgrades()
 		feeder.EXPECT().Feed(mock.Anything, "a").
 			Return(nil, errors.New("boom")).Once()
@@ -267,7 +286,7 @@ var _ = Describe("FeedScanner.Run", Label("unit", "rss"), func() {
 		configtest.Setup(indexerConfig("a"))
 		newScanner()
 		wanted := &ent.Movie{ID: 7, TmdbID: 42, Title: "Dune", Year: 2021}
-		store.EXPECT().ListWantedMovies(mock.Anything).
+		store.EXPECT().ListWantedMovies(mock.Anything, mock.Anything).
 			Return([]*ent.Movie{wanted}, nil).Once()
 		noUpgrades()
 		feeder.EXPECT().Feed(mock.Anything, "a").
@@ -288,7 +307,7 @@ var _ = Describe("FeedScanner.Run", Label("unit", "rss"), func() {
 		configtest.Setup(indexerConfig("a"))
 		newScanner()
 		wanted := &ent.Movie{ID: 7, TmdbID: 42, Title: "Dune", Year: 2021}
-		store.EXPECT().ListWantedMovies(mock.Anything).
+		store.EXPECT().ListWantedMovies(mock.Anything, mock.Anything).
 			Return([]*ent.Movie{wanted}, nil).Once()
 		noUpgrades()
 		feeder.EXPECT().Feed(mock.Anything, "a").
@@ -306,7 +325,7 @@ var _ = Describe("FeedScanner.Run", Label("unit", "rss"), func() {
 			ID: 7, TmdbID: 42, Title: "Dune", Year: 2021,
 			QualityProfile: uhdProfile,
 		}
-		store.EXPECT().ListWantedMovies(mock.Anything).
+		store.EXPECT().ListWantedMovies(mock.Anything, mock.Anything).
 			Return([]*ent.Movie{wanted}, nil).Once()
 		noUpgrades()
 		// 1080p clears the default profile but not the movie's 2160p floor.
@@ -321,7 +340,7 @@ var _ = Describe("FeedScanner.Run", Label("unit", "rss"), func() {
 		configtest.Setup(indexerConfig("a"))
 		newScanner()
 		wanted := &ent.Movie{ID: 7, TmdbID: 42, Title: "Dune", Year: 2021}
-		store.EXPECT().ListWantedMovies(mock.Anything).
+		store.EXPECT().ListWantedMovies(mock.Anything, mock.Anything).
 			Return([]*ent.Movie{wanted}, nil).Once()
 		noUpgrades()
 		feeder.EXPECT().Feed(mock.Anything, "a").
@@ -339,7 +358,7 @@ var _ = Describe("FeedScanner.Run", Label("unit", "rss"), func() {
 		configtest.Setup(indexerConfig("a"))
 		newScanner()
 		wanted := &ent.Movie{ID: 7, TmdbID: 42, Title: "Dune", Year: 2021}
-		store.EXPECT().ListWantedMovies(mock.Anything).
+		store.EXPECT().ListWantedMovies(mock.Anything, mock.Anything).
 			Return([]*ent.Movie{wanted}, nil).Once()
 		noUpgrades()
 		feeder.EXPECT().Feed(mock.Anything, "a").
@@ -353,7 +372,7 @@ var _ = Describe("FeedScanner.Run", Label("unit", "rss"), func() {
 		configtest.Setup(indexerConfig("a", "b"))
 		newScanner()
 		wanted := &ent.Movie{ID: 7, TmdbID: 42, Title: "Dune", Year: 2021}
-		store.EXPECT().ListWantedMovies(mock.Anything).
+		store.EXPECT().ListWantedMovies(mock.Anything, mock.Anything).
 			Return([]*ent.Movie{wanted}, nil).Once()
 		noUpgrades()
 		feeder.EXPECT().Feed(mock.Anything, "a").
@@ -477,7 +496,7 @@ var _ = Describe("FeedScanner.Run", Label("unit", "rss"), func() {
 		configtest.Setup(upgradeConfig("a"))
 		newScanner()
 		m := movieWithFile(upgradableProfile, plainFile)
-		store.EXPECT().ListWantedMovies(mock.Anything).
+		store.EXPECT().ListWantedMovies(mock.Anything, mock.Anything).
 			Return([]*ent.Movie{m}, nil).Once()
 		store.EXPECT().ListUpgradeCandidateMovies(mock.Anything).
 			Return([]*ent.Movie{m}, nil).Once()
@@ -536,3 +555,62 @@ var _ = Describe("FeedScanner.Run", Label("unit", "rss"), func() {
 		Expect(scanner.Run(ctx)).To(Succeed())
 	})
 })
+
+// A release name spells no colon, apostrophe or accent, and writes "&" out.
+var _ = Describe(
+	"matching a feed item to a wanted movie",
+	Label("unit", "rss"),
+	func() {
+		DescribeTable("finds the movie under the spelling a release gives it",
+			func(m *ent.Movie, release string) {
+				index := buildWantedIndex([]*ent.Movie{m})
+				Expect(
+					matchItem(indexer.SearchResult{Title: release}, index),
+				).To(BeIdenticalTo(m))
+			},
+			Entry("a colon and a hyphen",
+				&ent.Movie{Title: "Spider-Man: No Way Home", Year: 2021},
+				"Spider-Man.No.Way.Home.2021.1080p.BluRay.x264-GRP"),
+			Entry("an apostrophe",
+				&ent.Movie{Title: "Ocean's Eleven", Year: 2001},
+				"Oceans.Eleven.2001.1080p.BluRay.x264-GRP"),
+			Entry("an accent",
+				&ent.Movie{Title: "Amélie", Year: 2001},
+				"Amelie.2001.1080p.BluRay.x264-GRP"),
+			Entry("an ampersand",
+				&ent.Movie{Title: "Fast & Furious", Year: 2009},
+				"Fast.and.Furious.2009.1080p.BluRay.x264-GRP"),
+			Entry("its original title",
+				&ent.Movie{
+					Title:         "The Intouchables",
+					OriginalTitle: "Intouchables",
+					Year:          2011,
+				},
+				"Intouchables.2011.FRENCH.1080p.BluRay.x264-GRP"),
+			Entry("an alternative title a provider lists",
+				&ent.Movie{
+					Title: "Le Fabuleux Destin d'Amélie Poulain", Year: 2001,
+					Aliases: []string{"Amelie"},
+				},
+				"Amelie.2001.1080p.BluRay.x264-GRP"),
+		)
+
+		It("keeps a movie's own title ahead of another movie's alias", func() {
+			owner := &ent.Movie{ID: 1, Title: "Crash", Year: 2004}
+			other := &ent.Movie{
+				ID:      2,
+				Title:   "Collision",
+				Year:    2004,
+				Aliases: []string{"Crash"},
+			}
+
+			index := buildWantedIndex([]*ent.Movie{other, owner})
+			Expect(matchItem(
+				indexer.SearchResult{
+					Title: "Crash.2004.1080p.BluRay.x264-GRP",
+				},
+				index,
+			)).To(BeIdenticalTo(owner))
+		})
+	},
+)

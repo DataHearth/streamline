@@ -59,15 +59,19 @@
 	}
 
 	// Blank is meaningful for otel_endpoint (export off) but not for a
-	// duration, so only the endpoint accepts an empty commit.
+	// duration, so only the endpoint accepts an empty commit. A field left
+	// without typing in it has no draft and commits nothing: focusing the
+	// endpoint and tabbing away must not clear it.
 	function commitText(
 		key: string,
 		stored: string,
 		save: (v: string) => void,
 		allowEmpty = false,
 	) {
-		const next = (drafts[key] ?? "").trim();
+		const raw = drafts[key];
 		delete drafts[key];
+		if (raw === undefined) return;
+		const next = raw.trim();
 		if (next === stored || (next === "" && !allowEmpty)) return;
 		save(next);
 	}

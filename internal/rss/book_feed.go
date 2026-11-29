@@ -15,6 +15,7 @@ import (
 	"github.com/datahearth/streamline/internal/library"
 	"github.com/datahearth/streamline/internal/library/roothealth"
 	"github.com/datahearth/streamline/internal/media/book"
+	"github.com/datahearth/streamline/internal/media/searchwindow"
 )
 
 const (
@@ -254,7 +255,7 @@ func (s *FeedScanner) processBookItems(
 			slog.WarnContext(ctx, "feed-scan: book grab failed",
 				"book", b.Title, "kind", kind, "release", item.Title,
 				"error", err)
-			if !transportFailure(err) {
+			if !searchwindow.ReleaseBlameless(err) {
 				if bumpErr := s.store.IncrementBookSlotGrabFailures(
 					ctx, b.ID, kind,
 				); bumpErr != nil {

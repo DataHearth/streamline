@@ -70,6 +70,11 @@
 				{#if filesNote}
 					<span class="mt-0.5 block text-xs text-fg-muted">{filesNote}</span>
 				{/if}
+				<!-- Every title delete with files also clears the download
+				     folder of them: said here, where the box is ticked. -->
+				<span class="mt-0.5 block text-xs text-fg-muted">
+					{i18n.delete_with_files_torrents()}
+				</span>
 			</span>
 		</label>
 	{/if}

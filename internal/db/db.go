@@ -629,7 +629,10 @@ type Store interface {
 		maxGrabFailures uint8,
 		notSearchedSince time.Time,
 	) ([]*ent.Movie, error)
-	ListWantedMovies(ctx context.Context) ([]*ent.Movie, error)
+	ListWantedMovies(
+		ctx context.Context,
+		maxGrabFailures uint8,
+	) ([]*ent.Movie, error)
 	// ListUpgradeCandidateMovies returns monitored movies that already have a
 	// file, with the files loaded — the feed scanner scores them to decide an
 	// upgrade grab.
@@ -923,7 +926,7 @@ type Store interface {
 		ctx context.Context,
 		keepHashes []string,
 	) (int, error)
-	RevertMovieToWantedIfNoFile(ctx context.Context, movieID uint32) error
+	SettleMovieAfterDownload(ctx context.Context, movieID uint32) error
 	RevertOrphanedDownloadingEpisodes(ctx context.Context) (int, error)
 	RevertOrphanedDownloadingAlbumsAndBooks(ctx context.Context) (int, error)
 	SyncDownloadStateForRecord(
@@ -931,6 +934,28 @@ type Store interface {
 		recordID uint32,
 		paused bool,
 	) error
+	// SettleOwnerlessRecords dismisses the in-flight records a deleted title
+	// left behind and returns how many.
+	SettleOwnerlessRecords(ctx context.Context) (int, error)
+	// TitleTorrents lists the client and hash of every torrent a title's
+	// records name, read before the title is deleted.
+	TitleTorrents(
+		ctx context.Context,
+		kind TitleKind,
+		id uint32,
+	) ([]TorrentRef, error)
+	// OwnedTorrentHashes returns, among hashes, those a record filed under a
+	// title names.
+	OwnedTorrentHashes(
+		ctx context.Context,
+		hashes []string,
+	) (map[string]struct{}, error)
+	// DeleteDismissedDownloadRecords deletes the dismissed records whose
+	// torrent is not in keepHashes.
+	DeleteDismissedDownloadRecords(
+		ctx context.Context,
+		keepHashes []string,
+	) (int, error)
 	// AllDownloadRecordHashes returns the set of non-empty torrent hashes
 	// across every record. The adoption pass uses it to skip already-tracked
 	// torrents.
@@ -1001,7 +1026,8 @@ type Store interface {
 		liveHashes []string,
 	) (int, error)
 	// DeleteOrphanedPendingAdoptions prunes pending proposals whose client is
-	// not among clientNames (the enabled download clients).
+	// not among clientNames (the enabled download clients); every one when
+	// clientNames is empty.
 	DeleteOrphanedPendingAdoptions(
 		ctx context.Context,
 		clientNames []string,
@@ -1014,10 +1040,10 @@ type Store interface {
 	// a row matched. Deleting frees the torrent's hash for the adoption sweep;
 	// dismissing it does not.
 	DeletePendingDownloadRecord(ctx context.Context, id uint32) (bool, error)
-	// LatestImportedRecordForMovie returns the newest hash-carrying record for
-	// a movie (file-delete uses it to remove the source torrent). NotFound when
-	// none. LatestImportedRecordForEpisode is the episode twin, over every
-	// record covering the episode and completed imports only.
+	// LatestImportedRecordForMovie returns the newest completed, hash-carrying
+	// record of a movie (file-delete uses it to remove the source torrent).
+	// NotFound when none. LatestImportedRecordForEpisode is the episode twin,
+	// over every record covering the episode.
 	LatestImportedRecordForMovie(
 		ctx context.Context,
 		movieID uint32,

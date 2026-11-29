@@ -467,16 +467,25 @@ func (s *Server) DeleteEpisodeFile(
 	remove := request.Body != nil &&
 		request.Body.RemoveTorrent != nil &&
 		*request.Body.RemoveTorrent
-	err := s.tvshows.DeleteEpisodeFile(ctx, request.EpisodeId,
+	err := s.tvshows.DeleteEpisodeFile(ctx, request.Id, request.EpisodeId,
 		tvshow.DeleteFileOptions{RemoveTorrent: remove})
-	if errors.Is(err, library.ErrOutsideRoot) {
+	switch {
+	case errors.Is(err, library.ErrOutsideRoot):
 		return DeleteEpisodeFile409JSONResponse{
 			ConflictJSONResponse: conflictResp("outside_library", err.Error()),
 		}, nil
-	}
-	if err != nil {
+	case errors.Is(err, tvshow.ErrSeriesNotFound),
+		errors.Is(err, tvshow.ErrEpisodeNotFound):
 		return DeleteEpisodeFile404JSONResponse{
-			NotFoundJSONResponse: errNotFound(err.Error()),
+			NotFoundJSONResponse: errNotFound("episode not found"),
+		}, nil
+	case errors.Is(err, tvshow.ErrMediaFileNotFound):
+		return DeleteEpisodeFile404JSONResponse{
+			NotFoundJSONResponse: errNotFound("media file not found"),
+		}, nil
+	case err != nil:
+		return DeleteEpisodeFile500JSONResponse{
+			InternalErrorJSONResponse: errInternal(ctx, err),
 		}, nil
 	}
 	return DeleteEpisodeFile204Response{}, nil

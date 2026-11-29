@@ -376,7 +376,8 @@ func (db *DB) DeleteStalePendingAdoptions(
 }
 
 // DeleteOrphanedPendingAdoptions removes pending adoption proposals whose
-// download client is not among clientNames. A proposal is derived from its
+// download client is not among clientNames, or every one when clientNames is
+// empty. A proposal is derived from its
 // client's listing, and only an enabled client is ever listed, so one whose
 // client was disabled or removed is never pruned by the per-client pass — it
 // would sit in every user's pending list for good. Disabling a client that comes
@@ -445,9 +446,11 @@ func (db *DB) DeletePendingDownloadRecord(
 	return n > 0, nil
 }
 
-// LatestImportedRecordForMovie returns the most recent record for a movie that
-// carries a torrent hash (so file-delete can remove the source torrent). ent
-// NotFound when none.
+// LatestImportedRecordForMovie returns the newest completed record of a movie
+// that carries a torrent hash: the torrent its file came from, which a file
+// delete may remove. ent NotFound when none. Only a completed import counts:
+// an upgrade still downloading, or a proposal, is not the torrent behind the
+// file.
 func (db *DB) LatestImportedRecordForMovie(
 	ctx context.Context,
 	movieID uint32,
@@ -455,18 +458,16 @@ func (db *DB) LatestImportedRecordForMovie(
 	return db.client.DownloadRecord.Query().
 		Where(
 			downloadrecord.HasMovieWith(movie.ID(movieID)),
+			downloadrecord.StatusEQ(downloadrecord.StatusCompleted),
 			downloadrecord.TorrentHashNEQ(""),
 		).
-		Order(ent.Desc(downloadrecord.FieldCreateTime)).
+		Order(ent.Desc(downloadrecord.FieldImportedAt)).
 		First(ctx)
 }
 
 // LatestImportedRecordForEpisode is the episode twin of the above. It matches
-// every episode a record covers, not only its anchor — a season pack is the
-// torrent behind each of its episodes' files — and so only a completed import:
-// a pack also links episodes it has not produced yet (an upgrade still
-// downloading, a proposal the operator dismissed and left seeding), and those
-// torrents are not this file's to remove.
+// every episode a record covers, not only its anchor: a season pack is the
+// torrent behind each of its episodes' files.
 func (db *DB) LatestImportedRecordForEpisode(
 	ctx context.Context,
 	episodeID uint32,
@@ -520,12 +521,12 @@ func (db *DB) UpdateDownloadRecordStatus(
 	return db.client.DownloadRecord.UpdateOneID(id).SetStatus(status).Exec(ctx)
 }
 
-// FailDownloadRecord finalizes a record that failed after the torrent was
-// already added to the client — the §6 magnet zero-match arm, where the
-// torrent is removed with its files and there is no held state to route
-// through FailHeldDownloadRecord. Episode/movie status is left alone: the
-// download-monitor reconcile sweep (RevertOrphanedDownloadingEpisodes) is
-// what un-strands it, same as any other record that goes away underneath it.
+// FailDownloadRecord fails a record whose torrent the client already took:
+// the selection pass's zero-match arm and a torrent the client refused
+// (failRefusedRecord). There is no held state to route through
+// FailHeldDownloadRecord. Media status is left alone: ReconcileStrandedMedia,
+// on the download-monitor tick, reverts the episodes, albums and book slots
+// no in-flight record covers.
 func (db *DB) FailDownloadRecord(
 	ctx context.Context,
 	id uint32,
@@ -647,28 +648,23 @@ type MediaFileRow struct {
 
 type RecordImportFailureParams struct {
 	RecordID uint32
-	// Exactly one of MovieID / EpisodeID is set, identifying the media this
-	// record imports. On terminal failure the movie flips to failed; the
-	// episode flips back to wanted so the next search re-grabs it — unless it
-	// already holds a media file, in which case "wanted" would be a lie and
-	// the episode is left as-is.
-	// An album record sets AlbumID instead: a terminal failure walks a
-	// downloading album back to wanted, unless it already holds a file.
-	// Requeue sends an incomplete album to wanted rather than failed. An upload's
-	// failure sets it: failed exists to keep the searches off a bad release, and
-	// a bad upload is no reason for them to stop looking.
+	// The ids name the media this record imports; a terminal failure settles
+	// it. A movie flips to failed. An episode flips back to wanted so the next
+	// search re-grabs it, unless it already holds a media file.
+	// AlbumID, and each of PackAlbumIDs for a discography pack: an album still
+	// downloading goes to available when it holds every track, else to failed.
+	// Requeue sends it to wanted instead. An upload's failure sets it: failed
+	// exists to keep the searches off a bad release, and a bad upload is no
+	// reason for them to stop looking.
 	Requeue   bool
 	MovieID   uint32
 	EpisodeID uint32
 	// BookID / BookKind identify the book slot a book record imports. On
-	// terminal failure the slot goes back to wanted unless it still holds a
-	// file of that kind.
-	BookID   uint32
-	BookKind mediafile.BookKind
-	AlbumID  uint32
-	// PackAlbumIDs are the albums a discography pack was linked to; on
-	// terminal failure each one still downloading and holding no file goes
-	// back to wanted.
+	// terminal failure a downloading slot goes back to wanted unless it still
+	// holds a file of that kind.
+	BookID       uint32
+	BookKind     mediafile.BookKind
+	AlbumID      uint32
 	PackAlbumIDs []uint32
 	Terminal     bool
 	Reason       string
@@ -1825,6 +1821,9 @@ func (db *DB) ImportedTorrentTimes(
 // decision, which further gates on selection_state before treating the hit as
 // anything but an ordinary duplicate. Every other caller (PurgeRecordForHash
 // included) must keep seeing completed records as not-live.
+//
+// A record whose title was deleted is not one: nothing is left to widen it
+// for, and its torrent may have gone with the title's files.
 func (db *DB) FindWidenableDownloadRecordByHash(
 	ctx context.Context,
 	hash string,
@@ -1838,6 +1837,7 @@ func (db *DB) FindWidenableDownloadRecordByHash(
 				downloadrecord.StatusHeld,
 				downloadrecord.StatusCompleted,
 			),
+			downloadrecord.Not(ownerless()),
 		).
 		WithMovie().
 		WithEpisodes().
@@ -2063,24 +2063,34 @@ func (db *DB) DeleteAllCompletedDownloadRecords(
 	)...).Exec(ctx)
 }
 
-// RevertMovieToWantedIfNoFile flips a movie back to "wanted" only when it has
-// no MediaFile, so cancelling a download doesn't clobber an available movie
-// that already has a prior file from an upgrade grab.
-func (db *DB) RevertMovieToWantedIfNoFile(
+// SettleMovieAfterDownload gives a movie the status it has without the
+// download that just went away (cancelled, refused, purged): "wanted" when it
+// holds no file on disk, and "available" again when it does, the download
+// having been an upgrade. A grab marks the movie "downloading" whether or not
+// it has a file, so leaving an upgraded movie alone left it "downloading" with
+// nothing in the queue, and out of every later upgrade search. The way back to
+// "available" filters on the in-flight statuses it moves from.
+func (db *DB) SettleMovieAfterDownload(
 	ctx context.Context,
 	movieID uint32,
 ) error {
-	has, err := db.client.MediaFile.Query().
+	files, err := db.client.MediaFile.Query().
 		Where(mediafile.HasMovieWith(movie.ID(movieID))).
-		Exist(ctx)
+		All(ctx)
 	if err != nil {
 		return fmt.Errorf("check media files: %w", err)
 	}
-	if has {
-		return nil
+	if len(PresentFiles(files)) == 0 {
+		return db.client.Movie.UpdateOneID(movieID).
+			SetStatus(movie.StatusWanted).
+			Exec(ctx)
 	}
-	return db.client.Movie.UpdateOneID(movieID).
-		SetStatus(movie.StatusWanted).
+	return db.client.Movie.Update().
+		Where(
+			movie.ID(movieID),
+			movie.StatusIn(movie.StatusDownloading, movie.StatusImporting),
+		).
+		SetStatus(movie.StatusAvailable).
 		Exec(ctx)
 }
 

@@ -248,7 +248,7 @@ func AdoptionEpisode(
 func adoptionScope(
 	parsed library.ParseResult, show *ent.TVShow,
 ) []*ent.Season {
-	if parsed.SeasonPack {
+	if parsed.SeasonPack || parsed.Specials {
 		return seasonNumbered(show, parsed.Season)
 	}
 	// A whole-series pack ("INTEGRALE", "COMPLETE") names no season, so
@@ -378,10 +378,18 @@ func (d *download) AdoptManualTorrents(ctx context.Context) ([]uint32, error) {
 	ctx, span := tracer.Start(ctx, "download.adopt_manual_torrents")
 	defer span.End()
 
-	// With no client enabled there is nothing to adopt from, and the hash
-	// query below is a full scan of download_records — paid every 30s on the
-	// monitor tick, for a loop that then iterates over nothing.
+	// With no client enabled every proposal is orphaned and there is nothing
+	// to adopt from. The pass stops after the prune: the hash query below is a
+	// full scan of download_records, paid every 30s on the monitor tick, for a
+	// loop that then iterates over nothing.
 	if len(config.EnabledDownloadClients()) == 0 {
+		n, err := d.db.DeleteOrphanedPendingAdoptions(ctx, nil)
+		if err != nil {
+			slog.WarnContext(ctx,
+				"adopt: prune proposals of disabled clients failed", "error", err)
+		}
+		span.SetAttributes(attribute.Int("adopt.pruned", n))
+		adoptPruned.Add(ctx, int64(n))
 		return nil, nil
 	}
 	d.gaugesOnce.Do(func() { d.registerClientGauges(ctx) })
@@ -416,6 +424,14 @@ func (d *download) AdoptManualTorrents(ctx context.Context) ([]uint32, error) {
 		d.setReachable(dc.Name, true)
 		live := make([]string, 0, len(torrents))
 		for _, t := range torrents {
+			// Transmission and Deluge list the whole client. A torrent
+			// without streamline's label is the operator's own: it is never
+			// proposed, imported or removed, and leaving it out of the live
+			// set prunes any pending proposal filed for it, such as one
+			// whose torrent has since lost the label.
+			if t.Foreign {
+				continue
+			}
 			live = append(live, t.Hash)
 			if t.Status != StatusSeeding && t.Status != StatusCompleted {
 				continue

@@ -58,7 +58,7 @@
         "hosts": {
           "type": "array",
           "items": { "type": "string" },
-          "description": "host:port pairs, lower case, the extension may call through the http service (engine.lan:8097). Written in this file only; the API never changes it. Empty allows none. A redirect is handed back to the extension, never followed."
+          "description": "host:port pairs, in any case, the extension may call through the http service (engine.lan:8097). Written in this file only; the API never changes it. Empty allows none. A redirect is handed back to the extension, never followed."
         },
         "settings": {
           "type": "object",
@@ -691,7 +691,7 @@
           "properties": {
             "always_ask": {
               "type": "boolean",
-              "description": "Hold every import for a decision, even when every check passes."
+              "description": "Hold every import (movie, episode, album or book) for a decision, even when every check passes. Needs no probe."
             },
             "min_duration_ratio": {
               "type": "number",
@@ -912,7 +912,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 255,
-          "description": "Gigabytes the space check keeps free on the download disk."
+          "description": "Gigabytes (10^9 bytes) the space check keeps free on the download disk, for grabs and uploads."
         },
         "path_mappings": {
           "type": "array",

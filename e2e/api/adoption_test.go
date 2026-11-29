@@ -10,6 +10,7 @@ import (
 	. "github.com/onsi/gomega"
 
 	"github.com/datahearth/streamline/e2e/fakes"
+	entmovie "github.com/datahearth/streamline/ent/movie"
 	"github.com/datahearth/streamline/internal/download"
 )
 
@@ -201,6 +202,89 @@ var _ = Describe("Manual torrent adoption", Label("e2e", "api"), func() {
 		Expect(len(preview.Upgrades) + len(preview.Keeps)).To(Equal(3))
 		// The making-of only; the undersized sample never reaches matching.
 		Expect(preview.Unmatched).To(Equal(1))
+	})
+
+	// A title delete used to take its download records with it, and a torrent
+	// no record names is one the next pass files as a proposal.
+	Describe("after its title is deleted", func() {
+		const hash = "e2eadd0000000000000000000000000000de1e7e"
+
+		// seedImported writes a movie that was grabbed and imported from the
+		// torrent the fake client still seeds.
+		seedImported := func(ctx context.Context) (uint32, *fakes.QBittorrent) {
+			GinkgoHelper()
+			qb := fakes.NewQBittorrent(fakes.QBTorrent{
+				Hash: hash, Name: "Gone.Movie.2020.1080p.BluRay.x264-GRP",
+				Files: []fakes.QBFile{{
+					Path: "Gone.Movie.2020.1080p.BluRay.x264-GRP.mkv",
+					Size: episodeSize,
+				}},
+			})
+			registerFakeQBittorrent(qb.URL)
+			movie := app.DB.Movie.Create().
+				SetTitle("Gone Movie").SetOriginalTitle("Gone Movie").
+				SetYear(2020).SetTmdbID(990001).SetStatus("available").
+				SetQualityProfile("HD").SaveX(ctx)
+			rec := app.DB.DownloadRecord.Create().
+				SetTitle("Gone.Movie.2020.1080p.BluRay.x264-GRP").
+				SetStatus("completed").SetTorrentHash(hash).
+				SetDownloadClientName("e2e-qbit").SetMovie(movie).SaveX(ctx)
+			DeferCleanup(func() {
+				ctx := context.Background()
+				// The spec deleted the movie; the record is what it leaves.
+				app.DB.DownloadRecord.DeleteOneID(rec.ID).ExecX(ctx)
+				app.DB.Movie.Delete().Where(entmovie.ID(movie.ID)).ExecX(ctx)
+			})
+			return movie.ID, qb
+		}
+		proposals := func(ctx context.Context) []string {
+			GinkgoHelper()
+			adopter, ok := app.Downloads.(download.Adopter)
+			Expect(ok).To(BeTrue())
+			_, err := adopter.AdoptManualTorrents(ctx)
+			Expect(err).NotTo(HaveOccurred())
+			var pending struct {
+				Items []proposal `json:"items"`
+			}
+			resp := get("/api/v1/activity/pending", adminAuth)
+			defer resp.Body.Close()
+			decode(resp, &pending)
+			titles := make([]string, 0, len(pending.Items))
+			for _, item := range pending.Items {
+				titles = append(titles, item.Title)
+			}
+			return titles
+		}
+
+		It("leaves the torrent seeding and out of the proposals", func() {
+			ctx := context.Background()
+			id, qb := seedImported(ctx)
+
+			resp := del(fmt.Sprintf("/api/v1/movies/%d", id), adminAuth, nil)
+			defer resp.Body.Close()
+			Expect(resp.StatusCode).To(Equal(http.StatusNoContent), bodyText(resp))
+
+			Expect(proposals(ctx)).To(BeEmpty())
+			Expect(qb.Removed()).To(BeEmpty())
+		})
+
+		It("removes the torrent and its data when the files go too", func() {
+			ctx := context.Background()
+			id, qb := seedImported(ctx)
+
+			resp := del(
+				fmt.Sprintf("/api/v1/movies/%d?delete_files=true", id),
+				adminAuth, nil,
+			)
+			defer resp.Body.Close()
+			Expect(resp.StatusCode).To(Equal(http.StatusNoContent), bodyText(resp))
+
+			// The removal runs behind the request.
+			Eventually(qb.Removed).Should(Equal(
+				[]fakes.QBRemoval{{Hash: hash, DeleteFiles: true}},
+			))
+			Expect(proposals(ctx)).To(BeEmpty())
+		})
 	})
 
 	It("previews nothing for a proposal with no episode", func() {

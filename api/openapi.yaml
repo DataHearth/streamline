@@ -231,8 +231,11 @@ paths:
       operationId: deleteMovie
       summary: Remove a movie from the library
       description: |
-        Deletes the movie record. When delete_files=true, also removes
-        attached media files from disk.
+        Deletes the movie record. Its download records stay in the history,
+        naming no movie, so a torrent of it that a client still holds is not
+        proposed for adoption; one still in flight is dismissed. When
+        delete_files=true, also removes attached media files from disk and the
+        movie's torrents with their data.
       tags: [movies]
       parameters:
         - $ref: "#/components/parameters/DeleteMovieFiles"
@@ -732,8 +735,11 @@ paths:
       operationId: deleteSeries
       summary: Remove a series from the library
       description: |
-        Deletes the series record. When delete_files=true, also removes
-        attached media files from disk.
+        Deletes the series record. Its download records stay in the history,
+        naming no episode, so a torrent of it that a client still holds is not
+        proposed for adoption; one still in flight is dismissed. When
+        delete_files=true, also removes attached media files from disk and the
+        series' torrents with their data.
       tags: [series]
       parameters:
         - $ref: "#/components/parameters/DeleteSeriesFiles"
@@ -1529,7 +1535,9 @@ paths:
       summary: Remove an artist from the library
       description: |
         Deletes the artist with its albums and tracks and removes the cached artist and album
-         posters. When delete_files=true, also removes attached media files from disk.
+         posters. Their download records stay in the history, naming no title; one still in
+         flight is dismissed. When delete_files=true, also removes attached media files from
+         disk and the artist's torrents with their data.
       tags: [music]
       parameters:
         - $ref: "#/components/parameters/DeleteSeriesFiles"
@@ -1602,7 +1610,8 @@ paths:
         Plans (and unless `preview` is true applies) a rename of every track file of the artist
          to `library.music_naming`, from database metadata only: no tag is read or rewritten.
          A hardlink of a seeding torrent keeps its inode and only the library path moves. Empty
-         `operations` means everything is already correct. Music has no media-server refresh.
+         `operations` means everything is already correct. An applied rename that moves a file
+         asks the media servers to refresh the moved paths in the background.
       tags: [music]
       parameters:
         - $ref: "#/components/parameters/RenamePreview"
@@ -2517,8 +2526,9 @@ paths:
       operationId: searchBooks
       summary: Search Hardcover for books and series to add
       description: |
-        Two Hardcover requests per distinct query (one with `type=book` or `type=series`),
-         memoised for 5 minutes. Series whose name equals or starts with the query come first,
+        Up to three Hardcover requests per distinct query, each memoised for 5 minutes: the book
+         search, then (unless `type=book`) the series search and one read of the candidate
+         series. Series whose name equals or starts with the query come first,
          then books in Hardcover's relevance order, capped at 20. Open to every authenticated
          user. Answers 503 when no Hardcover API key is configured and 429
          (`code: rate_limited`, with `Retry-After`) when Hardcover's rate limit or daily request
@@ -2735,8 +2745,10 @@ paths:
       operationId: deleteBookSeries
       summary: Remove a series and its volumes from the library
       description: |
-        Deletes the series with its volumes, their media file rows and download records. When
-         delete_files=true, also removes attached media files from disk.
+        Deletes the series with its volumes and their media file rows. Their download records
+         stay in the history, naming no book; one still in flight is dismissed. When
+         delete_files=true, also removes attached media files from disk and the volumes'
+         torrents with their data.
       tags: [books]
       parameters:
         - $ref: "#/components/parameters/DeleteSeriesFiles"
@@ -2837,7 +2849,8 @@ paths:
         Plans (and unless `preview` is true applies) a rename of the union of the series'
          member books' files: ebook volumes by `library.book_series_naming`, audiobook folders by
          `library.audiobook_naming` with filenames kept. Empty `operations` means everything is
-         already correct. Books have no media-server refresh.
+         already correct. An applied rename that moves a file asks the media servers to refresh
+         the moved paths in the background.
       tags: [books]
       parameters:
         - $ref: "#/components/parameters/RenamePreview"
@@ -3005,8 +3018,9 @@ paths:
       summary: Remove a book from the library
       description: |
         Deletes the book with its editions and contributions; authors left with no contribution
-         are deleted with it. When delete_files=true, also removes attached media files from
-         disk. A volume of a series answers 409 with `code: series_volume`: it would come back
+         are deleted with it. Its download records stay in the history, naming no book; one
+         still in flight is dismissed. When delete_files=true, also removes attached media
+         files from disk and the book's torrents with their data. A volume of a series answers 409 with `code: series_volume`: it would come back
          at the next refresh, so it is removed with its series.
       tags: [books]
       parameters:
@@ -3156,8 +3170,9 @@ paths:
       description: |
         Plans (and unless `preview` is true applies) a rename: ebook files by
          `library.ebook_naming`, an audiobook folder by `library.audiobook_naming` with its
-         filenames kept. Empty `operations` means everything is already correct. Books have no
-         media-server refresh.
+         filenames kept. Empty `operations` means everything is already correct. An applied
+         rename that moves a file asks the media servers to refresh the moved paths in the
+         background.
       tags: [books]
       parameters:
         - $ref: "#/components/parameters/RenamePreview"
@@ -4246,7 +4261,7 @@ paths:
       summary: Grant exactly what the current manifest asks for (admin)
       description: >-
         Reads the manifest of the module the entry points at now and sets
-        `grants` to its mounts, views and services, then reconciles. A
+        `grants` to its mounts, views, services and folders, then reconciles. A
         request body is ignored: the grant is always what the module asks
         for. `422` with `code: extension_unreadable` when the module cannot
         be read.
@@ -4483,6 +4498,10 @@ paths:
     post:
       operationId: changePassword
       summary: Change current user's password; revokes all other sessions and all API keys
+      description: |
+        A wrong `current_password` answers `401` with
+        `code: current_password_invalid`. The caller is still signed in: the
+        code is what tells it from the `401` of a session that is gone.
       tags: [auth]
       security:
         - BearerAuth: []
@@ -4617,7 +4636,10 @@ paths:
       summary: Generate or rotate the caller's secret for an extension's card
       description: >-
         Requires session authentication (JWT). The only response that carries
-        the secret, in plaintext.
+        the secret, in plaintext. Once the extension has made the secret, the
+        answer is a 200 even when the card cannot be read back: `enabled` is
+        true, `username` is set as usual, and `created_at`, `last_used_at` and
+        `last_client` are absent.
       tags: [account]
       security:
         - BearerAuth: []
@@ -4694,8 +4716,14 @@ paths:
       description: |
         Generates a fresh HMAC signing secret, persists it to the config file,
         atomically swaps the in-memory secret, truncates all sessions, and
-        re-issues a fresh bearer token for the caller. Every other active
-        session is invalidated immediately.
+        re-issues a fresh bearer token for the caller. Every active session is
+        invalidated immediately, the caller's cookie included: only the
+        returned token carries on, so a browser signs in again.
+
+        `403` when the caller has no account to re-issue for (the
+        `trusted-network` admin), and when the secret is not the API's to
+        write: read from `auth.session_secret_file`, or supplied by the
+        environment. Nothing is rotated in either case.
 
         On a read-only instance the secret cannot be persisted, so rotation is
         two-step: the first call returns the generated secret with
@@ -4755,6 +4783,8 @@ paths:
 
         "413":
           $ref: "#/components/responses/PayloadTooLarge"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
   /auth/invites/{id}:
     parameters:
       - $ref: "#/components/parameters/ResourceID"
@@ -6543,11 +6573,18 @@ paths:
         moves to the edition MusicBrainz prefers, or the one its edition was
         merged into; tracks or episodes no longer listed are removed, their
         files left on disk, untracked; a merged album or artist moves to what
-        it was merged into, joining it when the library already holds it.
+        it was merged into, joining it when the library already holds it; a
+        book format whose edition Hardcover removed gets the edition Hardcover
+        offers now, its file kept.
         `409 code: not_followable` for a change that only removes the item
         (find it again, remove it or keep it instead); `409 code:
         change_conflict` when it cannot be applied as it stands, such as an
-        album merged into one the library already uses.
+        album merged into one the library already uses. A book's change needs
+        Hardcover: `404` when Hardcover no longer has the book, `429` when
+        Hardcover is rate limiting, `503` with `code:
+        hardcover_not_configured` or `code: hardcover_key_rejected` when its
+        key is missing or refused. A book's change that failed stays listed,
+        to follow again.
       tags: [metadata-changes]
       responses:
         "204":
@@ -6562,6 +6599,8 @@ paths:
           $ref: "#/components/responses/RateLimited"
         "500":
           $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
 
   /metadata-changes/{id}/keep:
     parameters:
@@ -6828,6 +6867,11 @@ paths:
       operationId: approveRequest
       summary: Approve a request (admin/member) — creates the library item
       description: |
+        Only a `pending` request can be approved: any other answers `409`
+        with `code: request_state`. A movie or a series already in the
+        library is not an error: the request is approved for the title that
+        is there.
+
         Creates the library item with the chosen quality profile: an artist
         is added with monitor `all`, a book with `both`, a book series with
         `all`. Omitting quality_profile (or sending it empty) uses the default
@@ -6908,7 +6952,10 @@ paths:
       - $ref: "#/components/parameters/ResourceID"
     post:
       operationId: denyRequest
-      summary: Deny a request (admin)
+      summary: Deny a request (admin/member)
+      description: |
+        Only a `pending` request can be denied: any other answers `409` with
+        `code: request_state`.
       tags: [requests]
       requestBody:
         $ref: "#/components/requestBodies/DenyRequest"
@@ -6929,7 +6976,11 @@ paths:
       - $ref: "#/components/parameters/ResourceID"
     post:
       operationId: reopenRequest
-      summary: Reopen a denied request (admin)
+      summary: Reopen a denied request (admin/member)
+      description: |
+        Only a `denied` request can be reopened, and only while no other
+        request for the same title is open: otherwise `409` with
+        `code: request_state`.
       tags: [requests]
       responses:
         "200":
@@ -7517,7 +7568,11 @@ components:
     DeleteMovieFiles:
       name: delete_files
       in: query
-      description: When true, delete the attached media_files from disk too.
+      description: |
+        When true, delete the attached media_files from disk too, and remove the
+        movie's torrents from their download clients with the data they
+        downloaded. The removal runs after the answer; a torrent another title
+        still came from is left alone.
       schema:
         type: boolean
 
@@ -7826,7 +7881,11 @@ components:
     DeleteSeriesFiles:
       name: delete_files
       in: query
-      description: When true, also delete attached media files from disk.
+      description: |
+        When true, also delete attached media files from disk, and remove the
+        title's torrents from their download clients with the data they
+        downloaded. The removal runs after the answer; a torrent another title
+        still came from is left alone.
       schema:
         type: boolean
 
@@ -9264,7 +9323,7 @@ components:
             hardcover_not_configured, hardcover_key_rejected, not_sendable,
             no_device_email, smtp_not_configured, send_failed,
             secret_required, secret_file_managed, api_key_quota,
-            catalog_unavailable, indexers_unavailable). Present
+            catalog_unavailable, indexers_unavailable, body_too_large). Present
             for domain errors where the caller needs to branch on the
             specific reason; absent
             for generic errors where the message is sufficient.
@@ -15254,7 +15313,9 @@ components:
       properties:
         always_ask:
           type: boolean
-          description: Hold every import for a decision, even when every check passes.
+          description: |
+            Hold every import (movie, episode, album or book) for a decision,
+            even when every check passes. Needs no probe.
         min_duration_ratio:
           type: number
           format: double
@@ -15895,7 +15956,7 @@ components:
       properties:
         kind:
           type: string
-          description: "`credential` is the only kind."
+          description: "`credential` (a per-user secret) or `settings` (the controls in `fields`)."
         title:
           type: string
         mount:
@@ -17381,12 +17442,17 @@ components:
         check:
           type: string
           description: |
-            corrupt, resolution, duration, codec and always_ask are the video
-            checks; tier, album and track hold a music download (a measured
+            corrupt, resolution, duration and codec are the video checks;
+            always_ask holds any clean import while `library.probe.always_ask`
+            is on. tier, album and track hold a music download (a measured
             tier the profile does not tick, files tagged as another album, a
             file titled differently from the track its number lands on, when
-            at least half the release's titles agree); format, bitrate and
-            metadata hold a book. location holds a completed download whose
+            at least half the release's titles agree); missing holds an album
+            the import would leave with tracks and no file (`file` empty;
+            `expected` the track count, `actual` the tracks filled); folder
+            holds a discography pack folder that names no album of the
+            artist, or one an earlier folder already took. format, bitrate
+            and metadata hold a book. location holds a completed download whose
             files are at neither place streamline looks: `expected` is
             `<library.download_path>/<torrent name>`, `actual` the client's
             reported save path through `download.path_mappings` (absent when

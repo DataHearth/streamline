@@ -60,6 +60,9 @@ var _ = Describe("TVShow service", Label("unit", "series"), func() {
 			mock.Anything, mock.Anything, mock.Anything,
 		).Return(nil, nil).Maybe()
 		configtest.Setup(map[string]any{})
+		// A delete that keeps the files has no torrent to remove.
+		dlMk.RemoveTitleTorrents(mock.Anything, []db.TorrentRef(nil)).
+			Return().Maybe()
 	})
 
 	// See the movie suite: the refresh runs on its own goroutine.
@@ -368,6 +371,45 @@ var _ = Describe("TVShow service", Label("unit", "series"), func() {
 		Expect(err).NotTo(HaveOccurred())
 	})
 
+	// "All" is what the add dialog sends unless told otherwise, so it must not
+	// be what turns the specials on for someone who never asked for them.
+	DescribeTable(
+		"Update's 'all' preset leaves the specials to library.monitor_specials",
+		func(monitorSpecials bool, on, off, seasonsOn, seasonsOff []uint32) {
+			configtest.Setup(map[string]any{
+				"library": map[string]any{"monitor_specials": monitorSpecials},
+			})
+			show := &ent.TVShow{ID: 1, Edges: ent.TVShowEdges{Seasons: []*ent.Season{
+				{ID: 10, Number: 0, Edges: ent.SeasonEdges{Episodes: []*ent.Episode{
+					{ID: 100, Number: 1},
+				}}},
+				{ID: 11, Number: 1, Edges: ent.SeasonEdges{Episodes: []*ent.Episode{
+					{ID: 101, Number: 1},
+				}}},
+			}}}
+			storeMk.FindTVShowByID(mock.Anything, uint32(1)).
+				Return(show, nil).
+				Twice()
+			storeMk.SetEpisodesMonitored(mock.Anything, on, true).Return(nil).Once()
+			storeMk.SetEpisodesMonitored(mock.Anything, off, false).
+				Return(nil).
+				Once()
+			storeMk.SetSeasonsMonitored(mock.Anything, seasonsOn, true).
+				Return(nil).
+				Once()
+			storeMk.SetSeasonsMonitored(mock.Anything, seasonsOff, false).
+				Return(nil).
+				Once()
+
+			_, err := svc.Update(ctx, 1, UpdateParams{Preset: "all"})
+			Expect(err).NotTo(HaveOccurred())
+		},
+		Entry("off, the default: the special and season 0 stay unmonitored", false,
+			[]uint32{101}, []uint32{100}, []uint32{11}, []uint32{10}),
+		Entry("on: the special is monitored with the rest", true,
+			[]uint32{100, 101}, []uint32(nil), []uint32{10, 11}, []uint32(nil)),
+	)
+
 	It("Update's 'pilot' preset monitors S01E01, not the first special", func() {
 		show := &ent.TVShow{ID: 1, Edges: ent.TVShowEdges{Seasons: []*ent.Season{
 			{ID: 10, Number: 0, Edges: ent.SeasonEdges{Episodes: []*ent.Episode{
@@ -417,9 +459,9 @@ var _ = Describe("TVShow service", Label("unit", "series"), func() {
 				},
 			}}},
 		}}}
+		dlMk.TitleTorrents(mock.Anything, db.TitleSeries, uint32(7)).
+			Return(nil).Once()
 		storeMk.FindTVShowByID(mock.Anything, uint32(7)).Return(show, nil).Once()
-		storeMk.LatestImportedRecordForEpisode(mock.Anything, uint32(0)).
-			Return(nil, &ent.NotFoundError{}).Once()
 		storeMk.DeleteTVShow(mock.Anything, uint32(7)).Return(nil).Once()
 		postMk.Remove("tvshows", uint32(7)).Return(nil).Once()
 		refreshed := expectRefresh(root)
@@ -428,34 +470,36 @@ var _ = Describe("TVShow service", Label("unit", "series"), func() {
 		Eventually(refreshed).Should(BeClosed())
 	})
 
-	It("Delete removes each source torrent once when it deletes the files", func() {
-		root := config.Get().Library.SeriesPath
-		episode := func(id uint32, name string) *ent.Episode {
-			return &ent.Episode{ID: id, Edges: ent.EpisodeEdges{
-				MediaFiles: []*ent.MediaFile{
-					{ID: id, Path: filepath.Join(root, name)},
-				},
-			}}
+	// The records name no episode once the show is gone, so the torrents are
+	// read first; and the removal waits for the delete, which a request cut
+	// short by a slow client would otherwise never reach.
+	It("Delete lists the torrents before the delete and removes them after", func() {
+		torrents := []db.TorrentRef{
+			{Client: "qb", Hash: "PACK"}, {Client: "qb", Hash: "E3"},
 		}
-		show := &ent.TVShow{ID: 7}
-		show.Edges.Seasons = []*ent.Season{{Edges: ent.SeasonEdges{
-			Episodes: []*ent.Episode{
-				episode(1, "e1.mkv"), episode(2, "e2.mkv"), {ID: 3},
-			},
-		}}}
-		pack := &ent.DownloadRecord{TorrentHash: "PACK", DownloadClientName: "qb"}
-		storeMk.FindTVShowByID(mock.Anything, uint32(7)).Return(show, nil).Once()
-		storeMk.LatestImportedRecordForEpisode(mock.Anything, uint32(1)).
-			Return(pack, nil).Once()
-		storeMk.LatestImportedRecordForEpisode(mock.Anything, uint32(2)).
-			Return(pack, nil).Once()
-		dlMk.RemoveTorrent(mock.Anything, "qb", "PACK", false).Return(nil).Once()
-		storeMk.DeleteTVShow(mock.Anything, uint32(7)).Return(nil).Once()
+		listed := dlMk.TitleTorrents(mock.Anything, db.TitleSeries, uint32(7)).
+			Return(torrents).Once()
+		storeMk.FindTVShowByID(mock.Anything, uint32(7)).
+			Return(&ent.TVShow{ID: 7}, nil).Once()
+		deleted := storeMk.DeleteTVShow(mock.Anything, uint32(7)).
+			Return(nil).Once().NotBefore(listed)
 		postMk.Remove("tvshows", uint32(7)).Return(nil).Once()
-		refreshed := expectRefresh(root)
+		dlMk.RemoveTitleTorrents(mock.Anything, torrents).
+			Return().Once().NotBefore(deleted)
 
 		Expect(svc.Delete(ctx, 7, DeleteOptions{DeleteFiles: true})).To(Succeed())
-		Eventually(refreshed).Should(BeClosed())
+	})
+
+	It("Delete leaves the torrents alone when the delete fails", func() {
+		dlMk.TitleTorrents(mock.Anything, db.TitleSeries, uint32(7)).
+			Return([]db.TorrentRef{{Client: "qb", Hash: "PACK"}}).Once()
+		storeMk.FindTVShowByID(mock.Anything, uint32(7)).
+			Return(&ent.TVShow{ID: 7}, nil).Once()
+		storeMk.DeleteTVShow(mock.Anything, uint32(7)).
+			Return(errors.New("locked")).Once()
+
+		Expect(svc.Delete(ctx, 7, DeleteOptions{DeleteFiles: true})).
+			To(MatchError(ContainSubstring("locked")))
 	})
 
 	It("RefreshOne re-pulls metadata and stamps refreshed_at", func() {
@@ -720,12 +764,56 @@ var _ = Describe("TVShow service", Label("unit", "series"), func() {
 			return filepath.Join(config.Get().Library.SeriesPath, name)
 		}
 
+		// showOf returns show 3 holding the given episodes in its first season.
+		showOf := func(episodeIDs ...uint32) *ent.TVShow {
+			se := &ent.Season{Number: 1}
+			for _, id := range episodeIDs {
+				se.Edges.Episodes = append(se.Edges.Episodes, &ent.Episode{ID: id})
+			}
+			return &ent.TVShow{
+				ID:    3,
+				Edges: ent.TVShowEdges{Seasons: []*ent.Season{se}},
+			}
+		}
+
+		BeforeEach(func() {
+			storeMk.FindTVShowByID(mock.Anything, uint32(3)).
+				Return(showOf(9), nil).Maybe()
+		})
+
+		It("refuses an episode of another series before touching any file", func() {
+			storeMk.FindTVShowByID(mock.Anything, uint32(5)).
+				Return(&ent.TVShow{ID: 5, Edges: ent.TVShowEdges{Seasons: []*ent.Season{
+					{
+						Number: 1,
+						Edges:  ent.SeasonEdges{Episodes: []*ent.Episode{{ID: 10}}},
+					},
+				}}}, nil).
+				Once()
+
+			err := svc.DeleteEpisodeFile(
+				ctx,
+				5,
+				9,
+				DeleteFileOptions{RemoveTorrent: true},
+			)
+			Expect(err).To(MatchError(ErrEpisodeNotFound))
+		})
+
+		It("refuses an unknown series before touching any file", func() {
+			storeMk.FindTVShowByID(mock.Anything, uint32(7)).
+				Return(nil, &ent.NotFoundError{}).Once()
+
+			err := svc.DeleteEpisodeFile(ctx, 7, 9, DeleteFileOptions{})
+			Expect(err).To(MatchError(ContainSubstring("not found")))
+		})
+
 		It("refuses a file outside the library root and keeps its row", func() {
 			storeMk.FindMediaFileByEpisodeID(mock.Anything, uint32(9)).
 				Return(&ent.MediaFile{ID: 4, Path: "/elsewhere/escaped.mkv"}, nil).
 				Once()
 
-			err := svc.DeleteEpisodeFile(ctx, 9, DeleteFileOptions{})
+			err := svc.DeleteEpisodeFile(ctx, 3, 9, DeleteFileOptions{})
 			Expect(err).To(MatchError(library.ErrOutsideRoot))
 		})
 
@@ -748,6 +836,7 @@ var _ = Describe("TVShow service", Label("unit", "series"), func() {
 
 				err := svc.DeleteEpisodeFile(
 					ctx,
+					3,
 					9,
 					DeleteFileOptions{RemoveTorrent: true},
 				)
@@ -767,6 +856,7 @@ var _ = Describe("TVShow service", Label("unit", "series"), func() {
 
 			err := svc.DeleteEpisodeFile(
 				ctx,
+				3,
 				9,
 				DeleteFileOptions{RemoveTorrent: false},
 			)
@@ -778,7 +868,7 @@ var _ = Describe("TVShow service", Label("unit", "series"), func() {
 			storeMk.FindMediaFileByEpisodeID(mock.Anything, uint32(9)).
 				Return(nil, &ent.NotFoundError{}).Once()
 
-			err := svc.DeleteEpisodeFile(ctx, 9, DeleteFileOptions{})
+			err := svc.DeleteEpisodeFile(ctx, 3, 9, DeleteFileOptions{})
 			Expect(err).To(MatchError(ContainSubstring("no media file")))
 		})
 	})
@@ -1099,6 +1189,50 @@ var _ = Describe("TVShow service", Label("unit", "series"), func() {
 		})
 
 		It(
+			"puts the files back and keeps the old id when the episode tree cannot be replaced",
+			func() {
+				storeMk.FindTVShowByID(mock.Anything, uint32(5)).
+					Return(&ent.TVShow{ID: 5, TvdbID: 111, Title: "Wrong Show"}, nil).
+					Once()
+				storeMk.FindTVShowByTVDBID(mock.Anything, uint32(999)).
+					Return(nil, nil).Once()
+				metaMk.GetSeries(mock.Anything, uint32(999)).
+					Return(newShow(), nil).
+					Once()
+				metaMk.GetSeriesCredits(mock.Anything, uint32(999)).
+					Return(nil, nil).
+					Once()
+				storeMk.UpdateTVShowMetadata(mock.Anything, uint32(5),
+					mock.AnythingOfType("db.UpdateTVShowMetadataParams")).
+					Return(nil).Once()
+				storeMk.UpdateTVShow(mock.Anything, uint32(5),
+					mock.AnythingOfType("db.UpdateTVShowParams")).
+					Return(&ent.TVShow{ID: 5}, nil).Once()
+				storeMk.DetachEpisodeMediaFiles(mock.Anything, uint32(5)).
+					Return([]*ent.MediaFile{
+						{
+							ID:   1,
+							Path: "/tv/Wrong/S01E01.mkv",
+							Edges: ent.MediaFileEdges{
+								Episode: &ent.Episode{ID: 11, Number: 1},
+							},
+						},
+					}, nil).Once()
+				storeMk.ReconcileEpisodes(mock.Anything, uint32(5),
+					mock.AnythingOfType("[]db.SeasonSeed"), false).
+					Return(nil, errors.New("database is locked")).Once()
+				// Back on the episode it came off. No SetTVShowTVDBID: the series
+				// still answers to 111, so the same re-identify can be asked again.
+				storeMk.AttachMediaFileToEpisode(mock.Anything, uint32(1), uint32(11)).
+					Return(nil).
+					Once()
+
+				_, _, err := svc.Reidentify(ctx, 5, 999)
+				Expect(err).To(MatchError(ContainSubstring("database is locked")))
+			},
+		)
+
+		It(
 			"detaches files before reconciling, then re-attaches them by S/E",
 			func() {
 				storeMk.FindTVShowByID(mock.Anything, uint32(5)).
@@ -1200,6 +1334,6 @@ func withWantedEpisodes(n int) *ent.TVShow {
 	for i := range n {
 		eps = append(eps, &ent.Episode{ID: uint32(i + 1)})
 	}
-	season := &ent.Season{ID: 1, Edges: ent.SeasonEdges{Episodes: eps}}
+	season := &ent.Season{ID: 1, Number: 1, Edges: ent.SeasonEdges{Episodes: eps}}
 	return &ent.TVShow{ID: 1, Edges: ent.TVShowEdges{Seasons: []*ent.Season{season}}}
 }

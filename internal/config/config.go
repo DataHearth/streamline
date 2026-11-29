@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -442,6 +443,21 @@ type ScheduleConfig struct {
 	CardigannUpdate string `koanf:"cardigann_update" validate:"required"`
 }
 
+// Field returns the interval a scheduled job is configured by, nil for a job
+// no field carries (the system jobs, whose interval is fixed). A job's key is
+// its name with underscores: "movie-rss-sync" is schedules.movie_rss_sync. Read
+// off the struct so a job added to it is editable without a second list.
+func (s *ScheduleConfig) Field(job string) *string {
+	key := strings.ReplaceAll(job, "-", "_")
+	v := reflect.ValueOf(s).Elem()
+	for i := range v.NumField() {
+		if v.Type().Field(i).Tag.Get("koanf") == key {
+			return v.Field(i).Addr().Interface().(*string)
+		}
+	}
+	return nil
+}
+
 // CardigannConfig is what every built-in indexer shares.
 type CardigannConfig struct {
 	// SolverURL is a FlareSolverr-compatible service (FlareSolverr, trawl,
@@ -520,7 +536,9 @@ type DownloadConfig struct {
 	SelectionGrace string `koanf:"selection_grace" validate:"required"`
 	// SpaceCheck refuses a grab that would leave less than SpaceReserveGB free
 	// on the download client's disk once every active download has finished.
-	SpaceCheck     bool  `koanf:"space_check"`
+	SpaceCheck bool `koanf:"space_check"`
+	// SpaceReserveGB is in gigabytes of 10^9 bytes, kept free by both the
+	// grab check and uploads.
 	SpaceReserveGB uint8 `koanf:"space_reserve_gb"`
 	// PathMappings translate a save path a download client reports into one
 	// streamline can open. Empty means both processes see the same paths,
@@ -706,9 +724,21 @@ func (c *Config) normalizeTranscodePolicies() {
 	}
 }
 
+// normalizeExtensionHosts lower-cases every extensions[].hosts entry. A host
+// name is case-insensitive, the http service matches the URL's lower-cased
+// host:port exactly, and validateExtension refuses an upper-case entry on
+// every API write to the extension.
+func (c *Config) normalizeExtensionHosts() {
+	for i := range c.Extensions {
+		for j, h := range c.Extensions[i].Hosts {
+			c.Extensions[i].Hosts[j] = strings.ToLower(h)
+		}
+	}
+}
+
 // Validate reports whether these values are a config the process can run on.
-// Beyond normalising the OIDC linking tier and the transcode policies onto c,
-// it only reads c. Creating
+// Beyond normalising the OIDC linking tier, the transcode policies and the
+// extension hosts onto c, it only reads c. Creating
 // directories is ensureDataDir's job, so a caller asking a question rather than
 // booting — config.Update, deciding whether the file it is about to write would
 // still load — leaves nothing behind on the filesystem when the answer is no.
@@ -730,7 +760,40 @@ func (c *Config) normalizeTranscodePolicies() {
 func (c *Config) Validate() error {
 	c.normalizeOIDCEmailLinking()
 	c.normalizeTranscodePolicies()
+	c.normalizeExtensionHosts()
 	return errors.Join(validator.New().Struct(c), c.checkInvariants())
+}
+
+// MinScheduleInterval is the shortest interval a scheduled job may be given,
+// in the file or through the API.
+const MinScheduleInterval = 10 * time.Second
+
+// checkDurations refuses a duration that parses but is too short to mean
+// anything. Each of these was accepted and then acted on: an events.retention
+// of zero puts the purge cutoff at now and wipes the activity history, a zero
+// or negative auth.session_ttl issues cookies and tokens that are already
+// expired, and a zero or negative schedule panics its ticker, at every boot.
+// One that does not parse is left to the code that reads it.
+func (c *Config) checkDurations() []error {
+	var errs []error
+	atLeast := func(key, v string, floor time.Duration) {
+		if d, err := time.ParseDuration(v); err == nil && d < floor {
+			errs = append(errs, fmt.Errorf(
+				"%s: %s is too short, the minimum is %s", key, v, floor))
+		}
+	}
+	atLeast("events.retention", c.Events.Retention, time.Second)
+	atLeast("auth.session_ttl", c.Auth.SessionTTL, time.Second)
+	atLeast("auth.lockout.window", c.Auth.Lockout.Window, time.Second)
+	atLeast("auth.lockout.duration", c.Auth.Lockout.Duration, time.Second)
+	schedules := reflect.ValueOf(c.Schedule)
+	for i := range schedules.NumField() {
+		atLeast(
+			"schedules."+schedules.Type().Field(i).Tag.Get("koanf"),
+			schedules.Field(i).String(), MinScheduleInterval,
+		)
+	}
+	return errs
 }
 
 // ParseBitrate reads a bitrate as ffmpeg's own CLI flags do: digits
@@ -864,6 +927,7 @@ func (c *Config) checkInvariants() error {
 	errs = append(errs, c.checkMusicBookProfiles()...)
 	errs = append(errs, c.checkIndexers()...)
 	errs = append(errs, c.checkExtensions()...)
+	errs = append(errs, c.checkDurations()...)
 	if d, err := time.ParseDuration(
 		c.Cardigann.SolverTimeout,
 	); err != nil ||

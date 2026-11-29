@@ -1325,12 +1325,12 @@ var _ = Describe(
 			})
 
 			It(
-				"defaults remove_torrent to false with no body and maps errors to 404",
+				"defaults remove_torrent to false with no body and answers 404 for a file that is not the movie's",
 				func() {
 					app.movies.EXPECT().
 						DeleteFile(mock.Anything, uint32(3), uint32(9),
 							moviesvc.DeleteFileOptions{RemoveTorrent: false}).
-						Return(errors.New("media file 9 not found")).Once()
+						Return(moviesvc.ErrMediaFileNotFound).Once()
 
 					req := app.req(http.MethodDelete, "/api/v1/movies/3/files/9",
 						app.adminKey, nil)

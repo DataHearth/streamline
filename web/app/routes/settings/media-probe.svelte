@@ -70,9 +70,13 @@
 	let pathDraft = $state<string | null>(null);
 	let path = $derived(pathDraft ?? ffmpeg.data?.path ?? "");
 
+	// No draft means the field was only focused: a blank path is a real value
+	// (search the PATH), so it is sent only when typed.
 	function commitPath() {
-		const next = (pathDraft ?? "").trim();
+		const raw = pathDraft;
 		pathDraft = null;
+		if (raw === null) return;
+		const next = raw.trim();
 		if (!ffmpeg.data || next === ffmpeg.data.path) return;
 		saveFfmpeg.mutate({ path: next });
 	}

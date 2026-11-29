@@ -92,6 +92,42 @@ var _ = Describe("REST API schedules", Label("e2e"), func() {
 		Expect(patched.StatusCode).To(Equal(http.StatusNotFound))
 	})
 
+	// Every job the config gives an interval to is editable: the page offers
+	// the pencil on each of them, and these eight used to answer 404.
+	DescribeTable("edits the interval of a job the config schedules",
+		func(name string) {
+			before := readSchedule(name)
+			DeferCleanup(func() {
+				restore := patch(
+					"/api/v1/schedules/"+name,
+					adminAuth,
+					map[string]any{
+						"interval": before.Interval,
+					},
+				)
+				defer restore.Body.Close()
+				Expect(restore.StatusCode).To(Equal(http.StatusOK))
+			})
+
+			resp := patch("/api/v1/schedules/"+name, adminAuth, map[string]any{
+				"interval": "47m",
+			})
+			defer resp.Body.Close()
+			Expect(resp.StatusCode).To(Equal(http.StatusOK))
+			var sched scheduleView
+			decode(resp, &sched)
+			Expect(sched.Interval).To(Equal("47m0s"))
+		},
+		Entry("movie-orphan-scan", "movie-orphan-scan"),
+		Entry("tv-orphan-scan", "tv-orphan-scan"),
+		Entry("drift-check", "drift-check"),
+		Entry("media-probe", "media-probe"),
+		Entry("cardigann-update", "cardigann-update"),
+		Entry("file-selection", "file-selection"),
+		Entry("music-tag-sync", "music-tag-sync"),
+		Entry("database-backup", "database-backup"),
+	)
+
 	It("edits a user-configurable interval", func() {
 		before := readSchedule("cleanup")
 		DeferCleanup(func() {

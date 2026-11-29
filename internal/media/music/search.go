@@ -250,7 +250,7 @@ func (s *Service) BrowseArtistReleases(
 
 // GrabArtistRelease grabs a discography pack for the artist. The download
 // manager links the record to every album of the artist that is monitored,
-// released, hydrated and wanted or paused, and marks them downloading.
+// released, hydrated and wanted, paused or failed, and marks them downloading.
 func (s *Service) GrabArtistRelease(
 	ctx context.Context,
 	artistID uint32,
@@ -370,7 +370,7 @@ func (s *Service) searchAlbum(ctx context.Context, a *ent.Album) (bool, error) {
 		otelx.RecordSpanError(span, err)
 		slog.WarnContext(ctx, "music search: grab failed",
 			"album.id", a.ID, "error", err)
-		if !searchwindow.TransportFailure(err) {
+		if !searchwindow.ReleaseBlameless(err) {
 			if e := s.db.IncrementAlbumGrabFailures(ctx, a.ID); e != nil {
 				slog.WarnContext(ctx, "music search: bump grab_failures failed",
 					"album.id", a.ID, "error", e)

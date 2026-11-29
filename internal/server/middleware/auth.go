@@ -12,6 +12,7 @@ import (
 
 	"github.com/datahearth/streamline/ent"
 	"github.com/datahearth/streamline/ent/apikey"
+	entuser "github.com/datahearth/streamline/ent/user"
 	"github.com/datahearth/streamline/internal/auth"
 	"github.com/datahearth/streamline/internal/config"
 	"github.com/datahearth/streamline/internal/otelx"
@@ -53,7 +54,8 @@ type Authenticator interface {
 // decided at request time (an extension mount that checks its own
 // credentials); nil means none.
 //
-// In "disabled" mode all requests pass through without auth.
+// In "disabled" mode a request with no credential is let through as an admin
+// with no account, under the same refusals as the trusted-network grant.
 // In "trusted-network" mode requests from trusted CIDRs are assigned the
 // configured role; others must authenticate. In "full" mode requests under
 // /api/v1/ must carry a valid Bearer token, X-API-Key header, or — for
@@ -93,11 +95,6 @@ func NewAuth(
 				return
 			}
 
-			if mode == "disabled" {
-				next.ServeHTTP(w, r)
-				return
-			}
-
 			// The grant rides on the client's address alone, which a browser on
 			// the trusted network carries into any page it visits: a cross-site
 			// form post would otherwise execute with trusted_role, and a
@@ -105,12 +102,23 @@ func NewAuth(
 			// the cross-site check and can read responses too — would drive the
 			// API outright. Refused requests fall through to ordinary
 			// authentication, so a real credential still works from anywhere.
-			if mode == "trusted-network" && isTrusted(r, trustedNets) &&
+			//
+			// A request that presents a credential is never given the grant:
+			// the grant is a role with no account behind it, and it would
+			// otherwise outrank the login of someone on the trusted network,
+			// who could then never act as themselves.
+			//
+			// `disabled` is the same grant with every address trusted and the
+			// admin role: no login, and the same refusals, since a page opened
+			// in the developer's browser is as hostile there as anywhere.
+			granted, role := mode == "disabled", string(entuser.RoleAdmin)
+			if mode == "trusted-network" {
+				granted, role = isTrusted(r, trustedNets), trustedRole
+			}
+			if granted && !presentsCredential(r) &&
 				unrebindableHost(r.Host) &&
 				(safeMethod(r.Method) || !httputil.CrossSiteRequest(r)) {
-				ctx := auth.ContextWithClaims(r.Context(), &auth.Claims{
-					Role: trustedRole,
-				})
+				ctx := auth.ContextWithClaims(r.Context(), &auth.Claims{Role: role})
 				next.ServeHTTP(w, r.WithContext(ctx))
 				return
 			}
@@ -122,6 +130,17 @@ func NewAuth(
 			authenticateWeb(svc, next, w, r)
 		})
 	}
+}
+
+// presentsCredential reports whether the request carries something ordinary
+// authentication would judge: an API key, a bearer token or the session
+// cookie, valid or not.
+func presentsCredential(r *http.Request) bool {
+	if r.Header.Get("X-API-Key") != "" || extractBearer(r) != "" {
+		return true
+	}
+	_, err := r.Cookie(auth.SessionCookie)
+	return err == nil
 }
 
 func authenticateAPI(
@@ -296,29 +315,6 @@ func readMethod(m string) bool {
 	return m == http.MethodGet || m == http.MethodHead
 }
 
-// rejectAPI answers an /api/v1 request that failed to authenticate, and meters
-// the failure per client address so credential guessing against the API costs
-// the same as guessing against /auth/login.
-//
-// Only failures are charged, so a caller holding a working key is never metered
-// and needs no exemption: a bulk consumer, an e2e run and the SPA's own polling
-// all pass through untouched. That is also what makes the ceiling generous
-// enough to be safe — an expired session fires every query on the page at once,
-// and each of those 401s is charged, so a limit as tight as login's five would
-// turn one stale tab into a throttled address.
-//
-// Charging here rather than on the way in is what buys that, and it costs the
-// credential check itself: a request that is already over budget has had its key
-// hashed and looked up before this refuses it. That is affordable precisely
-// because nothing on the API path is bcrypt — ValidateAPIKey is a sha256 and one
-// indexed row, ValidateToken an HMAC verify — which is the whole reason
-// /auth/login could not be metered this way and needed the charge-then-refund
-// dance instead.
-//
-// A refused request never reaches the handler. It does not bound work by an
-// *authenticated* caller: anyone holding a valid key can still make requests as
-// fast as the server answers them, which is the same trust the API's RBAC
-// already extends. Metering that too is a per-user quota, not this.
 // sessionRejected reports whether a ValidateSession error is a verdict about
 // the session — missing, revoked, expired — rather than the query having
 // failed. The distinction matters because every authenticated request runs
@@ -344,6 +340,29 @@ func rejectUnavailable(
 	http.Error(w, "service unavailable", http.StatusServiceUnavailable)
 }
 
+// rejectAPI answers an /api/v1 request that failed to authenticate, and meters
+// the failure per client address so credential guessing against the API costs
+// the same as guessing against /auth/login.
+//
+// Only failures are charged, so a caller holding a working key is never metered
+// and needs no exemption: a bulk consumer, an e2e run and the SPA's own polling
+// all pass through untouched. That is also what makes the ceiling generous
+// enough to be safe — an expired session fires every query on the page at once,
+// and each of those 401s is charged, so a limit as tight as login's five would
+// turn one stale tab into a throttled address.
+//
+// Charging here rather than on the way in is what buys that, and it costs the
+// credential check itself: a request that is already over budget has had its key
+// hashed and looked up before this refuses it. That is affordable precisely
+// because nothing on the API path is bcrypt — ValidateAPIKey is a sha256 and one
+// indexed row, ValidateToken an HMAC verify — which is the whole reason
+// /auth/login could not be metered this way and needed the charge-then-refund
+// dance instead.
+//
+// A refused request never reaches the handler. It does not bound work by an
+// *authenticated* caller: anyone holding a valid key can still make requests as
+// fast as the server answers them, which is the same trust the API's RBAC
+// already extends. Metering that too is a per-user quota, not this.
 func rejectAPI(
 	limiter auth.Limiter,
 	w http.ResponseWriter,
@@ -377,8 +396,12 @@ func authenticateWeb(
 		redirectToLogin(w, r)
 		return
 	}
+	// A cookie that no longer signs anyone in is expired on the way out: kept,
+	// it would go on being presented, and on a trusted network a presented
+	// credential is judged in place of the network's grant.
 	claims, err := svc.ValidateToken(c.Value)
 	if err != nil {
+		auth.ClearSession(w, r)
 		redirectToLogin(w, r)
 		return
 	}
@@ -387,6 +410,7 @@ func authenticateWeb(
 			rejectUnavailable(r.Context(), w, err)
 			return
 		}
+		auth.ClearSession(w, r)
 		redirectToLogin(w, r)
 		return
 	}

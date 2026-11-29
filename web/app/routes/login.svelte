@@ -68,8 +68,9 @@
 		}
 		const err = q.get("error");
 		oidcError = oidcErrorMessage(err);
-		// That error tells the user to sign in with their password instead.
-		if (err === "oidc_link_not_allowed") formOpen = true;
+		// Those errors tell the user to sign in with their password instead.
+		if (err === "oidc_link_not_allowed" || err === "oidc_password_only")
+			formOpen = true;
 	});
 
 	const cfg = createQuery<AuthConfig>(() => ({

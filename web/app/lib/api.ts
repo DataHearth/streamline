@@ -54,6 +54,7 @@ export type ApiOptions = {
 // English.
 const BY_CODE: Record<string, () => string> = {
 	invalid_credentials: i18n.err_invalid_credentials,
+	current_password_invalid: i18n.err_current_password_invalid,
 	invite_invalid: i18n.err_invite_invalid,
 	invite_required: i18n.err_invite_required,
 	email_required: i18n.err_email_required,
@@ -156,7 +157,7 @@ export function errorText(err: unknown, fallback?: string): string {
 		// A metadata provider that could not answer names itself; the generic
 		// 502 would not say the fault is upstream.
 		if (code === "provider_unavailable" && err.message) return err.message;
-		if ((code === "library_offline" || code === "library_online" || code === "library_accept_running") && err.message) return err.message;
+		if ((code === "library_offline" || code === "library_moving" || code === "library_online" || code === "library_accept_running") && err.message) return err.message;
 		if ((code === "assignment_rejected" || code === "edition_not_found") && err.message) return err.message;
 		// A busy upload target says what holds it; the reason is translated here.
 		const busy = code === "upload_conflict" && err.body?.reason ? UPLOAD_BUSY[err.body.reason] : undefined;
@@ -213,6 +214,18 @@ function errorFrom(res: Response, parsed: unknown, text: string): ApiError {
 	return err;
 }
 
+async function signedIn(): Promise<boolean> {
+	try {
+		const me = await fetch(`${BASE}/auth/me`, {
+			credentials: "same-origin",
+			headers: { Accept: "application/json" },
+		});
+		return me.ok;
+	} catch {
+		return false;
+	}
+}
+
 export async function api<T = unknown>(
 	path: string,
 	{ method = "GET", body, headers, signal }: ApiOptions = {},
@@ -230,8 +243,15 @@ export async function api<T = unknown>(
 	});
 
 	if (res.status === 401) {
-		if (location.pathname === "/login" || location.pathname === "/register") {
-			throw new ApiError(401, res.statusText, null);
+		// A 401 sends the browser to /login only when nobody is signed in any
+		// more. Some endpoints answer it to a caller who still is: a wrong
+		// current password, or an endpoint that needs an account, asked by
+		// the trusted-network principal, which has none.
+		const authPage =
+			location.pathname === "/login" || location.pathname === "/register";
+		if (authPage || (path !== "/auth/me" && (await signedIn()))) {
+			const { parsed, text } = await readBody(res);
+			throw errorFrom(res, parsed, text);
 		}
 		const next = encodeURIComponent(location.pathname + location.search);
 		location.href = `/login?next=${next}`;

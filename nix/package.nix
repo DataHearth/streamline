@@ -91,7 +91,7 @@ let
       inherit (finalAttrs) version src;
       inherit pnpm;
       fetcherVersion = 4;
-      hash = "sha256-VBgTJdYV5TQ/G3UJjgzL4R/uYFesb9/JgcNxkzKAtYk=";
+      hash = "sha256-ajsDMGvD44yvJjVfVp49SAHr4iYjQnMjyI8x5NkIg8A=";
     };
 
     # nixpkgs' pnpmConfigHook rebuilds the store's index.db from a `.dump`,
@@ -111,7 +111,7 @@ let
     buildPhase = ''
       runHook preBuild
 
-      mkdir -p bundle web/static/dist
+      mkdir -p bundle
       pnpm exec esbuild web/static/js/docs.js --bundle --minify \
         --outdir=bundle --entry-names='[name].min'
       mv bundle/docs.min.js web/static/js/docs.min.js
@@ -122,7 +122,7 @@ let
         --emit-ts-declarations \
         --strategy localStorage preferredLanguage baseLocale
       pnpm exec routify build
-      node web/app/esbuild.config.mjs
+      pnpm exec vite build --config web/app/vite.config.mjs --logLevel warn
 
       pnpm exec tailwindcss -i web/static/css/input.css \
         -o web/static/css/style.css --minify
@@ -165,7 +165,8 @@ in
     cp ${frontend}/css/docs.min.css web/static/css/docs.min.css
     cp ${frontend}/js/docs.min.js web/static/js/docs.min.js
     mkdir -p web/static/dist
-    cp ${frontend}/dist/* web/static/dist/
+    # -r: the SPA's chunks sit in dist/chunks.
+    cp -r ${frontend}/dist/. web/static/dist/
   '';
 
   ldflags = [

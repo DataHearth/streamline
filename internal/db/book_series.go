@@ -509,9 +509,10 @@ func (db *DB) SetSeriesEdition(
 	return tx.Commit()
 }
 
-// DeleteSeries removes the series; volumes, their files and records, and the
-// series' contributions cascade in the schema. People left with no
-// contribution go in the same transaction; their ids are returned for poster
+// DeleteSeries removes the series; volumes, their files and the series'
+// contributions cascade in the schema, and the volumes' download records
+// stay, settled in the same transaction (SettleOwnerlessRecords). People left
+// with no contribution go in it too; their ids are returned for poster
 // cleanup.
 func (db *DB) DeleteSeries(ctx context.Context, id uint32) ([]uint32, error) {
 	tx, err := db.client.Tx(ctx)
@@ -520,6 +521,10 @@ func (db *DB) DeleteSeries(ctx context.Context, id uint32) ([]uint32, error) {
 	}
 	c := tx.Client()
 	if err := c.BookSeries.DeleteOneID(id).Exec(ctx); err != nil {
+		tx.Rollback()
+		return nil, err
+	}
+	if _, err := settleOwnerlessRecords(ctx, c); err != nil {
 		tx.Rollback()
 		return nil, err
 	}

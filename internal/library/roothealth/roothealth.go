@@ -115,8 +115,37 @@ func AllOffline(ctx context.Context) ([]Status, error) {
 	return out, nil
 }
 
-// Require returns an *OfflineError naming the first offline root of roots.
+// moving holds the roots a path migration is moving right now.
+var moving sync.Map
+
+// Moving marks root as being moved by a path migration until the returned
+// func is called. For that long its files are between two places, its stored
+// paths between two prefixes and the config still names the old one, so a
+// change made by hand would be worked out against the wrong root: a rename
+// moved files the migration had just relocated back under the old path.
+func Moving(root db.LibraryRoot) (done func()) {
+	moving.Store(root, struct{}{})
+	return func() { moving.Delete(root) }
+}
+
+// MovingError refuses a change to the files of a root being moved.
+type MovingError struct{ Root db.LibraryRoot }
+
+func (e *MovingError) Error() string {
+	return fmt.Sprintf(
+		"the %s library is being moved to another path: try again once the migration has finished",
+		e.Root,
+	)
+}
+
+// Require returns a *MovingError for the first of roots a path migration is
+// moving, else an *OfflineError naming the first offline one.
 func Require(ctx context.Context, roots ...db.LibraryRoot) error {
+	for _, root := range roots {
+		if _, ok := moving.Load(root); ok {
+			return &MovingError{Root: root}
+		}
+	}
 	for _, root := range roots {
 		status, err := Offline(ctx, root)
 		if err != nil {

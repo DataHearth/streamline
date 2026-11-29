@@ -37,8 +37,10 @@ type env struct {
 	posters   *mockposters.MockManager
 	idx       *mockindexer.MockManager
 	dl        *mockdownload.MockDownloader
-	svc       *Service
-	cacheArt  func(id uint32)
+	// torrents is what a delete handed to RemoveTitleTorrents.
+	torrents []db.TorrentRef
+	svc      *Service
+	cacheArt func(id uint32)
 }
 
 // newEnv builds the harness; withEnrichment wires the Wikipedia and Deezer
@@ -55,6 +57,20 @@ func newEnv(withEnrichment bool) *env {
 	e.posters = mockposters.NewMockManager(GinkgoT())
 	e.idx = mockindexer.NewMockManager(GinkgoT())
 	e.dl = mockdownload.NewMockDownloader(GinkgoT())
+	// A delete with files reads the title's torrents from the store, as the
+	// manager does, and the removal is only recorded.
+	e.dl.EXPECT().TitleTorrents(mock.Anything, mock.Anything, mock.Anything).
+		RunAndReturn(func(
+			ctx context.Context, kind db.TitleKind, id uint32,
+		) []db.TorrentRef {
+			refs, err := e.store.TitleTorrents(ctx, kind, id)
+			Expect(err).NotTo(HaveOccurred())
+			return refs
+		}).Maybe()
+	e.dl.EXPECT().RemoveTitleTorrents(mock.Anything, mock.Anything).
+		Run(func(_ context.Context, refs []db.TorrentRef) {
+			e.torrents = append(e.torrents, refs...)
+		}).Return().Maybe()
 	stubCoverPaths(e.posters)
 	var (
 		ov metadata.OverviewProvider

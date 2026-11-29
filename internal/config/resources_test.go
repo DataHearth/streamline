@@ -1295,3 +1295,32 @@ var _ = Describe("cardigann indexer", Label("unit", "config"), func() {
 		})).To(MatchError(ContainSubstring("api_key or api_key_file is required")))
 	})
 })
+
+var _ = Describe("EnabledIndexers", Label("unit", "config"), func() {
+	It(
+		"lists the highest priority first, and the file's order among equals",
+		func() {
+			entry := func(name string, priority int) map[string]any {
+				return map[string]any{
+					"name": name, "host": name + ".example.com", "port": 443,
+					"api_key": "k", "protocol": "torznab", "enabled": true,
+					"priority": priority,
+				}
+			}
+			configtest.Setup(map[string]any{"indexers": []map[string]any{
+				entry("first-of-the-low", 10),
+				entry("high", 50),
+				entry("second-of-the-low", 10),
+			}})
+
+			indexers := config.EnabledIndexers()
+			names := make([]string, 0, len(indexers))
+			for _, ix := range indexers {
+				names = append(names, ix.Name)
+			}
+			Expect(names).To(Equal(
+				[]string{"high", "first-of-the-low", "second-of-the-low"},
+			))
+		},
+	)
+})

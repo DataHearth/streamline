@@ -296,14 +296,18 @@ func (s *Server) DeleteMovieFile(
 		*request.Body.RemoveTorrent
 	err := s.movies.DeleteFile(ctx, request.Id, request.FileId,
 		moviesvc.DeleteFileOptions{RemoveTorrent: remove})
-	if errors.Is(err, library.ErrOutsideRoot) {
+	switch {
+	case errors.Is(err, library.ErrOutsideRoot):
 		return DeleteMovieFile409JSONResponse{
 			ConflictJSONResponse: conflictResp("outside_library", err.Error()),
 		}, nil
-	}
-	if err != nil {
+	case errors.Is(err, moviesvc.ErrMediaFileNotFound):
 		return DeleteMovieFile404JSONResponse{
-			NotFoundJSONResponse: errNotFound(err.Error()),
+			NotFoundJSONResponse: errNotFound("media file not found"),
+		}, nil
+	case err != nil:
+		return DeleteMovieFile500JSONResponse{
+			InternalErrorJSONResponse: errInternal(ctx, err),
 		}, nil
 	}
 	return DeleteMovieFile204Response{}, nil

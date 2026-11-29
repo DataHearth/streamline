@@ -284,6 +284,7 @@ func parseProbeOutput(raw []byte) (*Info, error) {
 			info.AudioCodecs = append(info.AudioCodecs, s.CodecName)
 			audioLangs.add(s.Tags.Language)
 		case "subtitle":
+			info.SubCodecs = append(info.SubCodecs, s.CodecName)
 			if s.Disposition.Forced == 0 {
 				subLangs.add(s.Tags.Language)
 			}

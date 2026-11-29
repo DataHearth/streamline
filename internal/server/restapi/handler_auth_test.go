@@ -1,6 +1,7 @@
 package restapi
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -14,6 +15,8 @@ import (
 
 	"github.com/datahearth/streamline/ent"
 	"github.com/datahearth/streamline/internal/auth"
+	authmocks "github.com/datahearth/streamline/internal/auth/mocks"
+	"github.com/datahearth/streamline/internal/config"
 )
 
 var _ = Describe("Handler: Auth API", Label("unit", "server", "auth"), func() {
@@ -184,6 +187,22 @@ var _ = Describe("Handler: Auth API", Label("unit", "server", "auth"), func() {
 			Expect(resp.StatusCode).To(Equal(http.StatusForbidden))
 		})
 
+		It("refuses a ttl that is not a duration and creates nothing", func() {
+			req := app.req(
+				http.MethodPost,
+				"/api/v1/auth/invites",
+				app.adminKey,
+				strings.NewReader(
+					`{"email": "a@test.com", "role": "member", "ttl": "7d"}`,
+				),
+			)
+			req.Header.Set("Content-Type", "application/json")
+			resp := app.do(req)
+			defer resp.Body.Close()
+
+			Expect(resp.StatusCode).To(Equal(http.StatusUnprocessableEntity))
+		})
+
 		It("creates an invite and returns raw token + URL", func() {
 			app.auth.EXPECT().
 				CreateInvite(mock.Anything, app.adminID, "invited@test.com", "member", 24*time.Hour).
@@ -297,3 +316,63 @@ var _ = Describe("Handler: Auth API", Label("unit", "server", "auth"), func() {
 		})
 	})
 })
+
+// Direct StrictServer calls: the claims stand in for the middleware, which
+// keeps an API key, the only credential the suite's HTTP client holds, off
+// /auth/jwt altogether.
+var _ = Describe("RotateJWTSecret", Label("unit", "server", "auth"), func() {
+	rotate := func(claims *auth.Claims, svc auth.Manager) RotateJWTSecretResponseObject {
+		GinkgoHelper()
+		resp, err := New(Deps{Auth: svc}).RotateJWTSecret(
+			auth.ContextWithClaims(context.Background(), claims),
+			RotateJWTSecretRequestObject{},
+		)
+		Expect(err).NotTo(HaveOccurred())
+		return resp
+	}
+
+	It(
+		"refuses the trusted-network admin, who has no account, before anything rotates",
+		func() {
+			svc := authmocks.NewMockManager(GinkgoT())
+
+			Expect(rotate(&auth.Claims{Role: roleAdmin}, svc)).
+				To(BeAssignableToTypeOf(RotateJWTSecret403JSONResponse{}))
+		},
+	)
+
+	DescribeTable("answers 403 for a secret the API cannot write",
+		func(refusal error) {
+			svc := authmocks.NewMockManager(GinkgoT())
+			svc.EXPECT().RotateJWTSecret(mock.Anything, uint32(1)).
+				Return("", fmt.Errorf("persist secret: %w", refusal)).Once()
+
+			Expect(rotate(&auth.Claims{UserID: 1, Role: roleAdmin}, svc)).
+				To(BeAssignableToTypeOf(RotateJWTSecret403JSONResponse{}))
+		},
+		Entry("read from a file", config.ErrSecretFileManaged),
+		Entry("supplied by the environment", config.ErrEnvOwned),
+	)
+})
+
+var _ = Describe(
+	"AuthMe for the trusted-network principal",
+	Label("unit", "server", "auth"),
+	func() {
+		It("answers a principal with the granted role and no account", func() {
+			resp, err := New(Deps{}).AuthMe(
+				auth.ContextWithClaims(context.Background(), &auth.Claims{Role: roleAdmin}),
+				AuthMeRequestObject{},
+			)
+			Expect(err).NotTo(HaveOccurred())
+
+			// Through the encoder: an email the response type refuses fails there.
+			raw, err := json.Marshal(resp)
+			Expect(err).NotTo(HaveOccurred())
+			var u User
+			Expect(json.Unmarshal(raw, &u)).To(Succeed())
+			Expect(u.Id).To(BeZero())
+			Expect(string(u.Role)).To(Equal(roleAdmin))
+		})
+	},
+)

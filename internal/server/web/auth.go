@@ -58,8 +58,14 @@ func (h *Handler) authConfig(w http.ResponseWriter, r *http.Request) {
 		Providers:        make([]providerInfo, 0, len(cfg.Auth.OIDC)),
 		ReadOnly:         cfg.ReadOnly,
 	}
-	for _, p := range cfg.Auth.OIDC {
-		body.Providers = append(body.Providers, providerInfo{Name: p.Name})
+	// Only the providers /start can serve: one whose discovery failed has no
+	// button, since its /start answers 404.
+	if h.oidc != nil {
+		for _, p := range cfg.Auth.OIDC {
+			if _, ok := h.oidc.Get(p.Name); ok {
+				body.Providers = append(body.Providers, providerInfo{Name: p.Name})
+			}
+		}
 	}
 	writeJSON(w, r, http.StatusOK, body)
 }
@@ -592,28 +598,14 @@ func (h *Handler) oidcCallback(w http.ResponseWriter, r *http.Request) {
 		sessionMeta(r),
 	)
 	if err != nil {
-		switch {
-		case errors.Is(err, auth.ErrOIDCEmailUnverified):
-			clearAll()
-			oidcFail(w, r, "oidc_email_unverified")
-		case errors.Is(err, auth.ErrOIDCRegDisabled):
-			clearAll()
-			oidcFail(w, r, "oidc_registration_disabled")
-		case errors.Is(err, auth.ErrOIDCNoInvite):
-			clearAll()
-			oidcFail(w, r, "oidc_no_invite")
-		default:
-			slog.ErrorContext(
-				r.Context(),
-				"oidc login failed",
-				"err",
-				err,
-				"provider",
-				name,
-			)
-			clearAll()
-			oidcFail(w, r, "oidc_provider_error")
+		code := oidcRefusalCode(err)
+		if code == "" {
+			slog.ErrorContext(r.Context(), "oidc login failed",
+				"err", err, "provider", name)
+			code = "oidc_provider_error"
 		}
+		clearAll()
+		oidcFail(w, r, code)
 		return
 	}
 
@@ -623,6 +615,25 @@ func (h *Handler) oidcCallback(w http.ResponseWriter, r *http.Request) {
 	//nolint:gosec // sanitizeNext rejects scheme/host/userinfo/backslash and
 	// // or /auth/ prefixes; covered by its specs in auth_test.go
 	http.Redirect(w, r, sanitizeNext(cookies[oidcNextCookie]), http.StatusFound)
+}
+
+// oidcRefusalCode is the /login error code of a login the service refused by
+// policy, which is each sentinel's own text, or "" for any other failure. The
+// service logs a refusal itself, with the account and the reason, so only a
+// failure is logged here.
+func oidcRefusalCode(err error) string {
+	for _, refusal := range []error{
+		auth.ErrOIDCEmailUnverified,
+		auth.ErrOIDCRegDisabled,
+		auth.ErrOIDCNoInvite,
+		auth.ErrOIDCLinkNotAllowed,
+		auth.ErrOIDCPasswordOnly,
+	} {
+		if errors.Is(err, refusal) {
+			return refusal.Error()
+		}
+	}
+	return ""
 }
 
 // oidcFail redirects back to the SPA login route with an error code. The SPA

@@ -3,6 +3,7 @@ package restapi
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/datahearth/streamline/ent"
@@ -16,10 +17,22 @@ func (s *Server) AuthMe(
 	_ AuthMeRequestObject,
 ) (AuthMeResponseObject, error) {
 	claims := auth.ClaimsFromContext(ctx)
-	if claims == nil || claims.UserID == 0 {
+	if claims == nil {
 		return AuthMe401JSONResponse{
 			Message: "unauthorized",
 		}, nil
+	}
+	// The trusted-network grant is a role with no account. It is answered as
+	// a principal of its own, id 0, so the SPA has someone to load for; the
+	// endpoints that act on an account still refuse it.
+	if claims.UserID == 0 {
+		name := "Trusted network"
+		return AuthMe200JSONResponse(User{
+			Email:       "trusted-network@streamline.local",
+			DisplayName: &name,
+			Role:        UserRole(claims.Role),
+			AuthMethod:  UserAuthMethodLocal,
+		}), nil
 	}
 	u, err := s.auth.GetUserByID(ctx, claims.UserID)
 	if err != nil {
@@ -66,9 +79,15 @@ func (s *Server) CreateInvite(
 
 	ttl := 7 * 24 * time.Hour
 	if req.Body.Ttl != nil && *req.Body.Ttl != "" {
-		if d, err := time.ParseDuration(*req.Body.Ttl); err == nil {
-			ttl = d
+		d, err := time.ParseDuration(*req.Body.Ttl)
+		if err != nil {
+			return CreateInvite422JSONResponse{
+				UnprocessableEntityJSONResponse: errUnprocessable(
+					fmt.Sprintf("invalid ttl: %v", err),
+				),
+			}, nil
 		}
+		ttl = d
 	}
 	raw, inv, err := s.auth.CreateInvite(
 		ctx,
@@ -120,6 +139,15 @@ func (s *Server) RotateJWTSecret(
 			ForbiddenJSONResponse: notAdminResp,
 		}, nil
 	}
+	// A rotation ends with a session for its caller, and the trusted-network
+	// principal is an admin with no account to hold one.
+	if claims.UserID == 0 {
+		return RotateJWTSecret403JSONResponse{
+			ForbiddenJSONResponse: forbiddenResp(
+				"sign in with an account to rotate the signing secret",
+			),
+		}, nil
+	}
 
 	// Read-only can't persist the secret, so the operator has to copy it into
 	// the config they manage before the swap — hand it out first, apply only
@@ -129,7 +157,7 @@ func (s *Server) RotateJWTSecret(
 	}
 
 	tok, err := s.auth.RotateJWTSecret(ctx, claims.UserID)
-	if configLocked(err) {
+	if configLocked(err) || errors.Is(err, config.ErrEnvOwned) {
 		return RotateJWTSecret403JSONResponse{
 			ForbiddenJSONResponse: forbiddenResp(err.Error()),
 		}, nil

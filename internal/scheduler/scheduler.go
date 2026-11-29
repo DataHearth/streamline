@@ -425,6 +425,9 @@ func (s *Scheduler) runJob(
 	job *registeredJob,
 	firstDelay time.Duration,
 ) {
+	// The config refuses an interval a ticker would panic on, but this
+	// goroutine has nothing above it: a panic here takes the process down.
+	defer observability.RecoverPanic(ctx, "scheduler ticker "+job.name, nil)
 	if firstDelay > 0 {
 		select {
 		case <-ctx.Done():
@@ -501,7 +504,14 @@ func (s *Scheduler) executeJob(ctx context.Context, job *registeredJob) {
 	jobDuration.Record(ctx, dur.Seconds(), attrs)
 	jobRuns.Add(ctx, 1, attrs)
 
+	// "panic" is the metric's word. To the hook a run that panicked is one
+	// that failed, with errJobPanicked as its error: the persisted state
+	// knows success, error and skipped, and a status it does not know would
+	// leave the job showing its last success.
 	if s.hook != nil {
+		if outcome == "panic" {
+			outcome = "error"
+		}
 		s.hook.OnEnd(ctx, job.name, end, outcome, runErr, dur)
 	}
 }

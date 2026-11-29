@@ -108,8 +108,7 @@ func (Album) Edges() []ent.Edge {
 		edge.From("artist", Artist.Type).Ref("albums").Unique().Required(),
 		edge.To("tracks", Track.Type).
 			Annotations(entsql.OnDelete(entsql.Cascade)),
-		edge.To("download_records", DownloadRecord.Type).
-			Annotations(entsql.OnDelete(entsql.Cascade)),
+		edge.To("download_records", DownloadRecord.Type),
 		edge.To("credits", MusicCredit.Type).
 			Annotations(entsql.OnDelete(entsql.Cascade)),
 		edge.To("events", MediaEvent.Type).

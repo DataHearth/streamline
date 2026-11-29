@@ -109,6 +109,8 @@ type Service struct {
 	musicmeta   metadata.MusicProvider
 	musicAdder  MusicAdder
 	prober      ffmpeg.Prober
+	// movieFiles serialises commitAttach per movie: see there.
+	movieFiles library.KeyedMutex
 }
 
 // Option tunes optional collaborators of the bulk-import service.

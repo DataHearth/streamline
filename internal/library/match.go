@@ -137,16 +137,36 @@ func TitleComparable(s string) bool { return normalizeAllScripts(s) != "" }
 
 // TitleMatches reports whether two titles are equal after normalization.
 func TitleMatches(a, b string) bool {
-	na, nb := normalizePair(a, b)
-	return na == nb
+	return ampersandAlso(a, b, func(a, b string) bool {
+		na, nb := normalizePair(a, b)
+		return na == nb
+	})
 }
 
 // TitleMatchesStrict is TitleMatches for callers deciding whether two names
 // denote the same thing: a name that normalizes to nothing ("!!!") matches
 // nothing, where TitleMatches would call two of them equal.
 func TitleMatchesStrict(a, b string) bool {
-	na, nb := normalizePair(a, b)
-	return na != "" && na == nb
+	return ampersandAlso(a, b, func(a, b string) bool {
+		na, nb := normalizePair(a, b)
+		return na != "" && na == nb
+	})
+}
+
+// ampersandAlso answers match for the two names as they are, then with "&"
+// read as "and" on both. Normalizing drops the one and keeps the other, so
+// "Law & Order" never equalled the "Law.and.Order" every release of it is
+// named. The plain comparison comes first and stays: it is what matches a
+// name that leaves the "&" out altogether ("Law.Order").
+func ampersandAlso(a, b string, match func(a, b string) bool) bool {
+	if match(a, b) {
+		return true
+	}
+	if !strings.Contains(a, "&") && !strings.Contains(b, "&") {
+		return false
+	}
+	and := func(s string) string { return strings.ReplaceAll(s, "&", " and ") }
+	return match(and(a), and(b))
 }
 
 // TitleMatchesAny reports whether title equals name or any of alts after
@@ -206,15 +226,17 @@ var titleTagSuffix = regexp.MustCompile(
 // one, which is the only reading that reaches a title held under a fuller
 // name.
 func TitleNamesSameWork(release, title string) bool {
-	nr, nt := normalizePair(release, title)
-	if nr == "" || nt == "" {
-		return false
-	}
-	if strings.HasPrefix(nt, nr) {
-		return true
-	}
-	rest, found := strings.CutPrefix(nr, nt)
-	return found && titleTagSuffix.MatchString(rest)
+	return ampersandAlso(release, title, func(release, title string) bool {
+		nr, nt := normalizePair(release, title)
+		if nr == "" || nt == "" {
+			return false
+		}
+		if strings.HasPrefix(nt, nr) {
+			return true
+		}
+		rest, found := strings.CutPrefix(nr, nt)
+		return found && titleTagSuffix.MatchString(rest)
+	})
 }
 
 // MatchEpisode resolves a parsed release to an episode within the show's
@@ -260,8 +282,10 @@ func MatchEpisodeInSeason(
 	// filled no matter how many acceptable releases exist.
 	//
 	// Only reached once the exact season+episode found nothing, so a season
-	// that genuinely holds that episode still wins.
-	if anime && parsed.AbsoluteNumber == 0 && parsed.Episode > 0 {
+	// that genuinely holds that episode still wins. Never for season 0: a
+	// special's number counts the specials, so S00E05 is not absolute 5.
+	if anime && parsed.AbsoluteNumber == 0 && parsed.Season > 0 &&
+		parsed.Episode > 0 {
 		for _, se := range seasons {
 			for _, e := range se.Edges.Episodes {
 				if e.AbsoluteNumber == parsed.Episode {

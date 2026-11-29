@@ -264,6 +264,9 @@ type Checker interface {
 	CheckStatus(ctx context.Context) ([]CompletedDownload, error)
 	ReconcileStrandedMedia(ctx context.Context) error
 	RejectCueImages(ctx context.Context) error
+	// SettleOwnerlessRecords dismisses the records still in flight for a
+	// title that is gone.
+	SettleOwnerlessRecords(ctx context.Context) error
 }
 
 // SelectionResolver is the consumer-facing surface for the file_selection
@@ -300,8 +303,8 @@ type Downloader interface {
 	) (*ent.DownloadRecord, error)
 	// GrabArtistPack grabs a discography pack for the artist. The record is
 	// filed under the artist and linked to every album of it that is
-	// monitored, released, hydrated and wanted or paused, which are marked
-	// downloading; a pack with no such album is refused with ErrNoWantedFiles
+	// monitored, released, hydrated and wanted, paused or failed, which are
+	// marked downloading; a pack with no such album is refused with ErrNoWantedFiles
 	// before the client is contacted.
 	GrabArtistPack(
 		ctx context.Context,
@@ -317,12 +320,19 @@ type Downloader interface {
 	CheckStatus(ctx context.Context) ([]CompletedDownload, error)
 	ReconcileStrandedMedia(ctx context.Context) error
 	RejectCueImages(ctx context.Context) error
+	SettleOwnerlessRecords(ctx context.Context) error
 	RemoveTorrent(
 		ctx context.Context,
 		downloadClientName string,
 		torrentHash string,
 		deleteFiles bool,
 	) error
+	// TitleTorrents lists the torrents held for a title that is about to be
+	// deleted with its files; RemoveTitleTorrents then removes them, with
+	// their data and in the background, sparing any another title's record
+	// still names.
+	TitleTorrents(ctx context.Context, kind db.TitleKind, id uint32) []db.TorrentRef
+	RemoveTitleTorrents(ctx context.Context, torrents []db.TorrentRef)
 	PurgeRecordForHash(ctx context.Context, torrentHash string) error
 	// RejectRecordForHash is PurgeRecordForHash for a removal that also says
 	// the release is not wanted: the record stays, rejected, so no automatic
@@ -721,7 +731,7 @@ func (d *download) CancelQueueItem(ctx context.Context, recordID uint32) error {
 		return fmt.Errorf("delete download record: %w", err)
 	}
 	if m := rec.Edges.Movie; m != nil {
-		if err := d.db.RevertMovieToWantedIfNoFile(ctx, m.ID); err != nil {
+		if err := d.db.SettleMovieAfterDownload(ctx, m.ID); err != nil {
 			return fmt.Errorf("revert movie: %w", err)
 		}
 	}
@@ -1088,20 +1098,16 @@ func (d *download) grabWith(
 	// spec §4.6: a re-grab landing on a hash already tracked by a live record
 	// means "I also want these episodes", not "add a duplicate torrent" —
 	// checked before any client contact, and before Flow A's own decode runs,
-	// since a widen recomputes the keep-set itself over the union.
-	//
-	// The whole block is behind the feature flag, not just the widen arm: with
-	// selective_files off there is nothing to widen, and the pre-check's own
-	// duplicate rejection is behavior this feature introduced. Off has to be
-	// bit-for-bit the pre-feature path, where AddTorrent is what detects a
-	// duplicate hash.
+	// since a widen recomputes the keep-set itself over the union. With
+	// selective_files off there is nothing to widen, and the in-flight lookup
+	// below refuses a duplicate hash instead.
 	if localHash := localInfoHash(src); config.Get().Download.SelectiveFiles &&
 		localHash != "" {
 		live, lerr := d.db.FindWidenableDownloadRecordByHash(ctx, localHash)
 		if lerr != nil {
-			// Not fatal — the pre-check is an optimization and AddTorrent still
-			// rejects a genuine duplicate — but silence here looks exactly like
-			// "no record found", which is the wrong conclusion to reach quietly.
+			// Not fatal, since the grab can go on, but silence here looks
+			// exactly like "no record found", which is the wrong conclusion to
+			// reach quietly.
 			slog.DebugContext(ctx,
 				"grab: widenable record lookup failed; whole-torrent grab",
 				"hash", localHash, "error", lerr)
@@ -1812,7 +1818,7 @@ func (d *download) failRefusedRecord(
 		}
 	}
 	if m := rec.Edges.Movie; m != nil {
-		if err := d.db.RevertMovieToWantedIfNoFile(ctx, m.ID); err != nil {
+		if err := d.db.SettleMovieAfterDownload(ctx, m.ID); err != nil {
 			slog.WarnContext(ctx, "fail refused record: revert movie failed",
 				"movie.id", m.ID, "error", err)
 		}
@@ -1836,7 +1842,7 @@ func (d *download) purgeOrphanedRecord(
 		return
 	}
 	if m := rec.Edges.Movie; m != nil {
-		if err := d.db.RevertMovieToWantedIfNoFile(ctx, m.ID); err != nil {
+		if err := d.db.SettleMovieAfterDownload(ctx, m.ID); err != nil {
 			slog.WarnContext(ctx, "purge orphan: revert movie failed",
 				"movie.id", m.ID, "error", err)
 		}
@@ -1940,9 +1946,10 @@ func (d *download) ReconcileStrandedMedia(ctx context.Context) error {
 	return nil
 }
 
-// PurgeOldRecords deletes completed records past completedRecordRetention and
-// failed records past failedRecordRetention. Both deletes run independently;
-// one failing does not block the other. Errors are joined.
+// PurgeOldRecords deletes completed records past completedRecordRetention,
+// failed records past failedRecordRetention and dismissed records. The
+// deletes run independently; one failing does not block the others. Errors
+// are joined.
 //
 // A record whose torrent an enabled client still lists is kept however old it
 // is. Without it the next adoption pass finds a managed torrent no record
@@ -1969,13 +1976,17 @@ func (d *download) PurgeOldRecords(ctx context.Context) error {
 	failN, failErr := d.db.DeleteFailedDownloadRecordsBefore(
 		ctx, now.Add(-failedRecordRetention), keep,
 	)
+	// A dismissed record has no age to wait out: all it does is keep a
+	// listed torrent out of the adoption pass.
+	disN, disErr := d.db.DeleteDismissedDownloadRecords(ctx, keep)
 
-	span.SetAttributes(attribute.Int("cleanup.deleted_count", compN+failN))
-	if total := compN + failN; total > 0 {
+	total := compN + failN + disN
+	span.SetAttributes(attribute.Int("cleanup.deleted_count", total))
+	if total > 0 {
 		slog.InfoContext(ctx, "cleanup deleted download records",
-			"completed", compN, "failed", failN)
+			"completed", compN, "failed", failN, "dismissed", disN)
 	}
-	return otelx.RecordSpanError(span, errors.Join(compErr, failErr))
+	return otelx.RecordSpanError(span, errors.Join(compErr, failErr, disErr))
 }
 
 // PurgeOrphanedTorrents deletes "downloading" records whose torrent is no
@@ -2024,7 +2035,7 @@ func (d *download) PurgeOrphanedTorrents(ctx context.Context) error {
 				continue
 			}
 			if m := rec.Edges.Movie; m != nil {
-				if err := d.db.RevertMovieToWantedIfNoFile(
+				if err := d.db.SettleMovieAfterDownload(
 					ctx, m.ID,
 				); err != nil {
 					slog.WarnContext(ctx, "orphan scan: revert movie failed",
@@ -2357,6 +2368,14 @@ func resolveTorrentSource(
 	if loc := resp.Header.Get("Location"); isRedirect(resp.StatusCode) &&
 		strings.HasPrefix(loc, "magnet:") {
 		return TorrentSource{Magnet: loc}, nil
+	}
+	// A rate limit or a server error is the indexer not answering, which is
+	// no strike against the release; any other status is its link being dead.
+	if resp.StatusCode == http.StatusTooManyRequests ||
+		resp.StatusCode >= http.StatusInternalServerError {
+		return TorrentSource{}, fmt.Errorf(
+			"%w: indexer returned status %d", ErrUnreachable, resp.StatusCode,
+		)
 	}
 	if resp.StatusCode != http.StatusOK {
 		return TorrentSource{}, fmt.Errorf(

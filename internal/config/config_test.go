@@ -546,6 +546,38 @@ auth:
 `)).To(Succeed())
 			})
 
+			DescribeTable("rejects a duration too short to mean anything",
+				func(yaml, key string) {
+					Expect(
+						loadWith(yaml),
+					).To(MatchError(ContainSubstring(key + ": ")))
+				},
+				Entry("a zero events retention, which would purge everything",
+					"events:\n  retention: 0s\n", "events.retention"),
+				Entry("a negative session TTL, which expires every cookie",
+					"auth:\n  session_ttl: -1h\n", "auth.session_ttl"),
+				Entry("a zero lockout window",
+					"auth:\n  lockout:\n    window: 0s\n", "auth.lockout.window"),
+				Entry("a zero schedule interval, which panics its ticker",
+					"schedules:\n  cleanup: 0s\n", "schedules.cleanup"),
+				Entry(
+					"a negative schedule interval",
+					"schedules:\n  movie_rss_sync: -5m\n",
+					"schedules.movie_rss_sync",
+				),
+				Entry(
+					"a schedule below the floor the API holds it to",
+					"schedules:\n  database_backup: 1ms\n",
+					"schedules.database_backup",
+				),
+			)
+
+			It("accepts durations at their minimum", func() {
+				Expect(loadWith(
+					"events:\n  retention: 1s\nschedules:\n  cleanup: 10s\n",
+				)).To(Succeed())
+			})
+
 			// The other four lists carry a `unique=Name` tag. Asserting on the
 			// tag name keeps these from passing on some unrelated validation
 			// error in the fixture instead of on the duplicate.
@@ -1220,5 +1252,21 @@ var _ = Describe("MissingFileWait", Label("unit", "config"), func() {
 
 	It("defaults to seven days", func() {
 		Expect(defaults()["library.missing_file_redownload_after"]).To(Equal("168h"))
+	})
+})
+
+var _ = Describe("ScheduleConfig.Field", Label("unit", "config"), func() {
+	It("finds a job's interval by its name, and writes through it", func() {
+		var s ScheduleConfig
+		*s.Field("movie-rss-sync") = "20m"
+		*s.Field("database-backup") = "12h"
+
+		Expect(s.MovieRSSSync).To(Equal("20m"))
+		Expect(s.DatabaseBackup).To(Equal("12h"))
+	})
+
+	It("has no field for a job the config does not schedule", func() {
+		var s ScheduleConfig
+		Expect(s.Field("purge-sessions")).To(BeNil())
 	})
 })

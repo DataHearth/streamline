@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"slices"
 	"strings"
@@ -64,12 +65,15 @@ func init() {
 }
 
 var (
-	ErrNoQualityProfile  = errors.New("no quality profile configured")
-	ErrSeriesNotFound    = errors.New("series not found")
+	ErrNoQualityProfile = errors.New("no quality profile configured")
+	ErrSeriesNotFound   = errors.New("series not found")
+	// ErrMediaFileNotFound is an episode that holds no file.
+	ErrMediaFileNotFound = errors.New("media file not found")
 	ErrInvalidSeriesType = errors.New("invalid series type")
 	ErrInvalidTVDBID     = errors.New("tvdb id must be non-zero")
 	ErrSameTVDBID        = errors.New("series already points at that tvdb id")
 	ErrSeriesExists      = errors.New("series already exists")
+	ErrEpisodeNotFound   = errors.New("episode not found in this series")
 )
 
 // metadataMinRefreshInterval bounds the TVDB call rate of the metadata-refresh
@@ -487,10 +491,17 @@ func (s *Service) applyPreset(ctx context.Context, id uint32, preset string) err
 		epOn, epOff         []uint32
 		seasonOn, seasonOff []uint32
 	)
+	// "All", "future" and "missing" speak of the series, and its specials
+	// follow library.monitor_specials as they do on every other way in: most
+	// people do not want them, and "all" is what the add dialog sends unless
+	// told otherwise. "Existing" still keeps a special that holds a file.
+	noSpecials := !config.Get().Library.MonitorSpecials &&
+		(preset == "all" || preset == "future" || preset == "missing")
 	for _, se := range show.Edges.Seasons {
 		seasonMon := false
 		for _, e := range se.Edges.Episodes {
-			if presetWants(preset, e, now, e == pilot) {
+			if presetWants(preset, e, now, e == pilot) &&
+				(se.Number != 0 || !noSpecials) {
 				epOn = append(epOn, e.ID)
 				seasonMon = true
 			} else {
@@ -631,7 +642,10 @@ func (s *Service) Delete(ctx context.Context, id uint32, opts DeleteOptions) err
 		))
 	defer span.End()
 
+	var torrents []db.TorrentRef
 	if opts.DeleteFiles {
+		// Before DeleteTVShow: the records name no episode after it.
+		torrents = s.download.TitleTorrents(ctx, db.TitleSeries, id)
 		show, err := s.db.FindTVShowByID(ctx, id)
 		if err != nil {
 			if ent.IsNotFound(err) {
@@ -683,11 +697,6 @@ func (s *Service) Delete(ctx context.Context, id uint32, opts DeleteOptions) err
 		if requested > 0 {
 			mediaserver.RefreshInBackground(ctx, s.ms, "series", root, removed...)
 		}
-		// Before DeleteTVShow: the download records cascade with the episodes,
-		// so after the row goes nothing says which torrents produced these
-		// files, and one still seeding comes back as an untracked adoption
-		// proposal on the next monitor tick.
-		s.removeShowSourceTorrents(ctx, show)
 	}
 	if err := s.db.DeleteTVShow(ctx, id); err != nil {
 		if ent.IsNotFound(err) {
@@ -698,6 +707,7 @@ func (s *Service) Delete(ctx context.Context, id uint32, opts DeleteOptions) err
 		}
 		return otelx.RecordSpanError(span, err)
 	}
+	s.download.RemoveTitleTorrents(ctx, torrents)
 	if s.posters != nil {
 		if err := s.posters.Remove("tvshows", id); err != nil {
 			slog.WarnContext(ctx, "poster cache eviction failed",
@@ -727,31 +737,40 @@ type DeleteFileOptions struct {
 // opts.RemoveTorrent is set, the source torrent is also removed from its
 // download client (best-effort).
 func (s *Service) DeleteEpisodeFile(
-	ctx context.Context, episodeID uint32, opts DeleteFileOptions,
+	ctx context.Context, showID, episodeID uint32, opts DeleteFileOptions,
 ) error {
 	ctx, span := tracer.Start(ctx, "tvshow.delete_episode_file",
 		trace.WithAttributes(
+			attribute.Int64("tvshow.id", int64(showID)),
 			attribute.Int64("episode.id", int64(episodeID)),
 			attribute.Bool("remove_torrent", opts.RemoveTorrent),
 		))
 	defer span.End()
 
-	mf, err := s.db.FindMediaFileByEpisodeID(ctx, episodeID)
+	show, err := s.db.FindTVShowByID(ctx, showID)
 	if err != nil {
 		if ent.IsNotFound(err) {
 			return otelx.RecordSpanError(span,
-				fmt.Errorf("episode %d has no media file", episodeID))
+				fmt.Errorf("series %d: %w", showID, ErrSeriesNotFound))
+		}
+		return otelx.RecordSpanError(span, err)
+	}
+	if !hasEpisode(show, episodeID) {
+		return otelx.RecordSpanError(span, ErrEpisodeNotFound)
+	}
+	mf, err := s.db.FindMediaFileByEpisodeID(ctx, episodeID)
+	if err != nil {
+		if ent.IsNotFound(err) {
+			return otelx.RecordSpanError(span, fmt.Errorf(
+				"episode %d has no media file: %w", episodeID, ErrMediaFileNotFound))
 		}
 		return otelx.RecordSpanError(span, fmt.Errorf("find media_file: %w", err))
 	}
 	root := config.Get().Library.SeriesPath
-	if err := library.RemoveTrackedFile(ctx, mf, root); err != nil {
-		// See movie.DeleteFile: a file outside the root is refused, row kept.
-		if errors.Is(err, library.ErrOutsideRoot) {
-			return otelx.RecordSpanError(span, err)
-		}
-		slog.WarnContext(ctx, "delete episode file from disk failed",
-			"path", mf.Path, "error", err)
+	// See movie.DeleteFile: only a file already gone lets the row go.
+	if err := library.RemoveTrackedFile(ctx, mf, root); err != nil &&
+		!errors.Is(err, fs.ErrNotExist) {
+		return otelx.RecordSpanError(span, err)
 	}
 	mediaserver.RefreshInBackground(ctx, s.ms, "series", root, mf.Path)
 	if err := s.db.DeleteMediaFileAndRevertEpisode(
@@ -767,30 +786,22 @@ func (s *Service) DeleteEpisodeFile(
 	return nil
 }
 
+func hasEpisode(show *ent.TVShow, episodeID uint32) bool {
+	for _, se := range show.Edges.Seasons {
+		for _, ep := range se.Edges.Episodes {
+			if ep.ID == episodeID {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // removeEpisodeSourceTorrent best-effort removes the torrent that produced the
 // episode's most recent grab. Absence or any failure is logged, never surfaced.
 func (s *Service) removeEpisodeSourceTorrent(ctx context.Context, episodeID uint32) {
 	if rec := s.episodeSourceTorrent(ctx, episodeID); rec != nil {
 		s.removeTorrent(ctx, rec)
-	}
-}
-
-// removeShowSourceTorrents best-effort removes the torrent behind every file
-// of the show, a season pack once however many episodes it produced.
-func (s *Service) removeShowSourceTorrents(ctx context.Context, show *ent.TVShow) {
-	removed := map[string]bool{}
-	for _, se := range show.Edges.Seasons {
-		for _, e := range se.Edges.Episodes {
-			if len(e.Edges.MediaFiles) == 0 {
-				continue
-			}
-			rec := s.episodeSourceTorrent(ctx, e.ID)
-			if rec == nil || removed[rec.TorrentHash] {
-				continue
-			}
-			removed[rec.TorrentHash] = true
-			s.removeTorrent(ctx, rec)
-		}
 	}
 }
 
@@ -1151,16 +1162,12 @@ func (s *Service) Reidentify(
 			fmt.Errorf("tvdb get series: %w", err))
 	}
 
-	detached, err := s.db.DetachEpisodeMediaFiles(ctx, id)
-	if err != nil {
-		return nil, nil, otelx.RecordSpanError(span, err)
-	}
-	span.SetAttributes(attribute.Int("files.detached", len(detached)))
-
-	if err := s.db.SetTVShowTVDBID(ctx, id, tvdbID); err != nil {
-		return nil, nil, otelx.RecordSpanError(span, err)
-	}
+	// The cast is the last thing asked of the network. From here on a caller
+	// that hangs up cannot stop the sequence half-way: every file of the
+	// series is off its episode between the detach and the reattach below.
 	cast := s.seriesCast(ctx, tvdbID)
+	ctx = context.WithoutCancel(ctx)
+
 	if err := s.db.UpdateTVShowMetadata(ctx, id, db.UpdateTVShowMetadataParams{
 		Title:         d.Title,
 		OriginalTitle: d.OriginalTitle,
@@ -1180,7 +1187,6 @@ func (s *Service) Reidentify(
 	}); err != nil {
 		return nil, nil, otelx.RecordSpanError(span, err)
 	}
-	s.enrichPeople(ctx, id)
 	// A metadata refresh deliberately preserves `type` because an operator may
 	// have corrected it. Re-identify is the exception: this is a different show,
 	// so the correction was about the old one and re-inferring is right.
@@ -1190,15 +1196,31 @@ func (s *Service) Reidentify(
 	}); err != nil {
 		return nil, nil, otelx.RecordSpanError(span, err)
 	}
-	if _, err := s.db.ReconcileEpisodes(ctx, id, seedSeasons(d), false); err != nil {
-		return nil, nil, otelx.RecordSpanError(span, err)
-	}
 
-	unmatched, err := s.reattachFiles(ctx, id, detached)
+	// The files come off their episodes only for the time the episode tree is
+	// replaced, and a failure in between puts them back on the episodes that
+	// are still there. The TVDB id is written last: until it is, the series
+	// still answers to its old one and the same re-identify can be asked
+	// again, which a series already carrying the new id refuses.
+	detached, err := s.db.DetachEpisodeMediaFiles(ctx, id)
 	if err != nil {
 		return nil, nil, otelx.RecordSpanError(span, err)
 	}
+	span.SetAttributes(attribute.Int("files.detached", len(detached)))
+	if _, err := s.db.ReconcileEpisodes(ctx, id, seedSeasons(d), false); err != nil {
+		s.restoreFiles(ctx, detached)
+		return nil, nil, otelx.RecordSpanError(span, err)
+	}
+	unmatched, err := s.reattachFiles(ctx, id, detached)
+	if err != nil {
+		s.restoreFiles(ctx, detached)
+		return nil, nil, otelx.RecordSpanError(span, err)
+	}
 	span.SetAttributes(attribute.Int("files.unmatched", len(unmatched)))
+	if err := s.db.SetTVShowTVDBID(ctx, id, tvdbID); err != nil {
+		return nil, nil, otelx.RecordSpanError(span, err)
+	}
+	s.enrichPeople(ctx, id)
 
 	if err := s.db.SetTVShowRefreshedAt(ctx, id, time.Now()); err != nil {
 		return nil, nil, otelx.RecordSpanError(span, err)
@@ -1245,6 +1267,32 @@ func (s *Service) Reidentify(
 		return nil, nil, otelx.RecordSpanError(span, err)
 	}
 	return refreshed, unmatched, nil
+}
+
+// restoreFiles puts detached files back on the episodes they came off, for a
+// re-identify that failed with them detached. An episode the failed pass had
+// already replaced takes nothing back; its file keeps its row and its place
+// on disk, and the retry picks the rest up.
+func (s *Service) restoreFiles(ctx context.Context, detached []*ent.MediaFile) {
+	for _, mf := range detached {
+		if mf.Edges.Episode == nil {
+			continue
+		}
+		if err := s.db.AttachMediaFileToEpisode(
+			ctx, mf.ID, mf.Edges.Episode.ID,
+		); err != nil {
+			slog.WarnContext(
+				ctx,
+				"re-identify: could not put a file back on its episode",
+				"media_file.id",
+				mf.ID,
+				"episode.id",
+				mf.Edges.Episode.ID,
+				"error",
+				err,
+			)
+		}
+	}
 }
 
 // reattachFiles re-points each detached file at the new show's episode with the
@@ -1371,7 +1419,7 @@ type Manager interface {
 	Delete(ctx context.Context, id uint32, opts DeleteOptions) error
 	DeleteEpisodeFile(
 		ctx context.Context,
-		episodeID uint32,
+		showID, episodeID uint32,
 		opts DeleteFileOptions,
 	) error
 	GrabSeasonRelease(

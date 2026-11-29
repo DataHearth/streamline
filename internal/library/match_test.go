@@ -66,6 +66,17 @@ var _ = Describe("TitleNamesSameWork", Label("unit", "library"), func() {
 })
 
 var _ = Describe("MatchEpisode", Label("unit", "library"), func() {
+	It("never reads an anime special's number as an absolute one", func() {
+		seasons := []*ent.Season{{
+			Number: 1,
+			Edges: ent.SeasonEdges{Episodes: []*ent.Episode{
+				{ID: 105, Number: 5, AbsoluteNumber: 5},
+			}},
+		}}
+		Expect(MatchEpisode(Parse("Show.S00E05.1080p.WEB-GRP"), seasons, true)).
+			To(BeNil())
+	})
+
 	seasons := []*ent.Season{
 		{Number: 1, Edges: ent.SeasonEdges{Episodes: []*ent.Episode{
 			{Number: 1, AbsoluteNumber: 1},
@@ -124,4 +135,30 @@ var _ = Describe("MatchEpisode", Label("unit", "library"), func() {
 		)
 		Expect(ep).To(BeNil())
 	})
+})
+
+var _ = Describe("a title with an ampersand", Label("unit", "library"), func() {
+	DescribeTable(
+		"equals the release that spells it \"and\", or leaves it out",
+		func(release, title string) {
+			Expect(TitleNamesSameWork(release, title)).To(BeTrue())
+			Expect(TitleMatches(release, title)).To(BeTrue())
+			Expect(TitleMatchesStrict(release, title)).To(BeTrue())
+		},
+		Entry("Law & Order", "Law and Order", "Law & Order"),
+		Entry("Rick & Morty", "Rick.and.Morty", "Rick & Morty"),
+		Entry(
+			"the ampersand on the release side",
+			"Mr & Mrs Smith",
+			"Mr. and Mrs. Smith",
+		),
+		Entry("a release that drops it", "Law Order", "Law & Order"),
+	)
+
+	It(
+		"does not make \"and\" optional between two titles that both spell it",
+		func() {
+			Expect(TitleMatches("Law and Order", "Law Order")).To(BeFalse())
+		},
+	)
 })

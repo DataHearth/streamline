@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 
@@ -61,6 +63,8 @@ func init() {
 var (
 	ErrNoQualityProfile = errors.New("no quality profile configured")
 	ErrMovieNotFound    = errors.New("movie not found")
+	// ErrMediaFileNotFound is a file id that names none of the movie's files.
+	ErrMediaFileNotFound = errors.New("media file not found")
 	// ErrMovieExists means the tmdb id is already in the library. Callers that
 	// only want the movie to exist — a bulk-import commit racing another scan —
 	// treat it as success and look the row up.
@@ -686,10 +690,11 @@ func (s *Service) refreshOne(ctx context.Context, m *ent.Movie) error {
 	if err := s.fetchReleaseInfo(ctx, m); err != nil {
 		return otelx.RecordSpanError(span, err)
 	}
-	// Fetch is a no-op when the file is already cached, so this costs nothing
-	// on a populated cache and is the only thing that refills a cleared one —
-	// the series path does it too, and without it dropping the poster
-	// directory would leave movies with placeholders permanently.
+	// Follow downloads only when the poster is missing or its address
+	// changed, so this costs nothing on a populated cache and is the only
+	// thing that refills a cleared one. The series path does it too; without
+	// it, dropping the poster directory would leave movies with placeholders
+	// permanently.
 	s.fetchPoster(ctx, m.ID, details.PosterPath)
 	// Only when the provider actually moved something. RefreshStale runs this
 	// over every stale row on a tick, and an unconditional event would bury a
@@ -818,7 +823,10 @@ func (s *Service) Delete(
 	)
 	defer span.End()
 
+	var torrents []db.TorrentRef
 	if opts.DeleteFiles {
+		// Before DeleteMovie: the records name no movie after it.
+		torrents = s.download.TitleTorrents(ctx, db.TitleMovie, id)
 		files, err := s.db.ListMediaFilesByMovieID(ctx, id)
 		if err != nil {
 			return otelx.RecordSpanError(span,
@@ -849,11 +857,6 @@ func (s *Service) Delete(
 			}
 			mediaserver.RefreshInBackground(ctx, s.ms, "movie", root, removed...)
 		}
-		// Before DeleteMovie: the download_records edge cascades, so after the
-		// row goes there is nothing left to say which torrent produced this
-		// movie, and a still-seeding torrent comes back as an untracked
-		// adoption proposal on the next monitor tick.
-		s.removeSourceTorrent(ctx, id)
 	}
 	if err := s.db.DeleteMovie(ctx, id); err != nil {
 		if ent.IsNotFound(err) {
@@ -862,6 +865,7 @@ func (s *Service) Delete(
 		}
 		return otelx.RecordSpanError(span, fmt.Errorf("delete movie: %w", err))
 	}
+	s.download.RemoveTitleTorrents(ctx, torrents)
 	if s.posters != nil {
 		if err := s.posters.Remove("movies", id); err != nil {
 			slog.WarnContext(ctx, "poster cache eviction failed",
@@ -895,24 +899,29 @@ func (s *Service) DeleteFile(
 		))
 	defer span.End()
 
-	mf, err := s.db.FindMediaFileByID(ctx, fileID)
+	// Looked up among the movie's own files: a file id alone names any row in
+	// the library, and the revert and the torrent removal below act on movieID.
+	files, err := s.db.ListMediaFilesByMovieID(ctx, movieID)
 	if err != nil {
-		if ent.IsNotFound(err) {
-			return otelx.RecordSpanError(span,
-				fmt.Errorf("media file %d not found", fileID))
-		}
-		return otelx.RecordSpanError(span, fmt.Errorf("find media_file: %w", err))
+		return otelx.RecordSpanError(span, fmt.Errorf("list media_files: %w", err))
 	}
+	i := slices.IndexFunc(
+		files,
+		func(f *ent.MediaFile) bool { return f.ID == fileID },
+	)
+	if i < 0 {
+		return otelx.RecordSpanError(span, fmt.Errorf(
+			"file %d of movie %d: %w", fileID, movieID, ErrMediaFileNotFound))
+	}
+	mf := files[i]
 	root := config.Get().Library.MoviePath
-	if err := library.RemoveTrackedFile(ctx, mf, root); err != nil {
-		// Refused outright rather than logged and carried on: dropping the
-		// row would leave the file where it is with nothing tracking it, and
-		// the caller told the deletion happened.
-		if errors.Is(err, library.ErrOutsideRoot) {
-			return otelx.RecordSpanError(span, err)
-		}
-		slog.WarnContext(ctx, "delete media file from disk failed",
-			"path", mf.Path, "error", err)
+	// A file already gone is what the delete wanted. Any other failure is
+	// refused rather than logged and carried on: dropping the row would leave
+	// the file where it is with nothing tracking it, and the caller told the
+	// deletion happened.
+	if err := library.RemoveTrackedFile(ctx, mf, root); err != nil &&
+		!errors.Is(err, fs.ErrNotExist) {
+		return otelx.RecordSpanError(span, err)
 	}
 	mediaserver.RefreshInBackground(ctx, s.ms, "movie", root, mf.Path)
 	if err := s.db.DeleteMediaFileAndRevertMovie(ctx, fileID, movieID); err != nil {

@@ -385,7 +385,7 @@ apart, each axis is monotone: no move on one can add capability on the other.
 > *Adoption.* `email_linking` defaults to `disabled`, so a user whose SSO login
 > reaches their local account only by a matching email — rather than by an
 > identity already linked from a previous SSO login — fails at the login screen
-> with *"The identity provider returned an error."* (`oidc_provider_error`),
+> with *"An account already uses this email address…"* (`oidc_link_not_allowed`),
 > and the log says `oidc login refused: unlinked identity matched an existing
 > account by email`. To bind those identities, open the provider up for one pass and close it again:
 >

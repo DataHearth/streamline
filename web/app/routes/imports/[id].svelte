@@ -117,11 +117,25 @@
 
 	// Toast once when commit finishes — observed by watching the live→terminal
 	// transition rather than threading a callback through the mutation.
-	let prevStatus = $state<string | undefined>(undefined);
+	//
+	// The previous status is remembered with the scan it was read on: going
+	// from a scan that is committing to one already completed is no finished
+	// commit, and toasted the second scan's counts as one.
+	let prev: { id: number; status: string } | undefined;
 	$effect(() => {
 		const cur = scan?.status;
 		if (!cur) return;
-		if (prevStatus === "committing" && cur === "completed") {
+		const was = prev?.id === importId ? prev.status : undefined;
+		prev = { id: importId, status: cur };
+		const live = (st: string | undefined) => st === "running" || st === "committing";
+		// The row queries are off while the scan is live and come back on when
+		// it ends, but a query re-enabled over data younger than its stale time
+		// does not refetch: a commit that finishes quickly left the rows as
+		// they were before it, under a "completed" header.
+		if (live(was) && !live(cur)) {
+			qc.invalidateQueries({ queryKey: ["import", importId] });
+		}
+		if (was === "committing" && cur === "completed") {
 			toast.ok(
 				i18n.imports_commit_finished({
 					imported: scan.commit_success_count,
@@ -129,7 +143,6 @@
 				}),
 			);
 		}
-		prevStatus = cur;
 	});
 
 	let q = $state("");

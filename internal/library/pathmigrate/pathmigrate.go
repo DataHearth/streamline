@@ -19,9 +19,11 @@ import (
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
 
+	"github.com/datahearth/streamline/ent"
 	"github.com/datahearth/streamline/internal/config"
 	"github.com/datahearth/streamline/internal/db"
 	"github.com/datahearth/streamline/internal/library"
+	"github.com/datahearth/streamline/internal/library/roothealth"
 	"github.com/datahearth/streamline/internal/observability"
 	"github.com/datahearth/streamline/internal/otelx"
 )
@@ -74,6 +76,11 @@ var (
 		"moving files is not supported for this root; move them yourself and re-point it",
 	)
 	ErrUnknownRoot = errors.New("unknown library root")
+	// ErrAllSkipped ends a run that found rows under From but none of their
+	// files: re-pointing the root then would take a working library offline.
+	ErrAllSkipped = errors.New(
+		"no file was found where expected; the root was left where it was",
+	)
 )
 
 // Params describes one migration. From defaults to the root's currently
@@ -291,21 +298,34 @@ func (s *Service) Start(ctx context.Context, p Params) (Status, error) {
 		"migration.to", p.To, "migration.move_files", p.MoveFiles,
 		"migration.total", len(targets))
 
-	go s.run(context.WithoutCancel(ctx), p, targets)
+	// Held from here, not from inside the goroutine: a rename asked for in
+	// between would otherwise slip in ahead of the first move.
+	moved := roothealth.Moving(db.LibraryRoot(p.Root))
+	go s.run(context.WithoutCancel(ctx), p, targets, moved)
 	return out, nil
 }
 
-func (s *Service) run(ctx context.Context, p Params, targets []target) {
+func (s *Service) run(
+	ctx context.Context, p Params, targets []target, moved func(),
+) {
+	defer moved()
+	// A panic here must not take the process down mid-migration, nor leave the
+	// status "running" and the root held for good.
+	defer observability.RecoverPanic(ctx, "library path migration", func() {
+		s.finish(ctx, errors.New("the migration stopped on an internal error"))
+	})
 	ctx, span := tracer.Start(ctx, "pathmigrate.run",
 		trace.WithAttributes(attribute.String("migration.root", string(p.Root))))
 	defer span.End()
 
 	var runErr error
+	skipped := 0
 	for _, t := range targets {
 		s.progress(t.from)
 		present := onDisk(t, p.MoveFiles)
 		if !present && !t.missing {
 			s.skip()
+			skipped++
 			continue
 		}
 		if p.MoveFiles && present {
@@ -320,13 +340,45 @@ func (s *Service) run(ctx context.Context, p Params, targets []target) {
 		}
 		s.advance()
 	}
-	if runErr == nil {
+	switch {
+	case runErr != nil:
+	case len(targets) > 0 && skipped == len(targets):
+		runErr = ErrAllSkipped
+	default:
 		runErr = s.persistRoot(ctx, p)
 	}
 	if runErr != nil {
 		runErr = otelx.RecordSpanError(span, runErr)
 	}
 	s.finish(ctx, runErr)
+}
+
+// closeReviewScans drops the open orphan reviews filed under the root's old
+// path. Their entries name files by the prefix the migration has just emptied:
+// no later scan would match them again, so each would open a second review of
+// the same files under the new root beside the first, and committing one of the
+// old entries acts on a path that holds nothing. The next orphan scan files
+// what is still untracked afresh, under the new root.
+func (s *Service) closeReviewScans(ctx context.Context, oldRoot string) {
+	for {
+		scan, err := s.store.FindOpenImportScanForSource(ctx, oldRoot)
+		if err == nil {
+			err = s.store.DeleteImportScan(ctx, scan.ID)
+		}
+		if err != nil {
+			if !ent.IsNotFound(err) {
+				slog.WarnContext(
+					ctx,
+					"could not close a review scan of the old root",
+					"migration.root.path",
+					oldRoot,
+					"error",
+					err,
+				)
+			}
+			return
+		}
+	}
 }
 
 // persistRoot moves the configured root along with the rows, by applying the
@@ -356,6 +408,9 @@ func (s *Service) persistRoot(ctx context.Context, p Params) error {
 		return nil
 	}
 	moved := rewrite(root, p.From, p.To)
+	// Whatever becomes of the config below: the rows have moved, so what the
+	// open reviews of this root name is no longer there.
+	s.closeReviewScans(ctx, root)
 
 	patch := config.LibraryPatch{}
 	switch p.Root {

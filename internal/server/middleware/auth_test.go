@@ -575,6 +575,42 @@ var _ = g.Describe("api credential throttling", g.Label("unit"), func() {
 	})
 })
 
+var _ = g.Describe("NewAuth with authentication disabled", g.Label("unit"), func() {
+	serve := func(req *http.Request) (int, *auth.Claims) {
+		g.GinkgoHelper()
+		configtest.Setup(map[string]any{"auth": map[string]any{"mode": "disabled"}})
+		var got *auth.Claims
+		h := NewAuth(mocks.NewMockAuthenticator(g.GinkgoT()), nil, nil, nil)(
+			http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+				got = auth.ClaimsFromContext(r.Context())
+			}),
+		)
+		rr := httptest.NewRecorder()
+		h.ServeHTTP(rr, req)
+		return rr.Code, got
+	}
+
+	// Without claims every /api/v1 operation is refused by the RBAC guard.
+	g.It("lets every request through as an admin with no account", func() {
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/movies", nil)
+		req.Host = "localhost:8080"
+
+		code, claims := serve(req)
+		Expect(code).To(Equal(http.StatusOK))
+		Expect(claims).To(HaveValue(Equal(auth.Claims{Role: "admin"})))
+	})
+
+	g.It("still refuses a write another site sends through the browser", func() {
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/movies", nil)
+		req.Host = "localhost:8080"
+		req.Header.Set("Sec-Fetch-Site", "cross-site")
+
+		code, claims := serve(req)
+		Expect(code).To(Equal(http.StatusUnauthorized))
+		Expect(claims).To(BeNil())
+	})
+})
+
 var _ = g.Describe("NewAuth in trusted-network mode", g.Label("unit"), func() {
 	const roleHeader = "X-Test-Role"
 
@@ -684,6 +720,64 @@ var _ = g.Describe("NewAuth in trusted-network mode", g.Label("unit"), func() {
 		g.Entry("same-origin fetch metadata", "Sec-Fetch-Site", "same-origin"),
 		g.Entry("no browser headers", "", ""),
 	)
+
+	// The grant is a role with no account: handed to someone who is signed
+	// in, it would replace their own identity on every request.
+	g.DescribeTable("judges a presented credential in place of the grant",
+		func(present func(*http.Request), path string, refused int) {
+			req := httptest.NewRequest(http.MethodGet, path, nil)
+			req.Host = "streamline.lan"
+			req.RemoteAddr = "192.168.50.7:4000"
+			present(req)
+
+			configtest.Setup(map[string]any{"auth": map[string]any{
+				"mode":             "trusted-network",
+				"trusted_networks": []string{"192.168.50.0/24"},
+				"trusted_role":     "admin",
+			}})
+			svc := mocks.NewMockAuthenticator(g.GinkgoT())
+			svc.EXPECT().ValidateToken("stale").
+				Return(nil, errors.New("signature is invalid")).Maybe()
+			svc.EXPECT().ValidateAPIKey(mock.Anything, "stale").
+				Return(nil, errors.New("unknown key")).Maybe()
+			reached := false
+			h := httputil.ClientIPResolver()(NewAuth(svc, nil, nil, nil)(
+				http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+					reached = true
+				}),
+			))
+			rr := httptest.NewRecorder()
+			h.ServeHTTP(rr, req)
+
+			Expect(reached).To(BeFalse(), "the grant outranked the credential")
+			Expect(rr.Code).To(Equal(refused))
+		},
+		g.Entry("a session cookie on a page",
+			func(r *http.Request) {
+				r.AddCookie(&http.Cookie{Name: auth.SessionCookie, Value: "stale"})
+			}, "/movies", http.StatusFound),
+		g.Entry("a bearer token on the API",
+			func(r *http.Request) { r.Header.Set("Authorization", "Bearer stale") },
+			"/api/v1/movies", http.StatusUnauthorized),
+		g.Entry("an API key",
+			func(r *http.Request) { r.Header.Set("X-API-Key", "stale") },
+			"/api/v1/movies", http.StatusUnauthorized),
+	)
+
+	g.It("expires a session cookie that signs nobody in", func() {
+		configtest.Setup(nil)
+		svc := mocks.NewMockAuthenticator(g.GinkgoT())
+		svc.EXPECT().ValidateToken("stale").
+			Return(nil, errors.New("signature is invalid")).Once()
+		req := httptest.NewRequest(http.MethodGet, "/movies", nil)
+		req.AddCookie(&http.Cookie{Name: auth.SessionCookie, Value: "stale"})
+		rr := httptest.NewRecorder()
+		NewAuth(svc, nil, nil, nil)(http.NotFoundHandler()).ServeHTTP(rr, req)
+
+		Expect(rr.Code).To(Equal(http.StatusFound))
+		Expect(rr.Header().Get("Set-Cookie")).
+			To(And(ContainSubstring(auth.SessionCookie+"="), ContainSubstring("Max-Age=0")))
+	})
 
 	g.It("grants the trusted role to a peer inside the network", func() {
 		code, role := serve(nil, "192.168.50.7:4000", "")

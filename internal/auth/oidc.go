@@ -31,6 +31,8 @@ var (
 	ErrOIDCRegDisabled     = errors.New("oidc_registration_disabled")
 	ErrOIDCNoInvite        = errors.New("oidc_no_invite")
 	ErrOIDCLinkNotAllowed  = errors.New("oidc_link_not_allowed")
+	// ErrOIDCPasswordOnly is a linked account an admin set to password only.
+	ErrOIDCPasswordOnly = errors.New("oidc_password_only")
 )
 
 // OIDCProvider bundles a verifier + OAuth2 config for one named provider.
@@ -197,6 +199,12 @@ func (s *auth) LoginOIDC(
 	if err == nil {
 		span.SetAttributes(attribute.String("oidc.outcome", "existing_identity"))
 		u := id.Edges.Owner
+		// An admin's "password only" outlives the link: the identity stays,
+		// and signs nobody in until the method is widened again.
+		if u.AuthMethod == entuser.AuthMethodLocal {
+			outcome = "password_only"
+			return nil, "", otelx.RecordSpanError(span, ErrOIDCPasswordOnly)
+		}
 		if changed, syncErr := s.syncOIDCProfile(
 			ctx,
 			u,

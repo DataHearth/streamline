@@ -134,6 +134,29 @@ var _ = Describe("AuthService unit", Label("unit", "auth"), func() {
 			Expect(err).To(MatchError("invalid credentials"))
 		})
 
+		It(
+			"refuses the right password of an account set to single sign-on only",
+			func() {
+				storeMock.FindUserByEmail(mock.AnythingOfType(ctxType), "a@x.com").
+					Return(&ent.User{
+						ID:           1,
+						PasswordHash: string(hash),
+						AuthMethod:   entuser.AuthMethodOidc,
+					}, nil).Once()
+				tx := dbmocks.NewMockTx(GinkgoT())
+				storeMock.Tx(mock.AnythingOfType(ctxType)).Return(tx, nil).Once()
+				tx.EXPECT().FindUserByID(mock.AnythingOfType(ctxType), uint32(1)).
+					Return(&ent.User{ID: 1}, nil).Once()
+				tx.EXPECT().UpdateUser(mock.AnythingOfType(ctxType), uint32(1),
+					mock.AnythingOfType("db.UpdateUserParams")).
+					Return(&ent.User{ID: 1}, nil).Once()
+				tx.EXPECT().Commit().Return(nil).Once()
+
+				_, err := svc.Login(ctx, "a@x.com", "password", SessionMeta{})
+				Expect(err).To(MatchError("invalid credentials"))
+			},
+		)
+
 		It("issues a token when credentials are valid", func() {
 			storeMock.FindUserByEmail(mock.AnythingOfType(ctxType), "a@x.com").
 				Return(&ent.User{ID: 1, Email: "a@x.com", PasswordHash: string(hash)}, nil).

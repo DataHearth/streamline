@@ -1831,7 +1831,7 @@ var _ = Describe("Download record store", Label("integration", "db"), func() {
 		})
 	})
 
-	Describe("RevertMovieToWantedIfNoFile", func() {
+	Describe("SettleMovieAfterDownload", func() {
 		It("reverts a file-less movie but leaves a movie with a file", func() {
 			// movieID (from BeforeEach) has no media file — flip to available
 			// then expect revert to wanted.
@@ -1853,14 +1853,54 @@ var _ = Describe("Download record store", Label("integration", "db"), func() {
 				SetReleaseGroup("G").SetMovieID(m2.ID).Save(ctx)
 			Expect(err).NotTo(HaveOccurred())
 
-			Expect(store.RevertMovieToWantedIfNoFile(ctx, movieID)).To(Succeed())
-			Expect(store.RevertMovieToWantedIfNoFile(ctx, m2.ID)).To(Succeed())
+			Expect(store.SettleMovieAfterDownload(ctx, movieID)).To(Succeed())
+			Expect(store.SettleMovieAfterDownload(ctx, m2.ID)).To(Succeed())
 
 			a, _ := client.Movie.Get(ctx, movieID)
 			b, _ := client.Movie.Get(ctx, m2.ID)
 			Expect(a.Status).To(Equal(entmovie.StatusWanted))
 			Expect(b.Status).To(Equal(entmovie.StatusAvailable))
 		})
+
+		// A grab marks the movie downloading whether or not it has a file, so
+		// the upgrade that is cancelled has to give "available" back.
+		It("gives an upgraded movie its file's status back", func() {
+			_, err := client.MediaFile.Create().
+				SetPath("/lib/dune.mkv").SetSize(10).
+				SetQuality("1080p").SetFormat("mkv").
+				SetReleaseGroup("G").SetMovieID(movieID).Save(ctx)
+			Expect(err).NotTo(HaveOccurred())
+			_, err = client.Movie.UpdateOneID(movieID).
+				SetStatus(entmovie.StatusDownloading).Save(ctx)
+			Expect(err).NotTo(HaveOccurred())
+
+			Expect(store.SettleMovieAfterDownload(ctx, movieID)).To(Succeed())
+
+			m, err := client.Movie.Get(ctx, movieID)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(m.Status).To(Equal(entmovie.StatusAvailable))
+		})
+
+		It(
+			"sends a movie whose only file is missing from disk back to wanted",
+			func() {
+				_, err := client.MediaFile.Create().
+					SetPath("/lib/gone.mkv").SetSize(10).
+					SetQuality("1080p").SetFormat("mkv").
+					SetReleaseGroup("G").SetMovieID(movieID).
+					SetMissingSince(time.Now()).Save(ctx)
+				Expect(err).NotTo(HaveOccurred())
+				_, err = client.Movie.UpdateOneID(movieID).
+					SetStatus(entmovie.StatusDownloading).Save(ctx)
+				Expect(err).NotTo(HaveOccurred())
+
+				Expect(store.SettleMovieAfterDownload(ctx, movieID)).To(Succeed())
+
+				m, err := client.Movie.Get(ctx, movieID)
+				Expect(err).NotTo(HaveOccurred())
+				Expect(m.Status).To(Equal(entmovie.StatusWanted))
+			},
+		)
 	})
 
 	Describe("RevertOrphanedDownloadingEpisodes", func() {
@@ -2285,9 +2325,24 @@ var _ = Describe("Download record store", Label("integration", "db"), func() {
 	})
 
 	Describe("LatestImportedRecordForMovie", func() {
-		It("returns the most recent hash-carrying record for the movie", func() {
-			createRec("old", downloadrecord.StatusCompleted)
-			newest := createRec("new", downloadrecord.StatusCompleted)
+		imported := func(hash string, at time.Time) *ent.DownloadRecord {
+			GinkgoHelper()
+			rec, err := store.CreateDownloadRecord(ctx, CreateDownloadRecordParams{
+				Title: "t", Size: 1, TorrentHash: hash,
+				Status:  downloadrecord.StatusCompleted,
+				MovieID: movieID, DownloadClientName: clientName,
+				ImportedAt: &at,
+			})
+			Expect(err).NotTo(HaveOccurred())
+			return rec
+		}
+
+		It("returns the latest import, never a newer record in flight", func() {
+			now := time.Now()
+			imported("old", now.Add(-2*time.Hour))
+			newest := imported("new", now.Add(-time.Hour))
+			// An upgrade still downloading: not the torrent behind the file.
+			createRec("upgrade", downloadrecord.StatusDownloading)
 
 			got, err := store.LatestImportedRecordForMovie(ctx, movieID)
 			Expect(err).NotTo(HaveOccurred())
@@ -2372,6 +2427,19 @@ var _ = Describe("Download record store", Label("integration", "db"), func() {
 				_, err := client.DownloadRecord.Get(ctx, keep.ID)
 				Expect(err).NotTo(HaveOccurred())
 			}
+		})
+
+		It("prunes every pending when no client is enabled", func() {
+			createRec("mine", downloadrecord.StatusPending)
+			otherPending("other")
+			active := createRec("active", downloadrecord.StatusDownloading)
+
+			n, err := store.DeleteOrphanedPendingAdoptions(ctx, nil)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(n).To(Equal(2))
+
+			_, err = client.DownloadRecord.Get(ctx, active.ID)
+			Expect(err).NotTo(HaveOccurred())
 		})
 
 		It("prunes against a listing longer than SQLite's bind limit", func() {

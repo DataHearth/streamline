@@ -28,6 +28,8 @@ Every request authenticates. This is the only mode appropriate for anything reac
 
 Requests originating from a CIDR in `auth.trusted_networks` are **automatically granted `auth.trusted_role`** without credentials. Everything else authenticates normally.
 
+The grant is a role with no account behind it. The web UI shows it as *Trusted network*, and everything that belongs to an account (your sessions, API keys, password, requests, extension credentials, sending a book to your device) is refused to it. A request that presents a credential (a session cookie, a bearer token or an API key) is never given the grant: it is checked like anywhere else, so signing in from a trusted machine makes you yourself, and signing out brings the grant back. A cookie that no longer signs anyone in is expired on the spot.
+
 A write (anything but `GET`/`HEAD`/`OPTIONS`) that a browser marks as coming from another site gets no grant: otherwise any web page opened on a trusted machine could post to Streamline with `trusted_role`. It falls back to ordinary authentication, so a script with a real token still works.
 
 The grant also depends on the address you typed into the browser. It applies when you reach Streamline by IP address, `localhost`, a bare machine name (`http://nas:8080`), a name under `.lan`, `.local`, `.home.arpa`, `.internal`, `.localdomain` or `.localhost`, or the host in `STREAMLINE_PUBLIC_URL`. Any other domain name gets a login page instead. This blocks *DNS rebinding*, where a malicious site points its own domain at your server's LAN address to drive it from your browser. If you reach Streamline through a public domain, set `STREAMLINE_PUBLIC_URL` to it.
@@ -48,7 +50,7 @@ The client IP is the TCP peer's address unless that peer is one of the reverse p
 
 ### `disabled`
 
-No authentication whatsoever. Every request passes through unauthenticated.
+No login. Every request is let through as an admin with no account: the web UI shows *Trusted network*, as it does for a [`trusted-network`](#trusted-network) grant, and the same things are held back from it: what belongs to an account, a write another site sends through your browser, and a host name that could be rebound (reach it by IP address, `localhost` or a local name).
 
 Reasonable for local development. Never for anything else — this is not "auth handled by my proxy", it's *no identity at all*, so every request is anonymous and unattributable.
 
@@ -111,6 +113,18 @@ Music and books follow the same split as movies and series: browsing is open to 
 > [!IMPORTANT]
 > Streamline refuses to delete or demote the **last remaining admin** — regardless of who's asking.
 
+### Sign-in method
+
+Each account carries a sign-in method an admin can change on the user's page (`auth_method` on `PATCH /users/{uid}`):
+
+| Method | Password | SSO |
+| --- | --- | --- |
+| *Local* | ✅ | ❌ refused with `oidc_password_only`, even for an identity already linked |
+| *OIDC* | ❌ refused like a wrong password, whatever password is stored | ✅ |
+| *Both* | ✅ | ✅ |
+
+An account created with a password starts as *Local* and becomes *Both* when a provider adopts it; one created by an SSO login starts as *OIDC*. Changing the method ends no session and revokes no API key: revoke those on the same page when the change follows a leaked password.
+
 ---
 
 ## Sessions
@@ -135,7 +149,7 @@ A configured `auth.session_secret_file` has to hold the secret by the time Strea
 
 A secret you supply, inline or by file, must be **at least 16 bytes** — shorter also stops the start. That is a floor against placeholders and files that only look empty (a byte-order mark, an empty UTF-16 file), not a recommendation: use `openssl rand -hex 32`. `streamline config validate` reports both conditions before you restart, and the other `streamline` commands (`auth`, `backup`, `restore`) refuse such a config as well.
 
-Rotating it logs everyone out. There's also `POST /api/v1/auth/jwt/rotate` for doing that deliberately.
+Rotating it logs everyone out. There's also `POST /api/v1/auth/jwt/rotate` (Settings → Authentication, or your account page) for doing that deliberately: it signs out every session, the one that asked included, and answers the new bearer token for an API caller to carry on with. It needs a signed-in admin account, so the `trusted-network` admin gets a `403`, as does an instance whose secret comes from `session_secret_file` or the environment, where the secret is rotated at its source.
 
 ---
 
@@ -203,7 +217,7 @@ It is only ever a **fallback**. An invite carries its own role, chosen by the ad
 
 > **Upgrading:** `auth.oidc_default_role` is **not read**. If your config still uses it, rename it to `auth.default_role` — otherwise the key is ignored and new self-registered accounts fall back to `member`, with nothing in the logs to say so. The API reads only the new name too: `GET /api/v1/config/auth` returns only `default_role`, and a `PATCH` naming `oidc_default_role` is ignored as an unknown field.
 
-Invites: `POST /api/v1/auth/invites` returns the raw token **once**, and answers `403` while `registration_mode` is `disabled`. It takes a `ttl` as a Go duration string (default `168h`); the Invites card offers 1, 3, 7 and 30 days. The SPA fetches `GET /auth/invite/{token}` to prefill the form; that lookup deliberately skips the email match so the page can render, while `RegisterWithInvite` enforces the binding atomically inside a transaction at submit time. Registration failures are mapped to user-safe messages — raw service errors are logged, never returned.
+Invites: `POST /api/v1/auth/invites` returns the raw token **once**, and answers `403` while `registration_mode` is `disabled`. It takes a `ttl` as a Go duration string (default `168h`) and answers `422` to one it cannot parse; the Invites card offers 1, 3, 7 and 30 days. The SPA fetches `GET /auth/invite/{token}` to prefill the form; that lookup deliberately skips the email match so the page can render, while `RegisterWithInvite` enforces the binding atomically inside a transaction at submit time. Registration failures are mapped to user-safe messages — raw service errors are logged, never returned.
 
 ---
 
@@ -237,7 +251,7 @@ streamline --config /etc/streamline/config.yaml auth unlock user@example.com
 
 ## OIDC
 
-Multi-provider. Each entry is discovered at startup; **a provider whose discovery fails is unavailable until the next start**, and its button on the login page leads to a `404`. Look for `OIDC provider discovery failed; provider unavailable` in the boot log.
+Multi-provider. Each entry is discovered at startup; **a provider whose discovery fails is unavailable until the next start**, and the login page shows no button for it. Look for `OIDC provider discovery failed; provider unavailable` in the boot log.
 
 With at least one provider configured, the login page leads with the provider buttons (the first one listed in `auth.oidc` is the highlighted one) and folds the email and password form behind **Sign in with email**. The form opens on its own after a failed password attempt, and in a browser whose last sign-in used it. Local accounts keep working; with no provider, the form is all the page shows.
 
@@ -294,7 +308,7 @@ On callback, in order:
 
 1. **Known `(provider, subject)`** → log that user in.
 2. **`email_verified` is false** → reject (`oidc_email_unverified`). Streamline will not link on an unverified email; that would let anyone who can assert an address take over the matching account.
-3. **Existing user with that (lowercased) email** → linked only if the provider's `email_linking` allows adopting that account (`non_admin` or `all`; the default `disabled` never does), then `auth_method` goes from `local` to `both`. Otherwise the login is refused with `oidc_provider_error`, and the log says `oidc login refused: unlinked identity matched an existing account by email`.
+3. **Existing user with that (lowercased) email** → linked only if the provider's `email_linking` allows adopting that account (`non_admin` or `all`; the default `disabled` never does), then `auth_method` goes from `local` to `both`. Otherwise the login is refused with `oidc_link_not_allowed`, and the log says `oidc login refused: unlinked identity matched an existing account by email`.
 4. **New user** → apply `registration_mode`:
    - `open` → create with `auth.default_role`
    - `invite` → consume the earliest unused, unexpired invite bound to that email; no match → `oidc_no_invite`, or `auth.default_role` when the provider sets `auto_provision`
@@ -336,7 +350,9 @@ Callback failures redirect to `/login?error=<code>`:
 | `oidc_email_unverified` | IdP reported the email as unverified |
 | `oidc_registration_disabled` | New user, `registration_mode: disabled` |
 | `oidc_no_invite` | New user, `invite` mode, no matching invite, provider without `auto_provision` |
-| `oidc_provider_error` | The IdP returned an error, the login failed on the server, or an account with that email exists that the provider's `email_linking` does not allow adopting. The log says which |
+| `oidc_password_only` | The account is linked to this provider, but an administrator set its sign-in method to *Local* |
+| `oidc_link_not_allowed` | An account with that email exists and the provider's `email_linking` does not allow adopting it. The page opens the password form |
+| `oidc_provider_error` | The IdP returned an error, or the login failed on the server. The log says which |
 
 ### Restart requirement
 

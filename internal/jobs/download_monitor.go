@@ -9,8 +9,9 @@ import (
 	"github.com/datahearth/streamline/internal/scheduler"
 )
 
-// DownloadMonitor returns a scheduler.JobFunc that polls the download manager
-// and forwards each completion to the importer, then reaps the builtin
+// DownloadMonitor returns a scheduler.JobFunc that dismisses the records of
+// titles that are gone, polls the download manager and forwards each
+// completion to the importer, then reaps the builtin
 // torrents that have finished seeding and the imported ones held past the
 // engine's max_torrents, runs the manual-torrent adoption pass
 // and enqueues anything it auto-imported. Intended to run on a short interval
@@ -26,6 +27,11 @@ func DownloadMonitor(
 		// tick would otherwise reach the importer, which refuses it.
 		if err := c.RejectCueImages(ctx); err != nil {
 			slog.WarnContext(ctx, "reject cue images failed", "error", err)
+		}
+		// Before the completion pass, which would hand a record whose title
+		// is gone to the importer.
+		if err := c.SettleOwnerlessRecords(ctx); err != nil {
+			slog.WarnContext(ctx, "settle ownerless records failed", "error", err)
 		}
 		completed, err := c.CheckStatus(ctx)
 		if err != nil {
