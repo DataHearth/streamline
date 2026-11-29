@@ -103,7 +103,7 @@ curl ".../movies?page=2&limit=100"
 
 Activity feeds use cursor pagination instead (`?cursor=`, `?limit=`), since they're append-only and time-ordered. `/users` (default limit 25), `/people`, `/episodes`, `/music/albums` and `/music/tracks` take a zero-based `?offset=` in place of `page`.
 
-**Filtering and sorting.** `GET /movies` and `GET /series` filter, search and sort server-side — `?status=`, `?monitored=monitored|unmonitored`, `?query=` (substring over the titles, ignoring case and accents — `detective` finds `Détective Conan`), `?sort=` and `?order=`. `/series` additionally takes `?type=`. Doing this client-side means pulling the whole library first; these params exist so you don't have to.
+**Filtering and sorting.** `GET /movies` and `GET /series` filter, search and sort server-side — `?status=`, `?monitored=monitored|unmonitored`, `?query=` (substring over the titles, ignoring case and accents — `detective` finds `Détective Conan`, `coeur` finds `Cœur`), `?sort=` and `?order=`. `/series` additionally takes `?type=`. Doing this client-side means pulling the whole library first; these params exist so you don't have to.
 
 **Movie list responses carry `file_summary`, not `media_files`.** The rollup gives you `file_count`, `size_bytes` and the largest file's parsed `resolution`/`codec` — enough for a list view, without a page of movies dragging in every file row it owns. Use `GET /movies/{id}` when you need the files themselves.
 
