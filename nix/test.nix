@@ -187,7 +187,7 @@ in
 
     with subtest("hardwareAcceleration opens the render device"):
         declarative.succeed(
-            "systemctl show streamline.service -p DeviceAllow --value | grep -q /dev/dri"
+            "systemctl show streamline.service -p DeviceAllow --value | grep -q char-drm"
         )
         declarative.succeed(
             "systemctl show streamline.service -p PrivateDevices --value | grep -q no"

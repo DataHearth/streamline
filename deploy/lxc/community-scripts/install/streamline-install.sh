@@ -75,6 +75,10 @@ ProtectKernelModules=true
 ProtectKernelLogs=true
 ProtectControlGroups=true
 ProtectClock=true
+# Not PrivateDevices: it would hide /dev/dri from the VAAPI transcoder. And
+# ProtectClock above closes the device policy to what is listed, so the DRM
+# devices (the render node) have to be: without this line they are denied.
+DeviceAllow=char-drm rw
 ProtectHostname=true
 RestrictSUIDSGID=true
 RestrictRealtime=true

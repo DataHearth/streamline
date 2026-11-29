@@ -143,7 +143,7 @@ services.streamline = {
 
 Two separate things, and both are needed:
 
-- `hardwareAcceleration.enable` opens `/dev/dri` to the unit and adds the service user to the `render` and `video` groups. Without it the sandbox blocks the device outright.
+- `hardwareAcceleration.enable` opens the DRM devices under `/dev/dri` to the unit (`DeviceAllow=char-drm`) and adds the service user to the `render` and `video` groups. Without it the sandbox blocks the device outright.
 - `ffmpeg-headless` **cannot use the device even when it is open** — it is built without libva. `ffmpeg-full` is the build that has VAAPI and libvmaf compiled in, and without libvmaf `transcoding.verify.min_vmaf` parses, stores, and silently never runs.
 
 `hardwareAcceleration.device` (default `/dev/dri/renderD128`) also fills in `transcoding.hw_device`.
@@ -203,5 +203,5 @@ A user unit stops when you log out unless you enable lingering: `loginctl enable
 | `extraReadWritePaths` | `[ ]` | Writable paths on top of the derived set (NixOS only) |
 | `ffmpeg.enable` | `true` | Put ffmpeg/ffprobe on the unit's `PATH` |
 | `ffmpeg.package` | `pkgs.ffmpeg-headless` | Which ffmpeg build |
-| `hardwareAcceleration.enable` | `false` | Open `/dev/dri` and join `render`/`video` (NixOS only) |
+| `hardwareAcceleration.enable` | `false` | Open the DRM devices under `/dev/dri` and join `render`/`video` (NixOS only) |
 | `hardwareAcceleration.device` | `/dev/dri/renderD128` | Render node, also used for `transcoding.hw_device` (NixOS only) |

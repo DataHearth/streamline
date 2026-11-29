@@ -52,8 +52,8 @@ in
         default = false;
         description = ''
           Grant the service access to the DRM render node for VAAPI transcoding.
-          Adds the user to the `render` and `video` groups and opens `/dev/dri`
-          to the unit; the sandbox blocks the device otherwise.
+          Adds the user to the `render` and `video` groups and opens the DRM
+          devices under `/dev/dri` to the unit; the sandbox blocks them otherwise.
 
           This only opens the device. `ffmpeg-headless` cannot use it — set
           {option}`services.streamline.ffmpeg.package` to a build with VAAPI
@@ -152,7 +152,11 @@ in
             "render"
             "video"
           ];
-          DeviceAllow = lib.optionals cfg.hardwareAcceleration.enable [ "/dev/dri rw" ];
+          # The device cgroup goes by device numbers, not paths: `/dev/dri` is a
+          # directory, an entry systemd drops ("is not a device") while still
+          # closing the policy to what is listed, so the render node was denied.
+          # `char-drm` is every DRM node, the render node and the card.
+          DeviceAllow = lib.optionals cfg.hardwareAcceleration.enable [ "char-drm rw" ];
           PrivateDevices = !cfg.hardwareAcceleration.enable;
 
           AmbientCapabilities = lib.optional (cfg.settings.server.port < 1024) "CAP_NET_BIND_SERVICE";
