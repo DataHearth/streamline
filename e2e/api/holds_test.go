@@ -82,11 +82,12 @@ var _ = Describe("REST API held downloads", Label("e2e"), func() {
 			TmdbID: 770001, Status: entmovie.StatusWanted,
 		})
 		Expect(err).NotTo(HaveOccurred())
-		// Deleting the movie cascades its download record away. Left behind,
-		// a *completed* record would break the history spec's assertion that
-		// no hermetic spec ever completes a download.
+		// The movie's download record outlives it, so it is removed by name.
 		DeferCleanup(func() {
 			Expect(app.Store.DeleteMovie(ctx, movie.ID)).To(Succeed())
+			app.DB.DownloadRecord.Delete().
+				Where(downloadrecord.TitleEQ("Held.Flick.2024.1080p-GRP")).
+				ExecX(ctx)
 		})
 
 		// Sparse, but over library.MinMediaSize — the importer skips anything
@@ -149,6 +150,8 @@ var _ = Describe("REST API held downloads", Label("e2e"), func() {
 		Expect(err).NotTo(HaveOccurred())
 		DeferCleanup(func() {
 			Expect(app.Store.DeleteMovie(ctx, movie.ID)).To(Succeed())
+			app.DB.DownloadRecord.Delete().
+				Where(downloadrecord.TitleEQ("Plain.Flick")).ExecX(ctx)
 		})
 		rec, err := app.Store.CreateDownloadRecord(
 			ctx,
