@@ -157,7 +157,7 @@ export function errorText(err: unknown, fallback?: string): string {
 		// A metadata provider that could not answer names itself; the generic
 		// 502 would not say the fault is upstream.
 		if (code === "provider_unavailable" && err.message) return err.message;
-		if ((code === "library_offline" || code === "library_online" || code === "library_accept_running") && err.message) return err.message;
+		if ((code === "library_offline" || code === "library_moving" || code === "library_online" || code === "library_accept_running") && err.message) return err.message;
 		if ((code === "assignment_rejected" || code === "edition_not_found") && err.message) return err.message;
 		// A busy upload target says what holds it; the reason is translated here.
 		const busy = code === "upload_conflict" && err.body?.reason ? UPLOAD_BUSY[err.body.reason] : undefined;

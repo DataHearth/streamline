@@ -250,6 +250,18 @@ func responseError(w http.ResponseWriter, r *http.Request, err error) {
 		}
 		return
 	}
+	// Not a server fault either, and as temporary as the migration is.
+	if moving, ok := errors.AsType[*roothealth.MovingError](err); ok {
+		code := "library_moving"
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusConflict)
+		if encErr := json.NewEncoder(w).Encode(
+			Error{Message: moving.Error(), Code: &code},
+		); encErr != nil {
+			slog.ErrorContext(ctx, "json encode failed", "error", encErr)
+		}
+		return
+	}
 	// A request transition its status does not allow. The message says which
 	// status the request is in.
 	if errors.Is(err, request.ErrWrongState) {
