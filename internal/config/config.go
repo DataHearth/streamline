@@ -314,6 +314,27 @@ type LibraryConfig struct {
 	Probe ProbeConfig `koanf:"probe"`
 	// MusicTags governs the tags Streamline writes into music files.
 	MusicTags MusicTagsConfig `koanf:"music_tags"`
+	// MusicEditions orders the editions an album follows when nobody picked
+	// one.
+	MusicEditions MusicEditionsConfig `koanf:"music_editions"`
+}
+
+// MusicEditionFormats are the format families an edition preference names,
+// as MusicBrainz's medium formats fold into them.
+var MusicEditionFormats = []string{"digital", "cd", "vinyl", "cassette"}
+
+// MusicEditionsConfig orders the releases of a release group the album
+// follows when nobody picked one: the earliest official release among those
+// of the first format listed, then of the first country listed. Empty lists
+// leave the pick to the release dates alone. Runtime-editable; an album
+// holding files keeps the edition it follows.
+type MusicEditionsConfig struct {
+	// Formats are format families, preferred first: a release counts as one
+	// when every audio medium it carries is of it.
+	Formats []string `koanf:"formats" validate:"dive,oneof=digital cd vinyl cassette"`
+	// Countries are MusicBrainz release countries, preferred first: ISO
+	// 3166-1 codes, plus XW for worldwide and XE for Europe.
+	Countries []string `koanf:"countries" validate:"dive,len=2,uppercase"`
 }
 
 // missingFileWaitOff is the missing_file_redownload_after value for never.
@@ -1221,25 +1242,27 @@ func defaults() map[string]any {
 			"REPLAYGAIN_*", "R128_*", "LYRICS", "UNSYNCEDLYRICS",
 			"ACOUSTID_*", "BPM", "INITIALKEY",
 		},
-		"metadata.tmdb_api_key":           "",
-		"metadata.tmdb_api_key_file":      "",
-		"metadata.tvdb_api_key":           "",
-		"metadata.tvdb_api_key_file":      "",
-		"metadata.hardcover_api_key":      "",
-		"metadata.hardcover_api_key_file": "",
-		"metadata.language":               "en",
-		"metadata.tmdb_region":            "FR",
-		"metadata.musicbrainz_url":        "https://musicbrainz.org",
-		"metadata.musicbrainz_interval":   "1s",
-		"otel.endpoint":                   "",
-		"otel.insecure":                   false,
-		"otel.sample_ratio":               0.05,
-		"otel.environment":                "",
-		"media_server.plex_client_id":     "",
-		"media_server.servers":            []any{},
-		"download_clients":                []any{},
-		"indexers":                        []any{},
-		"extensions":                      []any{},
+		"library.music_editions.formats":   []string{},
+		"library.music_editions.countries": []string{},
+		"metadata.tmdb_api_key":            "",
+		"metadata.tmdb_api_key_file":       "",
+		"metadata.tvdb_api_key":            "",
+		"metadata.tvdb_api_key_file":       "",
+		"metadata.hardcover_api_key":       "",
+		"metadata.hardcover_api_key_file":  "",
+		"metadata.language":                "en",
+		"metadata.tmdb_region":             "FR",
+		"metadata.musicbrainz_url":         "https://musicbrainz.org",
+		"metadata.musicbrainz_interval":    "1s",
+		"otel.endpoint":                    "",
+		"otel.insecure":                    false,
+		"otel.sample_ratio":                0.05,
+		"otel.environment":                 "",
+		"media_server.plex_client_id":      "",
+		"media_server.servers":             []any{},
+		"download_clients":                 []any{},
+		"indexers":                         []any{},
+		"extensions":                       []any{},
 		"quality_profiles": []map[string]any{
 			{
 				"name":                 "default",

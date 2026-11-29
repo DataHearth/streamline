@@ -6,12 +6,13 @@
 		createMutation,
 		useQueryClient,
 	} from "@tanstack/svelte-query";
-	import { Check, ListChecks, Tags } from "@lucide/svelte";
+	import { ArrowDown, ArrowUp, Check, ListChecks, Tags } from "@lucide/svelte";
 	import { api, errorText } from "@lib/api";
 	import { config, markConfigForm } from "@lib/config.svelte";
 	import { toast } from "@lib/toast";
 	import type {
 		LibraryConfig,
+		MusicEditionsConfig,
 		MusicTagsConfig,
 		MusicTagsMode,
 		MusicTagsSeeding,
@@ -19,7 +20,13 @@
 	import Select from "@components/forms/Select.svelte";
 	import FieldLock from "@components/forms/FieldLock.svelte";
 	import { INPUT_CLASS } from "@lib/form";
-	import { releaseTypeLabel, type ReleaseType } from "@lib/music-books";
+	import {
+		countryName,
+		mediumLabel,
+		releaseTypeLabel,
+		type MediumFormat,
+		type ReleaseType,
+	} from "@lib/music-books";
 	import Checkbox from "@components/forms/Checkbox.svelte";
 	import { m as i18n } from "@lib/paraglide/messages.js";
 
@@ -53,6 +60,55 @@
 	function toggle(current: ReleaseType[], t: ReleaseType, on: boolean) {
 		const next = TYPES.filter((x) => (x === t ? on : current.includes(x)));
 		save.mutate({ music_monitored_types: next });
+	}
+
+	const FORMATS: MediumFormat[] = ["digital", "cd", "vinyl", "cassette"];
+
+	function saveEditions(patch: Partial<MusicEditionsConfig>) {
+		save.mutate({ music_editions: patch as MusicEditionsConfig });
+	}
+
+	// The ticked families first, in their order of preference, then the
+	// others in FORMATS order.
+	function formatRows(preferred: MediumFormat[]) {
+		return [...preferred, ...FORMATS.filter((f) => !preferred.includes(f))];
+	}
+
+	function tickFormat(preferred: MediumFormat[], f: MediumFormat, on: boolean) {
+		saveEditions({
+			formats: on ? [...preferred, f] : preferred.filter((x) => x !== f),
+		});
+	}
+
+	function moveFormat(preferred: MediumFormat[], i: number, by: -1 | 1) {
+		const j = i + by;
+		if (j < 0 || j >= preferred.length) return;
+		const next = preferred.map((f, k) =>
+			k === i ? preferred[j] : k === j ? preferred[i] : f,
+		) as MediumFormat[];
+		saveEditions({ formats: next });
+	}
+
+	function regionName(code: string): string {
+		if (code === "XW") return i18n.music_editions_worldwide();
+		if (code === "XE") return i18n.music_editions_europe();
+		return countryName(code);
+	}
+
+	function commitCountries(stored: string[]) {
+		const raw = drafts.countries;
+		delete drafts.countries;
+		if (raw === undefined) return;
+		const next = [
+			...new Set(
+				raw
+					.split(/[\s,]+/)
+					.map((s) => s.trim().toUpperCase())
+					.filter(Boolean),
+			),
+		];
+		if (next.join(" ") === stored.join(" ")) return;
+		saveEditions({ countries: next });
 	}
 
 	function saveTags(patch: Partial<MusicTagsConfig>) {
@@ -177,6 +233,106 @@
 				label={i18n.music_convert_wav()}
 				description={i18n.music_convert_wav_help()}
 			/>
+		</section>
+
+		{@const editions = cfg.data.music_editions}
+		<section class="mt-4 space-y-4 rounded-lg border border-border bg-bg-card p-4">
+			<div>
+				<h2 class="text-sm font-medium text-fg">{i18n.music_editions_title()}</h2>
+				<p class="mt-1 max-w-xl text-xs leading-relaxed text-fg-subtle">
+					{i18n.music_editions_help()}
+				</p>
+			</div>
+
+			<div>
+				<p class="mb-1 flex items-center gap-1.5 text-sm font-medium text-fg">
+					{i18n.music_editions_formats()}
+					<FieldLock locked={config.readOnly} />
+				</p>
+				<ul class="max-w-sm space-y-1">
+					{#each formatRows(editions.formats) as f (f)}
+						{@const rank = editions.formats.indexOf(f)}
+						<li class="flex min-h-8 items-center gap-2 max-lg:min-h-11">
+							<span class="w-5 text-right font-mono text-xs text-fg-subtle">
+								{rank >= 0 ? rank + 1 : ""}
+							</span>
+							<div class="flex-1">
+								<Checkbox
+									checked={rank >= 0}
+									disabled={config.readOnly || save.isPending}
+									onChange={(v) => tickFormat(editions.formats, f, v)}
+									label={mediumLabel(f)}
+								/>
+							</div>
+							{#if rank >= 0}
+								<Button
+									variant="ghost"
+									size="icon"
+									type="button"
+									class="size-8"
+									aria-label={i18n.music_editions_move_up({ format: mediumLabel(f) })}
+									disabled={config.readOnly || save.isPending || rank === 0}
+									onclick={() => moveFormat(editions.formats, rank, -1)}
+								>
+									<ArrowUp size={14} aria-hidden="true" />
+								</Button>
+								<Button
+									variant="ghost"
+									size="icon"
+									type="button"
+									class="size-8"
+									aria-label={i18n.music_editions_move_down({ format: mediumLabel(f) })}
+									disabled={config.readOnly ||
+										save.isPending ||
+										rank === editions.formats.length - 1}
+									onclick={() => moveFormat(editions.formats, rank, 1)}
+								>
+									<ArrowDown size={14} aria-hidden="true" />
+								</Button>
+							{/if}
+						</li>
+					{/each}
+				</ul>
+				<p class="mt-1 max-w-xl text-xs leading-relaxed text-fg-subtle">
+					{i18n.music_editions_formats_help()}
+				</p>
+			</div>
+
+			<label class="block">
+				<span class="mb-1 flex items-center gap-1.5 text-sm font-medium text-fg">
+					{i18n.music_editions_countries()}
+					<FieldLock locked={config.readOnly} />
+				</span>
+				<span class="block max-w-sm">
+					<input
+						type="text"
+						spellcheck="false"
+						autocapitalize="characters"
+						placeholder="XW XE"
+						readonly={config.readOnly}
+						value={drafts.countries ?? editions.countries.join(" ")}
+						oninput={(e) => (drafts.countries = (e.currentTarget as HTMLInputElement).value)}
+						onblur={() => commitCountries(editions.countries)}
+						onkeydown={(e) => {
+							if (e.key === "Enter") (e.currentTarget as HTMLInputElement).blur();
+						}}
+						class="{INPUT_CLASS} font-mono"
+					/>
+				</span>
+				{#if editions.countries.length > 0}
+					<p class="mt-1 text-xs text-fg-muted">
+						{editions.countries.map(regionName).join(" › ")}
+					</p>
+				{/if}
+				<p class="mt-1 max-w-xl text-xs leading-relaxed text-fg-subtle">
+					{i18n.music_editions_countries_help()}
+				</p>
+			</label>
+
+			<p class="flex items-start gap-1.5 border-t border-border pt-3 text-xs text-fg-subtle">
+				<Check size={12} class="mt-0.5 shrink-0" aria-hidden="true" />
+				{i18n.music_editions_applies()}
+			</p>
 		</section>
 
 		{@const tags = cfg.data.music_tags}

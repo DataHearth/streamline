@@ -32,6 +32,13 @@ var _ = Describe("collectAliases", Label("unit", "metadata"), func() {
 		})).To(ConsistOf("Infinity Castle"))
 	})
 
+	It("spells a ligature so its typed spelling is the same alias", func() {
+		Expect(collectAliases(nil, []string{
+			"Le Cœur des hommes",
+			"Le Coeur des hommes",
+		})).To(ConsistOf("Le Cœur des hommes"))
+	})
+
 	It("folds accents so a stripped spelling is the same alias", func() {
 		Expect(collectAliases(nil, []string{
 			"Amélie",

@@ -1089,6 +1089,58 @@ func (_c *MockManager_Detail_Call) RunAndReturn(run func(ctx context.Context, id
 	return _c
 }
 
+// EditionSettingsChanged provides a mock function for the type MockManager
+func (_mock *MockManager) EditionSettingsChanged(ctx context.Context, before config.MusicEditionsConfig, after config.MusicEditionsConfig) {
+	_mock.Called(ctx, before, after)
+	return
+}
+
+// MockManager_EditionSettingsChanged_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'EditionSettingsChanged'
+type MockManager_EditionSettingsChanged_Call struct {
+	*mock.Call
+}
+
+// EditionSettingsChanged is a helper method to define mock.On call
+//   - ctx context.Context
+//   - before config.MusicEditionsConfig
+//   - after config.MusicEditionsConfig
+func (_e *MockManager_Expecter) EditionSettingsChanged(ctx any, before any, after any) *MockManager_EditionSettingsChanged_Call {
+	return &MockManager_EditionSettingsChanged_Call{Call: _e.mock.On("EditionSettingsChanged", ctx, before, after)}
+}
+
+func (_c *MockManager_EditionSettingsChanged_Call) Run(run func(ctx context.Context, before config.MusicEditionsConfig, after config.MusicEditionsConfig)) *MockManager_EditionSettingsChanged_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 config.MusicEditionsConfig
+		if args[1] != nil {
+			arg1 = args[1].(config.MusicEditionsConfig)
+		}
+		var arg2 config.MusicEditionsConfig
+		if args[2] != nil {
+			arg2 = args[2].(config.MusicEditionsConfig)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockManager_EditionSettingsChanged_Call) Return() *MockManager_EditionSettingsChanged_Call {
+	_c.Call.Return()
+	return _c
+}
+
+func (_c *MockManager_EditionSettingsChanged_Call) RunAndReturn(run func(ctx context.Context, before config.MusicEditionsConfig, after config.MusicEditionsConfig)) *MockManager_EditionSettingsChanged_Call {
+	_c.Run(run)
+	return _c
+}
+
 // FollowChange provides a mock function for the type MockManager
 func (_mock *MockManager) FollowChange(ctx context.Context, c *ent.MetadataChange) error {
 	ret := _mock.Called(ctx, c)

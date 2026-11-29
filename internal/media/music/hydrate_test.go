@@ -13,6 +13,7 @@ import (
 	"github.com/datahearth/streamline/ent"
 	"github.com/datahearth/streamline/ent/album"
 	"github.com/datahearth/streamline/ent/musiccredit"
+	"github.com/datahearth/streamline/internal/config"
 	"github.com/datahearth/streamline/internal/library"
 	"github.com/datahearth/streamline/internal/metadata"
 )
@@ -171,6 +172,67 @@ var _ = Describe("Album hydration", Label("unit", "integration", "music"), func(
 				Return(hydrated("rg-1", "Drain You"), nil).Once()
 
 			Expect(e.svc.SetAlbumEdition(e.ctx, albumID, "")).To(Succeed())
+		})
+	})
+
+	Describe("EditionSettingsChanged", func() {
+		digital := config.MusicEditionsConfig{Formats: []string{"digital"}}
+
+		It("pins albums holding files and fetches the others again", func() {
+			_, albums := e.seedArtist(
+				"Motörhead",
+				albumSeed{mbid: "held", title: "Hammered", tracks: []string{"A"}},
+				albumSeed{mbid: "bare", title: "Sacrifice", tracks: []string{"A"}},
+				albumSeed{mbid: "picked", title: "Iron Fist", tracks: []string{"A"}},
+			)
+			for _, a := range albums {
+				e.client.Album.UpdateOneID(a.ID).SetReleaseMbid("rel-" + a.Mbid).
+					SetCreditsFetchedAt(time.Now()).ExecX(e.ctx)
+			}
+			e.client.Album.UpdateOneID(albums[2].ID).
+				SetEditionMbid("rel-x").
+				ExecX(e.ctx)
+			e.addFile(
+				albums[0].QueryTracks().OnlyX(e.ctx),
+				"/music/M/H/01.flac",
+				"lossless",
+			)
+			// Once: the mock fails the spec unless the worker fetched it.
+			e.provider.EXPECT().GetReleaseGroup(mock.Anything, "bare").
+				Return(hydrated("bare", "A"), nil).Once()
+			// The worker's idle refill may backfill the details of the
+			// album holding files, on the release it now follows.
+			e.provider.EXPECT().
+				GetReleaseGroupEdition(mock.Anything, "held", "rel-held").
+				Return(hydrated("held", "A"), nil).Maybe()
+
+			e.svc.EditionSettingsChanged(
+				e.ctx,
+				config.MusicEditionsConfig{},
+				digital,
+			)
+			Eventually(e.idle).Should(BeTrue())
+
+			Expect(e.client.Album.GetX(e.ctx, albums[0].ID).EditionMbid).
+				To(Equal("rel-held"))
+			Expect(
+				e.client.Album.GetX(e.ctx, albums[1].ID).EditionMbid,
+			).To(BeEmpty())
+			Expect(e.client.Album.GetX(e.ctx, albums[2].ID).EditionMbid).
+				To(Equal("rel-x"))
+		})
+
+		It("does nothing when neither list moved", func() {
+			_, albums := e.seedArtist(
+				"Motörhead",
+				albumSeed{mbid: "bare", title: "Sacrifice", tracks: []string{"A"}},
+			)
+			e.client.Album.UpdateOneID(albums[0].ID).SetReleaseMbid("rel-bare").
+				SetCreditsFetchedAt(time.Now()).ExecX(e.ctx)
+
+			e.svc.EditionSettingsChanged(e.ctx, digital, digital)
+
+			Expect(e.idle()).To(BeTrue())
 		})
 	})
 

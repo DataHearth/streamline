@@ -28,8 +28,23 @@ var _ = Describe("foldText", Label("unit", "db"), func() {
 		).To(Equal("spider man no way home"))
 	})
 
+	It("spells a ligature so its typed spelling matches", func() {
+		Expect(foldText("Le Cœur des hommes")).To(Equal("le coeur des hommes"))
+		Expect(foldText("KÆLAN MIKLA")).To(Equal(foldText("kaelan mikla")))
+	})
+
 	It("does not join words a separator kept apart", func() {
 		Expect(foldText("Spider-Man")).To(Equal(foldText("spider man")))
 		Expect(foldText("Spider-Man")).NotTo(Equal(foldText("spiderman")))
+	})
+})
+
+var _ = Describe("sortLetter", Label("unit", "db"), func() {
+	It("files a name under its folded first letter", func() {
+		Expect(sortLetter("Émilie Simon")).To(Equal("E"))
+		Expect(sortLetter("Œuvre")).To(Equal("O"))
+		Expect(sortLetter("Æon Flux")).To(Equal("A"))
+		Expect(sortLetter("'Til Tuesday")).To(Equal("#"))
+		Expect(sortLetter("2Pac")).To(Equal("#"))
 	})
 })

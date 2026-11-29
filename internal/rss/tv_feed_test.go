@@ -841,6 +841,11 @@ var _ = Describe("showKey", Label("unit", "rss"), func() {
 			"Bjørk Straße Łódź",
 			"bjork strasse lodz",
 		),
+		Entry(
+			"a ligature is spelled out",
+			"Le Cœur a ses raisons",
+			"le coeur a ses raisons",
+		),
 		Entry("full-width digits", "Ｆｏｏ　１", "foo 1"),
 		Entry("a fansub tag goes", "[SubsPlease] Frieren", "frieren"),
 		Entry(

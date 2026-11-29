@@ -144,6 +144,7 @@ Some config is hot — changed through the UI or API, applied immediately, persi
 | `library.monitor_specials` | ✅ | Settings → Series |
 | `library.music_monitored_types` | ✅ | Settings → Music |
 | `library.music_tags.*` | ✅ | Settings → Music |
+| `library.music_editions.*` | ✅ | Settings → Music |
 | `library.convert_wav` | ✅ | Settings → Music |
 | `library.probe.*` | ✅ Applies to the next import — see [Import verification](#import-verification) | Settings → Media probe |
 | `library.{movie,series,music,ebook,audiobook,book_series}_naming` | ✅ Applies to the next import or rename | Settings → Library |
@@ -286,6 +287,8 @@ Independently of `auth.lockout`, login, registration and the OIDC callback are r
 | `library.music_tags.sidecar_art` | bool | `true` | Write `cover.jpg` into each album folder and `folder.jpg` into each artist folder, never replacing one Streamline did not write. **Runtime-editable** |
 | `library.music_tags.strip` | list | `[COMMENT, ENCODEDBY, URL, FILEWEBPAGE, AUDIOSOURCEWEBPAGE, PAYMENTWEBPAGE, PUBLISHERWEBPAGE]` | Tags removed from every file Streamline writes, by MusicBrainz Picard's names. An entry ending in `*` matches every tag starting with it. **Runtime-editable** |
 | `library.music_tags.preserve` | list | `[REPLAYGAIN_*, R128_*, LYRICS, UNSYNCEDLYRICS, ACOUSTID_*, BPM, INITIALKEY]` | Tags never written or removed, even when Streamline manages them or `strip` names them. **Runtime-editable** |
+| `library.music_editions.formats` | list | `[]` | Format families an album follows an edition of when nobody picked one, preferred first: any of `digital`, `cd`, `vinyl`, `cassette`. An edition is of a family when all its audio discs are. Empty leaves the pick to the release dates. A change re-fetches every album without files that follows the automatic pick; an album holding files keeps its edition. **Runtime-editable** |
+| `library.music_editions.countries` | list | `[]` | MusicBrainz release countries, preferred first, ranked after the formats: two-letter codes, `XW` for worldwide, `XE` for Europe. **Runtime-editable** |
 | `library.probe.min_duration_ratio` | float | `0.5` | Hold an import when the probed duration falls below this share of the expected runtime — the check for sample clips and truncated remuxes. A ratio, not a percentage: `0.5` is half. Greater than 0, at most 1. **Runtime-editable** |
 | `library.no_match_cooldown` | duration | `6h` | Quiet period after a search finds nothing acceptable |
 | `library.max_grab_failures` | int | `3` | Failed grabs in a row before the scheduled missing search, and for episodes, albums and books the RSS feeds too, stop trying an item. A successful grab resets the count, and a manual search or a manual run of the job ignores it |

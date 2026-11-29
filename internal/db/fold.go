@@ -9,13 +9,16 @@ import (
 	entsql "entgo.io/ent/dialect/sql"
 	"golang.org/x/text/unicode/norm"
 	"modernc.org/sqlite"
+
+	"github.com/datahearth/streamline/internal/utils/latin"
 )
 
 // foldText lowercases, strips diacritics and turns every run of punctuation or
 // whitespace into a single space, mirroring the SPA's fold() in
 // web/app/lib/text.ts so a title typed without accents or punctuation finds one
 // that has them ("detective" → "Détective Conan", "moi quand je me reincarne en
-// slime" → "Moi, quand je me réincarne en Slime").
+// slime" → "Moi, quand je me réincarne en Slime"), and spells the letters
+// decomposition leaves whole as they are typed ("coeur" → "Cœur").
 //
 // Punctuation becomes a space rather than vanishing: a separator the user typed
 // as a space has to line up with one the title spells with a hyphen, so "spider
@@ -26,6 +29,10 @@ func foldText(s string) string {
 	b.Grow(len(s))
 	for _, r := range norm.NFD.String(strings.ToLower(s)) {
 		if unicode.Is(unicode.Mn, r) {
+			continue
+		}
+		if s, ok := latin.Spelling(r); ok {
+			b.WriteString(s)
 			continue
 		}
 		if unicode.IsLetter(r) || unicode.IsDigit(r) {
@@ -57,12 +64,17 @@ func init() {
 	)
 }
 
-// sortLetter files a name under its first letter with accents folded, and
-// anything that does not start with A–Z under "#". It looks at the raw first
-// rune rather than foldText's output because web/app/lib/music-books.ts
-// (sortLetter) does: "'Til Tuesday" must land in the same section on both.
+// sortLetter files a name under its first letter with accents folded, a
+// letter decomposition leaves whole under the one it is typed with ("Œuvre"
+// under O), and anything that does not start with A–Z under "#". It looks at
+// the raw first rune rather than foldText's output because
+// web/app/lib/music-books.ts (sortLetter) does: "'Til Tuesday" must land in
+// the same section on both.
 func sortLetter(s string) string {
 	first, _ := utf8.DecodeRuneInString(norm.NFD.String(s))
+	if spelt, ok := latin.Spelling(unicode.ToLower(first)); ok {
+		first = rune(spelt[0])
+	}
 	if u := unicode.ToUpper(first); u >= 'A' && u <= 'Z' {
 		return string(u)
 	}

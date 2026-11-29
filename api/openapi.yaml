@@ -14575,7 +14575,7 @@ components:
           format: date-time
           nullable: true
           description: >-
-            When the key stops authenticating; null never expires. An expired
+            When the key stops authenticating; absent never expires. An expired
             key is still listed until the hourly `purge-api-keys` job drops
             it, seven days after it expired.
         last_used_at:
@@ -14888,6 +14888,7 @@ components:
         - series_path
         - download_path
         - music_tags
+        - music_editions
       properties:
         monitor_specials:
           type: boolean
@@ -14986,6 +14987,8 @@ components:
           $ref: "#/components/schemas/ProbeConfig"
         music_tags:
           $ref: "#/components/schemas/MusicTagsConfig"
+        music_editions:
+          $ref: "#/components/schemas/MusicEditionsConfig"
 
     LibraryConfigPatch:
       type: object
@@ -15056,6 +15059,8 @@ components:
           $ref: "#/components/schemas/ProbeConfig"
         music_tags:
           $ref: "#/components/schemas/MusicTagsConfig"
+        music_editions:
+          $ref: "#/components/schemas/MusicEditionsConfig"
 
     DownloadConfigView:
       type: object
@@ -15319,6 +15324,40 @@ components:
           description: |
             A file shorter than this share of the expected runtime fails the
             duration check.
+
+    MusicEditionsConfig:
+      type: object
+      description: |
+        The editions an album follows when nobody picked one
+        (`library.music_editions`): the earliest official release of the first
+        format listed, then of the first country listed, then the earliest of
+        all. Empty lists leave the pick to the release dates. The view always
+        carries both lists; when patched, a list provided replaces the stored
+        one. A change re-fetches, in the background, every album that holds no
+        file and follows no edition picked by hand; an album holding files
+        keeps the edition it follows.
+      properties:
+        formats:
+          type: array
+          uniqueItems: true
+          items:
+            $ref: "#/components/schemas/MusicEditionFormat"
+          description: |
+            Format families, preferred first. A release is of a family when
+            every audio medium it carries is.
+        countries:
+          type: array
+          uniqueItems: true
+          items:
+            type: string
+            pattern: "^[A-Z]{2}$"
+          description: |
+            MusicBrainz release countries, preferred first: ISO 3166-1 codes,
+            `XW` for worldwide, `XE` for Europe.
+
+    MusicEditionFormat:
+      type: string
+      enum: [digital, cd, vinyl, cassette]
 
     MusicTagsConfig:
       type: object
@@ -16144,7 +16183,7 @@ components:
       type: object
       nullable: true
       description: >-
-        The last rescan streamline sent this server since it started, null
+        The last rescan streamline sent this server since it started, absent
         before the first. Refreshes are collected for 30 seconds and sent
         together, so a fresh import shows here up to that long after.
       required: [at, outcome, folders]

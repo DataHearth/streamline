@@ -1040,6 +1040,14 @@ export type LibraryConfig = {
 	download_path?: string;
 	probe?: ProbeConfig;
 	music_tags: MusicTagsConfig;
+	music_editions: MusicEditionsConfig;
+};
+
+// library.music_editions: the editions an album follows when nobody picked
+// one, each list preferred first. Either list is optional on a patch.
+export type MusicEditionsConfig = {
+	formats: ("digital" | "cd" | "vinyl" | "cassette")[];
+	countries: string[];
 };
 
 // library.music_tags: what Streamline writes into music files. Every field is

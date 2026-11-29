@@ -7,6 +7,7 @@ import (
 	"golang.org/x/text/unicode/norm"
 
 	"github.com/datahearth/streamline/ent"
+	"github.com/datahearth/streamline/internal/utils/latin"
 )
 
 var (
@@ -25,22 +26,15 @@ var (
 	titleYearSuffix = regexp.MustCompile(`\s*\((?:19|20)\d{2}\)\s*$`)
 )
 
-// unaccentable spells out the Latin letters Unicode decomposition leaves
-// whole, the way a tracker types them: "Kælan Mikla" is uploaded as "Kaelan
-// Mikla" and "Mgła" as "Mgla", and dropped as non-ASCII they compared as
-// "klan" and "mga".
-var unaccentable = strings.NewReplacer(
-	"æ", "ae", "œ", "oe", "ø", "o", "ð", "d", "đ", "d", "þ", "th",
-	"ł", "l", "ß", "ss", "ı", "i",
-)
-
 // normalizeTitle lowercases, strips non-alphanumerics, and strips a leading
 // article ("the"/"a"/"an") for tolerant title comparison (e.g. "The Batman" vs
 // "the.batman" vs "Batman").
 //
 // NFD is what makes an accented library title comparable to a scene release,
 // which never carries one: decomposing splits "é" into "e" plus a combining
-// mark, and titleNonAlnum drops that mark like any other non-ASCII byte.
+// mark, and titleNonAlnum drops that mark like any other non-ASCII byte. The
+// letters NFD leaves whole are spelled out first (latin.Spell): dropped as
+// non-ASCII, "Kælan Mikla" and "Mgła" compared as "klanmikla" and "mga".
 // Without it "Détective Conan" would normalize to "dtectiveconan" and match
 // none of its own releases, so preferTitleMatches would find nothing to prefer
 // and fall back to handing the whole result set to the season-pack grabber.
@@ -53,7 +47,7 @@ var unaccentable = strings.NewReplacer(
 // another script.
 func normalizeTitle(s string) string {
 	s = titleYearSuffix.ReplaceAllString(s, "")
-	s = unaccentable.Replace(strings.ToLower(norm.NFD.String(s)))
+	s = latin.Spell(strings.ToLower(norm.NFD.String(s)))
 	if titleLatinLetter.MatchString(s) {
 		s = titleNonAlnum.ReplaceAllString(s, "")
 	} else {
@@ -72,7 +66,7 @@ func foldAllScripts(s string) string {
 // whatever the title holds.
 func normalizeAllScripts(s string) string {
 	s = titleYearSuffix.ReplaceAllString(s, "")
-	s = unaccentable.Replace(strings.ToLower(norm.NFD.String(s)))
+	s = latin.Spell(strings.ToLower(norm.NFD.String(s)))
 	return titleArticleHead.ReplaceAllString(foldAllScripts(s), "")
 }
 

@@ -139,6 +139,8 @@ type Store interface {
 		at time.Time,
 	) error
 	ListAlbumsAwaitingHydration(ctx context.Context, limit int) ([]*ent.Album, error)
+	PinHeldAlbumEditions(ctx context.Context) (int, error)
+	ListAlbumsFollowingPick(ctx context.Context) ([]*ent.Album, error)
 	ListAlbumsAwaitingCredits(ctx context.Context, limit int) ([]*ent.Album, error)
 	ListAlbumsAwaitingDetails(
 		ctx context.Context,

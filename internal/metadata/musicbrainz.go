@@ -835,36 +835,108 @@ type mbCredit struct {
 	} `json:"artist"`
 }
 
-// canonicalRelease is the earliest official release. Among releases out the
-// same day the one with the fewest audio tracks wins, then the fewest audio
-// discs, then the first listed: the standard edition, which is what
-// releases on the indexers carry. MusicBrainz lists Avatar's Feathers &
-// Flesh CD + live DVD first, and the deluxe one next, so the first listed
-// would give the album a concert's chapters or two bonus songs no ordinary
-// release has. Video
-// discs never count (fillRelease skips them). Falls back to the first listed
-// release when none is official.
-func canonicalRelease(releases []mbRelease) string {
-	best, bestDate, bestTracks, bestDiscs := "", "", 0, 0
+// canonicalRelease is the release an album follows when nobody picked one:
+// among the official releases, the one of the most preferred format family,
+// then of the most preferred country (prefs, both orders empty by default),
+// then the earliest. Among releases out the same day the one with the fewest
+// audio tracks wins, then the fewest audio discs, then the first listed: the
+// standard edition, which is what releases on the indexers carry. MusicBrainz
+// lists Avatar's Feathers & Flesh CD + live DVD first, and the deluxe one
+// next, so the first listed would give the album a concert's chapters or two
+// bonus songs no ordinary release has. Video discs never count (fillRelease
+// skips them). Falls back to the first listed release when none is official.
+func canonicalRelease(
+	releases []mbRelease,
+	prefs config.MusicEditionsConfig,
+) string {
+	type rank struct {
+		format, country int
+		date            string
+		tracks, discs   int
+	}
+	less := func(a, b rank) bool {
+		switch {
+		case a.format != b.format:
+			return a.format < b.format
+		case a.country != b.country:
+			return a.country < b.country
+		case a.date != b.date:
+			return a.date < b.date
+		case a.tracks != b.tracks:
+			return a.tracks < b.tracks
+		}
+		return a.discs < b.discs
+	}
+	best := ""
+	var bestRank rank
 	for _, r := range releases {
 		if r.Status != "Official" {
 			continue
 		}
-		date := releaseSortDate(r.Date)
 		tracks, discs := audioSize(r.Media)
 		if tracks == 0 {
 			// Nothing counted is no information, not the smallest edition.
 			tracks = math.MaxInt
 		}
-		if best == "" || date < bestDate || date == bestDate &&
-			(tracks < bestTracks || tracks == bestTracks && discs < bestDiscs) {
-			best, bestDate, bestTracks, bestDiscs = r.ID, date, tracks, discs
+		rk := rank{
+			format:  preferenceRank(prefs.Formats, releaseFamily(r.Media)),
+			country: preferenceRank(prefs.Countries, r.Country),
+			date:    releaseSortDate(r.Date),
+			tracks:  tracks,
+			discs:   discs,
+		}
+		if best == "" || less(rk, bestRank) {
+			best, bestRank = r.ID, rk
 		}
 	}
 	if best == "" && len(releases) > 0 {
 		return releases[0].ID
 	}
 	return best
+}
+
+// preferenceRank is v's place in an order of preference, after every listed
+// value when it is not listed (or empty).
+func preferenceRank(order []string, v string) int {
+	if i := slices.Index(order, v); v != "" && i >= 0 {
+		return i
+	}
+	return len(order)
+}
+
+// releaseFamily is the format family every audio medium of a release is of,
+// empty when they differ or one is of none: a CD + vinyl box is neither.
+func releaseFamily(media []mbMedium) string {
+	family := ""
+	for _, md := range media {
+		if isVideoMedium(md) {
+			continue
+		}
+		f := mediumFamily(md.Format)
+		if f == "" || family != "" && f != family {
+			return ""
+		}
+		family = f
+	}
+	return family
+}
+
+// mediumFamily folds a MusicBrainz medium format into its family
+// (config.MusicEditionFormats), empty for any other.
+func mediumFamily(format string) string {
+	switch {
+	case slices.Contains(
+		[]string{"CD", "CD-R", "HDCD", "SACD", "Enhanced CD"}, format,
+	):
+		return "cd"
+	case strings.Contains(format, "Vinyl"):
+		return "vinyl"
+	case format == "Digital Media":
+		return "digital"
+	case format == "Cassette":
+		return "cassette"
+	}
+	return ""
 }
 
 // audioSize counts a release's audio tracks and discs, video discs left out.
@@ -1086,7 +1158,7 @@ func (m *MusicBrainz) GetReleaseGroupEdition(
 	if err != nil {
 		return nil, otelx.RecordSpanError(span, err)
 	}
-	canonical := canonicalRelease(rg.Releases)
+	canonical := canonicalRelease(rg.Releases, config.Get().Library.MusicEditions)
 	listed := edition != "" && slices.ContainsFunc(
 		rg.Releases,
 		func(r mbRelease) bool { return r.ID == edition },
@@ -1225,17 +1297,8 @@ func isVideoMedium(md mbMedium) bool {
 func mapMedia(formats []string) []string {
 	have := map[string]bool{}
 	for _, f := range formats {
-		switch {
-		case slices.Contains(
-			[]string{"CD", "CD-R", "HDCD", "SACD", "Enhanced CD"}, f,
-		):
-			have["cd"] = true
-		case strings.Contains(f, "Vinyl"):
-			have["vinyl"] = true
-		case f == "Digital Media":
-			have["digital"] = true
-		case f == "Cassette":
-			have["cassette"] = true
+		if family := mediumFamily(f); family != "" {
+			have[family] = true
 		}
 	}
 	var out []string
