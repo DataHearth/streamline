@@ -4828,7 +4828,7 @@ type AlbumSearchList struct {
 type ApiKey struct {
 	CreatedAt time.Time `json:"created_at"`
 
-	// ExpiresAt When the key stops authenticating; null never expires. An expired key is still listed until the hourly `purge-api-keys` job drops it, seven days after it expired.
+	// ExpiresAt When the key stops authenticating; absent never expires. An expired key is still listed until the hourly `purge-api-keys` job drops it, seven days after it expired.
 	ExpiresAt  *time.Time `json:"expires_at,omitempty"`
 	Id         uint32     `json:"id"`
 	LastUsedAt *time.Time `json:"last_used_at,omitempty"`
@@ -4842,7 +4842,7 @@ type ApiKey struct {
 type ApiKeyCreated struct {
 	CreatedAt time.Time `json:"created_at"`
 
-	// ExpiresAt When the key stops authenticating; null never expires. An expired key is still listed until the hourly `purge-api-keys` job drops it, seven days after it expired.
+	// ExpiresAt When the key stops authenticating; absent never expires. An expired key is still listed until the hourly `purge-api-keys` job drops it, seven days after it expired.
 	ExpiresAt  *time.Time `json:"expires_at,omitempty"`
 	Id         uint32     `json:"id"`
 	LastUsedAt *time.Time `json:"last_used_at,omitempty"`
@@ -7274,7 +7274,7 @@ type MediaServer struct {
 	Enabled   bool   `json:"enabled"`
 	Host      string `json:"host"`
 
-	// LastRefresh The last rescan streamline sent this server since it started, null before the first. Refreshes are collected for 30 seconds and sent together, so a fresh import shows here up to that long after.
+	// LastRefresh The last rescan streamline sent this server since it started, absent before the first. Refreshes are collected for 30 seconds and sent together, so a fresh import shows here up to that long after.
 	LastRefresh *MediaServerRefreshStatus `json:"last_refresh,omitempty"`
 
 	// LibrarySection Plex section key holding movies. Null on Jellyfin / Emby.
@@ -7338,7 +7338,7 @@ type MediaServerPathMapping struct {
 	To string `json:"to"`
 }
 
-// MediaServerRefreshStatus The last rescan streamline sent this server since it started, null before the first. Refreshes are collected for 30 seconds and sent together, so a fresh import shows here up to that long after.
+// MediaServerRefreshStatus The last rescan streamline sent this server since it started, absent before the first. Refreshes are collected for 30 seconds and sent together, so a fresh import shows here up to that long after.
 type MediaServerRefreshStatus struct {
 	At time.Time `json:"at"`
 

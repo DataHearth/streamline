@@ -122,7 +122,7 @@ An album missing its genres, edition dates or per-track credits, as one added on
 
 ## The music library
 
-Music is a grid of artists, or a table, each with a ring showing its releases by state: on disk, on the way, refused, wanted. Sorted by name the list is filed under letters: a rail down the right edge jumps to one, or a fast scroller on a phone. Names file as they are displayed, accents folded, so *Die Ärzte* is under D and *Élan* under E, and anything that does not start with a letter is under `#`.
+Music is a grid of artists, or a table, each with a ring showing its releases by state: on disk, on the way, refused, wanted. Sorted by name the list is filed under letters: a rail down the right edge jumps to one, or a fast scroller on a phone. Names file as they are displayed, accents folded, so *Die Ärzte* is under D, *Élan* under E and *Æon* under A, and anything that does not start with a letter is under `#`.
 
 An artist with something on its way shows as downloading, even with other releases still missing. It stays under the Wanted filter too, and the amber part of its ring still counts what is missing. There is also a genre filter. An artist with no photo shows the cover of its newest release.
 

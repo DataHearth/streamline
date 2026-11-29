@@ -7,6 +7,7 @@ import { getLocale } from "./paraglide/runtime.js";
 import { formatDate, formatDateShort } from "./dates";
 import { formatBytes } from "./format";
 import { authorPosterUrl, artistPosterUrl } from "./posters";
+import { spellLatin } from "./text";
 
 export type MediaState = "available" | "wanted" | "downloading";
 
@@ -478,11 +479,13 @@ export function artistNow(a: Artist) {
 }
 
 // The library files an artist under the first letter of its name, accents
-// folded; a digit or a symbol files under "#", which sorts first, as the A→Z
+// folded and a letter NFD leaves whole under the one it is typed with ("Œuvre"
+// under O); a digit or a symbol files under "#", which sorts first, as the A→Z
 // order puts it: the jump bar's offsets add the letters up in this order.
 export const LETTERS = ["#", ..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"];
 export function sortLetter(a: Pick<Artist, "name">): string {
-	const c = a.name.normalize("NFD").charAt(0).toUpperCase();
+	const first = a.name.normalize("NFD").charAt(0);
+	const c = spellLatin(first.toLowerCase()).charAt(0).toUpperCase();
 	return c >= "A" && c <= "Z" ? c : "#";
 }
 

@@ -26,6 +26,7 @@ import (
 	"github.com/datahearth/streamline/internal/otelx"
 	"github.com/datahearth/streamline/internal/quality"
 	"github.com/datahearth/streamline/internal/quality/qualityctx"
+	"github.com/datahearth/streamline/internal/utils/latin"
 
 	"go.opentelemetry.io/otel/attribute"
 )
@@ -706,13 +707,6 @@ func buildEpisodeIndex(shows []*ent.TVShow) map[uint32]*wantedShow {
 // goes. No show title carries one.
 var fansubTagRe = regexp.MustCompile(`^\[?[^\]]*\]\s*`)
 
-// latinLetters spells the Latin letters NFKD leaves whole the way a release
-// name writes them.
-var latinLetters = map[rune]string{
-	'ß': "ss", 'æ': "ae", 'œ': "oe", 'ø': "o", 'đ': "d", 'ð': "d",
-	'ł': "l", 'þ': "th", 'ı': "i",
-}
-
 // showKey normalizes a title to its comparable form: a leading fansub tag
 // dropped, everything lowercased, every run of anything but a letter or a
 // digit collapsed to one space. Both sides of the lookup go through it, so
@@ -723,7 +717,8 @@ var latinLetters = map[rune]string{
 // accent off its letter, and on a Latin, Greek or Cyrillic letter the accent
 // is dropped, since a release name usually leaves it out ("Shōgun" and
 // "Shogun" are one key); in other scripts the mark is part of the letter and
-// stays. NFKD also folds compatibility forms, so full-width "１" is "1".
+// stays. NFKD also folds compatibility forms, so full-width "１" is "1", and
+// the Latin letters it leaves whole are spelled out ("cœur" is "coeur").
 func showKey(title string) string {
 	var key strings.Builder
 	var base rune
@@ -737,7 +732,7 @@ func showKey(title string) string {
 			}
 			sep = false
 			base = r
-			if s, ok := latinLetters[r]; ok {
+			if s, ok := latin.Spelling(r); ok {
 				key.WriteString(s)
 			} else {
 				key.WriteRune(r)
