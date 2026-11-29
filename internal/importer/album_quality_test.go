@@ -522,6 +522,28 @@ var _ = Describe("trackHoldReasons", Label("unit", "importer"), func() {
 		}, false)).To(BeEmpty())
 	})
 
+	It("accepts a store's label and holds another spelling", func() {
+		reasons := trackHoldReasons([]albumFile{
+			file("Un élan du cœur", "Un élan de cœur"),
+			file("Cardiotonic", "Cardiotonic"),
+			file("Dancefloor Bastards", "Dancefloor Bastards [Explicit]"),
+		}, true)
+		Expect(reasons).To(ConsistOf(schema.HoldReason{
+			File:     "/dl/Un élan de cœur.flac",
+			Check:    "track",
+			Expected: "Un élan du cœur",
+			Actual:   "Un élan de cœur",
+		}))
+	})
+
+	It("sets aside the label every file of a live album carries", func() {
+		Expect(trackHoldReasons([]albumFile{
+			file("Des milliards", "Des milliards (Live)"),
+			file("Comme on vibre", "Comme on vibre (Live)"),
+			file("Fluidité", "Fluidité (Live)"),
+		}, true)).To(BeEmpty())
+	})
+
 	It("lists every title that differs when a person can answer", func() {
 		reasons := trackHoldReasons([]albumFile{
 			file("Regret", "Regret"),
