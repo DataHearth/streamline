@@ -451,7 +451,7 @@ var _ = Describe("Worker album import", Label("unit", "importer"), func() {
 			Return(nil).
 			Once()
 
-		Expect(w.runImport(context.Background(), 1)).To(Succeed())
+		Expect(w.runImport(context.Background(), 1)).To(MatchError(errHeld))
 		Expect(destOf(1, albumTracks[0].title, "mp3")).NotTo(BeAnExistingFile())
 	})
 

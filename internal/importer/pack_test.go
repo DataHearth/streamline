@@ -209,7 +209,7 @@ var _ = Describe("Worker pack import", Label("unit", "importer"), func() {
 			Return(nil).
 			Once()
 
-		Expect(w.runImport(context.Background(), 1)).To(Succeed())
+		Expect(w.runImport(context.Background(), 1)).To(MatchError(errHeld))
 	})
 
 	Context("with a folder no album of the artist accounts for", func() {

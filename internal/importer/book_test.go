@@ -361,14 +361,16 @@ var _ = Describe("Worker book imports", Label("unit", "importer"), func() {
 			client.DownloadRecord.UpdateOneID(id).
 				SetVerificationBypassed(bypassed).ExecX(ctx)
 
-			Expect(run(id)).To(Succeed())
+			err := run(id)
 
 			rec := client.DownloadRecord.GetX(ctx, id)
 			if bypassed {
+				Expect(err).NotTo(HaveOccurred())
 				Expect(rec.Status).To(Equal(downloadrecord.StatusCompleted))
 				Expect(client.MediaFile.Query().CountX(ctx)).To(Equal(1))
 				return
 			}
+			Expect(err).To(MatchError(errHeld))
 			Expect(rec.Status).To(Equal(downloadrecord.StatusHeld))
 			Expect(rec.HoldReasons).To(ConsistOf(schema.HoldReason{
 				File: src, Check: "always_ask", Expected: "manual approval",
