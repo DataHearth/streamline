@@ -5,6 +5,47 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [4.1.0] - 2026-11-29
+
+### Added
+
+- Record provider changes for admin review
+- music: Refresh every album and ask before changing what files match
+- series: Keep episodes holding files the provider drops, for review
+- movies: Record a movie TMDB no longer knows for review
+- books: Record books and editions Hardcover removed for review
+- web: Review metadata changes under Activity, marked on covers
+- bittorrent: Make the builtin engine's peer, piece and torrent limits configurable (#178)
+- music: Prefer an edition format and country for the automatic pick (#375)
+
+### Changed
+
+- images: Pull the vaapi base from ghcr.io (#339)
+- web: Name the movie poster URL helper after movies (#359)
+- codegen: Regenerate gen.go and check generated code in CI (#357)
+
+### Fixed
+
+- deps: Update go modules (#329)
+- deps: Drop the anacrolix/torrent fork for its upstream fix (#333)
+- web: Hide the empty settings box on a built-in indexer form (#335)
+- web: Keep the layout through a passing size on return to the page (#323)
+- web: Keep the page above the on-screen keyboard (#324)
+- library: Read the library root and naming template per call (#214)
+- upload: Say what holds a busy upload target, translated (#344)
+- web: Even the detail page buttons and Play on's menu (#338)
+- music: Take a recording's length when its release track has none
+- web: Move a series' status and network under its title (#360)
+- web: Keep detail page actions on one line, in one order (#358)
+- ci: Keep vaapi and prerelease images off the latest tag (#349)
+- i18n: Translate the extension permission lines for library data (#308)
+- posters: Count fetch failures and unknown kinds as such (#361)
+- importer: Count each import outcome once
+- text: Spell œ, æ and ß the same way in every title folder (#374)
+- music: Set aside store and release-wide labels when matching track titles (#336)
+- bittorrent: Download a release grabbed again after its torrent was removed (#377)
+- Work through the open bug issues (#376)
+
 ## [4.0.0] - 2026-11-23
 
 ### Added
@@ -1168,6 +1209,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - sysinfo: Make disk-usage probe cross-platform for releases (#1)
 
+[4.1.0]: https://github.com/datahearth/streamline/compare/v4.0.0..v4.1.0
 [4.0.0]: https://github.com/datahearth/streamline/compare/v3.4.0..v4.0.0
 [3.4.0]: https://github.com/datahearth/streamline/compare/v3.3.0..v3.4.0
 [3.3.0]: https://github.com/datahearth/streamline/compare/v3.2.0..v3.3.0
