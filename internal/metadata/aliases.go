@@ -5,6 +5,8 @@ import (
 	"strings"
 
 	"golang.org/x/text/unicode/norm"
+
+	"github.com/datahearth/streamline/internal/utils/latin"
 )
 
 var aliasNonAlnum = regexp.MustCompile(`[^a-z0-9]+`)
@@ -23,12 +25,17 @@ const minAliasChars = 4
 // NFD is what makes "Amélie" and "Amelie" the same alias, and what keeps "Léon"
 // four characters long instead of three — decomposing splits the accented rune
 // into a plain letter plus a combining mark, and the mark drops out with the
-// rest of the punctuation. Deliberately not a call into library.normalizeTitle:
-// that package pulls in ent, and nothing else in this one needs a database.
+// rest of the punctuation; the letters NFD leaves whole are spelled out
+// (latin.Spell), so "Cœur" is "coeur" and not "cur". Deliberately not a call
+// into library.normalizeTitle: that package pulls in ent, and nothing else in
+// this one needs a database.
 // Exact parity with the matcher is not required here — a near-duplicate that
 // survives costs one string in a JSON column and one string comparison.
 func foldAlias(s string) string {
-	return aliasNonAlnum.ReplaceAllString(strings.ToLower(norm.NFD.String(s)), "")
+	return aliasNonAlnum.ReplaceAllString(
+		latin.Spell(strings.ToLower(norm.NFD.String(s))),
+		"",
+	)
 }
 
 // collectAliases returns the candidates naming the same work under a different
