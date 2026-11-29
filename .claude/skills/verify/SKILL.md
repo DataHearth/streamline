@@ -49,6 +49,10 @@ the first non-loopback, non-link-local one, on Linux, macOS and Windows alike,
 with no `ip`/`ifconfig` needed. The tracker also needs no IPv6: its seeding
 client skips the IPv6 listeners on a host that has none.
 
+The tracker logs every announce it is sent (peer, event, `left`, peers handed
+back). A torrent stuck with no peers whose hash never shows up there, beyond
+the seeder's own line a minute, is an engine that did not ask.
+
 ```sh
 mkdir -p "${TMPDIR:-/tmp}/streamline"; S=$(mktemp -d "${TMPDIR:-/tmp}/streamline/verify.XXXXXX"); mkdir -p "$S"/{data,downloads,movies,series,music,books,audiobooks}
 PORT=18080; while curl -s -m1 -o /dev/null "127.0.0.1:$PORT"; do PORT=$((PORT+1)); done
