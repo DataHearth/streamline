@@ -8,9 +8,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"unicode"
-
-	"golang.org/x/text/unicode/norm"
 
 	"github.com/datahearth/streamline/ent"
 	"github.com/datahearth/streamline/internal/config"
@@ -153,9 +150,6 @@ type TrackMatcher struct {
 	// label is the bracketed label every file's title ends with
 	// (ReleaseTitleLabel), "" when they share none.
 	label string
-	// near is the track each title no track carries is another spelling
-	// of, keyed by the title normalized, its label set aside (nearTitles).
-	near map[string]*ent.Track
 }
 
 // NewTrackMatcher trusts the numbers unless the titles show the release
@@ -166,7 +160,7 @@ type TrackMatcher struct {
 func NewTrackMatcher(tracks []*ent.Track, infos []audiotags.Info) TrackMatcher {
 	titles := make([]string, 0, len(infos))
 	for _, info := range infos {
-		titles = append(titles, info.Title)
+		titles = append(titles, StripStoreLabel(info.Title))
 	}
 	m := TrackMatcher{tracks: tracks, label: ReleaseTitleLabel(titles)}
 	agree, elsewhere := 0, 0
@@ -185,7 +179,6 @@ func NewTrackMatcher(tracks []*ent.Track, infos []audiotags.Info) TrackMatcher {
 		}
 	}
 	m.byNumber = elsewhere < 2 || elsewhere <= agree
-	m.near = nearTitles(tracks, infos, m.Match, m.bare)
 	return m
 }
 
@@ -238,35 +231,43 @@ func (m TrackMatcher) MatchByName(p string) *ent.Track {
 	return m.fallBack(matchTitle(m.tracks, info.Disc, info.Title), info)
 }
 
-// fallBack is t, else the track the file's title names once the release's
-// label is set aside, else the one nearTitles paired it with.
+// fallBack is t, else the track the file's title names once a store's label
+// and the release's label are set aside.
 func (m TrackMatcher) fallBack(t *ent.Track, info audiotags.Info) *ent.Track {
 	if t != nil {
 		return t
 	}
-	bare := m.bare(info.Title)
-	if bare != info.Title {
-		if t := matchTitle(m.tracks, info.Disc, bare); t != nil {
-			return t
-		}
+	if bare := m.bare(info.Title); bare != info.Title {
+		return matchTitle(m.tracks, info.Disc, bare)
 	}
-	return m.near[normalizeTitle(bare)]
+	return nil
 }
 
-// bare is title without the release's label.
+// bare is title without a store's label and the release's label.
 func (m TrackMatcher) bare(title string) string {
-	return StripTitleLabel(title, m.label)
+	return StripTitleLabel(StripStoreLabel(title), m.label)
 }
 
 // titleLabel reads the bracketed label a title ends with: "(Live)",
 // "[Remastered 2011]".
 var titleLabel = regexp.MustCompile(`\s*[\[(]\s*([^\[\]()]+?)\s*[\])]\s*$`)
 
+// releaseLabel is the labels a release puts on every file that MusicBrainz
+// leaves off its track titles: a live album's "(Live)", "(Live at Wembley)",
+// a remaster's "[Remastered 2011]", "(2011 Remaster)". Any other label, an
+// "(Instrumental)" or a "(Demo)", names the recording even when every file
+// carries it, so it stays part of the title.
+var releaseLabel = regexp.MustCompile(
+	`^(?:live(?:\s+(?:at|in|from)\s.+)?|` +
+		`(?:\d{4}\s+)?(?:digital(?:ly)?\s+)?remaster(?:ed)?(?:\s+(?:\d{4}|version|edition))*)$`,
+)
+
 // ReleaseTitleLabel is the bracketed label every titled file of a release
-// ends with, folded to lower case, or "" when they share none. Carried by
-// every file, a "(Live)" describes the release, not one recording: a live
-// album's files say it where its track titles do not. One file in a release
-// carrying it is a bonus version, and it then stays part of that title.
+// ends with, folded to lower case, or "" when they share none or it is not
+// one releaseLabel knows. Carried by every file, a "(Live)" describes the
+// release, not one recording: a live album's files say it where its track
+// titles do not. One file in a release carrying it is a bonus version, and it
+// then stays part of that title.
 func ReleaseTitleLabel(titles []string) string {
 	label, titled := "", 0
 	for _, title := range titles {
@@ -284,7 +285,7 @@ func ReleaseTitleLabel(titles []string) string {
 		label = l
 		titled++
 	}
-	if titled < 2 {
+	if titled < 2 || !releaseLabel.MatchString(label) {
 		return ""
 	}
 	return label
@@ -310,155 +311,24 @@ func StripTitleLabel(title, label string) string {
 	return title
 }
 
-// nearTitles pairs the files whose title names no track with the track that
-// title is another spelling of (TitleNear): "Un Élan De Coeur" is the
-// album's "Un élan du cœur". A file is paired only with a track no file
-// matches outright, only when one such track is nearest, and only when no
-// other file is nearest to it too, so a bonus song never takes the slot of a
-// track the release lacks unless its title is all but that track's.
-func nearTitles(
-	tracks []*ent.Track,
-	infos []audiotags.Info,
-	match func(audiotags.Info) *ent.Track,
-	bare func(string) string,
-) map[string]*ent.Track {
-	claimed := make(map[uint32]bool, len(tracks))
-	loose := map[string]string{}
-	for _, info := range infos {
-		if t := match(info); t != nil {
-			claimed[t.ID] = true
-			continue
-		}
-		title := bare(info.Title)
-		if n := normalizeTitle(title); n != "" {
-			if _, seen := loose[n]; !seen {
-				loose[n] = title
-			}
-		}
-	}
-	pick := map[string]*ent.Track{}
-	takers := map[uint32]int{}
-	for n, title := range loose {
-		var best *ent.Track
-		bestDist, tied := math.MaxInt, false
-		for _, t := range tracks {
-			if claimed[t.ID] {
-				continue
-			}
-			for _, own := range TrackTitles(t) {
-				d, ok := titleNear(own, title)
-				if !ok || d > bestDist || (d == bestDist && best == t) {
-					continue
-				}
-				tied = d == bestDist
-				best, bestDist = t, d
-			}
-		}
-		if best != nil && !tied {
-			pick[n] = best
-			takers[best.ID]++
-		}
-	}
-	for n, t := range pick {
-		if takers[t.ID] > 1 {
-			delete(pick, n)
-		}
-	}
-	return pick
-}
-
-// TitleNear reports whether two track titles are spellings of one title: a
-// store's content label set aside ("Dancefloor Bastards [Explicit]"), the
-// same words in another order ("Heretik System Remix" for "Remix Heretik
-// System"), or a misspelling ("Cardiotronic" for "Cardiotonic").
-func TitleNear(a, b string) bool {
-	_, ok := titleNear(a, b)
-	return ok
-}
-
-// titleNear is TitleNear with how far apart the two are: 0 for a store label
-// or another word order, else the edit distance between the normalized
-// titles, ok only when it is small enough to be a misspelling: as many
-// words on both sides (a "(Live)" or "(Remix)" more is another recording,
-// however long the title), at most one edit in six characters of the longer,
-// the shorter at least five long, and the digits equal, since "Part 1" and
-// "Part 2" are two songs.
-func titleNear(a, b string) (int, bool) {
-	a, b = storeLabel.ReplaceAllString(a, ""), storeLabel.ReplaceAllString(b, "")
-	na, nb := normalizePair(a, b)
-	if na == "" || nb == "" {
-		return 0, false
-	}
-	if na == nb {
-		return 0, true
-	}
-	wa, wb := titleWords(a), titleWords(b)
-	if len(wa) > 1 && slices.Equal(sortedWords(wa), sortedWords(wb)) {
-		return 0, true
-	}
-	ra, rb := []rune(na), []rune(nb)
-	if min(len(ra), len(rb)) < 5 || digitsOf(na) != digitsOf(nb) ||
-		len(wa) != len(wb) {
-		return 0, false
-	}
-	d := levenshtein(ra, rb)
-	return d, 6*d <= max(len(ra), len(rb))
-}
-
 // storeLabel is the content advisory a download store appends to a title:
 // "[Explicit]", "(Clean Version)". It names no other recording.
 var storeLabel = regexp.MustCompile(
 	`(?i)\s*[\[(]\s*(?:explicit|clean)(?:\s+(?:version|edit|lyrics))?\s*[\])]\s*$`,
 )
 
-// titleWords is a Latin title's words, folded as normalizeTitle folds them.
-// Nil for a title with no Latin letter, whose words a space may not part.
-func titleWords(s string) []string {
-	s = unaccentable.Replace(strings.ToLower(norm.NFD.String(s)))
-	s = strings.Map(func(r rune) rune {
-		if unicode.Is(unicode.Mn, r) {
-			return -1
-		}
-		return r
-	}, s)
-	if !titleLatinLetter.MatchString(s) {
-		return nil
+// StripStoreLabel is title without the content label a download store
+// appends to it, else title as it is.
+func StripStoreLabel(title string) string {
+	if bare := storeLabel.ReplaceAllString(
+		title,
+		"",
+	); strings.TrimSpace(
+		bare,
+	) != "" {
+		return bare
 	}
-	return strings.FieldsFunc(s, func(r rune) bool {
-		return (r < 'a' || r > 'z') && (r < '0' || r > '9')
-	})
-}
-
-func sortedWords(words []string) []string {
-	return slices.Sorted(slices.Values(words))
-}
-
-func digitsOf(s string) string {
-	return strings.Map(func(r rune) rune {
-		if r >= '0' && r <= '9' {
-			return r
-		}
-		return -1
-	}, s)
-}
-
-func levenshtein(a, b []rune) int {
-	row := make([]int, len(b)+1)
-	for j := range row {
-		row[j] = j
-	}
-	for i := 1; i <= len(a); i++ {
-		diag := row[0]
-		row[0] = i
-		for j := 1; j <= len(b); j++ {
-			cost := 1
-			if a[i-1] == b[j-1] {
-				cost = 0
-			}
-			diag, row[j] = row[j], min(row[j]+1, row[j-1]+1, diag+cost)
-		}
-	}
-	return row[len(b)]
+	return title
 }
 
 // matchTitle is the track whose title equals title once normalized,

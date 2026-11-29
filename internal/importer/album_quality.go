@@ -95,7 +95,7 @@ func trackHoldReasons(plan []albumFile, everyFile bool) []schema.HoldReason {
 	)
 	titles := make([]string, 0, len(plan))
 	for _, f := range plan {
-		titles = append(titles, f.info.Title)
+		titles = append(titles, library.StripStoreLabel(f.info.Title))
 	}
 	label := library.ReleaseTitleLabel(titles)
 	for _, f := range plan {
@@ -117,7 +117,10 @@ func trackHoldReasons(plan []albumFile, everyFile bool) []schema.HoldReason {
 		if library.TrackTitleAgrees(f.tr, f.info.Title) ||
 			library.TrackTitleAgrees(
 				f.tr,
-				library.StripTitleLabel(f.info.Title, label),
+				library.StripTitleLabel(
+					library.StripStoreLabel(f.info.Title),
+					label,
+				),
 			) {
 			agree++
 			continue

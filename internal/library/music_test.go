@@ -199,78 +199,47 @@ var _ = Describe("TrackMatcher", Label("unit", "library"), func() {
 	})
 })
 
-var _ = Describe("TrackMatcher near titles", Label("unit", "library"), func() {
-	// Sidilarsen's "Que la lumière soit": the release spells track 7 "Un
-	// Élan De Coeur" where MusicBrainz has "Un élan du cœur".
-	album := []*ent.Track{
-		{ID: 1, Disc: 1, Position: 1, Title: "Deuxième vie"},
-		{ID: 2, Disc: 1, Position: 2, Title: "Acide Occident"},
-		{ID: 7, Disc: 1, Position: 7, Title: "Un élan du cœur"},
-		{ID: 12, Disc: 1, Position: 12, Title: "Appel à résistance"},
-	}
-	files := []string{
-		"Sidilarsen - Deuxième Vie.flac",
-		"Sidilarsen - Acide Occident.flac",
-		"Sidilarsen - Un Élan De Coeur.flac",
-		"Sidilarsen - Appel À Résistance.flac",
-	}
-
-	It("pairs a misspelt title with the one track no file names", func() {
-		m := NewTrackMatcherByName(album, files)
-		Expect(m.MatchByName("Sidilarsen - Un Élan De Coeur.flac").ID).
-			To(Equal(uint32(7)))
-		Expect(m.Match(audiotags.Info{Title: "Un Élan De Coeur"}).ID).
-			To(Equal(uint32(7)))
-		Expect(m.MatchByName("Sidilarsen - Acide Occident.flac").ID).
-			To(Equal(uint32(2)))
-	})
-
-	It("leaves a track a file names outright to that file", func() {
-		m := NewTrackMatcherByName(album, append(
-			files[:2:2],
-			"Sidilarsen - Un élan du cœur.flac",
+var _ = Describe("TrackMatcher labels", Label("unit", "library"), func() {
+	It("leaves a misspelt title to the metadata to fix", func() {
+		// Sidilarsen's "Que la lumière soit": the release spells track 7 "Un
+		// Élan De Coeur" where MusicBrainz has "Un élan du cœur". The ligature
+		// and the accents fold; "de" for "du" is MusicBrainz's to correct.
+		album := []*ent.Track{
+			{ID: 1, Disc: 1, Position: 1, Title: "Deuxième vie"},
+			{ID: 7, Disc: 1, Position: 7, Title: "Un élan du cœur"},
+		}
+		m := NewTrackMatcherByName(album, []string{
+			"Sidilarsen - Deuxième Vie.flac",
+			"Sidilarsen - Un Élan Du Coeur.flac",
 			"Sidilarsen - Un Élan De Coeur.flac",
-		))
-		Expect(m.MatchByName("Sidilarsen - Un élan du cœur.flac").ID).
+		})
+		Expect(m.MatchByName("Sidilarsen - Un Élan Du Coeur.flac").ID).
 			To(Equal(uint32(7)))
 		Expect(m.MatchByName("Sidilarsen - Un Élan De Coeur.flac")).To(BeNil())
+		Expect(TrackTitleAgrees(album[1], "Un élan de cœur")).To(BeFalse())
 	})
 
-	It("pairs nothing when two files are nearest to one track", func() {
-		m := NewTrackMatcherByName(album, append(
-			files[:2:2],
-			"Sidilarsen - Un Élan De Coeur.flac",
-			"Sidilarsen - Un Élan Du Coeurs.flac",
-		))
-		Expect(m.MatchByName("Sidilarsen - Un Élan De Coeur.flac")).To(BeNil())
-		Expect(m.MatchByName("Sidilarsen - Un Élan Du Coeurs.flac")).To(BeNil())
-	})
-
-	It("pairs a reordered title and a store-labelled one", func() {
-		// Biotop's "Remix Heretik System" and Dancefloor Bastards' title
-		// track, as a store and another release name them.
+	It("sets aside a store's label", func() {
 		tracks := []*ent.Track{
-			{ID: 1, Disc: 1, Position: 1, Title: "Cardiotonic"},
-			{ID: 2, Disc: 1, Position: 2, Title: "Remix Heretik System"},
+			{ID: 1, Disc: 1, Position: 1, Title: "Go Fast"},
+			{ID: 2, Disc: 1, Position: 2, Title: "Cardiotonic"},
 			{ID: 3, Disc: 1, Position: 3, Title: "Dancefloor Bastards"},
 		}
 		m := NewTrackMatcher(tracks, []audiotags.Info{
-			{Title: "Cardiotronic"},
-			{Title: "Heretik System Remix"},
+			{Title: "Cardiotonic"},
+			{Title: "Go Fast (Clean Version)"},
 			{Title: "Dancefloor Bastards [Explicit]"},
 		})
-		Expect(m.Match(audiotags.Info{Title: "Cardiotronic"}).ID).
-			To(Equal(uint32(1)))
-		Expect(m.Match(audiotags.Info{Title: "Heretik System Remix"}).ID).
-			To(Equal(uint32(2)))
 		Expect(
 			m.Match(audiotags.Info{Title: "Dancefloor Bastards [Explicit]"}).ID,
 		).To(Equal(uint32(3)))
+		Expect(m.Match(audiotags.Info{Title: "Go Fast (Clean Version)"}).ID).
+			To(Equal(uint32(1)))
 	})
 
 	It("sets aside the label every file of a live album carries", func() {
 		// In Bikini Dura Sidi: MusicBrainz titles the live tracks bare, and
-		// spells "Des milliards" as "Des Millards".
+		// spells "Des milliards" as "Des Millards", which stays unmatched.
 		titles := []string{
 			"Retourner la France", "Back to Basics", "Spread It",
 			"A qui je nuis me pardonne", "Guerre à vendre", "Wall of Shame",
@@ -295,14 +264,13 @@ var _ = Describe("TrackMatcher near titles", Label("unit", "library"), func() {
 		m := NewTrackMatcherByName(tracks, files)
 		got := map[uint32]bool{}
 		for _, f := range files {
-			t := m.MatchByName(f)
-			Expect(t).NotTo(BeNil(), f)
-			got[t.ID] = true
+			if t := m.MatchByName(f); t != nil {
+				got[t.ID] = true
+			}
 		}
-		Expect(got).To(HaveLen(13))
+		Expect(got).To(HaveLen(12))
 		Expect(got).NotTo(HaveKey(uint32(5)))
-		Expect(m.MatchByName("Sidilarsen - Des milliards (Live).flac").ID).
-			To(Equal(uint32(14)))
+		Expect(got).NotTo(HaveKey(uint32(14)))
 	})
 
 	It("keeps a live bonus file apart from the studio track", func() {
@@ -317,24 +285,31 @@ var _ = Describe("TrackMatcher near titles", Label("unit", "library"), func() {
 		Expect(m.MatchByName("Spread It (Live).flac")).To(BeNil())
 	})
 
-	It("agrees with a track its number reaches under another spelling", func() {
-		t := &ent.Track{ID: 7, Disc: 1, Position: 7, Title: "Un élan du cœur"}
-		Expect(TrackTitleAgrees(t, "Un élan de cœur")).To(BeTrue())
-		Expect(TrackTitleAgrees(t, "Où il veut")).To(BeFalse())
-	})
-
-	It("does not read another title or number as a misspelling", func() {
+	It("keeps a label every file carries when it names the recording", func() {
+		// An instrumental edition is not the vocal album it shadows.
 		tracks := []*ent.Track{
-			{ID: 1, Disc: 1, Position: 1, Title: "Fiddler's Day: Part One"},
-			{ID: 2, Disc: 1, Position: 2, Title: "Interlude 1"},
-			{ID: 3, Disc: 1, Position: 3, Title: "Fire"},
+			{ID: 1, Disc: 1, Position: 1, Title: "Alpha Song"},
+			{ID: 2, Disc: 1, Position: 2, Title: "Beta Song"},
 		}
 		m := NewTrackMatcherByName(tracks, []string{
-			"Bonus Song.flac", "Interlude 2.flac", "Fir.flac",
+			"Alpha Song (Instrumental).flac", "Beta Song (Instrumental).flac",
 		})
-		Expect(m.MatchByName("Bonus Song.flac")).To(BeNil())
+		Expect(m.MatchByName("Alpha Song (Instrumental).flac")).To(BeNil())
+		Expect(m.MatchByName("Beta Song (Instrumental).flac")).To(BeNil())
+	})
+
+	It("does not read another version, title or number as the track", func() {
+		tracks := []*ent.Track{
+			{ID: 1, Disc: 1, Position: 1, Title: "Paradise (Club Mix)"},
+			{ID: 2, Disc: 1, Position: 2, Title: "Interlude 1"},
+			{ID: 3, Disc: 1, Position: 3, Title: "Act 1 Scene 2"},
+		}
+		m := NewTrackMatcherByName(tracks, []string{
+			"Paradise (Dub Mix).flac", "Interlude 2.flac", "Act 2 Scene 1.flac",
+		})
+		Expect(m.MatchByName("Paradise (Dub Mix).flac")).To(BeNil())
 		Expect(m.MatchByName("Interlude 2.flac")).To(BeNil())
-		Expect(m.MatchByName("Fir.flac")).To(BeNil())
+		Expect(m.MatchByName("Act 2 Scene 1.flac")).To(BeNil())
 	})
 })
 
@@ -346,6 +321,12 @@ var _ = Describe("ReleaseTitleLabel", Label("unit", "library"), func() {
 		Expect(ReleaseTitleLabel([]string{
 			"Regret (Remastered 2011)", "New Land (Remastered  2011)",
 		})).To(Equal("remastered 2011"))
+		Expect(ReleaseTitleLabel([]string{
+			"Regret (2011 Remaster)", "New Land (2011 Remaster)",
+		})).To(Equal("2011 remaster"))
+		Expect(ReleaseTitleLabel([]string{
+			"One (Live at Wembley)", "Two (Live at Wembley)",
+		})).To(Equal("live at wembley"))
 	})
 
 	It("reads none when a file lacks it or carries another", func() {
@@ -354,6 +335,14 @@ var _ = Describe("ReleaseTitleLabel", Label("unit", "library"), func() {
 		Expect(ReleaseTitleLabel([]string{"Spread It (Live)", "Go Fast (Demo)"})).
 			To(BeEmpty())
 		Expect(ReleaseTitleLabel([]string{"Spread It (Live)"})).To(BeEmpty())
+	})
+
+	It("reads none for a label that names the recording", func() {
+		for _, label := range []string{"Instrumental", "Demo", "Karaoke Version", "Acoustic"} {
+			Expect(ReleaseTitleLabel([]string{
+				"Alpha (" + label + ")", "Beta (" + label + ")",
+			})).To(BeEmpty(), label)
+		}
 	})
 
 	It("strips only that label", func() {
@@ -366,37 +355,14 @@ var _ = Describe("ReleaseTitleLabel", Label("unit", "library"), func() {
 	})
 })
 
-var _ = Describe("TitleNear", Label("unit", "library"), func() {
-	DescribeTable("reads two spellings of one title as one",
-		func(a, b string) {
-			Expect(TitleNear(a, b)).To(BeTrue())
-			Expect(TitleNear(b, a)).To(BeTrue())
-		},
-		Entry("a misspelt word", "Un élan de cœur", "Un élan du cœur"),
-		Entry("a dropped letter", "Cardiotronic", "Cardiotonic"),
-		Entry("the same words in another order",
-			"Heretik System Remix", "Remix Heretik System"),
-		Entry("a store's label", "Dancefloor Bastards [Explicit]",
-			"Dancefloor Bastards"),
-		Entry("a store's clean label", "Go Fast (Clean Version)", "Go Fast"),
-	)
-
-	DescribeTable("keeps two titles apart",
-		func(a, b string) {
-			Expect(TitleNear(a, b)).To(BeFalse())
-			Expect(TitleNear(b, a)).To(BeFalse())
-		},
-		Entry("another number", "Interlude 1", "Interlude 2"),
-		Entry("a short word", "Fire", "Fir"),
-		Entry("another title", "Bonus Song", "Fiddler's Day: Part One"),
-		Entry("another recording", "Dancefloor Bastards (Live)",
-			"Dancefloor Bastards"),
-		Entry("a word more", "Heretik System Remix", "Heretik System"),
-		Entry("a live version of a long title",
-			"Les enfants de la rage (Live)", "Les enfants de la rage"),
-		Entry("a remix of a long title",
-			"Méditerranée damnée (Remix)", "Méditerranée damnée"),
-	)
+var _ = Describe("StripStoreLabel", Label("unit", "library"), func() {
+	It("drops a store's content label and nothing else", func() {
+		Expect(StripStoreLabel("Dancefloor Bastards [Explicit]")).
+			To(Equal("Dancefloor Bastards"))
+		Expect(StripStoreLabel("Go Fast (Clean Version)")).To(Equal("Go Fast"))
+		Expect(StripStoreLabel("Go Fast (Live)")).To(Equal("Go Fast (Live)"))
+		Expect(StripStoreLabel("[Explicit]")).To(Equal("[Explicit]"))
+	})
 })
 
 var _ = Describe("MatchTrackByName", Label("unit", "library"), func() {
