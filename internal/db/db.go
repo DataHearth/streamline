@@ -18,6 +18,7 @@ import (
 	"github.com/datahearth/streamline/ent/importscanfile"
 	"github.com/datahearth/streamline/ent/importscanshow"
 	"github.com/datahearth/streamline/ent/mediafile"
+	"github.com/datahearth/streamline/ent/metadatachange"
 	"github.com/datahearth/streamline/ent/movie"
 	"github.com/datahearth/streamline/ent/request"
 	"github.com/datahearth/streamline/ent/schema"
@@ -87,13 +88,13 @@ type Store interface {
 		artistIDs []uint32,
 		now time.Time,
 	) (map[uint32]bool, error)
-	// RefreshArtist reconciles the discography and returns the created and
-	// the deleted albums.
+	// RefreshArtist reconciles the discography and returns the deleted
+	// albums.
 	RefreshArtist(
 		ctx context.Context,
 		id uint32,
 		p RefreshArtistParams,
-	) ([]uint32, []uint32, error)
+	) ([]uint32, error)
 	SetArtistDetails(
 		ctx context.Context,
 		id uint32,
@@ -195,13 +196,16 @@ type Store interface {
 	// AlbumHasLiveRecord reports whether a download for the album, single or
 	// as part of a pack, is in flight.
 	AlbumHasLiveRecord(ctx context.Context, albumID uint32) (bool, error)
-	// BookSlotHasLiveRecord reports whether a download for one slot of the
-	// book is in flight.
-	BookSlotHasLiveRecord(
+	// AlbumLiveRecord returns a download record in flight for the album,
+	// single or pack, or nil when there is none.
+	AlbumLiveRecord(ctx context.Context, albumID uint32) (*ent.DownloadRecord, error)
+	// BookSlotLiveRecord returns a download record in flight for one slot of
+	// the book, or nil when there is none.
+	BookSlotLiveRecord(
 		ctx context.Context,
 		bookID uint32,
 		kind downloadrecord.BookKind,
-	) (bool, error)
+	) (*ent.DownloadRecord, error)
 	// ListKeptUploadPaths returns the staging folders of uploaded records
 	// that are importing, held, or failed without being rejected.
 	ListKeptUploadPaths(ctx context.Context) ([]string, error)
@@ -941,6 +945,52 @@ type Store interface {
 		ctx context.Context,
 		limit, offset uint32,
 	) ([]*ent.DownloadRecord, uint32, error)
+
+	// ReportChange records a provider change waiting on an admin: a new one
+	// is pending, a pending one takes the new fingerprint and payload, and a
+	// kept one stays kept for the same fingerprint and is pending again for
+	// another.
+	ReportChange(
+		ctx context.Context,
+		owner ChangeOwner,
+		kind metadatachange.Kind,
+		fingerprint string,
+		payload map[string]any,
+	) error
+	// ClearChange forgets the owner's changes of these kinds, pending or
+	// kept: the condition is gone, so its coming back is a new change.
+	ClearChange(
+		ctx context.Context,
+		owner ChangeOwner,
+		kinds ...metadatachange.Kind,
+	) error
+	// ListChanges pages the pending changes, newest first, owners loaded
+	// (an album with its artist).
+	ListChanges(
+		ctx context.Context,
+		f ChangeFilter,
+		limit, offset uint32,
+	) ([]*ent.MetadataChange, uint32, error)
+	CountChanges(ctx context.Context) (ChangeCounts, error)
+	// FindChange loads one change, pending or kept, with its owner.
+	FindChange(ctx context.Context, id uint32) (*ent.MetadataChange, error)
+	// KeepChange marks a pending change kept; not found when there is no
+	// pending change with that id.
+	KeepChange(ctx context.Context, id uint32) error
+	DeleteChange(ctx context.Context, id uint32) error
+
+	// RepointAlbum moves the album to another release group. Another album
+	// already on that group is dropped when nothing was done with it (its id
+	// is returned), else ErrAlbumInUse and nothing changes.
+	RepointAlbum(ctx context.Context, id uint32, mbid string) (uint32, error)
+	// RepointArtist moves the artist to another MusicBrainz artist. When the
+	// library already holds that one, every album listed under this artist
+	// is handed to it and this artist is deleted. It returns the id of the
+	// artist that remains.
+	RepointArtist(ctx context.Context, id uint32, mbid string) (uint32, error)
+	// DeleteAlbumTracks deletes these tracks of the album; their files stay
+	// on disk, untracked.
+	DeleteAlbumTracks(ctx context.Context, albumID uint32, ids []uint32) error
 	// DeleteStalePendingAdoptions prunes pending proposals for a client whose
 	// torrent_hash is absent from its current managed torrents (liveHashes).
 	DeleteStalePendingAdoptions(
@@ -1461,7 +1511,17 @@ type Store interface {
 		ctx context.Context,
 		showID uint32,
 		seasons []SeasonSeed,
-	) ([]string, error)
+		keepHeld bool,
+	) ([]UnlistedEpisode, error)
+	// DeleteUnlistedEpisodes deletes these episodes of the show, their files
+	// left on disk, untracked, and then those of the given seasons left with
+	// no episode.
+	DeleteUnlistedEpisodes(
+		ctx context.Context,
+		showID uint32,
+		episodeIDs []uint32,
+		seasons []uint16,
+	) error
 	DeleteTVShow(ctx context.Context, id uint32) error
 	SetSeasonMonitored(ctx context.Context, id uint32, monitored bool) error
 	TVShowTVDBIndex(ctx context.Context) (map[uint32]uint32, error)

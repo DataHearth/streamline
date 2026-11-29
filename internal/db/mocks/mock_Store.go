@@ -19,6 +19,7 @@ import (
 	"github.com/datahearth/streamline/ent/importscanfile"
 	"github.com/datahearth/streamline/ent/importscanshow"
 	"github.com/datahearth/streamline/ent/mediafile"
+	"github.com/datahearth/streamline/ent/metadatachange"
 	"github.com/datahearth/streamline/ent/movie"
 	"github.com/datahearth/streamline/ent/request"
 	"github.com/datahearth/streamline/ent/schema"
@@ -466,6 +467,74 @@ func (_c *MockStore_AlbumIDsByMBID_Call) Return(stringToUint32 map[string]uint32
 }
 
 func (_c *MockStore_AlbumIDsByMBID_Call) RunAndReturn(run func(ctx context.Context, mbids []string) (map[string]uint32, error)) *MockStore_AlbumIDsByMBID_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// AlbumLiveRecord provides a mock function for the type MockStore
+func (_mock *MockStore) AlbumLiveRecord(ctx context.Context, albumID uint32) (*ent.DownloadRecord, error) {
+	ret := _mock.Called(ctx, albumID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for AlbumLiveRecord")
+	}
+
+	var r0 *ent.DownloadRecord
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32) (*ent.DownloadRecord, error)); ok {
+		return returnFunc(ctx, albumID)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32) *ent.DownloadRecord); ok {
+		r0 = returnFunc(ctx, albumID)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*ent.DownloadRecord)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, uint32) error); ok {
+		r1 = returnFunc(ctx, albumID)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockStore_AlbumLiveRecord_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'AlbumLiveRecord'
+type MockStore_AlbumLiveRecord_Call struct {
+	*mock.Call
+}
+
+// AlbumLiveRecord is a helper method to define mock.On call
+//   - ctx context.Context
+//   - albumID uint32
+func (_e *MockStore_Expecter) AlbumLiveRecord(ctx any, albumID any) *MockStore_AlbumLiveRecord_Call {
+	return &MockStore_AlbumLiveRecord_Call{Call: _e.mock.On("AlbumLiveRecord", ctx, albumID)}
+}
+
+func (_c *MockStore_AlbumLiveRecord_Call) Run(run func(ctx context.Context, albumID uint32)) *MockStore_AlbumLiveRecord_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 uint32
+		if args[1] != nil {
+			arg1 = args[1].(uint32)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockStore_AlbumLiveRecord_Call) Return(downloadRecord *ent.DownloadRecord, err error) *MockStore_AlbumLiveRecord_Call {
+	_c.Call.Return(downloadRecord, err)
+	return _c
+}
+
+func (_c *MockStore_AlbumLiveRecord_Call) RunAndReturn(run func(ctx context.Context, albumID uint32) (*ent.DownloadRecord, error)) *MockStore_AlbumLiveRecord_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -1531,23 +1600,25 @@ func (_c *MockStore_BookSeriesFileRoots_Call) RunAndReturn(run func(ctx context.
 	return _c
 }
 
-// BookSlotHasLiveRecord provides a mock function for the type MockStore
-func (_mock *MockStore) BookSlotHasLiveRecord(ctx context.Context, bookID uint32, kind downloadrecord.BookKind) (bool, error) {
+// BookSlotLiveRecord provides a mock function for the type MockStore
+func (_mock *MockStore) BookSlotLiveRecord(ctx context.Context, bookID uint32, kind downloadrecord.BookKind) (*ent.DownloadRecord, error) {
 	ret := _mock.Called(ctx, bookID, kind)
 
 	if len(ret) == 0 {
-		panic("no return value specified for BookSlotHasLiveRecord")
+		panic("no return value specified for BookSlotLiveRecord")
 	}
 
-	var r0 bool
+	var r0 *ent.DownloadRecord
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32, downloadrecord.BookKind) (bool, error)); ok {
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32, downloadrecord.BookKind) (*ent.DownloadRecord, error)); ok {
 		return returnFunc(ctx, bookID, kind)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32, downloadrecord.BookKind) bool); ok {
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32, downloadrecord.BookKind) *ent.DownloadRecord); ok {
 		r0 = returnFunc(ctx, bookID, kind)
 	} else {
-		r0 = ret.Get(0).(bool)
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*ent.DownloadRecord)
+		}
 	}
 	if returnFunc, ok := ret.Get(1).(func(context.Context, uint32, downloadrecord.BookKind) error); ok {
 		r1 = returnFunc(ctx, bookID, kind)
@@ -1557,20 +1628,20 @@ func (_mock *MockStore) BookSlotHasLiveRecord(ctx context.Context, bookID uint32
 	return r0, r1
 }
 
-// MockStore_BookSlotHasLiveRecord_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'BookSlotHasLiveRecord'
-type MockStore_BookSlotHasLiveRecord_Call struct {
+// MockStore_BookSlotLiveRecord_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'BookSlotLiveRecord'
+type MockStore_BookSlotLiveRecord_Call struct {
 	*mock.Call
 }
 
-// BookSlotHasLiveRecord is a helper method to define mock.On call
+// BookSlotLiveRecord is a helper method to define mock.On call
 //   - ctx context.Context
 //   - bookID uint32
 //   - kind downloadrecord.BookKind
-func (_e *MockStore_Expecter) BookSlotHasLiveRecord(ctx any, bookID any, kind any) *MockStore_BookSlotHasLiveRecord_Call {
-	return &MockStore_BookSlotHasLiveRecord_Call{Call: _e.mock.On("BookSlotHasLiveRecord", ctx, bookID, kind)}
+func (_e *MockStore_Expecter) BookSlotLiveRecord(ctx any, bookID any, kind any) *MockStore_BookSlotLiveRecord_Call {
+	return &MockStore_BookSlotLiveRecord_Call{Call: _e.mock.On("BookSlotLiveRecord", ctx, bookID, kind)}
 }
 
-func (_c *MockStore_BookSlotHasLiveRecord_Call) Run(run func(ctx context.Context, bookID uint32, kind downloadrecord.BookKind)) *MockStore_BookSlotHasLiveRecord_Call {
+func (_c *MockStore_BookSlotLiveRecord_Call) Run(run func(ctx context.Context, bookID uint32, kind downloadrecord.BookKind)) *MockStore_BookSlotLiveRecord_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -1593,12 +1664,12 @@ func (_c *MockStore_BookSlotHasLiveRecord_Call) Run(run func(ctx context.Context
 	return _c
 }
 
-func (_c *MockStore_BookSlotHasLiveRecord_Call) Return(b bool, err error) *MockStore_BookSlotHasLiveRecord_Call {
-	_c.Call.Return(b, err)
+func (_c *MockStore_BookSlotLiveRecord_Call) Return(downloadRecord *ent.DownloadRecord, err error) *MockStore_BookSlotLiveRecord_Call {
+	_c.Call.Return(downloadRecord, err)
 	return _c
 }
 
-func (_c *MockStore_BookSlotHasLiveRecord_Call) RunAndReturn(run func(ctx context.Context, bookID uint32, kind downloadrecord.BookKind) (bool, error)) *MockStore_BookSlotHasLiveRecord_Call {
+func (_c *MockStore_BookSlotLiveRecord_Call) RunAndReturn(run func(ctx context.Context, bookID uint32, kind downloadrecord.BookKind) (*ent.DownloadRecord, error)) *MockStore_BookSlotLiveRecord_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -2463,6 +2534,82 @@ func (_c *MockStore_ClaimNextTranscodeJob_Call) RunAndReturn(run func(ctx contex
 	return _c
 }
 
+// ClearChange provides a mock function for the type MockStore
+func (_mock *MockStore) ClearChange(ctx context.Context, owner db.ChangeOwner, kinds ...metadatachange.Kind) error {
+	// metadatachange.Kind
+	_va := make([]any, len(kinds))
+	for _i := range kinds {
+		_va[_i] = kinds[_i]
+	}
+	var _ca []any
+	_ca = append(_ca, ctx, owner)
+	_ca = append(_ca, _va...)
+	ret := _mock.Called(_ca...)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ClearChange")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, db.ChangeOwner, ...metadatachange.Kind) error); ok {
+		r0 = returnFunc(ctx, owner, kinds...)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MockStore_ClearChange_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ClearChange'
+type MockStore_ClearChange_Call struct {
+	*mock.Call
+}
+
+// ClearChange is a helper method to define mock.On call
+//   - ctx context.Context
+//   - owner db.ChangeOwner
+//   - kinds ...metadatachange.Kind
+func (_e *MockStore_Expecter) ClearChange(ctx any, owner any, kinds ...any) *MockStore_ClearChange_Call {
+	return &MockStore_ClearChange_Call{Call: _e.mock.On("ClearChange",
+		append([]any{ctx, owner}, kinds...)...)}
+}
+
+func (_c *MockStore_ClearChange_Call) Run(run func(ctx context.Context, owner db.ChangeOwner, kinds ...metadatachange.Kind)) *MockStore_ClearChange_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 db.ChangeOwner
+		if args[1] != nil {
+			arg1 = args[1].(db.ChangeOwner)
+		}
+		var arg2 []metadatachange.Kind
+		variadicArgs := make([]metadatachange.Kind, len(args)-2)
+		for i, a := range args[2:] {
+			if a != nil {
+				variadicArgs[i] = a.(metadatachange.Kind)
+			}
+		}
+		arg2 = variadicArgs
+		run(
+			arg0,
+			arg1,
+			arg2...,
+		)
+	})
+	return _c
+}
+
+func (_c *MockStore_ClearChange_Call) Return(err error) *MockStore_ClearChange_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockStore_ClearChange_Call) RunAndReturn(run func(ctx context.Context, owner db.ChangeOwner, kinds ...metadatachange.Kind) error) *MockStore_ClearChange_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // ClearMediaFilesMissing provides a mock function for the type MockStore
 func (_mock *MockStore) ClearMediaFilesMissing(ctx context.Context, ids []uint32) error {
 	ret := _mock.Called(ctx, ids)
@@ -2900,6 +3047,66 @@ func (_c *MockStore_CountActiveImportScans_Call) Return(v uint32, err error) *Mo
 }
 
 func (_c *MockStore_CountActiveImportScans_Call) RunAndReturn(run func(ctx context.Context) (uint32, error)) *MockStore_CountActiveImportScans_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// CountChanges provides a mock function for the type MockStore
+func (_mock *MockStore) CountChanges(ctx context.Context) (db.ChangeCounts, error) {
+	ret := _mock.Called(ctx)
+
+	if len(ret) == 0 {
+		panic("no return value specified for CountChanges")
+	}
+
+	var r0 db.ChangeCounts
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context) (db.ChangeCounts, error)); ok {
+		return returnFunc(ctx)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context) db.ChangeCounts); ok {
+		r0 = returnFunc(ctx)
+	} else {
+		r0 = ret.Get(0).(db.ChangeCounts)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context) error); ok {
+		r1 = returnFunc(ctx)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockStore_CountChanges_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'CountChanges'
+type MockStore_CountChanges_Call struct {
+	*mock.Call
+}
+
+// CountChanges is a helper method to define mock.On call
+//   - ctx context.Context
+func (_e *MockStore_Expecter) CountChanges(ctx any) *MockStore_CountChanges_Call {
+	return &MockStore_CountChanges_Call{Call: _e.mock.On("CountChanges", ctx)}
+}
+
+func (_c *MockStore_CountChanges_Call) Run(run func(ctx context.Context)) *MockStore_CountChanges_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		run(
+			arg0,
+		)
+	})
+	return _c
+}
+
+func (_c *MockStore_CountChanges_Call) Return(changeCounts db.ChangeCounts, err error) *MockStore_CountChanges_Call {
+	_c.Call.Return(changeCounts, err)
+	return _c
+}
+
+func (_c *MockStore_CountChanges_Call) RunAndReturn(run func(ctx context.Context) (db.ChangeCounts, error)) *MockStore_CountChanges_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -5075,6 +5282,69 @@ func (_c *MockStore_DeleteAPIKeysByUser_Call) RunAndReturn(run func(ctx context.
 	return _c
 }
 
+// DeleteAlbumTracks provides a mock function for the type MockStore
+func (_mock *MockStore) DeleteAlbumTracks(ctx context.Context, albumID uint32, ids []uint32) error {
+	ret := _mock.Called(ctx, albumID, ids)
+
+	if len(ret) == 0 {
+		panic("no return value specified for DeleteAlbumTracks")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32, []uint32) error); ok {
+		r0 = returnFunc(ctx, albumID, ids)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MockStore_DeleteAlbumTracks_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'DeleteAlbumTracks'
+type MockStore_DeleteAlbumTracks_Call struct {
+	*mock.Call
+}
+
+// DeleteAlbumTracks is a helper method to define mock.On call
+//   - ctx context.Context
+//   - albumID uint32
+//   - ids []uint32
+func (_e *MockStore_Expecter) DeleteAlbumTracks(ctx any, albumID any, ids any) *MockStore_DeleteAlbumTracks_Call {
+	return &MockStore_DeleteAlbumTracks_Call{Call: _e.mock.On("DeleteAlbumTracks", ctx, albumID, ids)}
+}
+
+func (_c *MockStore_DeleteAlbumTracks_Call) Run(run func(ctx context.Context, albumID uint32, ids []uint32)) *MockStore_DeleteAlbumTracks_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 uint32
+		if args[1] != nil {
+			arg1 = args[1].(uint32)
+		}
+		var arg2 []uint32
+		if args[2] != nil {
+			arg2 = args[2].([]uint32)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockStore_DeleteAlbumTracks_Call) Return(err error) *MockStore_DeleteAlbumTracks_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockStore_DeleteAlbumTracks_Call) RunAndReturn(run func(ctx context.Context, albumID uint32, ids []uint32) error) *MockStore_DeleteAlbumTracks_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // DeleteAllCompletedDownloadRecords provides a mock function for the type MockStore
 func (_mock *MockStore) DeleteAllCompletedDownloadRecords(ctx context.Context, keepHashes []string) (int, error) {
 	ret := _mock.Called(ctx, keepHashes)
@@ -5330,6 +5600,63 @@ func (_c *MockStore_DeleteBooks_Call) Return(err error) *MockStore_DeleteBooks_C
 }
 
 func (_c *MockStore_DeleteBooks_Call) RunAndReturn(run func(ctx context.Context, ids []uint32) error) *MockStore_DeleteBooks_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// DeleteChange provides a mock function for the type MockStore
+func (_mock *MockStore) DeleteChange(ctx context.Context, id uint32) error {
+	ret := _mock.Called(ctx, id)
+
+	if len(ret) == 0 {
+		panic("no return value specified for DeleteChange")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32) error); ok {
+		r0 = returnFunc(ctx, id)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MockStore_DeleteChange_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'DeleteChange'
+type MockStore_DeleteChange_Call struct {
+	*mock.Call
+}
+
+// DeleteChange is a helper method to define mock.On call
+//   - ctx context.Context
+//   - id uint32
+func (_e *MockStore_Expecter) DeleteChange(ctx any, id any) *MockStore_DeleteChange_Call {
+	return &MockStore_DeleteChange_Call{Call: _e.mock.On("DeleteChange", ctx, id)}
+}
+
+func (_c *MockStore_DeleteChange_Call) Run(run func(ctx context.Context, id uint32)) *MockStore_DeleteChange_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 uint32
+		if args[1] != nil {
+			arg1 = args[1].(uint32)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockStore_DeleteChange_Call) Return(err error) *MockStore_DeleteChange_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockStore_DeleteChange_Call) RunAndReturn(run func(ctx context.Context, id uint32) error) *MockStore_DeleteChange_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -6460,6 +6787,75 @@ func (_c *MockStore_DeleteTorrentSessionByHash_Call) Return(err error) *MockStor
 }
 
 func (_c *MockStore_DeleteTorrentSessionByHash_Call) RunAndReturn(run func(ctx context.Context, infoHash string) error) *MockStore_DeleteTorrentSessionByHash_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// DeleteUnlistedEpisodes provides a mock function for the type MockStore
+func (_mock *MockStore) DeleteUnlistedEpisodes(ctx context.Context, showID uint32, episodeIDs []uint32, seasons []uint16) error {
+	ret := _mock.Called(ctx, showID, episodeIDs, seasons)
+
+	if len(ret) == 0 {
+		panic("no return value specified for DeleteUnlistedEpisodes")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32, []uint32, []uint16) error); ok {
+		r0 = returnFunc(ctx, showID, episodeIDs, seasons)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MockStore_DeleteUnlistedEpisodes_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'DeleteUnlistedEpisodes'
+type MockStore_DeleteUnlistedEpisodes_Call struct {
+	*mock.Call
+}
+
+// DeleteUnlistedEpisodes is a helper method to define mock.On call
+//   - ctx context.Context
+//   - showID uint32
+//   - episodeIDs []uint32
+//   - seasons []uint16
+func (_e *MockStore_Expecter) DeleteUnlistedEpisodes(ctx any, showID any, episodeIDs any, seasons any) *MockStore_DeleteUnlistedEpisodes_Call {
+	return &MockStore_DeleteUnlistedEpisodes_Call{Call: _e.mock.On("DeleteUnlistedEpisodes", ctx, showID, episodeIDs, seasons)}
+}
+
+func (_c *MockStore_DeleteUnlistedEpisodes_Call) Run(run func(ctx context.Context, showID uint32, episodeIDs []uint32, seasons []uint16)) *MockStore_DeleteUnlistedEpisodes_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 uint32
+		if args[1] != nil {
+			arg1 = args[1].(uint32)
+		}
+		var arg2 []uint32
+		if args[2] != nil {
+			arg2 = args[2].([]uint32)
+		}
+		var arg3 []uint16
+		if args[3] != nil {
+			arg3 = args[3].([]uint16)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *MockStore_DeleteUnlistedEpisodes_Call) Return(err error) *MockStore_DeleteUnlistedEpisodes_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockStore_DeleteUnlistedEpisodes_Call) RunAndReturn(run func(ctx context.Context, showID uint32, episodeIDs []uint32, seasons []uint16) error) *MockStore_DeleteUnlistedEpisodes_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -8257,6 +8653,74 @@ func (_c *MockStore_FindBooksByHardcoverIDs_Call) Return(uint32ToBook map[uint32
 }
 
 func (_c *MockStore_FindBooksByHardcoverIDs_Call) RunAndReturn(run func(ctx context.Context, ids []uint32) (map[uint32]*ent.Book, error)) *MockStore_FindBooksByHardcoverIDs_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// FindChange provides a mock function for the type MockStore
+func (_mock *MockStore) FindChange(ctx context.Context, id uint32) (*ent.MetadataChange, error) {
+	ret := _mock.Called(ctx, id)
+
+	if len(ret) == 0 {
+		panic("no return value specified for FindChange")
+	}
+
+	var r0 *ent.MetadataChange
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32) (*ent.MetadataChange, error)); ok {
+		return returnFunc(ctx, id)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32) *ent.MetadataChange); ok {
+		r0 = returnFunc(ctx, id)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*ent.MetadataChange)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, uint32) error); ok {
+		r1 = returnFunc(ctx, id)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockStore_FindChange_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'FindChange'
+type MockStore_FindChange_Call struct {
+	*mock.Call
+}
+
+// FindChange is a helper method to define mock.On call
+//   - ctx context.Context
+//   - id uint32
+func (_e *MockStore_Expecter) FindChange(ctx any, id any) *MockStore_FindChange_Call {
+	return &MockStore_FindChange_Call{Call: _e.mock.On("FindChange", ctx, id)}
+}
+
+func (_c *MockStore_FindChange_Call) Run(run func(ctx context.Context, id uint32)) *MockStore_FindChange_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 uint32
+		if args[1] != nil {
+			arg1 = args[1].(uint32)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockStore_FindChange_Call) Return(metadataChange *ent.MetadataChange, err error) *MockStore_FindChange_Call {
+	_c.Call.Return(metadataChange, err)
+	return _c
+}
+
+func (_c *MockStore_FindChange_Call) RunAndReturn(run func(ctx context.Context, id uint32) (*ent.MetadataChange, error)) *MockStore_FindChange_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -11809,6 +12273,63 @@ func (_c *MockStore_IsAlbumMonitoredByMBID_Call) RunAndReturn(run func(ctx conte
 	return _c
 }
 
+// KeepChange provides a mock function for the type MockStore
+func (_mock *MockStore) KeepChange(ctx context.Context, id uint32) error {
+	ret := _mock.Called(ctx, id)
+
+	if len(ret) == 0 {
+		panic("no return value specified for KeepChange")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32) error); ok {
+		r0 = returnFunc(ctx, id)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MockStore_KeepChange_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'KeepChange'
+type MockStore_KeepChange_Call struct {
+	*mock.Call
+}
+
+// KeepChange is a helper method to define mock.On call
+//   - ctx context.Context
+//   - id uint32
+func (_e *MockStore_Expecter) KeepChange(ctx any, id any) *MockStore_KeepChange_Call {
+	return &MockStore_KeepChange_Call{Call: _e.mock.On("KeepChange", ctx, id)}
+}
+
+func (_c *MockStore_KeepChange_Call) Run(run func(ctx context.Context, id uint32)) *MockStore_KeepChange_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 uint32
+		if args[1] != nil {
+			arg1 = args[1].(uint32)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockStore_KeepChange_Call) Return(err error) *MockStore_KeepChange_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockStore_KeepChange_Call) RunAndReturn(run func(ctx context.Context, id uint32) error) *MockStore_KeepChange_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // KeepTorrentDataRemoval provides a mock function for the type MockStore
 func (_mock *MockStore) KeepTorrentDataRemoval(ctx context.Context, p db.TorrentDataRemovalParams) error {
 	ret := _mock.Called(ctx, p)
@@ -12956,6 +13477,92 @@ func (_c *MockStore_ListArtistsStaleSince_Call) Return(artists []*ent.Artist, er
 }
 
 func (_c *MockStore_ListArtistsStaleSince_Call) RunAndReturn(run func(ctx context.Context, cutoff time.Time) ([]*ent.Artist, error)) *MockStore_ListArtistsStaleSince_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// ListChanges provides a mock function for the type MockStore
+func (_mock *MockStore) ListChanges(ctx context.Context, f db.ChangeFilter, limit uint32, offset uint32) ([]*ent.MetadataChange, uint32, error) {
+	ret := _mock.Called(ctx, f, limit, offset)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListChanges")
+	}
+
+	var r0 []*ent.MetadataChange
+	var r1 uint32
+	var r2 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, db.ChangeFilter, uint32, uint32) ([]*ent.MetadataChange, uint32, error)); ok {
+		return returnFunc(ctx, f, limit, offset)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, db.ChangeFilter, uint32, uint32) []*ent.MetadataChange); ok {
+		r0 = returnFunc(ctx, f, limit, offset)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]*ent.MetadataChange)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, db.ChangeFilter, uint32, uint32) uint32); ok {
+		r1 = returnFunc(ctx, f, limit, offset)
+	} else {
+		r1 = ret.Get(1).(uint32)
+	}
+	if returnFunc, ok := ret.Get(2).(func(context.Context, db.ChangeFilter, uint32, uint32) error); ok {
+		r2 = returnFunc(ctx, f, limit, offset)
+	} else {
+		r2 = ret.Error(2)
+	}
+	return r0, r1, r2
+}
+
+// MockStore_ListChanges_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListChanges'
+type MockStore_ListChanges_Call struct {
+	*mock.Call
+}
+
+// ListChanges is a helper method to define mock.On call
+//   - ctx context.Context
+//   - f db.ChangeFilter
+//   - limit uint32
+//   - offset uint32
+func (_e *MockStore_Expecter) ListChanges(ctx any, f any, limit any, offset any) *MockStore_ListChanges_Call {
+	return &MockStore_ListChanges_Call{Call: _e.mock.On("ListChanges", ctx, f, limit, offset)}
+}
+
+func (_c *MockStore_ListChanges_Call) Run(run func(ctx context.Context, f db.ChangeFilter, limit uint32, offset uint32)) *MockStore_ListChanges_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 db.ChangeFilter
+		if args[1] != nil {
+			arg1 = args[1].(db.ChangeFilter)
+		}
+		var arg2 uint32
+		if args[2] != nil {
+			arg2 = args[2].(uint32)
+		}
+		var arg3 uint32
+		if args[3] != nil {
+			arg3 = args[3].(uint32)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *MockStore_ListChanges_Call) Return(metadataChanges []*ent.MetadataChange, v uint32, err error) *MockStore_ListChanges_Call {
+	_c.Call.Return(metadataChanges, v, err)
+	return _c
+}
+
+func (_c *MockStore_ListChanges_Call) RunAndReturn(run func(ctx context.Context, f db.ChangeFilter, limit uint32, offset uint32) ([]*ent.MetadataChange, uint32, error)) *MockStore_ListChanges_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -19816,27 +20423,27 @@ func (_c *MockStore_RecentArrivals_Call) RunAndReturn(run func(ctx context.Conte
 }
 
 // ReconcileEpisodes provides a mock function for the type MockStore
-func (_mock *MockStore) ReconcileEpisodes(ctx context.Context, showID uint32, seasons []db.SeasonSeed) ([]string, error) {
-	ret := _mock.Called(ctx, showID, seasons)
+func (_mock *MockStore) ReconcileEpisodes(ctx context.Context, showID uint32, seasons []db.SeasonSeed, keepHeld bool) ([]db.UnlistedEpisode, error) {
+	ret := _mock.Called(ctx, showID, seasons, keepHeld)
 
 	if len(ret) == 0 {
 		panic("no return value specified for ReconcileEpisodes")
 	}
 
-	var r0 []string
+	var r0 []db.UnlistedEpisode
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32, []db.SeasonSeed) ([]string, error)); ok {
-		return returnFunc(ctx, showID, seasons)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32, []db.SeasonSeed, bool) ([]db.UnlistedEpisode, error)); ok {
+		return returnFunc(ctx, showID, seasons, keepHeld)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32, []db.SeasonSeed) []string); ok {
-		r0 = returnFunc(ctx, showID, seasons)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32, []db.SeasonSeed, bool) []db.UnlistedEpisode); ok {
+		r0 = returnFunc(ctx, showID, seasons, keepHeld)
 	} else {
 		if ret.Get(0) != nil {
-			r0 = ret.Get(0).([]string)
+			r0 = ret.Get(0).([]db.UnlistedEpisode)
 		}
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, uint32, []db.SeasonSeed) error); ok {
-		r1 = returnFunc(ctx, showID, seasons)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, uint32, []db.SeasonSeed, bool) error); ok {
+		r1 = returnFunc(ctx, showID, seasons, keepHeld)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -19852,11 +20459,12 @@ type MockStore_ReconcileEpisodes_Call struct {
 //   - ctx context.Context
 //   - showID uint32
 //   - seasons []db.SeasonSeed
-func (_e *MockStore_Expecter) ReconcileEpisodes(ctx any, showID any, seasons any) *MockStore_ReconcileEpisodes_Call {
-	return &MockStore_ReconcileEpisodes_Call{Call: _e.mock.On("ReconcileEpisodes", ctx, showID, seasons)}
+//   - keepHeld bool
+func (_e *MockStore_Expecter) ReconcileEpisodes(ctx any, showID any, seasons any, keepHeld any) *MockStore_ReconcileEpisodes_Call {
+	return &MockStore_ReconcileEpisodes_Call{Call: _e.mock.On("ReconcileEpisodes", ctx, showID, seasons, keepHeld)}
 }
 
-func (_c *MockStore_ReconcileEpisodes_Call) Run(run func(ctx context.Context, showID uint32, seasons []db.SeasonSeed)) *MockStore_ReconcileEpisodes_Call {
+func (_c *MockStore_ReconcileEpisodes_Call) Run(run func(ctx context.Context, showID uint32, seasons []db.SeasonSeed, keepHeld bool)) *MockStore_ReconcileEpisodes_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -19870,21 +20478,26 @@ func (_c *MockStore_ReconcileEpisodes_Call) Run(run func(ctx context.Context, sh
 		if args[2] != nil {
 			arg2 = args[2].([]db.SeasonSeed)
 		}
+		var arg3 bool
+		if args[3] != nil {
+			arg3 = args[3].(bool)
+		}
 		run(
 			arg0,
 			arg1,
 			arg2,
+			arg3,
 		)
 	})
 	return _c
 }
 
-func (_c *MockStore_ReconcileEpisodes_Call) Return(strings []string, err error) *MockStore_ReconcileEpisodes_Call {
-	_c.Call.Return(strings, err)
+func (_c *MockStore_ReconcileEpisodes_Call) Return(unlistedEpisodes []db.UnlistedEpisode, err error) *MockStore_ReconcileEpisodes_Call {
+	_c.Call.Return(unlistedEpisodes, err)
 	return _c
 }
 
-func (_c *MockStore_ReconcileEpisodes_Call) RunAndReturn(run func(ctx context.Context, showID uint32, seasons []db.SeasonSeed) ([]string, error)) *MockStore_ReconcileEpisodes_Call {
+func (_c *MockStore_ReconcileEpisodes_Call) RunAndReturn(run func(ctx context.Context, showID uint32, seasons []db.SeasonSeed, keepHeld bool) ([]db.UnlistedEpisode, error)) *MockStore_ReconcileEpisodes_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -20244,7 +20857,7 @@ func (_c *MockStore_RecordMediaFileTagFailure_Call) RunAndReturn(run func(ctx co
 }
 
 // RefreshArtist provides a mock function for the type MockStore
-func (_mock *MockStore) RefreshArtist(ctx context.Context, id uint32, p db.RefreshArtistParams) ([]uint32, []uint32, error) {
+func (_mock *MockStore) RefreshArtist(ctx context.Context, id uint32, p db.RefreshArtistParams) ([]uint32, error) {
 	ret := _mock.Called(ctx, id, p)
 
 	if len(ret) == 0 {
@@ -20252,9 +20865,8 @@ func (_mock *MockStore) RefreshArtist(ctx context.Context, id uint32, p db.Refre
 	}
 
 	var r0 []uint32
-	var r1 []uint32
-	var r2 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32, db.RefreshArtistParams) ([]uint32, []uint32, error)); ok {
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32, db.RefreshArtistParams) ([]uint32, error)); ok {
 		return returnFunc(ctx, id, p)
 	}
 	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32, db.RefreshArtistParams) []uint32); ok {
@@ -20264,19 +20876,12 @@ func (_mock *MockStore) RefreshArtist(ctx context.Context, id uint32, p db.Refre
 			r0 = ret.Get(0).([]uint32)
 		}
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, uint32, db.RefreshArtistParams) []uint32); ok {
+	if returnFunc, ok := ret.Get(1).(func(context.Context, uint32, db.RefreshArtistParams) error); ok {
 		r1 = returnFunc(ctx, id, p)
 	} else {
-		if ret.Get(1) != nil {
-			r1 = ret.Get(1).([]uint32)
-		}
+		r1 = ret.Error(1)
 	}
-	if returnFunc, ok := ret.Get(2).(func(context.Context, uint32, db.RefreshArtistParams) error); ok {
-		r2 = returnFunc(ctx, id, p)
-	} else {
-		r2 = ret.Error(2)
-	}
-	return r0, r1, r2
+	return r0, r1
 }
 
 // MockStore_RefreshArtist_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'RefreshArtist'
@@ -20315,12 +20920,12 @@ func (_c *MockStore_RefreshArtist_Call) Run(run func(ctx context.Context, id uin
 	return _c
 }
 
-func (_c *MockStore_RefreshArtist_Call) Return(uint32s []uint32, uint32s1 []uint32, err error) *MockStore_RefreshArtist_Call {
-	_c.Call.Return(uint32s, uint32s1, err)
+func (_c *MockStore_RefreshArtist_Call) Return(uint32s []uint32, err error) *MockStore_RefreshArtist_Call {
+	_c.Call.Return(uint32s, err)
 	return _c
 }
 
-func (_c *MockStore_RefreshArtist_Call) RunAndReturn(run func(ctx context.Context, id uint32, p db.RefreshArtistParams) ([]uint32, []uint32, error)) *MockStore_RefreshArtist_Call {
+func (_c *MockStore_RefreshArtist_Call) RunAndReturn(run func(ctx context.Context, id uint32, p db.RefreshArtistParams) ([]uint32, error)) *MockStore_RefreshArtist_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -20982,6 +21587,225 @@ func (_c *MockStore_ReplaceMediaFile_Call) Return(mediaFile *ent.MediaFile, err 
 }
 
 func (_c *MockStore_ReplaceMediaFile_Call) RunAndReturn(run func(ctx context.Context, oldIDs []uint32, p db.CreateMediaFileParams) (*ent.MediaFile, error)) *MockStore_ReplaceMediaFile_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// RepointAlbum provides a mock function for the type MockStore
+func (_mock *MockStore) RepointAlbum(ctx context.Context, id uint32, mbid string) (uint32, error) {
+	ret := _mock.Called(ctx, id, mbid)
+
+	if len(ret) == 0 {
+		panic("no return value specified for RepointAlbum")
+	}
+
+	var r0 uint32
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32, string) (uint32, error)); ok {
+		return returnFunc(ctx, id, mbid)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32, string) uint32); ok {
+		r0 = returnFunc(ctx, id, mbid)
+	} else {
+		r0 = ret.Get(0).(uint32)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, uint32, string) error); ok {
+		r1 = returnFunc(ctx, id, mbid)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockStore_RepointAlbum_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'RepointAlbum'
+type MockStore_RepointAlbum_Call struct {
+	*mock.Call
+}
+
+// RepointAlbum is a helper method to define mock.On call
+//   - ctx context.Context
+//   - id uint32
+//   - mbid string
+func (_e *MockStore_Expecter) RepointAlbum(ctx any, id any, mbid any) *MockStore_RepointAlbum_Call {
+	return &MockStore_RepointAlbum_Call{Call: _e.mock.On("RepointAlbum", ctx, id, mbid)}
+}
+
+func (_c *MockStore_RepointAlbum_Call) Run(run func(ctx context.Context, id uint32, mbid string)) *MockStore_RepointAlbum_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 uint32
+		if args[1] != nil {
+			arg1 = args[1].(uint32)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockStore_RepointAlbum_Call) Return(v uint32, err error) *MockStore_RepointAlbum_Call {
+	_c.Call.Return(v, err)
+	return _c
+}
+
+func (_c *MockStore_RepointAlbum_Call) RunAndReturn(run func(ctx context.Context, id uint32, mbid string) (uint32, error)) *MockStore_RepointAlbum_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// RepointArtist provides a mock function for the type MockStore
+func (_mock *MockStore) RepointArtist(ctx context.Context, id uint32, mbid string) (uint32, error) {
+	ret := _mock.Called(ctx, id, mbid)
+
+	if len(ret) == 0 {
+		panic("no return value specified for RepointArtist")
+	}
+
+	var r0 uint32
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32, string) (uint32, error)); ok {
+		return returnFunc(ctx, id, mbid)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32, string) uint32); ok {
+		r0 = returnFunc(ctx, id, mbid)
+	} else {
+		r0 = ret.Get(0).(uint32)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, uint32, string) error); ok {
+		r1 = returnFunc(ctx, id, mbid)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockStore_RepointArtist_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'RepointArtist'
+type MockStore_RepointArtist_Call struct {
+	*mock.Call
+}
+
+// RepointArtist is a helper method to define mock.On call
+//   - ctx context.Context
+//   - id uint32
+//   - mbid string
+func (_e *MockStore_Expecter) RepointArtist(ctx any, id any, mbid any) *MockStore_RepointArtist_Call {
+	return &MockStore_RepointArtist_Call{Call: _e.mock.On("RepointArtist", ctx, id, mbid)}
+}
+
+func (_c *MockStore_RepointArtist_Call) Run(run func(ctx context.Context, id uint32, mbid string)) *MockStore_RepointArtist_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 uint32
+		if args[1] != nil {
+			arg1 = args[1].(uint32)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockStore_RepointArtist_Call) Return(v uint32, err error) *MockStore_RepointArtist_Call {
+	_c.Call.Return(v, err)
+	return _c
+}
+
+func (_c *MockStore_RepointArtist_Call) RunAndReturn(run func(ctx context.Context, id uint32, mbid string) (uint32, error)) *MockStore_RepointArtist_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// ReportChange provides a mock function for the type MockStore
+func (_mock *MockStore) ReportChange(ctx context.Context, owner db.ChangeOwner, kind metadatachange.Kind, fingerprint string, payload map[string]any) error {
+	ret := _mock.Called(ctx, owner, kind, fingerprint, payload)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ReportChange")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, db.ChangeOwner, metadatachange.Kind, string, map[string]any) error); ok {
+		r0 = returnFunc(ctx, owner, kind, fingerprint, payload)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MockStore_ReportChange_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ReportChange'
+type MockStore_ReportChange_Call struct {
+	*mock.Call
+}
+
+// ReportChange is a helper method to define mock.On call
+//   - ctx context.Context
+//   - owner db.ChangeOwner
+//   - kind metadatachange.Kind
+//   - fingerprint string
+//   - payload map[string]any
+func (_e *MockStore_Expecter) ReportChange(ctx any, owner any, kind any, fingerprint any, payload any) *MockStore_ReportChange_Call {
+	return &MockStore_ReportChange_Call{Call: _e.mock.On("ReportChange", ctx, owner, kind, fingerprint, payload)}
+}
+
+func (_c *MockStore_ReportChange_Call) Run(run func(ctx context.Context, owner db.ChangeOwner, kind metadatachange.Kind, fingerprint string, payload map[string]any)) *MockStore_ReportChange_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 db.ChangeOwner
+		if args[1] != nil {
+			arg1 = args[1].(db.ChangeOwner)
+		}
+		var arg2 metadatachange.Kind
+		if args[2] != nil {
+			arg2 = args[2].(metadatachange.Kind)
+		}
+		var arg3 string
+		if args[3] != nil {
+			arg3 = args[3].(string)
+		}
+		var arg4 map[string]any
+		if args[4] != nil {
+			arg4 = args[4].(map[string]any)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+			arg4,
+		)
+	})
+	return _c
+}
+
+func (_c *MockStore_ReportChange_Call) Return(err error) *MockStore_ReportChange_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockStore_ReportChange_Call) RunAndReturn(run func(ctx context.Context, owner db.ChangeOwner, kind metadatachange.Kind, fingerprint string, payload map[string]any) error) *MockStore_ReportChange_Call {
 	_c.Call.Return(run)
 	return _c
 }

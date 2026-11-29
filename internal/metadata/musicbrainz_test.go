@@ -770,6 +770,9 @@ var _ = Describe("MusicBrainz provider", Label("unit", "metadata"), func() {
 				Expect(err).NotTo(HaveOccurred())
 				Expect(release).To(Equal("/ws/2/release/rel-2"))
 				Expect(rg.ReleaseMBID).To(Equal("rel-2"))
+				Expect(rg.EditionListed).To(BeTrue())
+				Expect(rg.Canonical).To(Equal("rel-1"))
+				Expect(rg.Editions).To(ContainElement(HaveField("MBID", "rel-1")))
 			})
 
 			It(
@@ -781,8 +784,26 @@ var _ = Describe("MusicBrainz provider", Label("unit", "metadata"), func() {
 					Expect(err).NotTo(HaveOccurred())
 					Expect(release).To(Equal("/ws/2/release/rel-1"))
 					Expect(rg.ReleaseMBID).To(Equal("rel-1"))
+					Expect(rg.EditionListed).To(BeFalse())
 				},
 			)
+		})
+
+		Describe("ResolveRelease", func() {
+			It("answers the id a merged release now has", func() {
+				serve(func(string) *http.Response {
+					return jsonResponse(200, `{"id":"rel-new"}`)
+				})
+				id, err := mb.ResolveRelease(ctx, "rel-1")
+				Expect(err).NotTo(HaveOccurred())
+				Expect(id).To(Equal("rel-new"))
+			})
+
+			It("reports a deleted release as not found", func() {
+				serve(func(string) *http.Response { return jsonResponse(404, `{}`) })
+				_, err := mb.ResolveRelease(ctx, "rel-1")
+				Expect(err).To(MatchError(ErrNotFound))
+			})
 		})
 
 		It("picks the earliest official release and flattens its media", func() {
@@ -813,6 +834,23 @@ var _ = Describe("MusicBrainz provider", Label("unit", "metadata"), func() {
 			Expect(err).NotTo(HaveOccurred())
 			Expect(rg.Tracks).To(HaveLen(1))
 			Expect(rg.Tracks[0].Title).To(Equal("Regret"))
+		})
+
+		It("takes the track's length, else its recording's", func() {
+			serve(func(string) *http.Response {
+				return jsonResponse(200, `{"id":"rel-1","status":"Official","media":[
+					{"position":1,"format":"CD","tracks":[
+						{"position":1,"title":"Mack the Knife","length":259000,
+							"recording":{"id":"rec-1","length":206000}},
+						{"position":2,"title":"Hello, Dolly!","recording":{"id":"rec-2","length":147000}},
+						{"position":3,"title":"Untimed","recording":{"id":"rec-3"}}]}]}`)
+			})
+			rg, err := mb.GetReleaseGroup(ctx, "rg-1")
+			Expect(err).NotTo(HaveOccurred())
+			Expect(rg.Tracks).To(HaveLen(3))
+			Expect(rg.Tracks[0].Duration).To(Equal(uint32(259)))
+			Expect(rg.Tracks[1].Duration).To(Equal(uint32(147)))
+			Expect(rg.Tracks[2].Duration).To(BeZero())
 		})
 
 		It("keeps a video-only release's tracks", func() {

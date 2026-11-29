@@ -3,7 +3,7 @@
 	import { Film, Search } from "@lucide/svelte";
 	import MonitorToggle from "./MonitorToggle.svelte";
 	import { twMerge } from "tailwind-merge";
-	import { posterUrl } from "@lib/posters";
+	import { moviePosterUrl } from "@lib/posters";
 	import Poster from "./Poster.svelte";
 	import StatusPill from "./StatusPill.svelte";
 	import ProgressBar from "./ProgressBar.svelte";
@@ -11,6 +11,8 @@
 	import type { StatusKind } from "./StatusPill.svelte";
 	import { m as i18n } from "@lib/paraglide/messages.js";
 	import { formatDate } from "@lib/dates";
+	import type { CoverMark } from "@lib/metadata-changes";
+	import ChangeMark from "@components/changes/ChangeMark.svelte";
 
 	type PosterMovie = {
 		id: number;
@@ -42,6 +44,7 @@
 		onSelect,
 		onLongPress,
 		kebab,
+		mark,
 	}: {
 		movie: PosterMovie;
 		size?: "sm" | "md" | "lg";
@@ -66,10 +69,12 @@
 		// selection mode and takes this card with it.
 		onLongPress?: () => void;
 		kebab?: Snippet;
+		// A provider change waits on this title (lib/metadata-changes).
+		mark?: CoverMark;
 	} = $props();
 
 	let cardHref = $derived(href ?? `/movies/${movie.id}`);
-	let cardPoster = $derived(posterSrc ?? posterUrl(movie));
+	let cardPoster = $derived(posterSrc ?? moviePosterUrl(movie));
 	// The same medium date the heroes print — the caption shares its line with the
 	// rating, which is why it truncates rather than wrapping.
 	let releasedText = $derived(formatDate(movie.releaseDate));
@@ -179,6 +184,7 @@
 			alt={i18n.common_poster_alt({ title: movie.title })}
 			class="relative h-full w-full object-cover"
 		/>
+		<ChangeMark {mark} class="top-12" />
 
 		<div
 			class="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/95 via-black/70 to-transparent px-3 pt-12 pb-2.5"
