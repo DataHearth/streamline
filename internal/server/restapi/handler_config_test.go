@@ -214,6 +214,79 @@ var _ = Describe("Handler: Config API", Label("unit", "server", "config"), func(
 			),
 		)
 
+		It(
+			"round-trips music_editions, upper-casing the countries and dropping repeats",
+			func() {
+				Expect(config.Get().Library.MusicEditions.Formats).To(BeEmpty())
+				body := strings.NewReader(
+					`{"music_editions":{"formats":["digital","cd","digital"],` +
+						`"countries":["xw"," XE ","XW"]}}`,
+				)
+				resp := app.do(
+					jsonReq(app, http.MethodPatch, "/api/v1/config/library", body),
+				)
+				defer resp.Body.Close()
+				Expect(resp.StatusCode).To(Equal(http.StatusOK))
+				var got LibraryConfigView
+				Expect(json.NewDecoder(resp.Body).Decode(&got)).To(Succeed())
+				Expect(*got.MusicEditions.Formats).
+					To(Equal([]MusicEditionFormat{"digital", "cd"}))
+				Expect(*got.MusicEditions.Countries).To(Equal([]string{"XW", "XE"}))
+				want := config.MusicEditionsConfig{
+					Formats:   []string{"digital", "cd"},
+					Countries: []string{"XW", "XE"},
+				}
+				Expect(config.Get().Library.MusicEditions).To(Equal(want))
+				// The suite stubs the call; what it was told is on the mock.
+				var told []any
+				for _, c := range app.music.Calls {
+					if c.Method == "EditionSettingsChanged" {
+						told = c.Arguments
+					}
+				}
+				Expect(told).To(HaveLen(3))
+				Expect(told[1].(config.MusicEditionsConfig).Formats).To(BeEmpty())
+				Expect(told[2]).To(Equal(want))
+
+				// One list patched leaves the other alone.
+				resp2 := app.do(jsonReq(
+					app, http.MethodPatch, "/api/v1/config/library",
+					strings.NewReader(`{"music_editions":{"countries":[]}}`),
+				))
+				defer resp2.Body.Close()
+				Expect(resp2.StatusCode).To(Equal(http.StatusOK))
+				Expect(config.Get().Library.MusicEditions.Formats).
+					To(Equal([]string{"digital", "cd"}))
+				Expect(config.Get().Library.MusicEditions.Countries).To(BeEmpty())
+			},
+		)
+
+		DescribeTable(
+			"refuses a bad music_editions value with 422, changing nothing",
+			func(body string) {
+				before := config.Get().Library.MusicEditions
+				resp := app.do(
+					jsonReq(app, http.MethodPatch, "/api/v1/config/library",
+						strings.NewReader(body)),
+				)
+				defer resp.Body.Close()
+				Expect(resp.StatusCode).To(Equal(http.StatusUnprocessableEntity))
+				Expect(config.Get().Library.MusicEditions).To(Equal(before))
+			},
+			Entry(
+				"an unknown format",
+				`{"music_editions":{"formats":["laserdisc"]}}`,
+			),
+			Entry(
+				"a country of three letters",
+				`{"music_editions":{"countries":["FRA"]}}`,
+			),
+			Entry(
+				"a country that is not letters",
+				`{"music_editions":{"countries":["X1"]}}`,
+			),
+		)
+
 		It("accepts an empty music_monitored_types", func() {
 			body := strings.NewReader(`{"music_monitored_types":[]}`)
 			resp := app.do(

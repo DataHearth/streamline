@@ -152,6 +152,10 @@ type Manager interface {
 
 	RetagLibrary(ctx context.Context) (int, error)
 	TagSettingsChanged(ctx context.Context, before, after config.MusicTagsConfig)
+	EditionSettingsChanged(
+		ctx context.Context,
+		before, after config.MusicEditionsConfig,
+	)
 	AlbumTags(ctx context.Context, albumID uint32) (*AlbumTagsView, error)
 	ApplyAlbumTags(ctx context.Context, albumID uint32) (int, error)
 	SetAlbumTagSettings(

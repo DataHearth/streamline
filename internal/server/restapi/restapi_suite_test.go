@@ -157,9 +157,13 @@ func newAPIKeyApp() *apiKeyApp {
 	}
 
 	// Every library PATCH tells the music service what changed in
-	// music_tags; the specs that care assert it themselves.
+	// music_tags and music_editions; the specs that care assert it
+	// themselves.
 	a.music.EXPECT().
 		TagSettingsChanged(mock.Anything, mock.Anything, mock.Anything).
+		Maybe()
+	a.music.EXPECT().
+		EditionSettingsChanged(mock.Anything, mock.Anything, mock.Anything).
 		Maybe()
 
 	rsrv := New(Deps{

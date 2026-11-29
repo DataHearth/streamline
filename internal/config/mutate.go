@@ -66,6 +66,9 @@ type LibraryPatch struct {
 	AllowedDownloadRoots       *[]string
 	// MusicTags is optional-partial like Probe.
 	MusicTags *MusicTagsPatch
+	// MusicEditions is optional-partial like Probe; each list it carries
+	// replaces the stored one whole.
+	MusicEditions *MusicEditionsPatch
 	// Probe is itself optional-partial: a nil Probe leaves the whole section
 	// untouched, and a non-nil Probe with only one field set leaves the
 	// other alone.
@@ -349,6 +352,22 @@ func (p *MusicTagsPatch) apply(c *MusicTagsConfig) {
 	}
 }
 
+// MusicEditionsPatch carries optional field updates to library.music_editions.
+// Nil fields are left untouched.
+type MusicEditionsPatch struct {
+	Formats   *[]string
+	Countries *[]string
+}
+
+func (p *MusicEditionsPatch) apply(c *MusicEditionsConfig) {
+	if p.Formats != nil {
+		c.Formats = *p.Formats
+	}
+	if p.Countries != nil {
+		c.Countries = *p.Countries
+	}
+}
+
 // UpdateLibrary merges the patch into the library section and persists it.
 // Returns the resulting LibraryConfig so callers can echo the new state back.
 func UpdateLibrary(ctx context.Context, patch LibraryPatch) (LibraryConfig, error) {
@@ -437,6 +456,9 @@ func UpdateLibrary(ctx context.Context, patch LibraryPatch) (LibraryConfig, erro
 		}
 		if patch.MusicTags != nil {
 			patch.MusicTags.apply(&c.Library.MusicTags)
+		}
+		if patch.MusicEditions != nil {
+			patch.MusicEditions.apply(&c.Library.MusicEditions)
 		}
 		if patch.Probe != nil {
 			if patch.Probe.AlwaysAsk != nil {

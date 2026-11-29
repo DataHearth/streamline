@@ -136,6 +136,7 @@ func (s *Server) UpdateConfigLibrary(
 	}
 	musicTypes, errTypes := musicMonitoredTypes(req.Body.MusicMonitoredTypes)
 	musicTags, errTags := musicTagsPatch(req.Body.MusicTags)
+	musicEditions, errEditions := musicEditionsPatch(req.Body.MusicEditions)
 	if err := errors.Join(
 		errGrab,
 		errAttempts,
@@ -143,6 +144,7 @@ func (s *Server) UpdateConfigLibrary(
 		errLang,
 		errTypes,
 		errTags,
+		errEditions,
 	); err != nil {
 		return UpdateConfigLibrary422JSONResponse{
 			UnprocessableEntityJSONResponse: errUnprocessable(err.Error()),
@@ -168,6 +170,7 @@ func (s *Server) UpdateConfigLibrary(
 		MissingFileRedownloadAfter: req.Body.MissingFileRedownloadAfter,
 		AllowedDownloadRoots:       req.Body.AllowedDownloadRoots,
 		MusicTags:                  musicTags,
+		MusicEditions:              musicEditions,
 	}
 	if req.Body.ImportMode != nil {
 		v := string(*req.Body.ImportMode)
@@ -180,7 +183,7 @@ func (s *Server) UpdateConfigLibrary(
 		}
 	}
 
-	before := config.Get().Library.MusicTags
+	before := config.Get().Library
 	updated, err := config.UpdateLibrary(ctx, patch)
 	if configLocked(err) {
 		return UpdateConfigLibrary403JSONResponse{
@@ -196,9 +199,16 @@ func (s *Server) UpdateConfigLibrary(
 		"monitor_specials", updated.MonitorSpecials,
 		"music_monitored_types", updated.MusicMonitoredTypes,
 		"music_tags.mode", updated.MusicTags.Mode,
+		"music_editions.formats", updated.MusicEditions.Formats,
+		"music_editions.countries", updated.MusicEditions.Countries,
 	)
 	if s.music != nil {
-		s.music.TagSettingsChanged(ctx, before, updated.MusicTags)
+		s.music.TagSettingsChanged(ctx, before.MusicTags, updated.MusicTags)
+		s.music.EditionSettingsChanged(
+			ctx,
+			before.MusicEditions,
+			updated.MusicEditions,
+		)
 	}
 	return UpdateConfigLibrary200JSONResponse{
 		LibraryConfigJSONResponse: libraryConfigView(updated),
@@ -792,6 +802,64 @@ func musicMonitoredTypes(in *[]MusicAlbumType) (*[]string, error) {
 	return &out, nil
 }
 
+// releaseCountryRe is a MusicBrainz release country: an ISO 3166-1 code, or
+// one of its own (XW worldwide, XE Europe).
+var releaseCountryRe = regexp.MustCompile(`^[A-Z]{2}$`)
+
+// musicEditionsPatch checks a music_editions patch: the format families
+// against the enum and the countries against releaseCountryRe once upper-cased
+// (nothing validates a body against the spec), each list dropping repeats.
+func musicEditionsPatch(
+	in *MusicEditionsConfig,
+) (*config.MusicEditionsPatch, error) {
+	if in == nil {
+		return nil, nil
+	}
+	p := &config.MusicEditionsPatch{}
+	var errs []error
+	if in.Formats != nil {
+		out := make([]string, 0, len(*in.Formats))
+		for _, f := range *in.Formats {
+			if !f.Valid() {
+				errs = append(errs, fmt.Errorf(
+					"music_editions.formats: unknown format %q", f))
+				continue
+			}
+			if !slices.Contains(out, string(f)) {
+				out = append(out, string(f))
+			}
+		}
+		p.Formats = &out
+	}
+	if in.Countries != nil {
+		out := make([]string, 0, len(*in.Countries))
+		for _, c := range *in.Countries {
+			c = strings.ToUpper(strings.TrimSpace(c))
+			if !releaseCountryRe.MatchString(c) {
+				errs = append(errs, fmt.Errorf(
+					"music_editions.countries: %q is not a two-letter country code",
+					c,
+				))
+				continue
+			}
+			if !slices.Contains(out, c) {
+				out = append(out, c)
+			}
+		}
+		p.Countries = &out
+	}
+	return p, errors.Join(errs...)
+}
+
+func musicEditionsView(c config.MusicEditionsConfig) MusicEditionsConfig {
+	formats := make([]MusicEditionFormat, 0, len(c.Formats))
+	for _, f := range c.Formats {
+		formats = append(formats, MusicEditionFormat(f))
+	}
+	countries := append([]string{}, c.Countries...)
+	return MusicEditionsConfig{Formats: &formats, Countries: &countries}
+}
+
 // tagKeyRe is a tag property key as the strip and preserve lists take it:
 // Picard's names, optionally ending in * to match a prefix.
 var tagKeyRe = regexp.MustCompile(`^[A-Za-z0-9_ ]{1,63}\*?$`)
@@ -897,6 +965,7 @@ func libraryConfigView(l config.LibraryConfig) LibraryConfigJSONResponse {
 		MonitorSpecials:            l.MonitorSpecials,
 		MusicMonitoredTypes:        musicAlbumTypes(l.MusicMonitoredTypes),
 		MusicTags:                  musicTagsView(l.MusicTags),
+		MusicEditions:              musicEditionsView(l.MusicEditions),
 		BookLanguage:               l.BookLanguage,
 		MovieNaming:                l.MovieNaming,
 		SeriesNaming:               l.SeriesNaming,

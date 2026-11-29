@@ -14,6 +14,7 @@ import (
 	. "github.com/onsi/gomega"
 	"golang.org/x/time/rate"
 
+	"github.com/datahearth/streamline/internal/config"
 	"github.com/datahearth/streamline/internal/testutil/configtest"
 )
 
@@ -1269,11 +1270,11 @@ var _ = Describe("MusicBrainz provider", Label("unit", "metadata"), func() {
 				{ID: "year", Status: "Official", Date: "2022"},
 				{ID: "month", Status: "Official", Date: "2022-10"},
 				{ID: "day", Status: "Official", Date: "2022-10-07"},
-			})).To(Equal("day"))
+			}, config.MusicEditionsConfig{})).To(Equal("day"))
 			Expect(canonicalRelease([]mbRelease{
 				{ID: "year", Status: "Official", Date: "2022"},
 				{ID: "month", Status: "Official", Date: "2022-10"},
-			})).To(Equal("month"))
+			}, config.MusicEditionsConfig{})).To(Equal("month"))
 		})
 
 		It("takes the standard edition among releases out the same day", func() {
@@ -1305,7 +1306,7 @@ var _ = Describe("MusicBrainz provider", Label("unit", "metadata"), func() {
 					Date:   "2016-05-13",
 					Media:  []mbMedium{cd(16)},
 				},
-			})).To(Equal("cd-dvd"))
+			}, config.MusicEditionsConfig{})).To(Equal("cd-dvd"))
 			Expect(canonicalRelease([]mbRelease{
 				{
 					ID:     "deluxe",
@@ -1320,7 +1321,7 @@ var _ = Describe("MusicBrainz provider", Label("unit", "metadata"), func() {
 					Date:   "2016-05-13",
 					Media:  []mbMedium{cd(14)},
 				},
-			})).To(Equal("standard"))
+			}, config.MusicEditionsConfig{})).To(Equal("standard"))
 			Expect(canonicalRelease([]mbRelease{
 				{
 					ID:     "later",
@@ -1334,7 +1335,123 @@ var _ = Describe("MusicBrainz provider", Label("unit", "metadata"), func() {
 					Date:   "2016-05-13",
 					Media:  []mbMedium{cd(16)},
 				},
-			})).To(Equal("deluxe"))
+			}, config.MusicEditionsConfig{})).To(Equal("deluxe"))
+		})
+
+		Describe("with an edition preference", func() {
+			digital := mbMedium{Format: "Digital Media", TrackCount: 11}
+			cdM := mbMedium{Format: "CD", TrackCount: 11}
+			vinyl := mbMedium{Format: `12" Vinyl`, TrackCount: 11}
+			// Hammered: the German CD came out first, the worldwide digital
+			// release four years later.
+			releases := []mbRelease{
+				{
+					ID:      "de-cd",
+					Status:  "Official",
+					Date:    "2002-04-08",
+					Country: "DE",
+					Media:   []mbMedium{cdM},
+				},
+				{
+					ID:      "de-vinyl",
+					Status:  "Official",
+					Date:    "2002-04-08",
+					Country: "DE",
+					Media:   []mbMedium{vinyl},
+				},
+				{
+					ID:      "jp-digital",
+					Status:  "Official",
+					Date:    "2005-01-01",
+					Country: "JP",
+					Media:   []mbMedium{digital},
+				},
+				{
+					ID:      "xw-digital",
+					Status:  "Official",
+					Date:    "2006-08-25",
+					Country: "XW",
+					Media:   []mbMedium{digital},
+				},
+				{
+					ID:      "xw-bootleg",
+					Status:  "Bootleg",
+					Date:    "2001-01-01",
+					Country: "XW",
+					Media:   []mbMedium{digital},
+				},
+			}
+
+			It("keeps the earliest release without one", func() {
+				Expect(canonicalRelease(releases, config.MusicEditionsConfig{})).
+					To(Equal("de-cd"))
+			})
+
+			It("takes the earliest release of the preferred format", func() {
+				Expect(canonicalRelease(releases, config.MusicEditionsConfig{
+					Formats: []string{"digital"},
+				})).To(Equal("jp-digital"))
+				Expect(canonicalRelease(releases, config.MusicEditionsConfig{
+					Formats: []string{"vinyl", "cd"},
+				})).To(Equal("de-vinyl"))
+			})
+
+			It("takes the preferred country within the preferred format", func() {
+				Expect(canonicalRelease(releases, config.MusicEditionsConfig{
+					Formats:   []string{"digital"},
+					Countries: []string{"XW", "XE"},
+				})).To(Equal("xw-digital"))
+			})
+
+			It("ranks a country alone when no format is preferred", func() {
+				Expect(canonicalRelease(releases, config.MusicEditionsConfig{
+					Countries: []string{"XW"},
+				})).To(Equal("xw-digital"))
+			})
+
+			It("falls back to the dates when nothing preferred is released", func() {
+				Expect(canonicalRelease(releases, config.MusicEditionsConfig{
+					Formats:   []string{"cassette"},
+					Countries: []string{"US"},
+				})).To(Equal("de-cd"))
+			})
+
+			It("counts a release mixing families as none of them", func() {
+				Expect(canonicalRelease([]mbRelease{
+					{
+						ID:     "box",
+						Status: "Official",
+						Date:   "2000",
+						Media:  []mbMedium{cdM, vinyl},
+					},
+					{
+						ID:     "vinyl",
+						Status: "Official",
+						Date:   "2010",
+						Media:  []mbMedium{vinyl},
+					},
+				}, config.MusicEditionsConfig{Formats: []string{"cd", "vinyl"}})).
+					To(Equal("vinyl"))
+			})
+
+			It("leaves a video disc out of the family", func() {
+				dvd := mbMedium{Format: "DVD", TrackCount: 8}
+				Expect(canonicalRelease([]mbRelease{
+					{
+						ID:     "vinyl",
+						Status: "Official",
+						Date:   "2000",
+						Media:  []mbMedium{vinyl},
+					},
+					{
+						ID:     "cd-dvd",
+						Status: "Official",
+						Date:   "2001",
+						Media:  []mbMedium{cdM, dvd},
+					},
+				}, config.MusicEditionsConfig{Formats: []string{"cd"}})).
+					To(Equal("cd-dvd"))
+			})
 		})
 
 		It("still takes a partial date from an earlier period", func() {
@@ -1342,7 +1459,7 @@ var _ = Describe("MusicBrainz provider", Label("unit", "metadata"), func() {
 				{ID: "later", Status: "Official", Date: "2023-01-01"},
 				{ID: "year", Status: "Official", Date: "2022"},
 				{ID: "undated", Status: "Official"},
-			})).To(Equal("year"))
+			}, config.MusicEditionsConfig{})).To(Equal("year"))
 		})
 	})
 
