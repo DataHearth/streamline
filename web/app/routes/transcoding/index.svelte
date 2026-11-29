@@ -81,8 +81,14 @@
 		retry: (count, e) => !transcodingDisabled(e) && count < 1,
 		// Poll only while something can still change. A restart requeues a
 		// running job, so nothing is lost by stopping once everything is terminal.
+		// A scan just asked for counts as live too: its jobs appear on their
+		// own, and with the queue idle nothing else here would ask for them.
 		refetchInterval: (q) =>
-			transcodingDisabled(q.state.error) ? false : anyLive(q.state.data) ? 2000 : false,
+			transcodingDisabled(q.state.error)
+				? false
+				: anyLive(q.state.data) || scanStarted
+					? 2000
+					: false,
 		refetchOnWindowFocus: (q) => !transcodingDisabled(q.state.error),
 	}));
 
@@ -120,7 +126,14 @@
 	// There is no progress signal for a scan — it is fire-and-forget and the
 	// jobs simply appear — so the button reports that it started and stops
 	// offering itself, rather than pretending to track something.
+	// It comes back after two minutes, long enough for a scan to queue what it
+	// finds, so a scan that found nothing does not take the button away for good.
 	let scanStarted = $state(false);
+	$effect(() => {
+		if (!scanStarted) return;
+		const t = setTimeout(() => (scanStarted = false), 120_000);
+		return () => clearTimeout(t);
+	});
 	const scanLibrary = createMutation<null, Error, void>(() => ({
 		mutationFn: () => api<null>("/transcoding/scan", { method: "POST" }),
 		onSuccess: () => {
