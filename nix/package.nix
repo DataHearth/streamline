@@ -165,7 +165,8 @@ in
     cp ${frontend}/css/docs.min.css web/static/css/docs.min.css
     cp ${frontend}/js/docs.min.js web/static/js/docs.min.js
     mkdir -p web/static/dist
-    cp ${frontend}/dist/* web/static/dist/
+    # -r: the SPA's chunks sit in dist/chunks.
+    cp -r ${frontend}/dist/. web/static/dist/
   '';
 
   ldflags = [
