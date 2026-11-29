@@ -132,6 +132,13 @@ func rankAccepted(
 		if c := cmp.Compare(b.score, a.score); c != 0 {
 			return c
 		}
+		// Between releases the profile scores alike, the operator's preferred
+		// indexer comes before the better-seeded one.
+		if c := cmp.Compare(
+			b.result.IndexerPriority, a.result.IndexerPriority,
+		); c != 0 {
+			return c
+		}
 		return cmp.Compare(b.result.Seeders, a.result.Seeders)
 	})
 

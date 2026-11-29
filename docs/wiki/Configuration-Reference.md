@@ -595,7 +595,7 @@ The built-in engine treats what a release names as untrusted:
 | `path` | | Torznab endpoint path |
 | `api_key` / `api_key_file` | ✅ for `torznab` and `prowlarr` | |
 | `use_ssl` | | |
-| `priority` | | 0–255. Stored with the entry, but searches and feeds ask every enabled indexer whatever its value, and it does not affect which release is picked |
+| `priority` | | 0–255, the higher the more preferred, as for a download client. Every enabled indexer is still asked. The priority decides between equals: the feeds read the higher-priority indexer first, a release two indexers both list is grabbed through the higher-priority one, and between two releases your profile scores alike the higher-priority indexer's is taken before the better-seeded one. It never buys a worse release: the score comes first |
 | `enabled` | | |
 | `private` | | Default `false`. Marks the tracker as private (invite-only, ratio-tracked); manual search shows it on every release from this indexer. A Torznab feed carries no such flag, so this is your word for it. On a Prowlarr entry it applies to every tracker behind it |
 | `cardigann` | ✅ for `cardigann` | See below |

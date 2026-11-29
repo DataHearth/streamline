@@ -27,6 +27,10 @@ type SearchResult struct {
 	// Prowlarr, where Indexer names the sub-tracker and this the Prowlarr
 	// entry — the one carrying any per-indexer setting.
 	ConfiguredIndexer string
+	// IndexerPriority is that entry's `priority`, stamped with it. Between
+	// two releases that score alike, and between two copies of one release,
+	// the one from the higher-priority indexer is taken.
+	IndexerPriority uint8
 	// InfoHash is the v1 info hash as lowercase hex, when the indexer
 	// published one or the link is a magnet; empty otherwise.
 	InfoHash string

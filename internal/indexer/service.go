@@ -1,6 +1,7 @@
 package indexer
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -1097,6 +1098,7 @@ func (i *indexer) query(
 			res[k].Indexer = idx.Name
 		}
 		res[k].ConfiguredIndexer = idx.Name
+		res[k].IndexerPriority = idx.Priority
 	}
 	return res, nil
 }
@@ -1224,6 +1226,12 @@ func (i *indexer) searchAll(
 	// merged set is capped at.
 	kept := filterProviderIDs(results, base)
 	span.SetAttributes(attribute.Int("results.id_mismatch", len(results)-len(kept)))
+	// The indexers answer in whatever order they finish, and the dedup keeps
+	// the first copy it meets: put the higher-priority indexer's first, so a
+	// release two of them list is grabbed through the one the operator prefers.
+	slices.SortStableFunc(kept, func(a, b SearchResult) int {
+		return cmp.Compare(b.IndexerPriority, a.IndexerPriority)
+	})
 	results = dedupResults(kept)
 
 	sort.Slice(results, func(i, j int) bool {
@@ -1315,6 +1323,7 @@ func (i *indexer) Feed(
 			results[k].Indexer = row.Name
 		}
 		results[k].ConfiguredIndexer = row.Name
+		results[k].IndexerPriority = row.Priority
 	}
 	span.SetAttributes(attribute.Int("results.count", len(results)))
 	slog.InfoContext(ctx,

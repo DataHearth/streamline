@@ -114,6 +114,41 @@ var _ = Describe("rankAccepted", Label("unit", "rss"), func() {
 		}))
 	})
 
+	// The score decides first: a preferred indexer does not buy a worse
+	// release. Between equals it comes before the better-seeded one.
+	It(
+		"prefers the higher-priority indexer between releases that score alike",
+		func() {
+			ranked := rankAccepted(scoringTestProfile(0), []indexer.SearchResult{
+				{
+					Title:           "Movie.2024.1080p.WEB-DL.x264-A",
+					Seeders:         900,
+					IndexerPriority: 10,
+				},
+				{
+					Title:           "Movie.2024.1080p.WEB-DL.x264-B",
+					Seeders:         5,
+					IndexerPriority: 50,
+				},
+				{
+					Title:           "Movie.2024.2160p.BluRay.REMUX.HDR",
+					Seeders:         1,
+					IndexerPriority: 0,
+				},
+			}, singleRelease)
+
+			titles := make([]string, len(ranked))
+			for i, r := range ranked {
+				titles[i] = r.Title
+			}
+			Expect(titles).To(Equal([]string{
+				"Movie.2024.2160p.BluRay.REMUX.HDR",
+				"Movie.2024.1080p.WEB-DL.x264-B",
+				"Movie.2024.1080p.WEB-DL.x264-A",
+			}))
+		},
+	)
+
 	It("drops a release only a browse should see", func() {
 		// preferTitleMatches hands back the whole set when nothing names the
 		// show, which is how The.Shield.S06 reached a Détective Conan

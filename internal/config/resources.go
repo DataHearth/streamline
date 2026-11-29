@@ -1,6 +1,7 @@
 package config
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"slices"
@@ -767,6 +768,10 @@ func BuiltinDownloadClient() (DownloadClientEntry, bool) {
 	return DownloadClientEntry{}, false
 }
 
+// EnabledIndexers returns every enabled indexer, the highest `priority` first
+// and the file's order among equals. The feed scans read them in that order
+// and take the first acceptable release of a title, so the order is the
+// preference: a higher number wins, as it does for a download client.
 func EnabledIndexers() []IndexerEntry {
 	c := Get()
 	if c == nil {
@@ -778,6 +783,9 @@ func EnabledIndexers() []IndexerEntry {
 			out = append(out, ix)
 		}
 	}
+	slices.SortStableFunc(out, func(a, b IndexerEntry) int {
+		return cmp.Compare(b.Priority, a.Priority)
+	})
 	return out
 }
 
