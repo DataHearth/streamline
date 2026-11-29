@@ -474,6 +474,11 @@ func (s *Server) DeleteEpisodeFile(
 		return DeleteEpisodeFile409JSONResponse{
 			ConflictJSONResponse: conflictResp("outside_library", err.Error()),
 		}, nil
+	case errors.Is(err, tvshow.ErrSeriesNotFound),
+		errors.Is(err, tvshow.ErrEpisodeNotFound):
+		return DeleteEpisodeFile404JSONResponse{
+			NotFoundJSONResponse: errNotFound("episode not found"),
+		}, nil
 	case errors.Is(err, tvshow.ErrMediaFileNotFound):
 		return DeleteEpisodeFile404JSONResponse{
 			NotFoundJSONResponse: errNotFound("media file not found"),

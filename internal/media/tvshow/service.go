@@ -748,8 +748,12 @@ func (s *Service) DeleteEpisodeFile(
 		))
 	defer span.End()
 
-	show, err := s.Get(ctx, showID)
+	show, err := s.db.FindTVShowByID(ctx, showID)
 	if err != nil {
+		if ent.IsNotFound(err) {
+			return otelx.RecordSpanError(span,
+				fmt.Errorf("series %d: %w", showID, ErrSeriesNotFound))
+		}
 		return otelx.RecordSpanError(span, err)
 	}
 	if !hasEpisode(show, episodeID) {
