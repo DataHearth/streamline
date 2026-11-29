@@ -13043,6 +13043,68 @@ func (_c *MockTx_ListAlbumsAwaitingHydration_Call) RunAndReturn(run func(ctx con
 	return _c
 }
 
+// ListAlbumsFollowingPick provides a mock function for the type MockTx
+func (_mock *MockTx) ListAlbumsFollowingPick(ctx context.Context) ([]*ent.Album, error) {
+	ret := _mock.Called(ctx)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListAlbumsFollowingPick")
+	}
+
+	var r0 []*ent.Album
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context) ([]*ent.Album, error)); ok {
+		return returnFunc(ctx)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context) []*ent.Album); ok {
+		r0 = returnFunc(ctx)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]*ent.Album)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context) error); ok {
+		r1 = returnFunc(ctx)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockTx_ListAlbumsFollowingPick_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListAlbumsFollowingPick'
+type MockTx_ListAlbumsFollowingPick_Call struct {
+	*mock.Call
+}
+
+// ListAlbumsFollowingPick is a helper method to define mock.On call
+//   - ctx context.Context
+func (_e *MockTx_Expecter) ListAlbumsFollowingPick(ctx any) *MockTx_ListAlbumsFollowingPick_Call {
+	return &MockTx_ListAlbumsFollowingPick_Call{Call: _e.mock.On("ListAlbumsFollowingPick", ctx)}
+}
+
+func (_c *MockTx_ListAlbumsFollowingPick_Call) Run(run func(ctx context.Context)) *MockTx_ListAlbumsFollowingPick_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		run(
+			arg0,
+		)
+	})
+	return _c
+}
+
+func (_c *MockTx_ListAlbumsFollowingPick_Call) Return(albums []*ent.Album, err error) *MockTx_ListAlbumsFollowingPick_Call {
+	_c.Call.Return(albums, err)
+	return _c
+}
+
+func (_c *MockTx_ListAlbumsFollowingPick_Call) RunAndReturn(run func(ctx context.Context) ([]*ent.Album, error)) *MockTx_ListAlbumsFollowingPick_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // ListAlbumsTrackless provides a mock function for the type MockTx
 func (_mock *MockTx) ListAlbumsTrackless(ctx context.Context, staleBefore time.Time, releasedBefore time.Time, limit int) ([]*ent.Album, error) {
 	ret := _mock.Called(ctx, staleBefore, releasedBefore, limit)
@@ -19981,6 +20043,66 @@ func (_c *MockTx_PersonPhotoURL_Call) Return(s string, err error) *MockTx_Person
 }
 
 func (_c *MockTx_PersonPhotoURL_Call) RunAndReturn(run func(ctx context.Context, id uint32) (string, error)) *MockTx_PersonPhotoURL_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// PinHeldAlbumEditions provides a mock function for the type MockTx
+func (_mock *MockTx) PinHeldAlbumEditions(ctx context.Context) (int, error) {
+	ret := _mock.Called(ctx)
+
+	if len(ret) == 0 {
+		panic("no return value specified for PinHeldAlbumEditions")
+	}
+
+	var r0 int
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context) (int, error)); ok {
+		return returnFunc(ctx)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context) int); ok {
+		r0 = returnFunc(ctx)
+	} else {
+		r0 = ret.Get(0).(int)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context) error); ok {
+		r1 = returnFunc(ctx)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockTx_PinHeldAlbumEditions_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'PinHeldAlbumEditions'
+type MockTx_PinHeldAlbumEditions_Call struct {
+	*mock.Call
+}
+
+// PinHeldAlbumEditions is a helper method to define mock.On call
+//   - ctx context.Context
+func (_e *MockTx_Expecter) PinHeldAlbumEditions(ctx any) *MockTx_PinHeldAlbumEditions_Call {
+	return &MockTx_PinHeldAlbumEditions_Call{Call: _e.mock.On("PinHeldAlbumEditions", ctx)}
+}
+
+func (_c *MockTx_PinHeldAlbumEditions_Call) Run(run func(ctx context.Context)) *MockTx_PinHeldAlbumEditions_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		run(
+			arg0,
+		)
+	})
+	return _c
+}
+
+func (_c *MockTx_PinHeldAlbumEditions_Call) Return(n int, err error) *MockTx_PinHeldAlbumEditions_Call {
+	_c.Call.Return(n, err)
+	return _c
+}
+
+func (_c *MockTx_PinHeldAlbumEditions_Call) RunAndReturn(run func(ctx context.Context) (int, error)) *MockTx_PinHeldAlbumEditions_Call {
 	_c.Call.Return(run)
 	return _c
 }

@@ -2260,6 +2260,30 @@ func (e MusicCreditRole) Valid() bool {
 	}
 }
 
+// Defines values for MusicEditionFormat.
+const (
+	MusicEditionFormatCassette MusicEditionFormat = "cassette"
+	MusicEditionFormatCd       MusicEditionFormat = "cd"
+	MusicEditionFormatDigital  MusicEditionFormat = "digital"
+	MusicEditionFormatVinyl    MusicEditionFormat = "vinyl"
+)
+
+// Valid indicates whether the value is a known member of the MusicEditionFormat enum.
+func (e MusicEditionFormat) Valid() bool {
+	switch e {
+	case MusicEditionFormatCassette:
+		return true
+	case MusicEditionFormatCd:
+		return true
+	case MusicEditionFormatDigital:
+		return true
+	case MusicEditionFormatVinyl:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for MusicMedium.
 const (
 	MusicMediumCassette MusicMedium = "cassette"
@@ -6967,11 +6991,21 @@ type LibraryConfigPatch struct {
 	MaxGrabFailures    *int                          `json:"max_grab_failures,omitempty"`
 
 	// MissingFileRedownloadAfter How long a confirmed missing file keeps its row and its title's status. A Go duration, 0 for no wait, or off for never.
-	MissingFileRedownloadAfter *string           `json:"missing_file_redownload_after,omitempty"`
-	MonitorSpecials            *bool             `json:"monitor_specials,omitempty"`
-	MovieNaming                *string           `json:"movie_naming,omitempty"`
-	MusicMonitoredTypes        *[]MusicAlbumType `json:"music_monitored_types,omitempty"`
-	MusicNaming                *string           `json:"music_naming,omitempty"`
+	MissingFileRedownloadAfter *string `json:"missing_file_redownload_after,omitempty"`
+	MonitorSpecials            *bool   `json:"monitor_specials,omitempty"`
+	MovieNaming                *string `json:"movie_naming,omitempty"`
+
+	// MusicEditions The editions an album follows when nobody picked one
+	// (`library.music_editions`): the earliest official release of the first
+	// format listed, then of the first country listed, then the earliest of
+	// all. Empty lists leave the pick to the release dates. The view always
+	// carries both lists; when patched, a list provided replaces the stored
+	// one. A change re-fetches, in the background, every album that holds no
+	// file and follows no edition picked by hand; an album holding files
+	// keeps the edition it follows.
+	MusicEditions       *MusicEditionsConfig `json:"music_editions,omitempty"`
+	MusicMonitoredTypes *[]MusicAlbumType    `json:"music_monitored_types,omitempty"`
+	MusicNaming         *string              `json:"music_naming,omitempty"`
 
 	// MusicTags The tags Streamline writes into music files (`library.music_tags`).
 	// The view always carries every field; when patched, only provided
@@ -7025,6 +7059,16 @@ type LibraryConfigView struct {
 
 	// MoviePath Read-only here. A root only moves through POST /library/path-migration, which rewrites every stored path before it repoints the config — a plain edit would strand them.
 	MoviePath *string `json:"movie_path,omitempty"`
+
+	// MusicEditions The editions an album follows when nobody picked one
+	// (`library.music_editions`): the earliest official release of the first
+	// format listed, then of the first country listed, then the earliest of
+	// all. Empty lists leave the pick to the release dates. The view always
+	// carries both lists; when patched, a list provided replaces the stored
+	// one. A change re-fetches, in the background, every album that holds no
+	// file and follows no edition picked by hand; an album holding files
+	// keeps the edition it follows.
+	MusicEditions MusicEditionsConfig `json:"music_editions"`
 
 	// MusicMonitoredTypes Release types an artist's `all` and `future` monitor policies
 	// monitor; releases of the other types are added unmonitored.
@@ -8124,6 +8168,27 @@ type MusicCredit struct {
 
 // MusicCreditRole defines model for MusicCreditRole.
 type MusicCreditRole string
+
+// MusicEditionFormat defines model for MusicEditionFormat.
+type MusicEditionFormat string
+
+// MusicEditionsConfig The editions an album follows when nobody picked one
+// (`library.music_editions`): the earliest official release of the first
+// format listed, then of the first country listed, then the earliest of
+// all. Empty lists leave the pick to the release dates. The view always
+// carries both lists; when patched, a list provided replaces the stored
+// one. A change re-fetches, in the background, every album that holds no
+// file and follows no edition picked by hand; an album holding files
+// keeps the edition it follows.
+type MusicEditionsConfig struct {
+	// Countries MusicBrainz release countries, preferred first: ISO 3166-1 codes,
+	// `XW` for worldwide, `XE` for Europe.
+	Countries *[]string `json:"countries,omitempty"`
+
+	// Formats Format families, preferred first. A release is of a family when
+	// every audio medium it carries is.
+	Formats *[]MusicEditionFormat `json:"formats,omitempty"`
+}
 
 // MusicGenreCount defines model for MusicGenreCount.
 type MusicGenreCount struct {

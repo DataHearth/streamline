@@ -13,6 +13,7 @@ import (
 	"github.com/datahearth/streamline/ent/album"
 	entartist "github.com/datahearth/streamline/ent/artist"
 	"github.com/datahearth/streamline/ent/downloadrecord"
+	"github.com/datahearth/streamline/ent/metadatachange"
 	"github.com/datahearth/streamline/ent/musiccredit"
 	"github.com/datahearth/streamline/ent/track"
 	"github.com/datahearth/streamline/internal/library"
@@ -1755,6 +1756,85 @@ var _ = Describe("Music persistence", Label("integration", "db"), func() {
 			got, err := store.HydratingArtists(ctx, []uint32{a.ID}, now)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(got[a.ID]).To(BeFalse())
+		})
+	})
+
+	Describe("the edition pick", func() {
+		// mk adds an album under a, hydrated unless fetched is false,
+		// following edition (empty for the pick) and holding a file when
+		// file is "present" or "missing".
+		mk := func(
+			a *ent.Artist,
+			mbid, edition, file string,
+			fetched bool,
+			status album.Status,
+		) *ent.Album {
+			GinkgoHelper()
+			c := client.Album.Create().SetMbid(mbid).SetTitle(mbid).
+				SetArtistID(a.ID).SetReleaseMbid("r-" + mbid).
+				SetEditionMbid(edition).SetStatus(status)
+			if fetched {
+				c.SetMetadataFetchedAt(now)
+			}
+			alb := c.SaveX(ctx)
+			if file != "" {
+				tr := client.Track.Create().SetTitle("t").SetPosition(1).
+					SetAlbumID(alb.ID).SaveX(ctx)
+				f := client.MediaFile.Create().SetPath("/m/" + mbid + ".flac").
+					SetSize(10).SetTrackID(tr.ID)
+				if file == "missing" {
+					f.SetMissingSince(now)
+				}
+				f.ExecX(ctx)
+			}
+			return alb
+		}
+
+		It("pins each album holding files to the release it follows", func() {
+			a := seed()
+			held := mk(a, "held", "", "present", true, album.StatusAvailable)
+			chosen := mk(a, "chosen", "e-1", "present", true, album.StatusAvailable)
+			gone := mk(a, "gone", "", "missing", true, album.StatusAvailable)
+			asked := mk(a, "asked", "", "present", true, album.StatusAvailable)
+			Expect(store.ReportChange(ctx, ChangeOwner{ChangeOwnerAlbum, asked.ID},
+				metadatachange.KindEditionPreferred, "r-new", map[string]any{})).
+				To(Succeed())
+			empty := mk(a, "empty", "", "", true, album.StatusWanted)
+
+			n, err := store.PinHeldAlbumEditions(ctx)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(n).To(Equal(1))
+			edition := func(alb *ent.Album) string {
+				GinkgoHelper()
+				return albumByMBID(alb.Mbid).EditionMbid
+			}
+			Expect(edition(held)).To(Equal("r-held"))
+			Expect(edition(chosen)).To(Equal("e-1"))
+			Expect(edition(gone)).To(BeEmpty())
+			Expect(edition(asked)).To(BeEmpty())
+			Expect(edition(empty)).To(BeEmpty())
+		})
+
+		It("lists the hydrated albums without files that follow the pick", func() {
+			a := seed()
+			mk(a, "held", "", "present", true, album.StatusAvailable)
+			mk(a, "gone", "", "missing", true, album.StatusWanted)
+			mk(a, "wanted", "", "", true, album.StatusWanted)
+			mk(a, "failed", "", "", true, album.StatusFailed)
+			mk(a, "chosen", "e-1", "", true, album.StatusWanted)
+			mk(a, "busy", "", "", true, album.StatusDownloading)
+			mk(a, "paused", "", "", true, album.StatusPaused)
+			mk(a, "stub", "", "", false, album.StatusWanted)
+
+			rows, err := store.ListAlbumsFollowingPick(ctx)
+			Expect(err).NotTo(HaveOccurred())
+			mbids := make([]string, 0, len(rows))
+			for _, r := range rows {
+				Expect(r.Edges.Artist).NotTo(BeNil())
+				mbids = append(mbids, r.Mbid)
+			}
+			// rg-1 is the seed's hydrated album, which holds no file.
+			Expect(mbids).To(ConsistOf("gone", "wanted", "failed", "rg-1"))
 		})
 	})
 

@@ -17,6 +17,7 @@ import (
 	"github.com/datahearth/streamline/ent/downloadrecord"
 	"github.com/datahearth/streamline/ent/mediaevent"
 	"github.com/datahearth/streamline/ent/mediafile"
+	"github.com/datahearth/streamline/ent/metadatachange"
 	"github.com/datahearth/streamline/ent/musiccredit"
 	"github.com/datahearth/streamline/ent/predicate"
 	"github.com/datahearth/streamline/ent/track"
@@ -1589,6 +1590,66 @@ func settleCompletedAlbum(
 		return fmt.Errorf("settle completed album %d: %w", albumID, err)
 	}
 	return nil
+}
+
+// albumHoldsFiles is an album one of whose tracks holds a file still on disk:
+// one a refresh asks about rather than changes.
+func albumHoldsFiles() predicate.Album {
+	return album.HasTracksWith(
+		track.HasMediaFilesWith(mediafile.MissingSinceIsNil()),
+	)
+}
+
+// followsPick is an album that follows the automatic edition pick: nobody
+// chose an edition for it.
+func followsPick() predicate.Album {
+	return album.Or(album.EditionMbidIsNil(), album.EditionMbidEQ(""))
+}
+
+// PinHeldAlbumEditions makes every album holding files that follows the
+// automatic pick follow the release it holds, before the pick's rules change:
+// a refresh would otherwise ask about every one whose pick moved. One already
+// asked about its pick keeps following it, and its question with it. Returns
+// how many albums were pinned.
+func (db *DB) PinHeldAlbumEditions(ctx context.Context) (int, error) {
+	n, err := db.client.Album.Update().
+		Where(
+			followsPick(),
+			album.ReleaseMbidNotNil(),
+			album.ReleaseMbidNEQ(""),
+			albumHoldsFiles(),
+			album.Not(album.HasMetadataChangesWith(
+				metadatachange.KindEQ(metadatachange.KindEditionPreferred),
+			)),
+		).
+		Modify(func(u *entsql.UpdateBuilder) {
+			u.Set(album.FieldEditionMbid, entsql.Expr(album.FieldReleaseMbid))
+		}).
+		Save(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("pin album editions: %w", err)
+	}
+	return n, nil
+}
+
+// ListAlbumsFollowingPick returns the hydrated albums an edition pick moves:
+// they hold no file, nobody chose their edition and no download is under way
+// for them. Monitored and newest first, with the artist loaded.
+func (db *DB) ListAlbumsFollowingPick(ctx context.Context) ([]*ent.Album, error) {
+	return db.client.Album.Query().
+		Where(
+			album.MetadataFetchedAtNotNil(),
+			followsPick(),
+			album.Not(albumHoldsFiles()),
+			album.StatusNotIn(album.StatusDownloading, album.StatusPaused),
+		).
+		WithArtist().
+		Order(
+			ent.Desc(album.FieldMonitored),
+			ent.Desc(album.FieldReleaseDate),
+			ent.Asc(album.FieldID),
+		).
+		All(ctx)
 }
 
 // ListAlbumsAwaitingHydration returns up to limit albums whose tracks have not

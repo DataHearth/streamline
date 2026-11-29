@@ -741,6 +741,25 @@
               "description": "Keys never written or deleted; wins over strip and over the keys Streamline manages. An entry ending in * matches as a prefix."
             }
           }
+        },
+        "music_editions": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The editions an album follows when nobody picked one: the earliest official release of the first format listed, then of the first country listed. Empty lists leave the pick to the release dates. An album holding files keeps its edition. Runtime-editable (Settings → Music).",
+          "properties": {
+            "formats": {
+              "type": "array",
+              "items": { "enum": ["digital", "cd", "vinyl", "cassette"] },
+              "uniqueItems": true,
+              "description": "Format families, preferred first. A release is of a family when every audio medium it carries is."
+            },
+            "countries": {
+              "type": "array",
+              "items": { "type": "string", "pattern": "^[A-Z]{2}$" },
+              "uniqueItems": true,
+              "description": "MusicBrainz release countries, preferred first: ISO 3166-1 codes, XW for worldwide, XE for Europe."
+            }
+          }
         }
       }
     },
