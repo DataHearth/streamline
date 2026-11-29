@@ -9603,6 +9603,7 @@ components:
           type: string
           format: date
           nullable: true
+          x-omitempty: true
           description: |
             Primary (theatrical) release, ISO yyyy-mm-dd. Distinct from
             `digital_release_date`, which is what the release-radar search
@@ -9613,6 +9614,7 @@ components:
           type: string
           format: date
           nullable: true
+          x-omitempty: true
           description: |
             Earliest digital (TMDB type 4) release in `metadata.tmdb_region`,
             ISO yyyy-mm-dd. Fetched on add and on every metadata refresh;
@@ -9648,6 +9650,7 @@ components:
         media_files:
           type: array
           nullable: true
+          x-omitempty: true
           description: |
             Files attached to this movie. Only populated by GET /movies/{id};
             list responses carry file_summary instead. Absent when the movie
@@ -9659,6 +9662,7 @@ components:
         cast:
           type: array
           nullable: true
+          x-omitempty: true
           description: |
             Top-billed cast from TMDB. Only populated by GET /movies/{id};
             absent in list responses.
@@ -9667,6 +9671,7 @@ components:
         crew:
           type: array
           nullable: true
+          x-omitempty: true
           description: |
             Principal crew from TMDB (directors, writers, producers, composer,
             cinematographer, editor), each with its `job`. Only populated by
@@ -9676,6 +9681,7 @@ components:
         genres:
           type: array
           nullable: true
+          x-omitempty: true
           description: |
             TMDB genres. Only populated by GET /movies/{id}; absent in
             list responses.
@@ -9685,6 +9691,7 @@ components:
           type: number
           format: float
           nullable: true
+          x-omitempty: true
           description: |
             TMDB vote average (0–10). Only populated by GET /movies/{id}
             and omitted when TMDB has no votes.
@@ -10324,6 +10331,7 @@ components:
           type: string
           format: date
           nullable: true
+          x-omitempty: true
           description: |
             First air date, ISO yyyy-mm-dd — the series counterpart to
             Movie.release_date. Absent for an announced show with no date set,
@@ -10359,9 +10367,11 @@ components:
           type: number
           format: float
           nullable: true
+          x-omitempty: true
         genres:
           type: array
           nullable: true
+          x-omitempty: true
           items:
             type: string
         quality_profile:
@@ -10422,6 +10432,7 @@ components:
         seasons:
           type: array
           nullable: true
+          x-omitempty: true
           description: |
             Seasons with their episodes. Only populated by GET /series/{id};
             absent in list responses.
@@ -10430,6 +10441,7 @@ components:
         cast:
           type: array
           nullable: true
+          x-omitempty: true
           description: |
             Top-billed cast from TVDB. Only populated by GET /series/{id};
             absent in list responses.
@@ -10438,6 +10450,7 @@ components:
         crew:
           type: array
           nullable: true
+          x-omitempty: true
           description: |
             Principal crew from TVDB, each with its `job`. Only populated by
             GET /series/{id}; TVDB often lists a show's directors and writers
@@ -10584,6 +10597,7 @@ components:
         episodes:
           type: array
           nullable: true
+          x-omitempty: true
           items:
             $ref: "#/components/schemas/Episode"
 
@@ -10620,6 +10634,7 @@ components:
           type: string
           format: date-time
           nullable: true
+          x-omitempty: true
         status:
           $ref: "#/components/schemas/EpisodeStatus"
         monitored:
@@ -10630,6 +10645,7 @@ components:
           type: integer
           format: int64
           nullable: true
+          x-omitempty: true
         has_file:
           description: |
             Whether a media file is linked to this episode. Equivalent to a
@@ -10958,6 +10974,7 @@ components:
           type: string
           format: date
           nullable: true
+          x-omitempty: true
         status:
           $ref: "#/components/schemas/MusicAlbumStatus"
         monitored:
@@ -14409,6 +14426,7 @@ components:
           type: string
           format: date-time
           nullable: true
+          x-omitempty: true
 
     UserSend:
       type: object
@@ -14468,6 +14486,7 @@ components:
           type: string
           format: date-time
           nullable: true
+          x-omitempty: true
         created_at:
           type: string
           format: date-time
@@ -14515,6 +14534,7 @@ components:
           type: string
           format: date-time
           nullable: true
+          x-omitempty: true
           description: >-
             When the key stops authenticating; null never expires. An expired
             key is still listed until the hourly `purge-api-keys` job drops
@@ -14523,6 +14543,7 @@ components:
           type: string
           format: date-time
           nullable: true
+          x-omitempty: true
         created_at:
           type: string
           format: date-time
@@ -14602,6 +14623,7 @@ components:
           type: string
           format: date-time
           nullable: true
+          x-omitempty: true
         expires_at:
           type: string
           format: date-time
@@ -14644,6 +14666,7 @@ components:
           type: integer
           enum: [30, 90, 365]
           nullable: true
+          x-omitempty: true
           description: >-
             Lifetime of the key from now. Omitted or null, the key never
             expires.
@@ -16082,10 +16105,12 @@ components:
         library_section:
           type: string
           nullable: true
+          x-omitempty: true
           description: Plex section key holding movies. Null on Jellyfin / Emby.
         library_section_tv:
           type: string
           nullable: true
+          x-omitempty: true
           description: Plex section key holding TV. Null on Jellyfin / Emby.
         enabled:
           type: boolean
@@ -16121,6 +16146,7 @@ components:
     MediaServerRefreshStatus:
       type: object
       nullable: true
+      x-omitempty: true
       description: >-
         The last rescan streamline sent this server since it started, null
         before the first. Refreshes are collected for 30 seconds and sent
@@ -16166,9 +16192,11 @@ components:
         library_section:
           type: string
           nullable: true
+          x-omitempty: true
         library_section_tv:
           type: string
           nullable: true
+          x-omitempty: true
         enabled:
           type: boolean
         path_mappings:
@@ -16192,9 +16220,11 @@ components:
         library_section:
           type: string
           nullable: true
+          x-omitempty: true
         library_section_tv:
           type: string
           nullable: true
+          x-omitempty: true
         enabled:
           type: boolean
         path_mappings:
@@ -16272,14 +16302,17 @@ components:
           type: string
           format: date-time
           nullable: true
+          x-omitempty: true
         last_finished_at:
           type: string
           format: date-time
           nullable: true
+          x-omitempty: true
         next_run_at:
           type: string
           format: date-time
           nullable: true
+          x-omitempty: true
         last_duration_ms:
           type: integer
           format: int64
@@ -16289,8 +16322,10 @@ components:
         last_error:
           type: string
           nullable: true
+          x-omitempty: true
         progress:
           nullable: true
+          x-omitempty: true
           description: |
             How far the run in flight has got. Null unless the job is running
             and has reported progress.
@@ -16383,9 +16418,11 @@ components:
         failure_reason:
           type: string
           nullable: true
+          x-omitempty: true
         failure_code:
           type: string
           nullable: true
+          x-omitempty: true
           description: |
             Machine-readable cause of a `failed` scan, present only when it
             has one: `hardcover_key_rejected` (Hardcover refused the key
@@ -16396,10 +16433,12 @@ components:
           type: string
           format: date-time
           nullable: true
+          x-omitempty: true
         committed_at:
           type: string
           format: date-time
           nullable: true
+          x-omitempty: true
         created_at:
           type: string
           format: date-time
@@ -16438,6 +16477,7 @@ components:
           type: integer
           x-go-type: uint16
           nullable: true
+          x-omitempty: true
         parsed_quality:
           type: string
         parsed_release_group:
@@ -16795,6 +16835,7 @@ components:
           type: integer
           x-go-type: uint16
           nullable: true
+          x-omitempty: true
         classification:
           type: string
           enum: [confirmed, ambiguous, unmatched, existing]
@@ -16802,6 +16843,7 @@ components:
           type: integer
           x-go-type: uint32
           nullable: true
+          x-omitempty: true
         candidates:
           type: array
           items:
@@ -16810,6 +16852,7 @@ components:
           type: integer
           x-go-type: uint32
           nullable: true
+          x-omitempty: true
         file_count:
           type: integer
           x-go-type: uint16
@@ -16820,6 +16863,7 @@ components:
           type: integer
           x-go-type: uint32
           nullable: true
+          x-omitempty: true
         outcome:
           type: string
           enum: [pending, created, attached, failed]
@@ -16836,6 +16880,7 @@ components:
           type: integer
           x-go-type: uint32
           nullable: true
+          x-omitempty: true
         created_at:
           type: string
           format: date-time
@@ -16932,6 +16977,7 @@ components:
           type: integer
           x-go-type: uint32
           nullable: true
+          x-omitempty: true
         file_count:
           type: integer
           x-go-type: uint16
@@ -16962,6 +17008,7 @@ components:
           type: integer
           x-go-type: uint32
           nullable: true
+          x-omitempty: true
         created_at:
           type: string
           format: date-time
@@ -17059,6 +17106,7 @@ components:
           type: integer
           x-go-type: uint32
           nullable: true
+          x-omitempty: true
         decision:
           type: string
           enum: [pending, accept, skip]
@@ -17077,6 +17125,7 @@ components:
           type: integer
           x-go-type: uint32
           nullable: true
+          x-omitempty: true
         created_at:
           type: string
           format: date-time
@@ -17228,6 +17277,7 @@ components:
         next_cursor:
           type: string
           nullable: true
+          x-omitempty: true
 
     ActivityAlbumRef:
       type: object
@@ -17605,7 +17655,7 @@ components:
             torrent may since have been removed from download_client.
         size: { type: integer, format: int64 }
         failure_reason: { type: string }
-        imported_at: { type: string, format: date-time, nullable: true }
+        imported_at: { type: string, format: date-time, nullable: true, x-omitempty: true }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
 
@@ -17616,7 +17666,7 @@ components:
         items:
           type: array
           items: { $ref: "#/components/schemas/HistoryEntry" }
-        next_cursor: { type: string, nullable: true }
+        next_cursor: { type: string, nullable: true, x-omitempty: true }
         total:
           description: |
             Every terminal record, not this page. The cursor scheme has no

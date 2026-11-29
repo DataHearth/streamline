@@ -208,6 +208,8 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Lint Go
         run: task lint:go
+      - name: Check generated API code
+        run: task lint:api
       - name: Summary
         if: always()
         run: |
