@@ -732,6 +732,16 @@ func showKey(title string) string {
 	for _, r := range norm.NFKD.String(fansubTagRe.ReplaceAllString(title, "")) {
 		r = unicode.ToLower(r)
 		switch {
+		// An apostrophe joins what it stands between: a release spells
+		// "Grey's Anatomy" as "Greys.Anatomy", never "Grey.s.Anatomy". And
+		// "&" is the word a release writes out, "Law.and.Order".
+		case r == '\'' || r == '\u2019':
+		case r == '&':
+			if key.Len() > 0 {
+				key.WriteByte(' ')
+			}
+			key.WriteString("and")
+			sep = true
 		case unicode.IsLetter(r) || unicode.IsDigit(r):
 			if sep && key.Len() > 0 {
 				key.WriteByte(' ')

@@ -536,3 +536,62 @@ var _ = Describe("FeedScanner.Run", Label("unit", "rss"), func() {
 		Expect(scanner.Run(ctx)).To(Succeed())
 	})
 })
+
+// A release name spells no colon, apostrophe or accent, and writes "&" out.
+var _ = Describe(
+	"matching a feed item to a wanted movie",
+	Label("unit", "rss"),
+	func() {
+		DescribeTable("finds the movie under the spelling a release gives it",
+			func(m *ent.Movie, release string) {
+				index := buildWantedIndex([]*ent.Movie{m})
+				Expect(
+					matchItem(indexer.SearchResult{Title: release}, index),
+				).To(BeIdenticalTo(m))
+			},
+			Entry("a colon and a hyphen",
+				&ent.Movie{Title: "Spider-Man: No Way Home", Year: 2021},
+				"Spider-Man.No.Way.Home.2021.1080p.BluRay.x264-GRP"),
+			Entry("an apostrophe",
+				&ent.Movie{Title: "Ocean's Eleven", Year: 2001},
+				"Oceans.Eleven.2001.1080p.BluRay.x264-GRP"),
+			Entry("an accent",
+				&ent.Movie{Title: "Amélie", Year: 2001},
+				"Amelie.2001.1080p.BluRay.x264-GRP"),
+			Entry("an ampersand",
+				&ent.Movie{Title: "Fast & Furious", Year: 2009},
+				"Fast.and.Furious.2009.1080p.BluRay.x264-GRP"),
+			Entry("its original title",
+				&ent.Movie{
+					Title:         "The Intouchables",
+					OriginalTitle: "Intouchables",
+					Year:          2011,
+				},
+				"Intouchables.2011.FRENCH.1080p.BluRay.x264-GRP"),
+			Entry("an alternative title a provider lists",
+				&ent.Movie{
+					Title: "Le Fabuleux Destin d'Amélie Poulain", Year: 2001,
+					Aliases: []string{"Amelie"},
+				},
+				"Amelie.2001.1080p.BluRay.x264-GRP"),
+		)
+
+		It("keeps a movie's own title ahead of another movie's alias", func() {
+			owner := &ent.Movie{ID: 1, Title: "Crash", Year: 2004}
+			other := &ent.Movie{
+				ID:      2,
+				Title:   "Collision",
+				Year:    2004,
+				Aliases: []string{"Crash"},
+			}
+
+			index := buildWantedIndex([]*ent.Movie{other, owner})
+			Expect(matchItem(
+				indexer.SearchResult{
+					Title: "Crash.2004.1080p.BluRay.x264-GRP",
+				},
+				index,
+			)).To(BeIdenticalTo(owner))
+		})
+	},
+)

@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"strings"
 	"time"
 
 	"github.com/datahearth/streamline/ent"
@@ -326,16 +325,33 @@ func resolveProfiles(
 	return profiles
 }
 
+// buildWantedIndex keys each movie by every name a release may carry it under:
+// its title, then its original title and the providers' alternative titles. A
+// title outranks another movie's alias, so the second pass only fills keys the
+// first left free.
 func buildWantedIndex(movies []*ent.Movie) map[string]*ent.Movie {
 	byTitleYear := make(map[string]*ent.Movie, len(movies))
 	for _, m := range movies {
 		byTitleYear[titleYearKey(m.Title, m.Year)] = m
 	}
+	for _, m := range movies {
+		for _, name := range append([]string{m.OriginalTitle}, m.Aliases...) {
+			key := titleYearKey(name, m.Year)
+			if showKey(name) != "" && byTitleYear[key] == nil {
+				byTitleYear[key] = m
+			}
+		}
+	}
 	return byTitleYear
 }
 
+// titleYearKey folds the title the way the TV, music and book feeds fold a
+// name (showKey). A release name spells no colon, apostrophe or accent, so
+// keyed on the lower-cased title alone, "Spider-Man: No Way Home", "Ocean's
+// Eleven" and "Amélie" never equalled any release of theirs, and the feed is
+// the only pass that upgrades a movie.
 func titleYearKey(title string, year uint16) string {
-	return fmt.Sprintf("%s|%d", strings.ToLower(strings.TrimSpace(title)), year)
+	return fmt.Sprintf("%s|%d", showKey(title), year)
 }
 
 func matchItem(

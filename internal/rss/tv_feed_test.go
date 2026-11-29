@@ -951,3 +951,15 @@ var _ = Describe("resolveShowNames", Label("unit", "rss"), func() {
 		Expect(resolve(names, "the office", 2005)).To(BeZero())
 	})
 })
+
+var _ = Describe("showKey", Label("unit", "rss"), func() {
+	DescribeTable("gives a title the key of the release that names it",
+		func(title, release string) {
+			Expect(showKey(title)).To(Equal(showKey(release)))
+		},
+		Entry("an apostrophe joins", "Grey's Anatomy", "Greys Anatomy"),
+		Entry("a typographic apostrophe too", "Bob’s Burgers", "Bobs Burgers"),
+		Entry("an ampersand is written out", "Law & Order", "Law and Order"),
+		Entry("with no space around it", "Rick&Morty", "Rick and Morty"),
+	)
+})
