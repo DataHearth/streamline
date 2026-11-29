@@ -30,7 +30,7 @@ tasks:
 
   ts:
     desc: Typecheck the SPA (svelte-check)
-    # esbuild strips types without checking them, so nothing else in the build
+    # The bundler strips types without checking them, so nothing else in the build
     # would catch a type error in web/app.
     deps: [":build:js"]
     cmd: pnpm exec svelte-check --tsconfig web/app/tsconfig.json {{.CLI_ARGS}}

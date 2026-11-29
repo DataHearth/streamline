@@ -53,7 +53,7 @@ tasks:
   js:
     desc: Bundle JS — docs bundle (scalar), SPA bundle (svelte)
     cmds:
-      - mkdir -p /tmp/streamline/bundle web/static/dist
+      - mkdir -p /tmp/streamline/bundle
       - pnpm exec esbuild web/static/js/docs.js --bundle --minify
         --outdir=/tmp/streamline/bundle --entry-names=[name].min
       - mv /tmp/streamline/bundle/docs.min.js web/static/js/docs.min.js
@@ -63,7 +63,9 @@ tasks:
         --emit-ts-declarations
         --strategy localStorage preferredLanguage baseLocale
       - pnpm exec routify build
-      - node web/app/esbuild.config.mjs
+      # Empties web/static/dist first: it is embedded whole, and a chunk is
+      # named after its content, so a stale one would ship in the binary.
+      - pnpm exec vite build --config web/app/vite.config.mjs --logLevel warn
     sources:
       - web/static/js/docs.js
       - web/app/**/*.ts
@@ -71,7 +73,7 @@ tasks:
       - exclude: web/app/.routify/**
       - web/app/messages/*.json
       - web/app/project.inlang/settings.json
-      - web/app/esbuild.config.mjs
+      - web/app/vite.config.mjs
       - web/app/tsconfig.json
       - routify.config.js
       - package.json

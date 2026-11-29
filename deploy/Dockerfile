@@ -8,7 +8,7 @@
 # keeps building the old image. Renovate's dockerfile manager moves both, which
 # it can only do for a literal `image:tag@digest`, never one assembled from ARGs.
 
-# --- Frontend assets (esbuild + TailwindCSS) ---
+# --- Frontend assets (Vite + esbuild + TailwindCSS) ---
 FROM node:26.13.1-alpine@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5 AS frontend
 WORKDIR /app
 
@@ -27,7 +27,7 @@ RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store \
 COPY web/ web/
 COPY routify.config.js ./
 
-RUN mkdir -p /tmp/bundle web/static/dist && \
+RUN mkdir -p /tmp/bundle && \
     pnpm exec esbuild web/static/js/docs.js \
       --bundle --minify \
       --outdir=/tmp/bundle --entry-names=[name].min && \
@@ -41,7 +41,7 @@ RUN pnpm exec paraglide-js compile --project ./web/app/project.inlang \
       --emit-ts-declarations \
       --strategy localStorage preferredLanguage baseLocale && \
     pnpm exec routify build && \
-    node web/app/esbuild.config.mjs
+    pnpm exec vite build --config web/app/vite.config.mjs --logLevel warn
 
 RUN pnpm exec tailwindcss \
     -i web/static/css/input.css \

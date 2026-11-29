@@ -253,7 +253,7 @@ jobs:
             echo "❌ Lint issues — run \`task lint:frontend\`" >> "$GITHUB_STEP_SUMMARY"
           fi
 
-  # esbuild strips types without checking them and Biome does not type-check,
+  # The bundler strips types without checking them and Biome does not type-check,
   # so this is the only job that catches a type error in web/app.
   lint-ts:
     needs: [changes, vulncheck]
