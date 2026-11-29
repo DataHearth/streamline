@@ -182,8 +182,8 @@ github.com/anacrolix/missinggo/v2 v2.12.0 h1:AnkaqrWDTfS8vGcxuYUBvrAj8+izhQs+QfN
 github.com/anacrolix/missinggo/v2 v2.12.0/go.mod h1:OySvjvTuLZvy1mpf+8OQsoT45r1CPn+TLwbgjDsBIJ8=
 github.com/anacrolix/mmsg v1.0.1 h1:TxfpV7kX70m3f/O7ielL/2I3OFkMPjrRCPo7+4X5AWw=
 github.com/anacrolix/mmsg v1.0.1/go.mod h1:x8kRaJY/dCrY9Al0PEcj1mb/uFHwP6GCJ9fLl4thEPc=
-github.com/anacrolix/multiless v0.4.1-0.20261117234141-fbc4e053da19 h1:gY4oyZ3z/cJLGB9d0iiGEiJbOG4OB6pG69vK8o/Lqk4=
-github.com/anacrolix/multiless v0.4.1-0.20261117234141-fbc4e053da19/go.mod h1:ZlIrPeWchipwq3CxFtCKRWvcnDa0PjB/+tT3nWzmPdA=
+github.com/anacrolix/multiless v0.4.1-0.20261125114620-1fd283a27f48 h1:z4BC3ZOlpA7+EqLQuWYKcZUXQrsQdlM7xGcYJwga5cw=
+github.com/anacrolix/multiless v0.4.1-0.20261125114620-1fd283a27f48/go.mod h1:ZlIrPeWchipwq3CxFtCKRWvcnDa0PjB/+tT3nWzmPdA=
 github.com/anacrolix/stm v0.2.0/go.mod h1:zoVQRvSiGjGoTmbM0vSLIiaKjWtNPeTvXUSdJQA4hsg=
 github.com/anacrolix/stm v0.5.0 h1:9df1KBpttF0TzLgDq51Z+TEabZKMythqgx89f1FQJt8=
 github.com/anacrolix/stm v0.5.0/go.mod h1:MOwrSy+jCm8Y7HYfMAwPj7qWVu7XoVvjOiYwJmpeB/M=
@@ -192,8 +192,8 @@ github.com/anacrolix/sync v0.5.5-0.20251119100342-d78dd1f686f1/go.mod h1:21cUWer
 github.com/anacrolix/tagflag v0.0.0-20180109131632-2146c8d41bf0/go.mod h1:1m2U/K6ZT+JZG0+bdMK6qauP49QT4wE5pmhJXOKKCHw=
 github.com/anacrolix/tagflag v1.0.0/go.mod h1:1m2U/K6ZT+JZG0+bdMK6qauP49QT4wE5pmhJXOKKCHw=
 github.com/anacrolix/tagflag v1.1.0/go.mod h1:Scxs9CV10NQatSmbyjqmqmeQNwGzlNe0CMUMIxqHIG8=
-github.com/anacrolix/torrent v1.63.1-0.20261118035556-1457fd6e7a2f h1:gs9CibJmI8CRbJkWrxj+LFtBQd+CJ3Z/6daHMCgxd4s=
-github.com/anacrolix/torrent v1.63.1-0.20261118035556-1457fd6e7a2f/go.mod h1:/v2G2JDa2lwfMysybYA0n9bEeSj2ku3TVE1WS+4vaT4=
+github.com/anacrolix/torrent v1.63.1-0.20261127234541-89624e6ca53a h1:Xv7Q5MsZVWchMV8AJQ1LWG/A9u1ezVZlG2Ekbs8rxt0=
+github.com/anacrolix/torrent v1.63.1-0.20261127234541-89624e6ca53a/go.mod h1:l6BixofyhmHBZE+bKToVPjw75X3SerlY/LsFlLep+kM=
 github.com/anacrolix/upnp v0.1.4 h1:+2t2KA6QOhm/49zeNyeVwDu1ZYS9dB9wfxyVvh/wk7U=
 github.com/anacrolix/upnp v0.1.4/go.mod h1:Qyhbqo69gwNWvEk1xNTXsS5j7hMHef9hdr984+9fIic=
 github.com/andybalholm/brotli v1.2.0 h1:ukwgCxwYrmACq68yiUqwIWnGY0cTPox/M94sVwToPjQ=

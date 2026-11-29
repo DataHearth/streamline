@@ -10,7 +10,7 @@ require (
 	github.com/XSAM/otelsql v0.44.0
 	github.com/anacrolix/generics v0.2.1-0.20261118011427-05a545e5bbda
 	github.com/anacrolix/log v0.17.1-0.20260908045853-8c4d2cc1c9e2
-	github.com/anacrolix/torrent v1.63.1-0.20261118035556-1457fd6e7a2f
+	github.com/anacrolix/torrent v1.63.1-0.20261127234541-89624e6ca53a
 	github.com/coreos/go-oidc/v3 v3.21.0
 	github.com/dlclark/regexp2/v2 v2.13.2
 	github.com/extism/go-sdk v1.7.1
@@ -111,7 +111,7 @@ require (
 	github.com/anacrolix/missinggo/perf v1.0.0 // indirect
 	github.com/anacrolix/missinggo/v2 v2.12.0 // indirect
 	github.com/anacrolix/mmsg v1.0.1 // indirect
-	github.com/anacrolix/multiless v0.4.1-0.20261117234141-fbc4e053da19 // indirect
+	github.com/anacrolix/multiless v0.4.1-0.20261125114620-1fd283a27f48 // indirect
 	github.com/anacrolix/stm v0.5.0 // indirect
 	github.com/anacrolix/sync v0.5.5-0.20251119100342-d78dd1f686f1 // indirect
 	github.com/anacrolix/upnp v0.1.4 // indirect

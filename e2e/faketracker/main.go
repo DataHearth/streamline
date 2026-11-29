@@ -758,6 +758,8 @@ type peer struct {
 	port uint16
 }
 
+func (p peer) String() string { return fmt.Sprintf("%s:%d", p.ip, p.port) }
+
 type tracker struct {
 	mu    sync.Mutex
 	peers map[string]map[string]peer // infohash -> "ip:port" -> peer
@@ -790,9 +792,9 @@ func (tr *tracker) announce(w http.ResponseWriter, r *http.Request) {
 	}
 	self := peer{ip: ip, port: uint16(port)}
 	if q.Get("event") == "stopped" {
-		delete(tr.peers[infoHash], fmt.Sprintf("%s:%d", ip, port))
+		delete(tr.peers[infoHash], self.String())
 	} else {
-		tr.peers[infoHash][fmt.Sprintf("%s:%d", ip, port)] = self
+		tr.peers[infoHash][self.String()] = self
 	}
 	var compact []byte
 	for _, p := range tr.peers[infoHash] {
@@ -800,6 +802,12 @@ func (tr *tracker) announce(w http.ResponseWriter, r *http.Request) {
 		compact = binary.BigEndian.AppendUint16(compact, p.port)
 	}
 	tr.mu.Unlock()
+	// One line per announce is what tells a client that never asked from one
+	// that asked and was handed nobody.
+	slog.InfoContext(r.Context(), "announce",
+		"infohash", fmt.Sprintf("%x", infoHash), "peer", self.String(),
+		"event", q.Get("event"), "left", q.Get("left"),
+		"peers", len(compact)/6)
 
 	body, err := bencode.Marshal(map[string]any{
 		"interval": announceSeconds,
