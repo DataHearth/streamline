@@ -422,6 +422,21 @@ type ScheduleConfig struct {
 	CardigannUpdate string `koanf:"cardigann_update" validate:"required"`
 }
 
+// Field returns the interval a scheduled job is configured by, nil for a job
+// no field carries (the system jobs, whose interval is fixed). A job's key is
+// its name with underscores: "movie-rss-sync" is schedules.movie_rss_sync. Read
+// off the struct so a job added to it is editable without a second list.
+func (s *ScheduleConfig) Field(job string) *string {
+	key := strings.ReplaceAll(job, "-", "_")
+	v := reflect.ValueOf(s).Elem()
+	for i := range v.NumField() {
+		if v.Type().Field(i).Tag.Get("koanf") == key {
+			return v.Field(i).Addr().Interface().(*string)
+		}
+	}
+	return nil
+}
+
 // CardigannConfig is what every built-in indexer shares.
 type CardigannConfig struct {
 	// SolverURL is a FlareSolverr-compatible service (FlareSolverr, trawl,

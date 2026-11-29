@@ -88,7 +88,7 @@ func (s *Server) UpdateSchedule(
 			),
 		}, nil
 	}
-	if !isUserConfigurable(req.Name) {
+	if config.Get().Schedule.Field(req.Name) == nil {
 		for _, j := range s.scheduler.List() {
 			if j.Name == req.Name && j.System {
 				return UpdateSchedule403JSONResponse{
@@ -103,7 +103,7 @@ func (s *Server) UpdateSchedule(
 		}, nil
 	}
 	if err := config.Update(ctx, func(c *config.Config) error {
-		assignScheduleField(c, req.Name, req.Body.Interval)
+		*c.Schedule.Field(req.Name) = req.Body.Interval
 		return nil
 	}); err != nil {
 		if configLocked(err) {
@@ -427,48 +427,4 @@ func buildSchedule(info scheduler.JobInfo, row *ent.ScheduledJob) Schedule {
 		out.NextRunAt = &next
 	}
 	return out
-}
-
-func isUserConfigurable(name string) bool {
-	switch name {
-	case "movie-rss-sync", "tv-rss-sync",
-		"movie-missing-search", "tv-missing-search",
-		"movie-metadata-refresh", "tv-metadata-refresh",
-		"music-missing-search", "music-metadata-refresh",
-		"book-missing-search", "book-metadata-refresh",
-		"download-monitor", "import-scan", "cleanup":
-		return true
-	}
-	return false
-}
-
-func assignScheduleField(c *config.Config, name, value string) {
-	switch name {
-	case "movie-rss-sync":
-		c.Schedule.MovieRSSSync = value
-	case "tv-rss-sync":
-		c.Schedule.TVRSSSync = value
-	case "movie-missing-search":
-		c.Schedule.MovieMissingSearch = value
-	case "tv-missing-search":
-		c.Schedule.TVMissingSearch = value
-	case "movie-metadata-refresh":
-		c.Schedule.MovieMetadataRefresh = value
-	case "tv-metadata-refresh":
-		c.Schedule.TVMetadataRefresh = value
-	case "music-missing-search":
-		c.Schedule.MusicMissingSearch = value
-	case "music-metadata-refresh":
-		c.Schedule.MusicMetadataRefresh = value
-	case "book-missing-search":
-		c.Schedule.BookMissingSearch = value
-	case "book-metadata-refresh":
-		c.Schedule.BookMetadataRefresh = value
-	case "download-monitor":
-		c.Schedule.DownloadMonitor = value
-	case "import-scan":
-		c.Schedule.ImportScan = value
-	case "cleanup":
-		c.Schedule.Cleanup = value
-	}
 }

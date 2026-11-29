@@ -365,6 +365,14 @@ func NewFromConfig(ctx context.Context) (*App, error) {
 	tvMissing := rss.NewEpisodeMissingSearcher(store, indexerSvc, dlManager)
 	tvFeedScanner := rss.NewTVFeedScanner(store, indexerSvc, dlManager)
 
+	// currentInterval is the interval a job runs at now, which an admin may
+	// have changed since boot; d is the one it was registered with.
+	currentInterval := func(name string, d time.Duration) time.Duration {
+		if info, err := sched.Get(name); err == nil {
+			return info.Interval
+		}
+		return d
+	}
 	jobsToRegister := []struct {
 		name     string
 		interval string
@@ -459,7 +467,18 @@ func NewFromConfig(ctx context.Context) (*App, error) {
 		{
 			"drift-check",
 			cfg.Schedule.DriftCheck,
-			func(d time.Duration) scheduler.JobFunc { return jobs.DriftCheck(hygieneSvc, d) },
+			// The grace window is the interval times the grace ticks, so it has
+			// to be the interval the job runs at now, not the one it booted with.
+			func(d time.Duration) scheduler.JobFunc {
+				return func(ctx context.Context) error {
+					return jobs.DriftCheck(
+						hygieneSvc,
+						currentInterval("drift-check", d),
+					)(
+						ctx,
+					)
+				}
+			},
 		},
 		{
 			"media-probe",
@@ -487,16 +506,10 @@ func NewFromConfig(ctx context.Context) (*App, error) {
 			"database-backup",
 			cfg.Schedule.DatabaseBackup,
 			func(d time.Duration) scheduler.JobFunc {
-				interval := func() time.Duration {
-					if info, err := sched.Get("database-backup"); err == nil {
-						return info.Interval
-					}
-					return d
-				}
 				return jobs.DatabaseBackup(
 					cfg.DatabasePath(),
 					dbbackup.Dir(cfg.DataDir),
-					interval,
+					func() time.Duration { return currentInterval("database-backup", d) },
 					extMgr.DataPaths,
 				)
 			},

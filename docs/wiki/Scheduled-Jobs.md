@@ -98,7 +98,7 @@ curl -X POST -H "X-API-Key: $KEY" .../api/v1/schedules/movie-missing-search/run
 
 A manual run does the work the ticker would defer: the missing searches ignore `library.no_match_cooldown` and the grab-failure cap, and the metadata refreshes revisit every title instead of only those not refreshed in the last 24 hours (`book-metadata-refresh` keeps its per-run limits). `music-tag-sync` takes every waiting file, and `database-backup` always takes a backup. `run` also works on a paused job.
 
-Intervals have a **10 second floor**. Those of `movie-orphan-scan`, `tv-orphan-scan`, `drift-check`, `media-probe`, `file-selection`, `music-tag-sync`, `database-backup` and `cardigann-update` are set by their config key alone, read at start; PATCH answers `404` for them. Pause state is persisted to the database, so a paused job stays paused across restarts. Intervals are written to the config file, so a `read_only` instance refuses to change one; pause, resume and run work there.
+Intervals have a **10 second floor**, in the config file as through PATCH, and every job with a `schedules.*` key can be edited at runtime. Pause state is persisted to the database, so a paused job stays paused across restarts. Intervals are written to the config file, so a `read_only` instance refuses to change one; pause, resume and run work there.
 
 `purge-sessions`, `purge-api-keys`, `extension-cache-sweep` and `purge-uploads` are flagged `system: true` and reject PATCH, pause, resume and run.
 

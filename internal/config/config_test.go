@@ -1254,3 +1254,19 @@ var _ = Describe("MissingFileWait", Label("unit", "config"), func() {
 		Expect(defaults()["library.missing_file_redownload_after"]).To(Equal("168h"))
 	})
 })
+
+var _ = Describe("ScheduleConfig.Field", Label("unit", "config"), func() {
+	It("finds a job's interval by its name, and writes through it", func() {
+		var s ScheduleConfig
+		*s.Field("movie-rss-sync") = "20m"
+		*s.Field("database-backup") = "12h"
+
+		Expect(s.MovieRSSSync).To(Equal("20m"))
+		Expect(s.DatabaseBackup).To(Equal("12h"))
+	})
+
+	It("has no field for a job the config does not schedule", func() {
+		var s ScheduleConfig
+		Expect(s.Field("purge-sessions")).To(BeNil())
+	})
+})
