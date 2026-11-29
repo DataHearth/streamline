@@ -231,8 +231,11 @@ paths:
       operationId: deleteMovie
       summary: Remove a movie from the library
       description: |
-        Deletes the movie record. When delete_files=true, also removes
-        attached media files from disk.
+        Deletes the movie record. Its download records stay in the history,
+        naming no movie, so a torrent of it that a client still holds is not
+        proposed for adoption; one still in flight is dismissed. When
+        delete_files=true, also removes attached media files from disk and the
+        movie's torrents with their data.
       tags: [movies]
       parameters:
         - $ref: "#/components/parameters/DeleteMovieFiles"
@@ -732,8 +735,11 @@ paths:
       operationId: deleteSeries
       summary: Remove a series from the library
       description: |
-        Deletes the series record. When delete_files=true, also removes
-        attached media files from disk.
+        Deletes the series record. Its download records stay in the history,
+        naming no episode, so a torrent of it that a client still holds is not
+        proposed for adoption; one still in flight is dismissed. When
+        delete_files=true, also removes attached media files from disk and the
+        series' torrents with their data.
       tags: [series]
       parameters:
         - $ref: "#/components/parameters/DeleteSeriesFiles"
@@ -1529,7 +1535,9 @@ paths:
       summary: Remove an artist from the library
       description: |
         Deletes the artist with its albums and tracks and removes the cached artist and album
-         posters. When delete_files=true, also removes attached media files from disk.
+         posters. Their download records stay in the history, naming no title; one still in
+         flight is dismissed. When delete_files=true, also removes attached media files from
+         disk and the artist's torrents with their data.
       tags: [music]
       parameters:
         - $ref: "#/components/parameters/DeleteSeriesFiles"
@@ -2737,8 +2745,10 @@ paths:
       operationId: deleteBookSeries
       summary: Remove a series and its volumes from the library
       description: |
-        Deletes the series with its volumes, their media file rows and download records. When
-         delete_files=true, also removes attached media files from disk.
+        Deletes the series with its volumes and their media file rows. Their download records
+         stay in the history, naming no book; one still in flight is dismissed. When
+         delete_files=true, also removes attached media files from disk and the volumes'
+         torrents with their data.
       tags: [books]
       parameters:
         - $ref: "#/components/parameters/DeleteSeriesFiles"
@@ -3008,8 +3018,9 @@ paths:
       summary: Remove a book from the library
       description: |
         Deletes the book with its editions and contributions; authors left with no contribution
-         are deleted with it. When delete_files=true, also removes attached media files from
-         disk. A volume of a series answers 409 with `code: series_volume`: it would come back
+         are deleted with it. Its download records stay in the history, naming no book; one
+         still in flight is dismissed. When delete_files=true, also removes attached media
+         files from disk and the book's torrents with their data. A volume of a series answers 409 with `code: series_volume`: it would come back
          at the next refresh, so it is removed with its series.
       tags: [books]
       parameters:
@@ -7557,7 +7568,11 @@ components:
     DeleteMovieFiles:
       name: delete_files
       in: query
-      description: When true, delete the attached media_files from disk too.
+      description: |
+        When true, delete the attached media_files from disk too, and remove the
+        movie's torrents from their download clients with the data they
+        downloaded. The removal runs after the answer; a torrent another title
+        still came from is left alone.
       schema:
         type: boolean
 
@@ -7866,7 +7881,11 @@ components:
     DeleteSeriesFiles:
       name: delete_files
       in: query
-      description: When true, also delete attached media files from disk.
+      description: |
+        When true, also delete attached media files from disk, and remove the
+        title's torrents from their download clients with the data they
+        downloaded. The removal runs after the answer; a torrent another title
+        still came from is left alone.
       schema:
         type: boolean
 

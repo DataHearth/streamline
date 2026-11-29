@@ -64,8 +64,7 @@ func (Episode) Edges() []ent.Edge {
 		// The records filed under this episode. The column is not named after
 		// the edge: renaming it would make a migration drop and re-add it.
 		edge.To("anchored_download_records", DownloadRecord.Type).
-			StorageKey(edge.Column("episode_download_records")).
-			Annotations(entsql.OnDelete(entsql.Cascade)),
+			StorageKey(edge.Column("episode_download_records")),
 		edge.To("media_files", MediaFile.Type).
 			Annotations(entsql.OnDelete(entsql.Cascade)),
 		edge.To("events", MediaEvent.Type).

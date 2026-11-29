@@ -446,9 +446,11 @@ func (db *DB) DeletePendingDownloadRecord(
 	return n > 0, nil
 }
 
-// LatestImportedRecordForMovie returns the most recent record for a movie that
-// carries a torrent hash (so file-delete can remove the source torrent). ent
-// NotFound when none.
+// LatestImportedRecordForMovie returns the newest completed record of a movie
+// that carries a torrent hash: the torrent its file came from, which a file
+// delete may remove. ent NotFound when none. Only a completed import counts:
+// an upgrade still downloading, or a proposal, is not the torrent behind the
+// file.
 func (db *DB) LatestImportedRecordForMovie(
 	ctx context.Context,
 	movieID uint32,
@@ -456,18 +458,16 @@ func (db *DB) LatestImportedRecordForMovie(
 	return db.client.DownloadRecord.Query().
 		Where(
 			downloadrecord.HasMovieWith(movie.ID(movieID)),
+			downloadrecord.StatusEQ(downloadrecord.StatusCompleted),
 			downloadrecord.TorrentHashNEQ(""),
 		).
-		Order(ent.Desc(downloadrecord.FieldCreateTime)).
+		Order(ent.Desc(downloadrecord.FieldImportedAt)).
 		First(ctx)
 }
 
 // LatestImportedRecordForEpisode is the episode twin of the above. It matches
-// every episode a record covers, not only its anchor — a season pack is the
-// torrent behind each of its episodes' files — and so only a completed import:
-// a pack also links episodes it has not produced yet (an upgrade still
-// downloading, a proposal the operator dismissed and left seeding), and those
-// torrents are not this file's to remove.
+// every episode a record covers, not only its anchor: a season pack is the
+// torrent behind each of its episodes' files.
 func (db *DB) LatestImportedRecordForEpisode(
 	ctx context.Context,
 	episodeID uint32,
@@ -1821,6 +1821,9 @@ func (db *DB) ImportedTorrentTimes(
 // decision, which further gates on selection_state before treating the hit as
 // anything but an ordinary duplicate. Every other caller (PurgeRecordForHash
 // included) must keep seeing completed records as not-live.
+//
+// A record whose title was deleted is not one: nothing is left to widen it
+// for, and its torrent may have gone with the title's files.
 func (db *DB) FindWidenableDownloadRecordByHash(
 	ctx context.Context,
 	hash string,
@@ -1834,6 +1837,7 @@ func (db *DB) FindWidenableDownloadRecordByHash(
 				downloadrecord.StatusHeld,
 				downloadrecord.StatusCompleted,
 			),
+			downloadrecord.Not(ownerless()),
 		).
 		WithMovie().
 		WithEpisodes().

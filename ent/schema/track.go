@@ -50,8 +50,7 @@ func (Track) Edges() []ent.Edge {
 			Annotations(entsql.OnDelete(entsql.Cascade)),
 		edge.To("credits", MusicCredit.Type).
 			Annotations(entsql.OnDelete(entsql.Cascade)),
-		edge.To("download_records", DownloadRecord.Type).
-			Annotations(entsql.OnDelete(entsql.Cascade)),
+		edge.To("download_records", DownloadRecord.Type),
 	}
 }
 

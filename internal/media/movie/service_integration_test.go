@@ -17,6 +17,7 @@ import (
 	entdownloadrecord "github.com/datahearth/streamline/ent/downloadrecord"
 	entmovie "github.com/datahearth/streamline/ent/movie"
 	"github.com/datahearth/streamline/internal/db"
+	mockdownload "github.com/datahearth/streamline/internal/download/mocks"
 	"github.com/datahearth/streamline/internal/metadata"
 	mockmeta "github.com/datahearth/streamline/internal/metadata/mocks"
 	mockposters "github.com/datahearth/streamline/internal/posters/mocks"
@@ -371,43 +372,71 @@ var _ = Describe("MovieService end-to-end", Label("integration", "movies"), func
 	})
 
 	Describe("Delete against real schema", func() {
-		It("cascades to the movie's media files and download records", func() {
-			m, err := store.CreateMovie(ctx, db.CreateMovieParams{
-				Title: "Doomed", OriginalTitle: "Doomed", Year: 2019,
-				TmdbID: 4242, Status: entmovie.StatusAvailable,
-				QualityProfile: profileName,
-			})
-			Expect(err).NotTo(HaveOccurred())
+		It(
+			"cascades to the movie's media files and keeps its download records",
+			func() {
+				m, err := store.CreateMovie(ctx, db.CreateMovieParams{
+					Title: "Doomed", OriginalTitle: "Doomed", Year: 2019,
+					TmdbID: 4242, Status: entmovie.StatusAvailable,
+					QualityProfile: profileName,
+				})
+				Expect(err).NotTo(HaveOccurred())
 
-			// Under the library root: RemoveMediaFile refuses a path outside it.
-			root := GinkgoT().TempDir()
-			configtest.Setup(map[string]any{
-				"library": map[string]any{"movie_path": root},
-			})
-			file := filepath.Join(root, "Doomed (2019)", "Doomed.mkv")
-			Expect(os.MkdirAll(filepath.Dir(file), 0o755)).To(Succeed())
-			Expect(os.WriteFile(file, []byte("payload"), 0o644)).To(Succeed())
-			_, err = store.CreateMediaFile(ctx, db.CreateMediaFileParams{
-				MovieID: m.ID, Path: file, Size: 7,
-			})
-			Expect(err).NotTo(HaveOccurred())
-			_, err = store.CreateDownloadRecord(ctx, db.CreateDownloadRecordParams{
-				Title: "Doomed.2019.1080p", MovieID: m.ID, Size: 7,
-				Status: entdownloadrecord.StatusCompleted,
-			})
-			Expect(err).NotTo(HaveOccurred())
+				// Under the library root: RemoveMediaFile refuses a path outside it.
+				root := GinkgoT().TempDir()
+				configtest.Setup(map[string]any{
+					"library": map[string]any{"movie_path": root},
+				})
+				file := filepath.Join(root, "Doomed (2019)", "Doomed.mkv")
+				Expect(os.MkdirAll(filepath.Dir(file), 0o755)).To(Succeed())
+				Expect(os.WriteFile(file, []byte("payload"), 0o644)).To(Succeed())
+				_, err = store.CreateMediaFile(ctx, db.CreateMediaFileParams{
+					MovieID: m.ID, Path: file, Size: 7,
+				})
+				Expect(err).NotTo(HaveOccurred())
+				rec, err := store.CreateDownloadRecord(
+					ctx,
+					db.CreateDownloadRecordParams{
+						Title: "Doomed.2019.1080p", MovieID: m.ID, Size: 7,
+						Status:      entdownloadrecord.StatusCompleted,
+						TorrentHash: "H", DownloadClientName: "qb",
+					},
+				)
+				Expect(err).NotTo(HaveOccurred())
 
-			posters.EXPECT().Remove("movies", m.ID).Return(nil).Once()
+				posters.EXPECT().Remove("movies", m.ID).Return(nil).Once()
+				// The listing is read from the real store; what it finds is what
+				// the removal is handed once the movie is gone.
+				dl := mockdownload.NewMockDownloader(GinkgoT())
+				svc.download = dl
+				torrents := []db.TorrentRef{{Client: "qb", Hash: "H"}}
+				dl.EXPECT().TitleTorrents(mock.Anything, db.TitleMovie, m.ID).
+					RunAndReturn(func(
+						ctx context.Context, kind db.TitleKind, id uint32,
+					) []db.TorrentRef {
+						refs, err := store.TitleTorrents(ctx, kind, id)
+						Expect(err).NotTo(HaveOccurred())
+						return refs
+					}).Once()
+				dl.EXPECT().
+					RemoveTitleTorrents(mock.Anything, torrents).
+					Return().
+					Once()
 
-			Expect(svc.Delete(ctx, m.ID, DeleteOptions{DeleteFiles: true})).
-				To(Succeed())
+				Expect(svc.Delete(ctx, m.ID, DeleteOptions{DeleteFiles: true})).
+					To(Succeed())
 
-			_, err = store.FindMovieByID(ctx, m.ID)
-			Expect(ent.IsNotFound(err)).To(BeTrue())
-			Expect(file).NotTo(BeAnExistingFile())
-			Expect(client.MediaFile.Query().Count(ctx)).To(Equal(0))
-			Expect(client.DownloadRecord.Query().Count(ctx)).To(Equal(0))
-		})
+				_, err = store.FindMovieByID(ctx, m.ID)
+				Expect(ent.IsNotFound(err)).To(BeTrue())
+				Expect(file).NotTo(BeAnExistingFile())
+				Expect(client.MediaFile.Query().Count(ctx)).To(Equal(0))
+				// The record stays, filed under no movie: its hash is what keeps
+				// the torrent out of the adoption pass.
+				kept := client.DownloadRecord.GetX(ctx, rec.ID)
+				Expect(kept.Status).To(Equal(entdownloadrecord.StatusCompleted))
+				Expect(kept.QueryMovie().Exist(ctx)).To(BeFalse())
+			},
+		)
 	})
 
 	Describe("AnnotateTMDBResults against real schema", func() {

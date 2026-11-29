@@ -2325,9 +2325,24 @@ var _ = Describe("Download record store", Label("integration", "db"), func() {
 	})
 
 	Describe("LatestImportedRecordForMovie", func() {
-		It("returns the most recent hash-carrying record for the movie", func() {
-			createRec("old", downloadrecord.StatusCompleted)
-			newest := createRec("new", downloadrecord.StatusCompleted)
+		imported := func(hash string, at time.Time) *ent.DownloadRecord {
+			GinkgoHelper()
+			rec, err := store.CreateDownloadRecord(ctx, CreateDownloadRecordParams{
+				Title: "t", Size: 1, TorrentHash: hash,
+				Status:  downloadrecord.StatusCompleted,
+				MovieID: movieID, DownloadClientName: clientName,
+				ImportedAt: &at,
+			})
+			Expect(err).NotTo(HaveOccurred())
+			return rec
+		}
+
+		It("returns the latest import, never a newer record in flight", func() {
+			now := time.Now()
+			imported("old", now.Add(-2*time.Hour))
+			newest := imported("new", now.Add(-time.Hour))
+			// An upgrade still downloading: not the torrent behind the file.
+			createRec("upgrade", downloadrecord.StatusDownloading)
 
 			got, err := store.LatestImportedRecordForMovie(ctx, movieID)
 			Expect(err).NotTo(HaveOccurred())

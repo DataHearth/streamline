@@ -598,7 +598,9 @@ func (db *DB) AttachMediaFileToEpisode(
 }
 
 func (db *DB) DeleteTVShow(ctx context.Context, id uint32) error {
-	return db.client.TVShow.DeleteOneID(id).Exec(ctx)
+	return db.deleteTitle(ctx, func(c *ent.Client) error {
+		return c.TVShow.DeleteOneID(id).Exec(ctx)
+	})
 }
 
 func (db *DB) SetSeasonMonitored(

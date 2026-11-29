@@ -26,6 +26,7 @@ var _ = Describe("DownloadMonitor", Label("unit"), func() {
 	BeforeEach(func() {
 		ctx = context.Background()
 		checker = dlmocks.NewMockChecker(GinkgoT())
+		checker.EXPECT().SettleOwnerlessRecords(mock.Anything).Return(nil).Maybe()
 		reaper = dlmocks.NewMockSeedReaper(GinkgoT())
 		adopter = dlmocks.NewMockAdopter(GinkgoT())
 		enq = impmocks.NewMockEnqueuer(GinkgoT())

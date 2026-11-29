@@ -295,7 +295,9 @@ func (db *DB) ListEligibleMoviesForSync(
 }
 
 func (db *DB) DeleteMovie(ctx context.Context, id uint32) error {
-	return db.client.Movie.DeleteOneID(id).Exec(ctx)
+	return db.deleteTitle(ctx, func(c *ent.Client) error {
+		return c.Movie.DeleteOneID(id).Exec(ctx)
+	})
 }
 
 // FilterMoviesParams: Status/Query empty disables the respective clause;

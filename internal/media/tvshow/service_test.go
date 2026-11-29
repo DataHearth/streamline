@@ -60,6 +60,9 @@ var _ = Describe("TVShow service", Label("unit", "series"), func() {
 			mock.Anything, mock.Anything, mock.Anything,
 		).Return(nil, nil).Maybe()
 		configtest.Setup(map[string]any{})
+		// A delete that keeps the files has no torrent to remove.
+		dlMk.RemoveTitleTorrents(mock.Anything, []db.TorrentRef(nil)).
+			Return().Maybe()
 	})
 
 	// See the movie suite: the refresh runs on its own goroutine.
@@ -456,9 +459,9 @@ var _ = Describe("TVShow service", Label("unit", "series"), func() {
 				},
 			}}},
 		}}}
+		dlMk.TitleTorrents(mock.Anything, db.TitleSeries, uint32(7)).
+			Return(nil).Once()
 		storeMk.FindTVShowByID(mock.Anything, uint32(7)).Return(show, nil).Once()
-		storeMk.LatestImportedRecordForEpisode(mock.Anything, uint32(0)).
-			Return(nil, &ent.NotFoundError{}).Once()
 		storeMk.DeleteTVShow(mock.Anything, uint32(7)).Return(nil).Once()
 		postMk.Remove("tvshows", uint32(7)).Return(nil).Once()
 		refreshed := expectRefresh(root)
@@ -467,34 +470,36 @@ var _ = Describe("TVShow service", Label("unit", "series"), func() {
 		Eventually(refreshed).Should(BeClosed())
 	})
 
-	It("Delete removes each source torrent once when it deletes the files", func() {
-		root := config.Get().Library.SeriesPath
-		episode := func(id uint32, name string) *ent.Episode {
-			return &ent.Episode{ID: id, Edges: ent.EpisodeEdges{
-				MediaFiles: []*ent.MediaFile{
-					{ID: id, Path: filepath.Join(root, name)},
-				},
-			}}
+	// The records name no episode once the show is gone, so the torrents are
+	// read first; and the removal waits for the delete, which a request cut
+	// short by a slow client would otherwise never reach.
+	It("Delete lists the torrents before the delete and removes them after", func() {
+		torrents := []db.TorrentRef{
+			{Client: "qb", Hash: "PACK"}, {Client: "qb", Hash: "E3"},
 		}
-		show := &ent.TVShow{ID: 7}
-		show.Edges.Seasons = []*ent.Season{{Edges: ent.SeasonEdges{
-			Episodes: []*ent.Episode{
-				episode(1, "e1.mkv"), episode(2, "e2.mkv"), {ID: 3},
-			},
-		}}}
-		pack := &ent.DownloadRecord{TorrentHash: "PACK", DownloadClientName: "qb"}
-		storeMk.FindTVShowByID(mock.Anything, uint32(7)).Return(show, nil).Once()
-		storeMk.LatestImportedRecordForEpisode(mock.Anything, uint32(1)).
-			Return(pack, nil).Once()
-		storeMk.LatestImportedRecordForEpisode(mock.Anything, uint32(2)).
-			Return(pack, nil).Once()
-		dlMk.RemoveTorrent(mock.Anything, "qb", "PACK", false).Return(nil).Once()
-		storeMk.DeleteTVShow(mock.Anything, uint32(7)).Return(nil).Once()
+		listed := dlMk.TitleTorrents(mock.Anything, db.TitleSeries, uint32(7)).
+			Return(torrents).Once()
+		storeMk.FindTVShowByID(mock.Anything, uint32(7)).
+			Return(&ent.TVShow{ID: 7}, nil).Once()
+		deleted := storeMk.DeleteTVShow(mock.Anything, uint32(7)).
+			Return(nil).Once().NotBefore(listed)
 		postMk.Remove("tvshows", uint32(7)).Return(nil).Once()
-		refreshed := expectRefresh(root)
+		dlMk.RemoveTitleTorrents(mock.Anything, torrents).
+			Return().Once().NotBefore(deleted)
 
 		Expect(svc.Delete(ctx, 7, DeleteOptions{DeleteFiles: true})).To(Succeed())
-		Eventually(refreshed).Should(BeClosed())
+	})
+
+	It("Delete leaves the torrents alone when the delete fails", func() {
+		dlMk.TitleTorrents(mock.Anything, db.TitleSeries, uint32(7)).
+			Return([]db.TorrentRef{{Client: "qb", Hash: "PACK"}}).Once()
+		storeMk.FindTVShowByID(mock.Anything, uint32(7)).
+			Return(&ent.TVShow{ID: 7}, nil).Once()
+		storeMk.DeleteTVShow(mock.Anything, uint32(7)).
+			Return(errors.New("locked")).Once()
+
+		Expect(svc.Delete(ctx, 7, DeleteOptions{DeleteFiles: true})).
+			To(MatchError(ContainSubstring("locked")))
 	})
 
 	It("RefreshOne re-pulls metadata and stamps refreshed_at", func() {

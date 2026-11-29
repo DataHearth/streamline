@@ -655,6 +655,9 @@ var _ = Describe("Manager", Label("unit", "downloads"), func() {
 			store.EXPECT().DeleteFailedDownloadRecordsBefore(
 				mock.Anything, mock.AnythingOfType("time.Time"), []string(nil),
 			).Return(0, nil).Once()
+			store.EXPECT().DeleteDismissedDownloadRecords(
+				mock.Anything, []string(nil),
+			).Return(0, nil).Once()
 			Expect(cleaner.PurgeOldRecords(ctx)).To(Succeed())
 		})
 
@@ -669,6 +672,9 @@ var _ = Describe("Manager", Label("unit", "downloads"), func() {
 				mock.Anything, mock.AnythingOfType("time.Time"), []string(nil),
 			).Run(func(_ context.Context, c time.Time, _ []string) { failCutoff = c }).
 				Return(1, nil).Once()
+			store.EXPECT().DeleteDismissedDownloadRecords(
+				mock.Anything, []string(nil),
+			).Return(0, nil).Once()
 
 			Expect(cleaner.PurgeOldRecords(ctx)).To(Succeed())
 			Expect(
@@ -679,7 +685,7 @@ var _ = Describe("Manager", Label("unit", "downloads"), func() {
 			).To(BeNumerically("~", failedRecordRetention, time.Second))
 		})
 
-		It("joins errors when both deletes fail", func() {
+		It("joins the errors of every delete that fails", func() {
 			cleaner := mgr.(Cleaner)
 			store.EXPECT().DeleteCompletedDownloadRecordsBefore(
 				mock.Anything, mock.Anything, mock.Anything,
@@ -687,9 +693,13 @@ var _ = Describe("Manager", Label("unit", "downloads"), func() {
 			store.EXPECT().DeleteFailedDownloadRecordsBefore(
 				mock.Anything, mock.Anything, mock.Anything,
 			).Return(0, errors.New("fail")).Once()
+			store.EXPECT().DeleteDismissedDownloadRecords(
+				mock.Anything, mock.Anything,
+			).Return(0, errors.New("dismissed")).Once()
 			err := cleaner.PurgeOldRecords(ctx)
 			Expect(err).To(MatchError(ContainSubstring("comp")))
 			Expect(err).To(MatchError(ContainSubstring("fail")))
+			Expect(err).To(MatchError(ContainSubstring("dismissed")))
 		})
 	})
 
@@ -2235,6 +2245,9 @@ var _ = Describe(
 			store.EXPECT().DeleteFailedDownloadRecordsBefore(
 				mock.Anything, mock.AnythingOfType("time.Time"),
 				[]string{"h1", "h2"},
+			).Return(0, nil).Once()
+			store.EXPECT().DeleteDismissedDownloadRecords(
+				mock.Anything, []string{"h1", "h2"},
 			).Return(0, nil).Once()
 
 			Expect(mgr.PurgeOldRecords(ctx)).To(Succeed())

@@ -104,7 +104,7 @@ func (DownloadRecord) Indexes() []ent.Index {
 		index.Fields("torrent_hash"),
 		index.Fields("update_time", "id"),
 		// SQLite indexes no foreign key on its own, so deleting a movie or an
-		// episode scans this table for children to cascade.
+		// episode scans this table for the children to detach.
 		index.Edges("movie"),
 		index.Edges("anchor_episode"),
 		index.Edges("artist"),
@@ -114,6 +114,10 @@ func (DownloadRecord) Indexes() []ent.Index {
 	}
 }
 
+// Edges holds the title a record is for. None of the owner edges cascades: a
+// record outlives its title, since its torrent hash is how the adoption pass
+// knows a torrent a client still lists, and a completed one is the builtin
+// engine's permission to reap that torrent. See db.SettleOwnerlessRecords.
 func (DownloadRecord) Edges() []ent.Edge {
 	return []ent.Edge{
 		edge.From("movie", Movie.Type).Ref("download_records").Unique(),

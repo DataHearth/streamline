@@ -1316,6 +1316,8 @@ func (db *DB) SetAlbumStatus(
 // every album it owns that another artist is co-credited on to its lowest-id
 // co-artist: an album that is still another artist's is not deleted with this
 // one, and its files stay where they are. It returns the moved albums' ids.
+// The download records of what is deleted stay, settled in the same
+// transaction (SettleOwnerlessRecords).
 func (db *DB) DeleteArtist(ctx context.Context, id uint32) ([]uint32, error) {
 	tx, err := db.client.Tx(ctx)
 	if err != nil {
@@ -1344,6 +1346,10 @@ func (db *DB) DeleteArtist(ctx context.Context, id uint32) ([]uint32, error) {
 		moved = append(moved, a.ID)
 	}
 	if err := tx.Artist.DeleteOneID(id).Exec(ctx); err != nil {
+		tx.Rollback()
+		return nil, err
+	}
+	if _, err := settleOwnerlessRecords(ctx, tx.Client()); err != nil {
 		tx.Rollback()
 		return nil, err
 	}

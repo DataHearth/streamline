@@ -542,7 +542,10 @@ func (s *Service) Delete(ctx context.Context, id uint32, deleteFiles bool) error
 			return len(a.Edges.CoArtists) > 0
 		},
 	)
+	var torrents []db.TorrentRef
 	if deleteFiles {
+		// Before DeleteArtist: the records name no artist or album after it.
+		torrents = s.download.TitleTorrents(ctx, db.TitleArtist, id)
 		root := config.Get().Library.MusicPath
 		var removed []string
 		defer func() {
@@ -587,6 +590,7 @@ func (s *Service) Delete(ctx context.Context, id uint32, deleteFiles bool) error
 	if err != nil {
 		return otelx.RecordSpanError(span, notFound(err))
 	}
+	s.download.RemoveTitleTorrents(ctx, torrents)
 	if len(moved) > 0 {
 		slog.InfoContext(ctx, "shared albums handed to a co-artist",
 			"artist.id", id, "albums", moved)

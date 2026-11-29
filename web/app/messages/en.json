@@ -773,6 +773,7 @@
 	"dash_title_count_other": "{count} titles",
 	"dash_titles": "Titles",
 	"delete_with_files": "Delete + files",
+	"delete_with_files_torrents": "The torrents they came from are removed from the download client too, with the data they downloaded.",
 	"detail_cast": "Cast",
 	"detail_first_aired": "First aired",
 	"detail_no_overview": "No overview available.",

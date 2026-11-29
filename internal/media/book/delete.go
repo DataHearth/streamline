@@ -9,6 +9,7 @@ import (
 
 	"github.com/datahearth/streamline/ent"
 	"github.com/datahearth/streamline/internal/config"
+	"github.com/datahearth/streamline/internal/db"
 	"github.com/datahearth/streamline/internal/library"
 	"github.com/datahearth/streamline/internal/mediaserver"
 	"github.com/datahearth/streamline/internal/otelx"
@@ -96,7 +97,10 @@ func (s *Service) DeleteBook(
 	if row.Edges.Series != nil {
 		return otelx.RecordSpanError(span, ErrSeriesVolume)
 	}
+	var torrents []db.TorrentRef
 	if deleteFiles {
+		// Before DeleteBook: the records name no book after it.
+		torrents = s.download.TitleTorrents(ctx, db.TitleBook, id)
 		defer s.refreshLibraries(ctx, filePaths(row))
 		removeFiles(ctx, row)
 	}
@@ -104,6 +108,7 @@ func (s *Service) DeleteBook(
 	if err != nil {
 		return otelx.RecordSpanError(span, err)
 	}
+	s.download.RemoveTitleTorrents(ctx, torrents)
 	s.removePosters(ctx, []uint32{id}, orphans)
 	slog.InfoContext(ctx, "book deleted", "book.id", id)
 	return nil
@@ -126,8 +131,13 @@ func (s *Service) DeleteSeries(
 	if err != nil {
 		return otelx.RecordSpanError(span, err)
 	}
-	var removed []string
+	var (
+		removed  []string
+		torrents []db.TorrentRef
+	)
 	if deleteFiles {
+		// Before DeleteSeries: the records name no book after it.
+		torrents = s.download.TitleTorrents(ctx, db.TitleBookSeries, id)
 		defer func() { s.refreshLibraries(ctx, removed) }()
 	}
 	volumeIDs := make([]uint32, 0, len(row.Edges.Volumes))
@@ -142,6 +152,7 @@ func (s *Service) DeleteSeries(
 	if err != nil {
 		return otelx.RecordSpanError(span, err)
 	}
+	s.download.RemoveTitleTorrents(ctx, torrents)
 	s.removePosters(ctx, volumeIDs, orphans)
 	slog.InfoContext(
 		ctx,

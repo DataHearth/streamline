@@ -76,8 +76,7 @@ func (Book) Edges() []ent.Edge {
 			Annotations(entsql.OnDelete(entsql.SetNull)),
 		edge.To("media_files", MediaFile.Type).
 			Annotations(entsql.OnDelete(entsql.Cascade)),
-		edge.To("download_records", DownloadRecord.Type).
-			Annotations(entsql.OnDelete(entsql.Cascade)),
+		edge.To("download_records", DownloadRecord.Type),
 		edge.To("events", MediaEvent.Type).
 			Annotations(entsql.OnDelete(entsql.Cascade)),
 		edge.To("metadata_changes", MetadataChange.Type).

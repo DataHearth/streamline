@@ -17,6 +17,7 @@ import (
 	"github.com/datahearth/streamline/ent/mediaevent"
 	"github.com/datahearth/streamline/ent/metadatachange"
 	"github.com/datahearth/streamline/internal/config"
+	"github.com/datahearth/streamline/internal/db"
 	"github.com/datahearth/streamline/internal/events"
 	"github.com/datahearth/streamline/internal/indexer"
 	"github.com/datahearth/streamline/internal/metadata"
@@ -591,6 +592,54 @@ var _ = Describe("Music service", Label("unit", "integration", "music"), func() 
 				Expect(e.client.Album.Query().Count(e.ctx)).To(Equal(1))
 			},
 		)
+
+		// record files a completed import of albumID's torrent.
+		record := func(albumID uint32, hash string) *ent.DownloadRecord {
+			GinkgoHelper()
+			return e.client.DownloadRecord.Create().SetTitle(hash).
+				SetAlbumID(albumID).SetTorrentHash(hash).
+				SetDownloadClientName("qb").
+				SetStatus(downloadrecord.StatusCompleted).SaveX(e.ctx)
+		}
+
+		It("hands the artist's torrents over for removal with the files", func() {
+			a, albums := e.seedArtist("Nirvana",
+				albumSeed{mbid: "rg-1", title: "Nevermind", tracks: []string{"A"}})
+			rec := record(albums[0].ID, "H1")
+			pack := e.client.DownloadRecord.Create().SetTitle("pack").
+				SetArtistID(a.ID).SetTorrentHash("H2").
+				SetDownloadClientName("qb").
+				SetStatus(downloadrecord.StatusDownloading).SaveX(e.ctx)
+			e.posters.EXPECT().Remove(mock.Anything, mock.Anything).
+				Return(nil).Twice()
+
+			Expect(e.svc.Delete(e.ctx, a.ID, true)).To(Succeed())
+
+			Expect(e.torrents).To(ConsistOf(
+				db.TorrentRef{Client: "qb", Hash: "H1"},
+				db.TorrentRef{Client: "qb", Hash: "H2"},
+			))
+			// The records outlive the artist: the import stays in the
+			// history, the download nobody waits for is dismissed.
+			Expect(e.client.DownloadRecord.GetX(e.ctx, rec.ID).Status).
+				To(Equal(downloadrecord.StatusCompleted))
+			Expect(e.client.DownloadRecord.GetX(e.ctx, pack.ID).Status).
+				To(Equal(downloadrecord.StatusDismissed))
+		})
+
+		It("keeps the records and removes no torrent without the files", func() {
+			a, albums := e.seedArtist("Nirvana",
+				albumSeed{mbid: "rg-1", title: "Nevermind", tracks: []string{"A"}})
+			rec := record(albums[0].ID, "H1")
+			e.posters.EXPECT().Remove(mock.Anything, mock.Anything).
+				Return(nil).Twice()
+
+			Expect(e.svc.Delete(e.ctx, a.ID, false)).To(Succeed())
+
+			Expect(e.torrents).To(BeEmpty())
+			Expect(e.client.DownloadRecord.GetX(e.ctx, rec.ID).Status).
+				To(Equal(downloadrecord.StatusCompleted))
+		})
 
 		It("maps a missing artist to ErrArtistNotFound", func() {
 			Expect(e.svc.Delete(e.ctx, 999, false)).To(MatchError(ErrArtistNotFound))

@@ -823,7 +823,10 @@ func (s *Service) Delete(
 	)
 	defer span.End()
 
+	var torrents []db.TorrentRef
 	if opts.DeleteFiles {
+		// Before DeleteMovie: the records name no movie after it.
+		torrents = s.download.TitleTorrents(ctx, db.TitleMovie, id)
 		files, err := s.db.ListMediaFilesByMovieID(ctx, id)
 		if err != nil {
 			return otelx.RecordSpanError(span,
@@ -854,11 +857,6 @@ func (s *Service) Delete(
 			}
 			mediaserver.RefreshInBackground(ctx, s.ms, "movie", root, removed...)
 		}
-		// Before DeleteMovie: the download_records edge cascades, so after the
-		// row goes there is nothing left to say which torrent produced this
-		// movie, and a still-seeding torrent comes back as an untracked
-		// adoption proposal on the next monitor tick.
-		s.removeSourceTorrent(ctx, id)
 	}
 	if err := s.db.DeleteMovie(ctx, id); err != nil {
 		if ent.IsNotFound(err) {
@@ -867,6 +865,7 @@ func (s *Service) Delete(
 		}
 		return otelx.RecordSpanError(span, fmt.Errorf("delete movie: %w", err))
 	}
+	s.download.RemoveTitleTorrents(ctx, torrents)
 	if s.posters != nil {
 		if err := s.posters.Remove("movies", id); err != nil {
 			slog.WarnContext(ctx, "poster cache eviction failed",

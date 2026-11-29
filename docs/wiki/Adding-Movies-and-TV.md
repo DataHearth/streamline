@@ -208,7 +208,10 @@ There is no undo, because none is needed — changing the match back is the same
 
 **Delete** removes the title from Streamline. You'll be asked whether to also delete the files on disk — the two are separate decisions, and Streamline will happily forget about a film while leaving the file exactly where it is.
 
-Deleting a title also clears its cached posters and any related download records. Deleting it *with* its files also takes the torrents those files came from out of the download client, season packs included; the data the client downloaded stays where it is.
+Deleting a title also clears its cached posters. Its downloads stay in **History**, without a link to a title, and a download of it that had not finished importing is closed. The torrents themselves depend on what you answered:
+
+- **Files kept**: the torrents stay in the download client and keep seeding. Streamline still knows them, so they do not come back under *Needs attention* as torrents to identify, and the built-in client still removes them once they have seeded enough.
+- **Files deleted too**: every torrent of the title is removed from its download client **with the data it downloaded**, season packs and downloads in progress included. With hardlink or copy imports that data is the other copy of what you asked to delete, so the space is freed. The removal happens in the background, just after the title disappears; a client that is switched off or unreachable keeps its torrents, which you can remove from the **Torrents** page or the client. A torrent another title of your library also came from is left alone.
 
 To act on many titles at once, tick their posters (hover for the checkbox; on a phone, press and hold one, then tap the others), or use the toolbar's **Select all** for everything the current filters match. The bar that appears monitors, unmonitors, searches, changes the quality profile, renames, refreshes or removes the whole selection. The Music and Books pages select the same way, except that Books has no monitor buttons, a book following two formats.
 
