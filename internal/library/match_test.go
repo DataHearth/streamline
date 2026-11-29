@@ -23,6 +23,12 @@ var _ = Describe("TitleMatches", Label("unit", "library"), func() {
 	It("folds accents a scene release never carries", func() {
 		Expect(TitleMatches("Détective Conan", "Detective Conan")).To(BeTrue())
 	})
+	It("spells a ligature the way a release types it", func() {
+		Expect(
+			TitleMatches("Le Cœur des hommes", "Le.Coeur.des.Hommes"),
+		).To(BeTrue())
+		Expect(TitleMatches("Kælan Mikla", "Kaelan Mikla")).To(BeTrue())
+	})
 	It("romanizes a title written in Cyrillic alone", func() {
 		Expect(TitleMatches("Брат 2", "Brat 2")).To(BeTrue())
 		Expect(TitleMatches("Сказка", "Брат")).To(BeFalse())

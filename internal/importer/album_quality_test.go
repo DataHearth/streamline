@@ -182,7 +182,9 @@ var _ = Describe(
 					Return(nil).
 					Once()
 
-				Expect(w.runImport(context.Background(), rec.ID)).To(Succeed())
+				Expect(
+					w.runImport(context.Background(), rec.ID),
+				).To(MatchError(errHeld))
 
 				Expect(reasons).To(HaveLen(1))
 				Expect(reasons[0].Check).To(Equal("tier"))
@@ -223,7 +225,9 @@ var _ = Describe(
 					Return(nil).
 					Once()
 
-				Expect(w.runImport(context.Background(), rec.ID)).To(Succeed())
+				Expect(
+					w.runImport(context.Background(), rec.ID),
+				).To(MatchError(errHeld))
 
 				Expect(reasons).To(HaveLen(1))
 				Expect(reasons[0].Check).To(Equal("track"))
@@ -516,6 +520,28 @@ var _ = Describe("trackHoldReasons", Label("unit", "importer"), func() {
 		Expect(trackHoldReasons([]albumFile{
 			file("The Czar: Usurper / Escape / Martyr / Spiral", "The Czar"),
 		}, false)).To(BeEmpty())
+	})
+
+	It("accepts a store's label and holds another spelling", func() {
+		reasons := trackHoldReasons([]albumFile{
+			file("Un élan du cœur", "Un élan de cœur"),
+			file("Cardiotonic", "Cardiotonic"),
+			file("Dancefloor Bastards", "Dancefloor Bastards [Explicit]"),
+		}, true)
+		Expect(reasons).To(ConsistOf(schema.HoldReason{
+			File:     "/dl/Un élan de cœur.flac",
+			Check:    "track",
+			Expected: "Un élan du cœur",
+			Actual:   "Un élan de cœur",
+		}))
+	})
+
+	It("sets aside the label every file of a live album carries", func() {
+		Expect(trackHoldReasons([]albumFile{
+			file("Des milliards", "Des milliards (Live)"),
+			file("Comme on vibre", "Comme on vibre (Live)"),
+			file("Fluidité", "Fluidité (Live)"),
+		}, true)).To(BeEmpty())
 	})
 
 	It("lists every title that differs when a person can answer", func() {
