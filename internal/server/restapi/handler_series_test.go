@@ -453,7 +453,7 @@ var _ = Describe("Handler: Series", Label("unit", "server", "series"), func() {
 
 		It("answers 500, not 404, when the file could not be removed", func() {
 			app.tvshows.EXPECT().
-				DeleteEpisodeFile(mock.Anything, uint32(9),
+				DeleteEpisodeFile(mock.Anything, uint32(3), uint32(9),
 					tvshow.DeleteFileOptions{RemoveTorrent: false}).
 				Return(errors.New("remove /series/x.mkv: permission denied")).Once()
 
