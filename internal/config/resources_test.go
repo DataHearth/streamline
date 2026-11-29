@@ -1313,8 +1313,9 @@ var _ = Describe("EnabledIndexers", Label("unit", "config"), func() {
 				entry("second-of-the-low", 10),
 			}})
 
-			names := []string{}
-			for _, ix := range config.EnabledIndexers() {
+			indexers := config.EnabledIndexers()
+			names := make([]string, 0, len(indexers))
+			for _, ix := range indexers {
 				names = append(names, ix.Name)
 			}
 			Expect(names).To(Equal(
