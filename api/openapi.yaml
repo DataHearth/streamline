@@ -6838,6 +6838,11 @@ paths:
       operationId: approveRequest
       summary: Approve a request (admin/member) — creates the library item
       description: |
+        Only a `pending` request can be approved: any other answers `409`
+        with `code: request_state`. A movie or a series already in the
+        library is not an error: the request is approved for the title that
+        is there.
+
         Creates the library item with the chosen quality profile: an artist
         is added with monitor `all`, a book with `both`, a book series with
         `all`. Omitting quality_profile (or sending it empty) uses the default
@@ -6918,7 +6923,10 @@ paths:
       - $ref: "#/components/parameters/ResourceID"
     post:
       operationId: denyRequest
-      summary: Deny a request (admin)
+      summary: Deny a request (admin/member)
+      description: |
+        Only a `pending` request can be denied: any other answers `409` with
+        `code: request_state`.
       tags: [requests]
       requestBody:
         $ref: "#/components/requestBodies/DenyRequest"
@@ -6939,7 +6947,11 @@ paths:
       - $ref: "#/components/parameters/ResourceID"
     post:
       operationId: reopenRequest
-      summary: Reopen a denied request (admin)
+      summary: Reopen a denied request (admin/member)
+      description: |
+        Only a `denied` request can be reopened, and only while no other
+        request for the same title is open: otherwise `409` with
+        `code: request_state`.
       tags: [requests]
       responses:
         "200":

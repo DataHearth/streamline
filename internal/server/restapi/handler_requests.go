@@ -144,6 +144,8 @@ func (s *Server) ApproveRequest(
 	claims := auth.ClaimsFromContext(ctx)
 	r, err := s.requests.Approve(ctx, req.Id, claims.UserID, qualityProfile)
 	switch {
+	case errors.Is(err, requestsvc.ErrWrongState):
+		return nil, err
 	case errors.Is(err, requestsvc.ErrRequestNotFound):
 		return ApproveRequest404JSONResponse{
 			NotFoundJSONResponse: errNotFound("request not found"),
@@ -194,6 +196,8 @@ func (s *Server) DenyRequest(
 	}
 	r, err := s.requests.Deny(ctx, req.Id, claims.UserID, reason)
 	switch {
+	case errors.Is(err, requestsvc.ErrWrongState):
+		return nil, err
 	case errors.Is(err, requestsvc.ErrRequestNotFound):
 		return DenyRequest404JSONResponse{
 			NotFoundJSONResponse: errNotFound("request not found"),
@@ -219,6 +223,8 @@ func (s *Server) ReopenRequest(
 	}
 	r, err := s.requests.Reopen(ctx, req.Id)
 	switch {
+	case errors.Is(err, requestsvc.ErrWrongState):
+		return nil, err
 	case errors.Is(err, requestsvc.ErrRequestNotFound):
 		return ReopenRequest404JSONResponse{
 			NotFoundJSONResponse: errNotFound("request not found"),

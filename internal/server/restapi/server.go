@@ -250,6 +250,19 @@ func responseError(w http.ResponseWriter, r *http.Request, err error) {
 		}
 		return
 	}
+	// A request transition its status does not allow. The message says which
+	// status the request is in.
+	if errors.Is(err, request.ErrWrongState) {
+		code := "request_state"
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusConflict)
+		if encErr := json.NewEncoder(w).Encode(
+			Error{Message: err.Error(), Code: &code},
+		); encErr != nil {
+			slog.ErrorContext(ctx, "json encode failed", "error", encErr)
+		}
+		return
+	}
 	if ue, ok := errors.AsType[*indexer.UnavailableError](err); ok {
 		status := http.StatusBadGateway
 		if ue.TimedOut() {

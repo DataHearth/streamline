@@ -89,16 +89,19 @@ var _ = Describe("Request store", Label("unit", "db"), func() {
 	)
 
 	It("approve sets approved_by; deny sets reason; reopen resets", func() {
-		r, err := store.CreateRequest(ctx, CreateRequestParams{
+		approved, err := store.CreateRequest(ctx, CreateRequestParams{
 			MediaType: "movie", MediaID: 1, Title: "M", RequesterID: userID,
 		})
 		Expect(err).NotTo(HaveOccurred())
-
-		Expect(store.ApproveRequest(ctx, r.ID, adminID)).To(Succeed())
-		got, _ := store.GetRequest(ctx, r.ID)
+		Expect(store.ApproveRequest(ctx, approved.ID, adminID)).To(Succeed())
+		got, _ := store.GetRequest(ctx, approved.ID)
 		Expect(got.Status).To(Equal(request.StatusApproved))
 		Expect(got.Edges.ApprovedBy.ID).To(Equal(adminID))
 
+		r, err := store.CreateRequest(ctx, CreateRequestParams{
+			MediaType: "movie", MediaID: 2, Title: "N", RequesterID: userID,
+		})
+		Expect(err).NotTo(HaveOccurred())
 		Expect(store.DenyRequest(ctx, r.ID, adminID, "low quality")).To(Succeed())
 		got, _ = store.GetRequest(ctx, r.ID)
 		Expect(got.Status).To(Equal(request.StatusDenied))
@@ -109,6 +112,25 @@ var _ = Describe("Request store", Label("unit", "db"), func() {
 		Expect(got.Status).To(Equal(request.StatusPending))
 		Expect(got.Reason).To(BeEmpty())
 		Expect(got.Edges.ApprovedBy).To(BeNil())
+	})
+
+	// Each transition filters on the status it moves from.
+	It("moves nothing from a status the transition does not start at", func() {
+		r, err := store.CreateRequest(ctx, CreateRequestParams{
+			MediaType: "movie", MediaID: 3, Title: "O", RequesterID: userID,
+		})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(ent.IsNotFound(store.ReopenRequest(ctx, r.ID))).To(BeTrue())
+
+		Expect(store.ApproveRequest(ctx, r.ID, adminID)).To(Succeed())
+		Expect(ent.IsNotFound(store.ApproveRequest(ctx, r.ID, adminID))).To(BeTrue())
+		Expect(
+			ent.IsNotFound(store.DenyRequest(ctx, r.ID, adminID, "late")),
+		).To(BeTrue())
+		Expect(ent.IsNotFound(store.ReopenRequest(ctx, r.ID))).To(BeTrue())
+
+		got, _ := store.GetRequest(ctx, r.ID)
+		Expect(got.Status).To(Equal(request.StatusApproved))
 	})
 
 	It("rejects a second active row but allows a re-request after denial", func() {

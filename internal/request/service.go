@@ -12,6 +12,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/datahearth/streamline/ent"
+	entmovie "github.com/datahearth/streamline/ent/movie"
+	entrequest "github.com/datahearth/streamline/ent/request"
 	"github.com/datahearth/streamline/internal/config"
 	"github.com/datahearth/streamline/internal/db"
 	"github.com/datahearth/streamline/internal/events"
@@ -40,6 +42,11 @@ var (
 	// ErrAlreadyInLibrary is what an adder returns for an item the library
 	// already holds; approving then only has to mark the request available.
 	ErrAlreadyInLibrary = errors.New("request: already in library")
+	// ErrWrongState refuses a transition a request's status does not allow:
+	// approving or denying one that is no longer pending, reopening one that
+	// was not denied, or reopening while another request for the same title
+	// is open.
+	ErrWrongState = errors.New("request: not in a state that allows this")
 	// ErrAlbumNotFound is returned by Approve for an album request whose
 	// release group MusicBrainz does not know, or does not list on its artist.
 	// The request stays pending.
@@ -351,6 +358,12 @@ func (s *Service) Approve(
 		}
 		return nil, otelx.RecordSpanError(span, err)
 	}
+	// Before anything is added: approved twice, the second pass found its
+	// title "already in the library" and marked the request available before
+	// anything had been imported.
+	if err := requireStatus(req, entrequest.StatusPending); err != nil {
+		return nil, otelx.RecordSpanError(span, err)
+	}
 	if err := checkProfile(string(req.MediaType), qualityProfile); err != nil {
 		return nil, otelx.RecordSpanError(span, err)
 	}
@@ -364,22 +377,33 @@ func (s *Service) Approve(
 		verifiedArtist   *metadata.ReleaseGroupDetails
 	)
 	switch req.MediaType {
+	// A movie or a series someone added by hand since it was requested is no
+	// reason to fail: the request is approved for the title that is there, and
+	// goes available with its first import like any other.
 	case "movie":
 		m, _, err := s.movies.Add(ctx, req.MediaID, qualityProfile)
 		if err != nil {
-			return nil, otelx.RecordSpanError(
-				span, fmt.Errorf("approve: add movie: %w", err),
-			)
+			held, lookupErr := s.movies.GetByTMDBID(ctx, req.MediaID)
+			if lookupErr != nil || held == nil {
+				return nil, otelx.RecordSpanError(
+					span, fmt.Errorf("approve: add movie: %w", err),
+				)
+			}
+			m = held
+			alreadyInLibrary = held.Status == entmovie.StatusAvailable
 		}
 		scope, ownerID = events.ScopeMovie, m.ID
 	case "tvshow":
 		show, err := s.shows.Add(ctx, req.MediaID, qualityProfile)
-		if err != nil {
+		switch {
+		case ent.IsConstraintError(err):
+		case err != nil:
 			return nil, otelx.RecordSpanError(
 				span, fmt.Errorf("approve: add show: %w", err),
 			)
+		default:
+			scope, ownerID = events.ScopeSeries, show.ID
 		}
-		scope, ownerID = events.ScopeSeries, show.ID
 	case "artist":
 		err := s.artists.AddArtist(ctx, req.MediaMbid, artistMonitor, qualityProfile)
 		if errors.Is(err, ErrAlreadyInLibrary) {
@@ -520,6 +544,9 @@ func (s *Service) Deny(
 		trace.WithAttributes(attribute.Int("request.id", int(id))))
 	defer span.End()
 
+	if err := s.requireStatus(ctx, id, entrequest.StatusPending); err != nil {
+		return nil, otelx.RecordSpanError(span, err)
+	}
 	if err := s.db.DenyRequest(ctx, id, adminID, reason); err != nil {
 		if ent.IsNotFound(err) {
 			return nil, fmt.Errorf("request %d: %w", id, ErrRequestNotFound)
@@ -536,14 +563,47 @@ func (s *Service) Reopen(ctx context.Context, id uint32) (*ent.Request, error) {
 		trace.WithAttributes(attribute.Int("request.id", int(id))))
 	defer span.End()
 
+	if err := s.requireStatus(ctx, id, entrequest.StatusDenied); err != nil {
+		return nil, otelx.RecordSpanError(span, err)
+	}
 	if err := s.db.ReopenRequest(ctx, id); err != nil {
 		if ent.IsNotFound(err) {
 			return nil, fmt.Errorf("request %d: %w", id, ErrRequestNotFound)
+		}
+		// One open request per title: another was filed since this was denied.
+		if ent.IsConstraintError(err) {
+			return nil, fmt.Errorf(
+				"request %d: another request for this title is open: %w",
+				id, ErrWrongState,
+			)
 		}
 		return nil, otelx.RecordSpanError(span, err)
 	}
 	slog.InfoContext(ctx, "request reopened", "request.id", id)
 	return s.db.GetRequest(ctx, id)
+}
+
+// requireStatus loads the request and holds it to the status a transition
+// starts from.
+func (s *Service) requireStatus(
+	ctx context.Context, id uint32, want entrequest.Status,
+) error {
+	req, err := s.db.GetRequest(ctx, id)
+	if err != nil {
+		if ent.IsNotFound(err) {
+			return fmt.Errorf("request %d: %w", id, ErrRequestNotFound)
+		}
+		return err
+	}
+	return requireStatus(req, want)
+}
+
+func requireStatus(req *ent.Request, want entrequest.Status) error {
+	if req.Status != want {
+		return fmt.Errorf("request %d is %s, not %s: %w",
+			req.ID, req.Status, want, ErrWrongState)
+	}
+	return nil
 }
 
 func (s *Service) List(

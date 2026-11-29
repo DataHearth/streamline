@@ -148,8 +148,12 @@ func (db *DB) GetRequest(ctx context.Context, id uint32) (*ent.Request, error) {
 		WithRequester().WithApprovedBy().Only(ctx)
 }
 
+// The three transitions below each filter on the status they move from: a
+// request is approved or denied while pending, and reopened once denied. A
+// row in any other status matches nothing and reads as not found.
 func (db *DB) ApproveRequest(ctx context.Context, id, adminID uint32) error {
 	return db.client.Request.UpdateOneID(id).
+		Where(request.StatusEQ(request.StatusPending)).
 		SetStatus(request.StatusApproved).SetApprovedByID(adminID).Exec(ctx)
 }
 
@@ -162,6 +166,7 @@ func (db *DB) ApproveAlbumRequest(
 	artistMBID, artistName string,
 ) error {
 	return db.client.Request.UpdateOneID(id).
+		Where(request.StatusEQ(request.StatusPending)).
 		SetStatus(request.StatusApproved).
 		SetApprovedByID(adminID).
 		SetArtistMbid(artistMBID).
@@ -175,6 +180,7 @@ func (db *DB) DenyRequest(
 	reason string,
 ) error {
 	return db.client.Request.UpdateOneID(id).
+		Where(request.StatusEQ(request.StatusPending)).
 		SetStatus(request.StatusDenied).
 		SetApprovedByID(adminID).
 		SetReason(reason).
@@ -183,6 +189,7 @@ func (db *DB) DenyRequest(
 
 func (db *DB) ReopenRequest(ctx context.Context, id uint32) error {
 	return db.client.Request.UpdateOneID(id).
+		Where(request.StatusEQ(request.StatusDenied)).
 		SetStatus(request.StatusPending).
 		ClearApprovedBy().
 		SetReason("").

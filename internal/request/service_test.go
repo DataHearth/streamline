@@ -8,6 +8,7 @@ import (
 	"sync"
 
 	"github.com/datahearth/streamline/ent"
+	entrequest "github.com/datahearth/streamline/ent/request"
 	"github.com/datahearth/streamline/ent/user"
 	"github.com/datahearth/streamline/internal/db"
 	dbmocks "github.com/datahearth/streamline/internal/db/mocks"
@@ -116,7 +117,7 @@ var _ = Describe("Request service", Label("unit", "request"), func() {
 			storeMk.CreateRequest(mock.Anything, mock.MatchedBy(func(p db.CreateRequestParams) bool {
 				return p.MediaType == "movie" && p.MediaID == 5 && p.RequesterID == 9
 			})).
-				Return(&ent.Request{ID: 1}, nil).
+				Return(&ent.Request{Status: entrequest.StatusPending, ID: 1}, nil).
 				Once()
 
 			r, err := svc.Create(
@@ -141,7 +142,7 @@ var _ = Describe("Request service", Label("unit", "request"), func() {
 			storeMk.CreateRequest(mock.Anything, mock.MatchedBy(func(p db.CreateRequestParams) bool {
 				return p.QualityProfile == "Remux"
 			})).
-				Return(&ent.Request{ID: 1}, nil).
+				Return(&ent.Request{Status: entrequest.StatusPending, ID: 1}, nil).
 				Once()
 
 			_, err := svc.Create(
@@ -159,7 +160,8 @@ var _ = Describe("Request service", Label("unit", "request"), func() {
 
 		It("rejects duplicates when an active request exists", func() {
 			storeMk.FindActiveRequest(mock.Anything, "movie", uint32(5)).
-				Return(&ent.Request{ID: 7}, nil).Once()
+				Return(&ent.Request{Status: entrequest.StatusPending, ID: 7}, nil).
+				Once()
 
 			_, err := svc.Create(
 				ctx,
@@ -246,7 +248,7 @@ var _ = Describe("Request service", Label("unit", "request"), func() {
 				return p.MediaType == "artist" && p.MediaMBID == artistMBID &&
 					p.MediaID == 0
 			})).
-				Return(&ent.Request{ID: 1}, nil).
+				Return(&ent.Request{Status: entrequest.StatusPending, ID: 1}, nil).
 				Once()
 
 			r, err := svc.Create(ctx, request.CreateParams{
@@ -261,7 +263,8 @@ var _ = Describe("Request service", Label("unit", "request"), func() {
 
 		It("rejects a duplicate active artist request", func() {
 			storeMk.FindActiveRequestByMBID(mock.Anything, "artist", artistMBID).
-				Return(&ent.Request{ID: 7}, nil).Once()
+				Return(&ent.Request{Status: entrequest.StatusPending, ID: 7}, nil).
+				Once()
 
 			_, err := svc.Create(ctx, request.CreateParams{
 				MediaType:   "artist",
@@ -366,7 +369,12 @@ var _ = Describe("Request service", Label("unit", "request"), func() {
 
 	Describe("Approve music requests", func() {
 		const artistMBID = "artist-1"
-		artistReq := &ent.Request{ID: 1, MediaType: "artist", MediaMbid: artistMBID}
+		artistReq := &ent.Request{
+			Status:    entrequest.StatusPending,
+			ID:        1,
+			MediaType: "artist",
+			MediaMbid: artistMBID,
+		}
 
 		It("adds the artist monitored all, then approves", func() {
 			storeMk.GetRequest(mock.Anything, uint32(1)).
@@ -444,7 +452,7 @@ var _ = Describe("Request service", Label("unit", "request"), func() {
 					p.ArtistMBID == artistUUID && p.ArtistName == "Nirvana" &&
 					p.RequestedAs == "Nirvana"
 			})).
-				Return(&ent.Request{ID: 2}, nil).
+				Return(&ent.Request{Status: entrequest.StatusPending, ID: 2}, nil).
 				Once()
 
 			_, err := svc.Create(ctx, params)
@@ -467,7 +475,8 @@ var _ = Describe("Request service", Label("unit", "request"), func() {
 			storeMk.IsAlbumMonitoredByMBID(mock.Anything, rgMBID).
 				Return(false, nil).Once()
 			storeMk.CreateRequest(mock.Anything, mock.Anything).
-				Return(&ent.Request{ID: 2}, nil).Once()
+				Return(&ent.Request{Status: entrequest.StatusPending, ID: 2}, nil).
+				Once()
 
 			_, err := svc.Create(ctx, params)
 			Expect(err).NotTo(HaveOccurred())
@@ -475,7 +484,8 @@ var _ = Describe("Request service", Label("unit", "request"), func() {
 
 		It("rejects an active request for the same release group", func() {
 			storeMk.FindActiveRequestByMBID(mock.Anything, "album", rgMBID).
-				Return(&ent.Request{ID: 7}, nil).Once()
+				Return(&ent.Request{Status: entrequest.StatusPending, ID: 7}, nil).
+				Once()
 
 			_, err := svc.Create(ctx, params)
 			Expect(err).To(MatchError(request.ErrDuplicate))
@@ -488,7 +498,8 @@ var _ = Describe("Request service", Label("unit", "request"), func() {
 			artistMBID = "artist-1"
 		)
 		albumReq := &ent.Request{
-			ID: 2, MediaType: "album", MediaMbid: rgMBID,
+			Status: entrequest.StatusPending,
+			ID:     2, MediaType: "album", MediaMbid: rgMBID,
 			ArtistMbid: "liar-mbid", ArtistName: "Liar",
 		}
 		verified := &metadata.ReleaseGroupDetails{
@@ -609,7 +620,7 @@ var _ = Describe("Request service", Label("unit", "request"), func() {
 			storeMk.CreateRequest(mock.Anything, mock.MatchedBy(func(p db.CreateRequestParams) bool {
 				return p.MediaType == "book" && p.MediaID == 40
 			})).
-				Return(&ent.Request{ID: 3}, nil).
+				Return(&ent.Request{Status: entrequest.StatusPending, ID: 3}, nil).
 				Once()
 
 			_, err := svc.Create(ctx, request.CreateParams{
@@ -625,7 +636,7 @@ var _ = Describe("Request service", Label("unit", "request"), func() {
 			storeMk.CreateRequest(mock.Anything, mock.MatchedBy(func(p db.CreateRequestParams) bool {
 				return p.MediaType == "book_series" && p.MediaID == 40
 			})).
-				Return(&ent.Request{ID: 4}, nil).
+				Return(&ent.Request{Status: entrequest.StatusPending, ID: 4}, nil).
 				Once()
 
 			_, err := svc.Create(ctx, request.CreateParams{
@@ -636,7 +647,8 @@ var _ = Describe("Request service", Label("unit", "request"), func() {
 
 		It("rejects a duplicate active book request", func() {
 			storeMk.FindActiveRequest(mock.Anything, "book", uint32(40)).
-				Return(&ent.Request{ID: 7}, nil).Once()
+				Return(&ent.Request{Status: entrequest.StatusPending, ID: 7}, nil).
+				Once()
 
 			_, err := svc.Create(ctx, request.CreateParams{
 				MediaType: "book", MediaID: 40, Title: "B", RequesterID: 9,
@@ -668,8 +680,18 @@ var _ = Describe("Request service", Label("unit", "request"), func() {
 	})
 
 	Describe("Approve book requests", func() {
-		bookReq := &ent.Request{ID: 5, MediaType: "book", MediaID: 40}
-		seriesReq := &ent.Request{ID: 6, MediaType: "book_series", MediaID: 50}
+		bookReq := &ent.Request{
+			Status:    entrequest.StatusPending,
+			ID:        5,
+			MediaType: "book",
+			MediaID:   40,
+		}
+		seriesReq := &ent.Request{
+			Status:    entrequest.StatusPending,
+			ID:        6,
+			MediaType: "book_series",
+			MediaID:   50,
+		}
 
 		It("adds the book monitored both with the reviewer's profile", func() {
 			storeMk.GetRequest(mock.Anything, uint32(5)).Return(bookReq, nil).Twice()
@@ -792,7 +814,7 @@ var _ = Describe("Request service", Label("unit", "request"), func() {
 	Describe("Approve", func() {
 		It("adds the movie then marks the request approved", func() {
 			storeMk.GetRequest(mock.Anything, uint32(1)).
-				Return(&ent.Request{ID: 1, MediaType: "movie", MediaID: 5}, nil).
+				Return(&ent.Request{Status: entrequest.StatusPending, ID: 1, MediaType: "movie", MediaID: 5}, nil).
 				Twice()
 			movieMk.Add(mock.Anything, uint32(5), "hd").
 				Return(&ent.Movie{ID: 3}, "", nil).Once()
@@ -806,7 +828,7 @@ var _ = Describe("Request service", Label("unit", "request"), func() {
 
 		It("adds the show for tvshow requests", func() {
 			storeMk.GetRequest(mock.Anything, uint32(2)).
-				Return(&ent.Request{ID: 2, MediaType: "tvshow", MediaID: 8}, nil).
+				Return(&ent.Request{Status: entrequest.StatusPending, ID: 2, MediaType: "tvshow", MediaID: 8}, nil).
 				Twice()
 			showMk.Add(mock.Anything, uint32(8), "").
 				Return(&ent.TVShow{ID: 4}, nil).Once()
@@ -819,18 +841,54 @@ var _ = Describe("Request service", Label("unit", "request"), func() {
 
 		It("does not approve when the add fails", func() {
 			storeMk.GetRequest(mock.Anything, uint32(1)).
-				Return(&ent.Request{ID: 1, MediaType: "movie", MediaID: 5}, nil).
+				Return(&ent.Request{Status: entrequest.StatusPending, ID: 1, MediaType: "movie", MediaID: 5}, nil).
 				Once()
 			movieMk.Add(mock.Anything, uint32(5), "").
 				Return(nil, "", errors.New("tmdb down")).Once()
+			movieMk.GetByTMDBID(mock.Anything, uint32(5)).
+				Return(nil, &ent.NotFoundError{}).Once()
 
 			_, err := svc.Approve(ctx, 1, 9, "")
 			Expect(err).To(HaveOccurred())
 		})
 
+		// Someone added the title by hand since it was requested: the add
+		// refuses a duplicate, which is no reason to fail the approval.
+		It("approves a movie that is already in the library", func() {
+			storeMk.GetRequest(mock.Anything, uint32(1)).
+				Return(&ent.Request{
+					ID: 1, MediaType: "movie", MediaID: 5,
+					Status: entrequest.StatusPending,
+				}, nil).Twice()
+			movieMk.Add(mock.Anything, uint32(5), "").
+				Return(nil, "", errors.New("movie already exists: tmdb_id 5")).Once()
+			movieMk.GetByTMDBID(mock.Anything, uint32(5)).
+				Return(&ent.Movie{ID: 3, Status: "wanted"}, nil).Once()
+			storeMk.ApproveRequest(mock.Anything, uint32(1), uint32(9)).
+				Return(nil).Once()
+
+			_, err := svc.Approve(ctx, 1, 9, "")
+			Expect(err).NotTo(HaveOccurred())
+		})
+
+		It("approves a series that is already in the library", func() {
+			storeMk.GetRequest(mock.Anything, uint32(2)).
+				Return(&ent.Request{
+					ID: 2, MediaType: "tvshow", MediaID: 8,
+					Status: entrequest.StatusPending,
+				}, nil).Twice()
+			showMk.Add(mock.Anything, uint32(8), "").
+				Return(nil, &ent.ConstraintError{}).Once()
+			storeMk.ApproveRequest(mock.Anything, uint32(2), uint32(9)).
+				Return(nil).Once()
+
+			_, err := svc.Approve(ctx, 2, 9, "")
+			Expect(err).NotTo(HaveOccurred())
+		})
+
 		It("refuses a profile outside the video family before adding", func() {
 			storeMk.GetRequest(mock.Anything, uint32(1)).
-				Return(&ent.Request{ID: 1, MediaType: "movie", MediaID: 5}, nil).
+				Return(&ent.Request{Status: entrequest.StatusPending, ID: 1, MediaType: "movie", MediaID: 5}, nil).
 				Once()
 
 			_, err := svc.Approve(ctx, 1, 9, "Lossless")
@@ -852,18 +910,19 @@ var _ = Describe("Request service", Label("unit", "request"), func() {
 
 	Describe("Deny", func() {
 		It("sets denied with a reason", func() {
+			storeMk.GetRequest(mock.Anything, uint32(1)).
+				Return(&ent.Request{ID: 1, Status: entrequest.StatusPending}, nil).
+				Twice()
 			storeMk.DenyRequest(mock.Anything, uint32(1), uint32(9), "low quality").
 				Return(nil).Once()
-			storeMk.GetRequest(mock.Anything, uint32(1)).
-				Return(&ent.Request{ID: 1}, nil).Once()
 
 			_, err := svc.Deny(ctx, 1, 9, "low quality")
 			Expect(err).NotTo(HaveOccurred())
 		})
 
 		It("maps NotFound to request.ErrRequestNotFound", func() {
-			storeMk.DenyRequest(mock.Anything, uint32(99), uint32(9), "reason").
-				Return(&ent.NotFoundError{}).Once()
+			storeMk.GetRequest(mock.Anything, uint32(99)).
+				Return(nil, &ent.NotFoundError{}).Once()
 
 			_, err := svc.Deny(ctx, 99, 9, "reason")
 			Expect(err).To(MatchError(request.ErrRequestNotFound))
@@ -873,24 +932,64 @@ var _ = Describe("Request service", Label("unit", "request"), func() {
 
 	Describe("Reopen", func() {
 		It("reopens a denied request", func() {
+			storeMk.GetRequest(mock.Anything, uint32(1)).
+				Return(&ent.Request{ID: 1, Status: entrequest.StatusDenied}, nil).
+				Twice()
 			storeMk.ReopenRequest(mock.Anything, uint32(1)).
 				Return(nil).Once()
-			storeMk.GetRequest(mock.Anything, uint32(1)).
-				Return(&ent.Request{ID: 1}, nil).Once()
 
 			_, err := svc.Reopen(ctx, 1)
 			Expect(err).NotTo(HaveOccurred())
 		})
 
 		It("maps NotFound to request.ErrRequestNotFound", func() {
-			storeMk.ReopenRequest(mock.Anything, uint32(99)).
-				Return(&ent.NotFoundError{}).Once()
+			storeMk.GetRequest(mock.Anything, uint32(99)).
+				Return(nil, &ent.NotFoundError{}).Once()
 
 			_, err := svc.Reopen(ctx, 99)
 			Expect(err).To(MatchError(request.ErrRequestNotFound))
 			Expect(err).To(MatchError(ContainSubstring("request 99")))
 		})
+
+		// One open request per title: a second one filed since the denial
+		// makes the reopen collide with it.
+		It("refuses while another request for the title is open", func() {
+			storeMk.GetRequest(mock.Anything, uint32(1)).
+				Return(&ent.Request{ID: 1, Status: entrequest.StatusDenied}, nil).
+				Once()
+			storeMk.ReopenRequest(mock.Anything, uint32(1)).
+				Return(&ent.ConstraintError{}).Once()
+
+			_, err := svc.Reopen(ctx, 1)
+			Expect(err).To(MatchError(request.ErrWrongState))
+		})
 	})
+
+	// Nothing is added, written or asked of a provider for any of these.
+	DescribeTable("a transition the request's status does not allow",
+		func(status entrequest.Status, act func() error) {
+			storeMk.GetRequest(mock.Anything, uint32(1)).
+				Return(&ent.Request{ID: 1, MediaType: "movie", Status: status}, nil).
+				Once()
+
+			Expect(act()).To(MatchError(request.ErrWrongState))
+		},
+		Entry("approving an approved request, the double click",
+			entrequest.StatusApproved, func() error {
+				_, err := svc.Approve(ctx, 1, 9, "")
+				return err
+			}),
+		Entry("denying a request that is already available",
+			entrequest.StatusAvailable, func() error {
+				_, err := svc.Deny(ctx, 1, 9, "changed my mind")
+				return err
+			}),
+		Entry("reopening an approved request",
+			entrequest.StatusApproved, func() error {
+				_, err := svc.Reopen(ctx, 1)
+				return err
+			}),
+	)
 
 	Describe("List", func() {
 		It("passes params through to the store", func() {
