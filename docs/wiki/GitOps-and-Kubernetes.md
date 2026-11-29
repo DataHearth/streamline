@@ -316,7 +316,7 @@ curl -sS -X POST -H "X-API-Key: $KEY" -H 'Content-Type: application/json' \
 
 Without `move_files`, the files must already be at the new path: a stored path whose file is not found there is left alone and counted in `skipped` (a record already marked missing from disk is rewritten all the same). `preview` reports that count first.
 
-Returns `202`; it runs in the background. Poll `GET /library/path-migration` for progress. Only one migration runs at a time (`409` otherwise).
+Returns `202`; it runs in the background. Poll `GET /library/path-migration` for progress. Only one migration runs at a time (`409` otherwise). While it runs, a change made by hand to that library's files (renaming, deleting a file, re-identifying a title) is refused with `409` and `code: library_moving`: wait for the migration to finish. Orphan reviews left open on the old path are closed, since they name files that have moved; the next orphan scan files what is still untracked under the new path.
 
 It's also available in the UI at **Settings → Advanced** — *"Maintenance tools that rewrite stored data. Preview before you run anything here."* Take that literally: preview first.
 

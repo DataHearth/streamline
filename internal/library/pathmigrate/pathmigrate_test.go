@@ -3,6 +3,7 @@ package pathmigrate
 import (
 	"bytes"
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"time"
@@ -355,6 +356,39 @@ var _ = Describe("Service", Label("unit", "library"), func() {
 	})
 
 	Describe("Start", func() {
+		// The open orphan reviews of the root being moved, which a migration
+		// asks for once its rows are rewritten. None unless a spec files one.
+		var openReviews []*ent.ImportScan
+
+		BeforeEach(func() {
+			openReviews = nil
+			store.EXPECT().FindOpenImportScanForSource(mock.Anything, mock.Anything).
+				RunAndReturn(func(context.Context, string) (*ent.ImportScan, error) {
+					if len(openReviews) == 0 {
+						return nil, &ent.NotFoundError{}
+					}
+					return openReviews[0], nil
+				}).Maybe()
+		})
+
+		// Its entries name files by the old prefix: left open, every later scan
+		// files the same orphans again under the new root, beside it.
+		It("closes the orphan review left open on the root it moved", func() {
+			openReviews = []*ent.ImportScan{{ID: 9, SourcePath: root}}
+			store.EXPECT().ListMediaFilesByPathPrefix(mock.Anything, root).
+				Return(nil, nil).Once()
+			store.EXPECT().DeleteImportScan(mock.Anything, uint32(9)).
+				RunAndReturn(func(context.Context, uint32) error {
+					openReviews = nil
+					return nil
+				}).Once()
+
+			_, err := svc.Start(ctx, Params{Root: RootMovies, To: dest})
+			Expect(err).NotTo(HaveOccurred())
+			Eventually(func() bool { return svc.Status().Running }).Should(BeFalse())
+			Expect(svc.Status().Error).To(BeEmpty())
+		})
+
 		It("re-points rows whose files are already at the destination", func() {
 			touch(filepath.Join(dest, "Dune (2021)/d.mkv"))
 			files := []*ent.MediaFile{
@@ -562,8 +596,21 @@ var _ = Describe("Service", Label("unit", "library"), func() {
 			_, err = svc.Start(ctx, Params{Root: RootMovies, To: dest})
 			Expect(err).To(MatchError(ErrMigrationRunning))
 
+			// For as long as it runs, a change made by hand to that root's
+			// files is refused: a rename would work its target out from the
+			// root the config still names, the old one.
+			var moving *roothealth.MovingError
+			Expect(
+				errors.As(roothealth.Require(ctx, db.RootMovies), &moving),
+			).To(BeTrue())
+			Expect(roothealth.Require(ctx, db.RootSeries)).To(Succeed())
+
 			close(release)
 			Eventually(func() bool { return svc.Status().Running }).Should(BeFalse())
+			Eventually(
+				func() error { return roothealth.Require(ctx, db.RootMovies) },
+			).
+				Should(Succeed())
 		})
 
 		It("stops and reports the error when a move fails", func() {
