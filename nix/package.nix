@@ -91,7 +91,7 @@ let
       inherit (finalAttrs) version src;
       inherit pnpm;
       fetcherVersion = 4;
-      hash = "sha256-ajsDMGvD44yvJjVfVp49SAHr4iYjQnMjyI8x5NkIg8A=";
+      hash = "sha256-YegZVhXnHa1rBEpc9urfYuMgAnchzfD7p0YZYKGkKN4=";
     };
 
     # nixpkgs' pnpmConfigHook rebuilds the store's index.db from a `.dump`,
