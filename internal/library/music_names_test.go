@@ -5,6 +5,7 @@ import (
 	. "github.com/onsi/gomega"
 
 	"github.com/datahearth/streamline/ent"
+	"github.com/datahearth/streamline/internal/library/audiotags"
 )
 
 var _ = Describe("music names", Label("unit", "library"), func() {
@@ -63,6 +64,43 @@ var _ = Describe("music names", Label("unit", "library"), func() {
 			To(BeTrue())
 		Expect(ReleaseNamedByArtist("Gen Hoshi - Discography [FLAC]", hoshino)).
 			To(BeFalse())
+	})
+
+	DescribeTable("a guest credit written into a track title",
+		func(a, b string, match bool) {
+			Expect(TrackTitlesMatch(a, b)).To(Equal(match))
+			Expect(TrackTitlesMatch(b, a)).To(Equal(match))
+		},
+		Entry("in brackets, beside a live label",
+			"One Step Closer (feat. Jonathan Davis) (Live Projekt Revolution 2004)",
+			"One Step Closer (live Projekt Revolution 2004)", true),
+		Entry("spelled ft, in square brackets",
+			"Numb [ft Jay-Z]", "Numb", true),
+		Entry("outside brackets, before a label",
+			"Points of Authority feat. Jay-Z (Live)", "Points of Authority (Live)",
+			true),
+		Entry("spelled featuring, at the end",
+			"Wish featuring Jonathan Davis", "Wish", true),
+		Entry("another song once the guest is set aside",
+			"Faint (feat. Jay-Z)", "Numb", false),
+		Entry("a band name holding the word",
+			"Little Feat Blues", "Little Blues", false),
+		Entry("a version label is part of the title",
+			"Faint (Demo 2002)", "Faint", false),
+	)
+
+	It("reads a guest credit as the track's title when matching a file", func() {
+		closer := &ent.Track{
+			ID:       10,
+			Disc:     5,
+			Position: 10,
+			Title:    "One Step Closer (live Projekt Revolution 2004)",
+		}
+		file := "One Step Closer (feat. Jonathan Davis) (Live Projekt Revolution 2004)"
+		Expect(TrackTitleIs(closer, file)).To(BeTrue())
+		Expect(TrackTitleAgrees(closer, file)).To(BeTrue())
+		Expect(MatchTrack([]*ent.Track{closer}, audiotags.Info{Title: file})).
+			To(Equal(closer))
 	})
 
 	It("matches a file to a track by the title another release gives it", func() {

@@ -3,6 +3,7 @@ package bittorrent
 import (
 	"bytes"
 	"context"
+	"maps"
 	"math/rand/v2"
 	"net"
 	"os"
@@ -205,13 +206,28 @@ func newEngineBoundTo(
 	bindInterface string,
 ) (*Engine, func()) {
 	GinkgoHelper()
+	return newEngineWith(ctx, store, map[string]any{
+		"download_dir":   dlDir,
+		"bind_interface": bindInterface,
+	})
+}
+
+// newEngineWith is newEngine over a builtin entry carrying entry's keys
+// besides the ones every spec's engine has.
+func newEngineWith(
+	ctx context.Context,
+	store db.Store,
+	entry map[string]any,
+) (*Engine, func()) {
+	GinkgoHelper()
+	client := map[string]any{
+		"name": "embedded", "client_type": "builtin",
+		"listen_port": int(reserveListenPort()), "bind_interface": engineBindIP,
+		"disable_dht": true, "enabled": true,
+	}
+	maps.Copy(client, entry)
 	configtest.Setup(map[string]any{
-		"download_clients": []map[string]any{{
-			"name": "embedded", "client_type": "builtin",
-			"download_dir": dlDir, "listen_port": int(reserveListenPort()),
-			"bind_interface": bindInterface, "disable_dht": true,
-			"enabled": true,
-		}},
+		"download_clients": []map[string]any{client},
 	})
 	e, err := New(ctx, store)
 	Expect(err).NotTo(HaveOccurred())
@@ -549,7 +565,15 @@ var _ = Describe("Engine download flow", Label("integration", "bittorrent"), fun
 			// Large enough to stop the download half way, and for the check
 			// of that half to outlast many 1ms polls.
 			checkBytes, checkPort := newSeederOfSize(seedDir, 128<<20, 256<<10)
-			checkEngine, closeCheck := newEngine(ctx, dlDir, store)
+			// Unlimited, loopback delivers the whole payload in about a second,
+			// faster than a loaded runner's hasher verifies it: by the time half
+			// is verified every byte is written, the close drops nothing, and
+			// the restart finds a complete download. Limited, the transfer
+			// stays behind the hasher.
+			checkEngine, closeCheck := newEngineWith(ctx, store, map[string]any{
+				"download_dir":      dlDir,
+				"max_download_kbps": 16 << 10,
+			})
 
 			hash, err := checkEngine.AddTorrent(ctx, download.TorrentSource{
 				Bytes: checkBytes,
@@ -566,7 +590,11 @@ var _ = Describe("Engine download flow", Label("integration", "bittorrent"), fun
 			Eventually(func() float64 {
 				t, terr := checkEngine.torrent(hash)
 				Expect(terr).NotTo(HaveOccurred())
-				return verifiedShare(t)
+				share := verifiedShare(t)
+				if share > 0.5 {
+					t.DisallowDataDownload()
+				}
+				return share
 			}).WithTimeout(60 * time.Second).WithPolling(time.Millisecond).
 				Should(BeNumerically(">", 0.5))
 			closeCheck()

@@ -1701,9 +1701,10 @@ func (db *DB) ListAlbumsAwaitingCredits(
 // keeps its row wherever the edition places it, since the row carries its file,
 // marks and overrides. A position alone only names whatever song an edition puts
 // there, so a row holding a file changes recording there only under the same
-// title, as when MusicBrainz merges two recordings or one edition credits the
-// song to another recording: anything looser would leave the file under another
-// song's title. That held row outranks an empty one carrying the listed
+// title (library.TrackTitleIs, the importer's own rule, a guest credit
+// written into either title set aside), as when MusicBrainz merges two
+// recordings or one edition credits the song to another recording: anything
+// looser would leave the file under another song's title. That held row outranks an empty one carrying the listed
 // recording, which has nothing to keep and is left over, or the file would stay
 // on a row the release no longer lists beside an empty twin in its place.
 func matchStoredTracks(
@@ -1718,7 +1719,11 @@ func matchStoredTracks(
 		return s.Disc == r.Disc && s.Position == r.Position
 	}
 	sameTitle := func(s TrackSeed, r *ent.Track) bool {
-		return s.Title == r.Title || library.TitleMatchesStrict(s.Title, r.Title)
+		return s.Title == r.Title ||
+			slices.ContainsFunc(
+				append([]string{s.Title}, s.Aliases...),
+				func(title string) bool { return library.TrackTitleIs(r, title) },
+			)
 	}
 	matched := make([]*ent.Track, len(listed))
 	free := slices.Clone(stored)
