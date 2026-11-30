@@ -1102,6 +1102,77 @@ var _ = Describe("Music persistence", Label("integration", "db"), func() {
 				Expect(rows[0].Mbid).To(Equal("r-merged"))
 			})
 
+			It(
+				"keeps a held file at its position over an empty row of the listed recording",
+				func() {
+					hydrate(
+						TrackSeed{
+							MBID:     "r-old",
+							Title:    "A.06",
+							Disc:     4,
+							Position: 1,
+						},
+						TrackSeed{
+							MBID:     "r-new",
+							Title:    "A.06",
+							Disc:     2,
+							Position: 1,
+						},
+					)
+					held := holdFile("r-old", "/m/a06.flac")
+
+					hydrate(
+						TrackSeed{
+							MBID:     "r-new",
+							Title:    "A.06",
+							Disc:     4,
+							Position: 1,
+						},
+					)
+
+					rows := albumTracks()
+					Expect(rows).To(HaveLen(1))
+					Expect(rows[0].ID).To(Equal(held.ID))
+					Expect(rows[0].Mbid).To(Equal("r-new"))
+					Expect(rows[0].Disc).To(Equal(uint8(4)))
+				},
+			)
+
+			It(
+				"folds the empty twin of the listed recording at a held file's position",
+				func() {
+					hydrate(
+						TrackSeed{
+							MBID:     "r-old",
+							Title:    "A.06",
+							Disc:     4,
+							Position: 1,
+						},
+						TrackSeed{
+							MBID:     "r-new",
+							Title:    "A.06",
+							Disc:     4,
+							Position: 1,
+						},
+					)
+					held := holdFile("r-old", "/m/a06.flac")
+
+					hydrate(
+						TrackSeed{
+							MBID:     "r-new",
+							Title:    "A.06",
+							Disc:     4,
+							Position: 1,
+						},
+					)
+
+					rows := albumTracks()
+					Expect(rows).To(HaveLen(1))
+					Expect(rows[0].ID).To(Equal(held.ID))
+					Expect(rows[0].Mbid).To(Equal("r-new"))
+				},
+			)
+
 			It("reuses an empty row at a position another song takes", func() {
 				hydrate(serve)
 				empty := albumTracks()[0]
