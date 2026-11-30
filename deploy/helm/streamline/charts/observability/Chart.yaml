@@ -12,12 +12,12 @@ dependencies:
     condition: alloy.enabled
   - name: victoria-metrics-single
     alias: victoriametrics
-    version: 0.51.0
+    version: 0.52.0
     repository: https://victoriametrics.github.io/helm-charts/
     condition: victoriametrics.enabled
   - name: victoria-logs-single
     alias: victorialogs
-    version: 0.13.13
+    version: 0.13.14
     repository: https://victoriametrics.github.io/helm-charts/
     condition: victorialogs.enabled
   - name: victoria-traces-single
