@@ -112,7 +112,7 @@ func MatchTrack(tracks []*ent.Track, info audiotags.Info) *ent.Track {
 	}
 	if i := slices.IndexFunc(tracks, func(t *ent.Track) bool {
 		return strings.EqualFold(strings.TrimSpace(t.Title), title) ||
-			trackTitleIs(t, title)
+			TrackTitleIs(t, title)
 	}); i >= 0 {
 		return tracks[i]
 	}
@@ -339,7 +339,7 @@ func matchTitle(tracks []*ent.Track, disc uint8, title string) *ent.Track {
 	}
 	var found *ent.Track
 	for _, t := range tracks {
-		if !trackTitleIs(t, title) {
+		if !TrackTitleIs(t, title) {
 			continue
 		}
 		if t.Disc == disc {
@@ -445,7 +445,7 @@ func MatchTrackByName(tracks []*ent.Track, p string) *ent.Track {
 		return t
 	}
 	if i := slices.IndexFunc(tracks, func(t *ent.Track) bool {
-		return trackTitleIs(t, title)
+		return TrackTitleIs(t, title)
 	}); i >= 0 {
 		return tracks[i]
 	}

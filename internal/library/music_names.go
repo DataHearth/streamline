@@ -1,6 +1,7 @@
 package library
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 	"unicode"
@@ -35,18 +36,63 @@ func TrackTitles(t *ent.Track) []string {
 	return append([]string{t.Title}, t.Aliases...)
 }
 
-// trackTitleIs is TitleMatchesStrict against any of the track's titles.
-func trackTitleIs(t *ent.Track, title string) bool {
+// TrackTitleIs reports whether title names the track: TrackTitlesMatch
+// against any of the track's titles. Importing a file and re-hydrating an
+// album onto another edition both ask it, so a file the importer places on a
+// track keeps that track when the album changes edition.
+func TrackTitleIs(t *ent.Track, title string) bool {
 	return slices.ContainsFunc(TrackTitles(t), func(own string) bool {
-		return TitleMatchesStrict(own, title)
+		return TrackTitlesMatch(own, title)
 	})
 }
 
-// TrackTitleAgrees is TitlePrefixMatches against any of the track's titles.
+// TrackTitleAgrees is TitlePrefixMatches against any of the track's titles,
+// a guest credit in either set aside as TrackTitlesMatch does.
 func TrackTitleAgrees(t *ent.Track, title string) bool {
+	bare := StripFeaturing(title)
 	return slices.ContainsFunc(TrackTitles(t), func(own string) bool {
-		return TitlePrefixMatches(own, title)
+		return TitlePrefixMatches(own, title) ||
+			TitlePrefixMatches(StripFeaturing(own), bare)
 	})
+}
+
+// TrackTitlesMatch is TitleMatchesStrict for two track titles, which also
+// match once a guest credit written into either is set aside: MusicBrainz
+// moves a guest between a track's title and its artist credit, and a store or
+// a tagger writes it into the title ("One Step Closer (feat. Jonathan Davis)
+// (Live Projekt Revolution 2004)" against "One Step Closer (live Projekt
+// Revolution 2004)").
+func TrackTitlesMatch(a, b string) bool {
+	if TitleMatchesStrict(a, b) {
+		return true
+	}
+	fa, fb := StripFeaturing(a), StripFeaturing(b)
+	return (fa != a || fb != b) && TitleMatchesStrict(fa, fb)
+}
+
+var (
+	// featuringBracket is a guest credit in brackets anywhere in a title:
+	// "(feat. X)", "[ft X]", "(featuring X)".
+	featuringBracket = regexp.MustCompile(
+		`(?i)\s*[\[(]\s*(?:feat\.?|ft\.?|featuring)\s[^\[\]()]*[\])]`,
+	)
+	// featuringBare is a guest credit outside brackets, up to the next
+	// bracket or the end: "Song feat. X (Live)". Only the spellings that
+	// cannot be a word of a title ("Little Feat") are read here.
+	featuringBare = regexp.MustCompile(
+		`(?i)\s+(?:feat\.|ft\.|featuring)\s+[^\[\]()]+`,
+	)
+)
+
+// StripFeaturing is title without the guest credit written into it, else
+// title as it is.
+func StripFeaturing(title string) string {
+	bare := featuringBracket.ReplaceAllString(title, "")
+	bare = strings.TrimSpace(featuringBare.ReplaceAllString(bare, " "))
+	if bare == "" {
+		return title
+	}
+	return bare
 }
 
 // AlbumTitles is every title a release of the album may carry: its own, then

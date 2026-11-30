@@ -1173,6 +1173,60 @@ var _ = Describe("Music persistence", Label("integration", "db"), func() {
 				},
 			)
 
+			It(
+				"keeps a held file at its position when the edition drops a guest from the title",
+				func() {
+					hydrate(
+						TrackSeed{
+							MBID:     "r-old",
+							Title:    "One Step Closer (feat. Jonathan Davis) (Live Projekt Revolution 2004)",
+							Disc:     5,
+							Position: 10,
+						},
+					)
+					held := holdFile("r-old", "/m/closer.flac")
+
+					hydrate(
+						TrackSeed{
+							MBID:     "r-new",
+							Title:    "One Step Closer (live Projekt Revolution 2004)",
+							Disc:     5,
+							Position: 10,
+						},
+					)
+
+					rows := albumTracks()
+					Expect(rows).To(HaveLen(1))
+					Expect(rows[0].ID).To(Equal(held.ID))
+					Expect(rows[0].Mbid).To(Equal("r-new"))
+				},
+			)
+
+			It(
+				"keeps a held file at its position under a title another release gives it",
+				func() {
+					hydrate(serve)
+					held := holdFile("r-1", "/m/1.flac")
+					client.Track.UpdateOneID(held.ID).
+						SetTitle("Сервис").
+						SetAliases([]string{"Serve the Servants"}).
+						ExecX(ctx)
+
+					hydrate(
+						TrackSeed{
+							MBID:     "r-merged",
+							Title:    "Serve the Servants",
+							Disc:     1,
+							Position: 1,
+						},
+					)
+
+					rows := albumTracks()
+					Expect(rows).To(HaveLen(1))
+					Expect(rows[0].ID).To(Equal(held.ID))
+				},
+			)
+
 			It("reuses an empty row at a position another song takes", func() {
 				hydrate(serve)
 				empty := albumTracks()[0]
