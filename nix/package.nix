@@ -144,7 +144,7 @@ in
   pname = "streamline";
   inherit version src;
 
-  vendorHash = "sha256-MQ/sMtF19urWimedYRf7SRoEZvW/4iuzPFUzKk9WmL4=";
+  vendorHash = "sha256-WpNHBlYkmmuJw5j5y+sAj5/awTZrg8s1H9BPRi1juM4=";
   # Named by what decides the vendored set rather than by the app version, for
   # the reason inputsId gives. Fixed rather than derived from pname, so the lint
   # check's overrideAttrs shares this fetch instead of repeating it.
