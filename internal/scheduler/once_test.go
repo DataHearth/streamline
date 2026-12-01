@@ -1,0 +1,201 @@
+package scheduler
+
+import (
+	"context"
+	"errors"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	. "github.com/onsi/ginkgo/v2"
+	. "github.com/onsi/gomega"
+)
+
+var _ = Describe("Once jobs", Label("unit", "scheduler"), func() {
+	start := func(s *Scheduler) (stop func()) {
+		GinkgoHelper()
+		ctx, cancel := context.WithCancel(context.Background())
+		done := make(chan struct{})
+		go func() { s.Start(ctx); close(done) }()
+		return func() { cancel(); <-done }
+	}
+
+	It("lists a once job with no interval", func() {
+		s := New()
+		s.Register("repair", time.Hour, func(context.Context) error { return nil },
+			WithOnce())
+
+		info, err := s.Get("repair")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(info.Once).To(BeTrue())
+		Expect(info.Interval).To(BeZero())
+	})
+
+	It("runs every once job to its end before any scheduled job starts", func() {
+		var (
+			mu    sync.Mutex
+			order []string
+		)
+		note := func(what string) {
+			mu.Lock()
+			defer mu.Unlock()
+			order = append(order, what)
+		}
+		release := make(chan struct{})
+		s := New()
+		// Sorts after the scheduled job.
+		s.Register("z-repair", 0, func(context.Context) error {
+			note("repair start")
+			<-release
+			note("repair end")
+			return nil
+		}, WithOnce())
+		s.Register("a-feed", time.Hour, func(context.Context) error {
+			note("feed")
+			return nil
+		})
+		stop := start(s)
+		defer stop()
+
+		Eventually(func() []string {
+			mu.Lock()
+			defer mu.Unlock()
+			return append([]string(nil), order...)
+		}).WithTimeout(time.Second).Should(Equal([]string{"repair start"}))
+		Consistently(func() int {
+			mu.Lock()
+			defer mu.Unlock()
+			return len(order)
+		}).WithTimeout(150 * time.Millisecond).Should(Equal(1))
+
+		close(release)
+		Eventually(func() []string {
+			mu.Lock()
+			defer mu.Unlock()
+			return append([]string(nil), order...)
+		}).WithTimeout(time.Second).
+			Should(Equal([]string{"repair start", "repair end", "feed"}))
+	})
+
+	It("runs once jobs one after the other, in name order", func() {
+		var (
+			mu      sync.Mutex
+			order   []string
+			running atomic.Int32
+			overlap atomic.Bool
+		)
+		job := func(name string) JobFunc {
+			return func(context.Context) error {
+				if running.Add(1) > 1 {
+					overlap.Store(true)
+				}
+				time.Sleep(20 * time.Millisecond)
+				mu.Lock()
+				order = append(order, name)
+				mu.Unlock()
+				running.Add(-1)
+				return nil
+			}
+		}
+		s := New()
+		s.Register("b", 0, job("b"), WithOnce())
+		s.Register("a", 0, job("a"), WithOnce())
+		stop := start(s)
+		defer stop()
+
+		Eventually(func() []string {
+			mu.Lock()
+			defer mu.Unlock()
+			return append([]string(nil), order...)
+		}).WithTimeout(time.Second).Should(Equal([]string{"a", "b"}))
+		Expect(overlap.Load()).To(BeFalse())
+	})
+
+	It("never runs a once job again on its own", func() {
+		var calls atomic.Int32
+		s := New()
+		s.Register("repair", time.Millisecond, func(context.Context) error {
+			calls.Add(1)
+			return nil
+		}, WithOnce())
+		stop := start(s)
+		defer stop()
+
+		Eventually(calls.Load).WithTimeout(time.Second).Should(BeEquivalentTo(1))
+		Consistently(calls.Load).WithTimeout(150 * time.Millisecond).
+			Should(BeEquivalentTo(1))
+	})
+
+	It("reports a once job's outcome to the state hook", func() {
+		h := &fakeHook{}
+		s := New(WithStateHook(h))
+		s.Register("ok", 0, func(context.Context) error { return nil }, WithOnce())
+		s.Register("broken", 0, func(context.Context) error {
+			return errors.New("boom")
+		}, WithOnce())
+		stop := start(s)
+		defer stop()
+
+		Eventually(func() int {
+			h.mu.Lock()
+			defer h.mu.Unlock()
+			return len(h.ends)
+		}).WithTimeout(time.Second).Should(Equal(2))
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		Expect(h.ends[0].Name).To(Equal("broken"))
+		Expect(h.ends[0].Status).To(Equal("error"))
+		Expect(h.ends[1].Name).To(Equal("ok"))
+		Expect(h.ends[1].Status).To(Equal("success"))
+	})
+
+	It("starts the scheduled jobs after a once job that failed", func() {
+		var fed atomic.Bool
+		s := New()
+		s.Register("repair", 0, func(context.Context) error {
+			return errors.New("boom")
+		}, WithOnce())
+		s.Register("feed", time.Hour, func(context.Context) error {
+			fed.Store(true)
+			return nil
+		})
+		stop := start(s)
+		defer stop()
+
+		Eventually(fed.Load).WithTimeout(time.Second).Should(BeTrue())
+	})
+
+	It("runs a once job again on RunNow", func() {
+		var calls atomic.Int32
+		var manual atomic.Bool
+		s := New()
+		s.Register("repair", 0, func(ctx context.Context) error {
+			manual.Store(Manual(ctx))
+			calls.Add(1)
+			return nil
+		}, WithOnce())
+		stop := start(s)
+		defer stop()
+
+		Eventually(calls.Load).WithTimeout(time.Second).Should(BeEquivalentTo(1))
+		Eventually(func() bool {
+			info, err := s.Get("repair")
+			Expect(err).NotTo(HaveOccurred())
+			return info.Running
+		}).WithTimeout(time.Second).Should(BeFalse())
+
+		Expect(s.RunNow("repair")).To(Succeed())
+		Eventually(calls.Load).WithTimeout(time.Second).Should(BeEquivalentTo(2))
+		Expect(manual.Load()).To(BeTrue())
+	})
+
+	It("refuses Pause, Resume and Reschedule on a once job", func() {
+		s := New()
+		s.Register("repair", 0, func(context.Context) error { return nil },
+			WithOnce())
+
+		Expect(s.Pause("repair")).To(MatchError(ErrJobOnce))
+		Expect(s.Resume("repair")).To(MatchError(ErrJobOnce))
+		Expect(s.Reschedule("repair", time.Minute)).To(MatchError(ErrJobOnce))
+	})
+})

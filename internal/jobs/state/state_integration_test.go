@@ -157,3 +157,137 @@ func seedRow(ctx context.Context, client *ent.Client, name string) {
 	_, err := client.ScheduledJob.Create().SetName(name).Save(ctx)
 	Expect(err).NotTo(HaveOccurred())
 }
+
+var _ = Describe("Succeeded", Label("integration", "scheduled_job"), func() {
+	var (
+		client *ent.Client
+		hook   *Hook
+		ctx    context.Context
+	)
+
+	BeforeEach(func() {
+		ctx = context.Background()
+		var err error
+		client, err = db.Open(ctx, ":memory:")
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(func() { client.Close() })
+		hook = NewHook(client)
+	})
+
+	succeeded := func(name string) bool {
+		GinkgoHelper()
+		ok, err := Succeeded(ctx, client, name)
+		Expect(err).NotTo(HaveOccurred())
+		return ok
+	}
+
+	It("is false for a job that has no row or never ran", func() {
+		Expect(succeeded("repair")).To(BeFalse())
+		seedRow(ctx, client, "repair")
+		Expect(succeeded("repair")).To(BeFalse())
+	})
+
+	It("follows the job's last run", func() {
+		seedRow(ctx, client, "repair")
+
+		hook.OnEnd(
+			ctx,
+			"repair",
+			time.Now(),
+			"error",
+			errors.New("boom"),
+			time.Second,
+		)
+		Expect(succeeded("repair")).To(BeFalse())
+
+		hook.OnEnd(ctx, "repair", time.Now(), "success", nil, time.Second)
+		Expect(succeeded("repair")).To(BeTrue())
+
+		hook.OnEnd(
+			ctx,
+			"repair",
+			time.Now(),
+			"error",
+			errors.New("boom"),
+			time.Second,
+		)
+		Expect(succeeded("repair")).To(BeFalse())
+	})
+
+	It("keeps jobs apart by name", func() {
+		seedRow(ctx, client, "repair")
+		seedRow(ctx, client, "other")
+		hook.OnEnd(ctx, "other", time.Now(), "success", nil, time.Second)
+
+		Expect(succeeded("repair")).To(BeFalse())
+		Expect(succeeded("other")).To(BeTrue())
+	})
+})
+
+type registeredOnce struct {
+	name     string
+	interval time.Duration
+	once     bool
+}
+
+type fakeRegistrar struct{ jobs []registeredOnce }
+
+func (f *fakeRegistrar) Register(
+	name string,
+	interval time.Duration,
+	fn scheduler.JobFunc,
+	opts ...scheduler.Option,
+) {
+	// The real scheduler is the only thing that can read an Option.
+	s := scheduler.New()
+	s.Register(name, interval, fn, opts...)
+	info, err := s.Get(name)
+	Expect(err).NotTo(HaveOccurred())
+	f.jobs = append(f.jobs, registeredOnce{name, info.Interval, info.Once})
+}
+
+var _ = Describe("RegisterOnce", Label("integration", "scheduled_job"), func() {
+	var (
+		client *ent.Client
+		hook   *Hook
+		sched  *fakeRegistrar
+		ctx    context.Context
+	)
+
+	BeforeEach(func() {
+		ctx = context.Background()
+		var err error
+		client, err = db.Open(ctx, ":memory:")
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(func() { client.Close() })
+		hook = NewHook(client)
+		sched = &fakeRegistrar{}
+	})
+
+	noop := func(context.Context) error { return nil }
+
+	It("registers as a once job one that never ran", func() {
+		Expect(RegisterOnce(ctx, sched, client, "20261201-repair", noop)).
+			To(Succeed())
+		Expect(sched.jobs).To(Equal([]registeredOnce{{"20261201-repair", 0, true}}))
+	})
+
+	It("registers again one whose last run failed", func() {
+		seedRow(ctx, client, "20261201-repair")
+		hook.OnEnd(ctx, "20261201-repair", time.Now(), "error",
+			errors.New("boom"), time.Second)
+
+		Expect(RegisterOnce(ctx, sched, client, "20261201-repair", noop)).
+			To(Succeed())
+		Expect(sched.jobs).To(HaveLen(1))
+	})
+
+	It("leaves out one that has succeeded", func() {
+		seedRow(ctx, client, "20261201-repair")
+		hook.OnEnd(ctx, "20261201-repair", time.Now(), "success", nil, time.Second)
+
+		Expect(RegisterOnce(ctx, sched, client, "20261201-repair", noop)).
+			To(Succeed())
+		Expect(sched.jobs).To(BeEmpty())
+	})
+})

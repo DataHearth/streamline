@@ -79,6 +79,7 @@ var (
 	ErrJobNotPaused     = errors.New("scheduler: job not paused")
 	ErrJobBusy          = errors.New("scheduler: job currently running")
 	ErrNotStarted       = errors.New("scheduler: not started")
+	ErrJobOnce          = errors.New("scheduler: job runs once and has no schedule")
 
 	// errJobPanicked stands in for a job that panicked, so the run is counted
 	// and persisted like any other failure instead of vanishing with the
@@ -95,6 +96,17 @@ func WithSystem() Option {
 	return func(j *registeredJob) { j.system = true }
 }
 
+// WithOnce marks a job that Start runs once, ahead of the scheduled jobs, and
+// never on a ticker. It has no interval: Pause, Resume and Reschedule answer
+// ErrJobOnce, RunNow runs it again. Register it through
+// jobsstate.RegisterOnce, which skips one that already succeeded.
+func WithOnce() Option {
+	return func(j *registeredJob) {
+		j.once = true
+		j.interval = 0
+	}
+}
+
 // SchedulerOption configures the scheduler at construction time.
 type SchedulerOption func(*Scheduler)
 
@@ -109,8 +121,10 @@ type JobInfo struct {
 	Name     string
 	Interval time.Duration
 	System   bool
-	Running  bool
-	Paused   bool
+	// Once is set for a job registered WithOnce.
+	Once    bool
+	Running bool
+	Paused  bool
 	// StartedAt is set only while Running — the start of the run in flight.
 	// Nothing persists it: a run that never finishes leaves no trace after a
 	// restart, which is the same thing a stale last_started_at column said.
@@ -127,6 +141,7 @@ func (j *registeredJob) snapshot() JobInfo {
 		Name:     j.name,
 		Interval: j.interval,
 		System:   j.system,
+		Once:     j.once,
 		Running:  j.running.Load(),
 		Paused:   j.paused,
 	}
@@ -216,6 +231,7 @@ type registeredJob struct {
 	interval time.Duration
 	fn       JobFunc
 	system   bool
+	once     bool
 	running  atomic.Bool
 	// startedAt is the current (or most recent) run's start, in unix nanos.
 	// It is what replaces the persisted last_started_at while a job runs.
@@ -309,10 +325,11 @@ func (s *Scheduler) List() []JobInfo {
 // server is also trying to answer its first requests.
 const bootStagger = 2 * time.Second
 
-// Start launches every registered job that is not paused. Each job runs once
-// shortly after start — staggered, see bootStagger — then repeats at its
-// interval. Blocks until ctx is cancelled. Jobs marked paused (via Pause prior
-// to Start) stay dormant until Resume is called.
+// Start launches every registered job that is not paused. Once jobs run first,
+// one after the other, and nothing else starts until the last has ended. Each
+// scheduled job then runs once shortly after — staggered, see bootStagger —
+// and repeats at its interval. Blocks until ctx is cancelled. Jobs marked
+// paused (via Pause prior to Start) stay dormant until Resume is called.
 func (s *Scheduler) Start(ctx context.Context) {
 	s.mu.Lock()
 	s.rootCtx = ctx
@@ -327,7 +344,18 @@ func (s *Scheduler) Start(ctx context.Context) {
 	// waits longest on every boot, which makes a slow start hard to read.
 	sort.Slice(jobs, func(i, k int) bool { return jobs[i].name < jobs[k].name })
 
-	for i, j := range jobs {
+	scheduled := make([]*registeredJob, 0, len(jobs))
+	for _, j := range jobs {
+		if !j.once {
+			scheduled = append(scheduled, j)
+			continue
+		}
+		if ctx.Err() != nil {
+			return
+		}
+		s.executeJob(ctx, j)
+	}
+	for i, j := range scheduled {
 		j.mu.Lock()
 		paused := j.paused
 		interval := j.interval
@@ -546,7 +574,8 @@ func (s *Scheduler) job(name string) (*registeredJob, error) {
 
 // Pause stops scheduling new ticks for name. An in-flight run completes
 // naturally. Safe to call before Start (the job stays dormant when Start
-// runs). Returns ErrJobUnknown / ErrJobSystem / ErrJobAlreadyPaused.
+// runs). Returns ErrJobUnknown / ErrJobSystem / ErrJobOnce /
+// ErrJobAlreadyPaused.
 func (s *Scheduler) Pause(name string) error {
 	job, err := s.job(name)
 	if err != nil {
@@ -554,6 +583,9 @@ func (s *Scheduler) Pause(name string) error {
 	}
 	if job.system {
 		return ErrJobSystem
+	}
+	if job.once {
+		return ErrJobOnce
 	}
 	rootCtx, _ := s.root()
 	defer s.notify()
@@ -582,6 +614,9 @@ func (s *Scheduler) Resume(name string) error {
 	if job.system {
 		return ErrJobSystem
 	}
+	if job.once {
+		return ErrJobOnce
+	}
 	rootCtx, started := s.root()
 	defer s.notify()
 	job.mu.Lock()
@@ -609,6 +644,9 @@ func (s *Scheduler) Reschedule(name string, interval time.Duration) error {
 	}
 	if job.system {
 		return ErrJobSystem
+	}
+	if job.once {
+		return ErrJobOnce
 	}
 	rootCtx, _ := s.root()
 	defer s.notify()

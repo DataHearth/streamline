@@ -100,6 +100,50 @@ func Seed(ctx context.Context, client *ent.Client, jobs []scheduler.JobInfo) err
 	return nil
 }
 
+// OnceRegistrar is the part of the scheduler RegisterOnce needs.
+type OnceRegistrar interface {
+	Register(
+		name string,
+		interval time.Duration,
+		fn scheduler.JobFunc,
+		opts ...scheduler.Option,
+	)
+}
+
+// RegisterOnce registers a scheduler.WithOnce job unless its last run
+// succeeded. The state is kept by name, so a once job's name is never reused:
+// each is a package internal/jobs/once_<id>_<what> and is named <id>-<what>.
+func RegisterOnce(
+	ctx context.Context,
+	sched OnceRegistrar,
+	client *ent.Client,
+	name string,
+	fn scheduler.JobFunc,
+) error {
+	done, err := Succeeded(ctx, client, name)
+	if err != nil {
+		return err
+	}
+	if !done {
+		sched.Register(name, 0, fn, scheduler.WithOnce())
+	}
+	return nil
+}
+
+// Succeeded reports whether the job's last run ended in success.
+func Succeeded(ctx context.Context, client *ent.Client, name string) (bool, error) {
+	ok, err := client.ScheduledJob.Query().
+		Where(
+			scheduledjob.Name(name),
+			scheduledjob.LastStatusEQ(scheduledjob.LastStatusSuccess),
+		).
+		Exist(ctx)
+	if err != nil {
+		return false, fmt.Errorf("scheduled_job: query %q: %w", name, err)
+	}
+	return ok, nil
+}
+
 // PausedNames returns the names of every job whose row has paused=true,
 // sorted lexically. Used on boot to replay paused state into the scheduler.
 func PausedNames(ctx context.Context, client *ent.Client) ([]string, error) {
