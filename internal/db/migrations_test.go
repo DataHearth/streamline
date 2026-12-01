@@ -860,3 +860,87 @@ var _ = Describe("pre-migration snapshot", Label("integration", "db"), func() {
 		Expect(v.Version).To(Equal(prev))
 	})
 })
+
+const clearTitleReleaseGroupsVersion = 20261201120000
+
+var _ = Describe("title release group backfill", Label("integration", "db"), func() {
+	var sqlDB *sql.DB
+	var m *migrate.Migrate
+
+	exec := func(query string, args ...any) {
+		GinkgoHelper()
+		_, err := sqlDB.Exec(query, args...)
+		Expect(err).NotTo(HaveOccurred())
+	}
+
+	BeforeEach(func() {
+		var err error
+		sqlDB, err = sql.Open(
+			"sqlite",
+			"file:"+filepath.Join(GinkgoT().TempDir(), "groups.db"),
+		)
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(func() { Expect(sqlDB.Close()).To(Succeed()) })
+
+		src, err := iofs.New(migrationsFS, "migrations")
+		Expect(err).NotTo(HaveOccurred())
+		previous, err := src.Prev(clearTitleReleaseGroupsVersion)
+		Expect(err).NotTo(HaveOccurred())
+		drv, err := sqlite.WithInstance(sqlDB, &sqlite.Config{})
+		Expect(err).NotTo(HaveOccurred())
+		m, err = migrate.NewWithInstance("iofs", src, "sqlite", drv)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(m.Migrate(previous)).To(Succeed())
+
+		exec(`INSERT INTO movies
+		  (id, create_time, update_time, title, original_title, year, tmdb_id)
+		  VALUES (1, datetime('now'), datetime('now'), 'Half-Time', 'Half-Time', 2001, 11),
+		         (2, datetime('now'), datetime('now'), 'Alpha', 'Alpha', 2020, 12)`)
+		exec(`INSERT INTO tv_shows
+		  (id, create_time, update_time, title, year, tvdb_id)
+		  VALUES (1, datetime('now'), datetime('now'), 'Example Show', 2020, 22)`)
+		exec(`INSERT INTO seasons
+		  (id, create_time, update_time, number, tv_show_seasons)
+		  VALUES (1, datetime('now'), datetime('now'), 2, 1)`)
+		exec(`INSERT INTO episodes
+		  (id, create_time, update_time, number, title, season_episodes)
+		  VALUES (1, datetime('now'), datetime('now'), 4, 'Savez-Vous Danser', 1),
+		         (2, datetime('now'), datetime('now'), 5, 'The Well-Tempered Piano', 1),
+		         (3, datetime('now'), datetime('now'), 6, 'Un jour sans fin', 1)`)
+		file := func(id int, path, group, owner string, ownerID int) {
+			GinkgoHelper()
+			exec(`INSERT INTO media_files
+			  (id, create_time, update_time, path, size, release_group, `+owner+`)
+			  VALUES (?, datetime('now'), datetime('now'), ?, 1, ?, ?)`,
+				id, path, group, ownerID)
+		}
+		file(1, "/m/Half-Time (2001) [1080p].mkv", "Time", "movie_media_files", 1)
+		file(2, "/m/Alpha (2020) [1080p].mkv", "GRP", "movie_media_files", 2)
+		file(3, "/t/S02E04 - Savez-vous danser [2160p].mkv", "vous danser",
+			"episode_media_files", 1)
+		file(4, "/t/S02E05 - The Well Tempered Piano [2160p].mkv", "Tempered Piano",
+			"episode_media_files", 2)
+		file(5, "/t/S02E06 - Un jour sans fin [2160p].mkv", "GRP",
+			"episode_media_files", 3)
+	})
+
+	It("clears a group read from a hyphenated title word and keeps the rest",
+		func() {
+			Expect(m.Migrate(clearTitleReleaseGroupsVersion)).To(Succeed())
+			rows, err := sqlDB.Query(
+				"SELECT id, release_group FROM media_files ORDER BY id")
+			Expect(err).NotTo(HaveOccurred())
+			defer rows.Close()
+			got := map[int]string{}
+			for rows.Next() {
+				var id int
+				var group string
+				Expect(rows.Scan(&id, &group)).To(Succeed())
+				got[id] = group
+			}
+			Expect(rows.Err()).NotTo(HaveOccurred())
+			Expect(got).To(Equal(map[int]string{
+				1: "", 2: "GRP", 3: "", 4: "", 5: "GRP",
+			}))
+		})
+})

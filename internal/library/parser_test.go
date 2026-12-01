@@ -155,6 +155,23 @@ var _ = Describe("Filename Parser", Label("unit", "library"), func() {
 			"That Time I Got Reincarnated as a Slime S04E08 VOSTFR 1080p WEB x264 AAC -Tsundere-Raws (CR)",
 			"Tsundere-Raws",
 		),
+		Entry("hyphenated episode title in a template name",
+			"Example Show (2020) - S02E04 - Savez-vous danser [2160p].mkv", ""),
+		Entry("plain episode title in a template name",
+			"Example Show (2020) - S02E05 - Un jour sans fin [2160p].mkv", ""),
+		Entry("hyphenated last word of an episode title",
+			"Example Show (2020) - S01E03 - Le camping-car [1080p].mkv", ""),
+		Entry("hyphenated first word of an episode title",
+			"Example Show (2020) - S01E07 - Rendez-vous avec Marie [1080p].mkv", ""),
+		Entry("hyphenated movie title in a template name",
+			"Half-Time (2001) [1080p].mkv", ""),
+		Entry("hyphenated movie title alone", "The Half-Time Story.mkv", ""),
+		Entry("hyphenated movie title in a scene name",
+			"Half-Time.2001.1080p.BluRay.x264-GRP.mkv", "GRP"),
+		Entry("group after a language tag", "Show.S01E01.FRENCH-GRP", "GRP"),
+		Entry("group after the bracketed tags",
+			"Half-Time (2001) [1080p BluRay]-GRP.mkv", "GRP"),
+		Entry("group after a bracketed year", "Half-Time (2001)-GRP.mkv", "GRP"),
 	)
 
 	It("widens a dash-chained group in one pass", func(_ SpecContext) {
