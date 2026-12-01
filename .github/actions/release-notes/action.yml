@@ -88,9 +88,8 @@ runs:
         # Run from RUNNER_TEMP with no tool granted and the section piped in
         # whole: the model has nothing to read and no checkout to wander into.
         #
-        # The model is pinned, not left to the CLI's default: that default moves
-        # with the CLI version installed above, and release notes would change
-        # voice between releases for no reason anyone could see.
+        # `sonnet` is the latest Sonnet as known to the CLI version installed
+        # above: bumping CLAUDE_CODE_VERSION is what moves the model.
         {
         printf 'The markdown below is the changelog section for the new release of %s. It is generated from conventional commit subjects, and it is the only source you may use.\n\n' "$SUBJECT"
         cat <<'PROMPT'
@@ -127,7 +126,10 @@ runs:
         PROMPT
         printf '\n--- changelog section ---\n\n'
         cat raw-notes.md
-        } | claude --print --model claude-sonnet-5 --tools "" > claude-notes.md
+        } | claude --print --model sonnet --tools "" > claude-notes.tmp
+        # claude prints API errors to stdout: only a successful run may leave
+        # the file assemble picks up, or the error becomes the release body.
+        mv claude-notes.tmp claude-notes.md
 
     - id: assemble
       shell: bash
