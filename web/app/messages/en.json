@@ -1808,6 +1808,7 @@
 	"schedule_never_ran": "never run",
 	"schedule_next_run": "Next run",
 	"schedule_none": "No schedules registered.",
+	"schedule_once": "Once",
 	"schedule_pause": "Pause",
 	"schedule_purge_downloads": "Purge old download records past their retention window",
 	"schedule_purge_sessions": "Drop expired auth sessions from the DB",

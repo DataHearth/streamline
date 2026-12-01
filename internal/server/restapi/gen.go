@@ -9418,7 +9418,7 @@ type RotateJWTSecretRequest struct {
 
 // Schedule defines model for Schedule.
 type Schedule struct {
-	// Interval Go duration string (e.g. "15m").
+	// Interval Go duration string (e.g. "15m"). "0s" for a job that runs once.
 	//
 	// Example: 15m
 	Interval       string     `json:"interval"`
@@ -9430,7 +9430,11 @@ type Schedule struct {
 	// Name Job identifier (e.g. "movie-rss-sync").
 	Name      string     `json:"name"`
 	NextRunAt *time.Time `json:"next_run_at,omitempty"`
-	Paused    bool       `json:"paused"`
+
+	// Once Runs once, at startup and ahead of the scheduled jobs. No interval
+	// and no next run. PATCH, pause and resume are rejected.
+	Once   bool `json:"once"`
+	Paused bool `json:"paused"`
 
 	// Progress How far the run in flight has got. Null unless the job is running
 	// and has reported progress.

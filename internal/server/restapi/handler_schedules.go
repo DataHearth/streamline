@@ -97,6 +97,13 @@ func (s *Server) UpdateSchedule(
 					),
 				}, nil
 			}
+			if j.Name == req.Name && j.Once {
+				return UpdateSchedule403JSONResponse{
+					ForbiddenJSONResponse: forbiddenResp(
+						"a job that runs once has no interval",
+					),
+				}, nil
+			}
 		}
 		return UpdateSchedule404JSONResponse{
 			NotFoundJSONResponse: errNotFound("schedule not found"),
@@ -144,6 +151,12 @@ func (s *Server) PauseSchedule(
 		return PauseSchedule403JSONResponse{
 			ForbiddenJSONResponse: forbiddenResp("system jobs cannot be paused"),
 		}, nil
+	case errors.Is(err, scheduler.ErrJobOnce):
+		return PauseSchedule403JSONResponse{
+			ForbiddenJSONResponse: forbiddenResp(
+				"a job that runs once cannot be paused",
+			),
+		}, nil
 	case errors.Is(err, scheduler.ErrJobAlreadyPaused):
 		return PauseSchedule409JSONResponse{
 			ConflictJSONResponse: errConflict("job already paused"),
@@ -184,6 +197,12 @@ func (s *Server) ResumeSchedule(
 	case errors.Is(err, scheduler.ErrJobSystem):
 		return ResumeSchedule403JSONResponse{
 			ForbiddenJSONResponse: forbiddenResp("system jobs cannot be resumed"),
+		}, nil
+	case errors.Is(err, scheduler.ErrJobOnce):
+		return ResumeSchedule403JSONResponse{
+			ForbiddenJSONResponse: forbiddenResp(
+				"a job that runs once cannot be resumed",
+			),
 		}, nil
 	case errors.Is(err, scheduler.ErrJobNotPaused):
 		return ResumeSchedule409JSONResponse{
@@ -393,6 +412,7 @@ func buildSchedule(info scheduler.JobInfo, row *ent.ScheduledJob) Schedule {
 		Name:           info.Name,
 		Interval:       info.Interval.String(),
 		System:         info.System,
+		Once:           info.Once,
 		Running:        info.Running,
 		Status:         ScheduleStatus("never"),
 		LastDurationMs: 0,
@@ -422,7 +442,8 @@ func buildSchedule(info scheduler.JobInfo, row *ent.ScheduledJob) Schedule {
 		)
 		out.LastStartedAt = &started
 	}
-	if !out.Paused && !out.Running && row != nil && row.LastFinishedAt != nil {
+	if !info.Once && !out.Paused && !out.Running && row != nil &&
+		row.LastFinishedAt != nil {
 		next := row.LastFinishedAt.Add(info.Interval)
 		out.NextRunAt = &next
 	}

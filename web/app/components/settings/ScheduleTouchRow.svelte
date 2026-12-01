@@ -41,7 +41,7 @@
 			<span
 				class="rounded bg-bg-card px-1.5 py-0.5 font-mono text-[11px] text-fg-muted"
 			>
-				{row.interval}
+				{row.once ? i18n.schedule_once() : row.interval}
 			</span>
 			<span class="truncate text-[11.5px] text-fg-subtle">
 				{#if row.last_finished_at}

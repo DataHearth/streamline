@@ -102,6 +102,17 @@ Intervals have a **10 second floor**, in the config file as through PATCH, and e
 
 `purge-sessions`, `purge-api-keys`, `extension-cache-sweep` and `purge-uploads` are flagged `system: true` and reject PATCH, pause, resume and run.
 
+### Jobs that run once
+
+A job flagged `once: true` is a one-time repair that an upgrade brings with it, for example correcting rows an earlier version wrote. It has no interval:
+
+- It runs at startup, ahead of every other job. The other jobs wait for it to end, then start as on any boot. The web UI and the API stay available meanwhile.
+- It is listed with its status, duration and error like any job, and shows progress while it runs.
+- Once it has succeeded it does not run again, and it is gone from the list after the next restart. One that failed stays listed and runs again at the next startup.
+- It rejects PATCH, pause and resume. Run starts it again by hand.
+
+No two of them share a name. A prefix such as the day the job was written (`20261201-...`) tells them apart.
+
 ---
 
 ## Job state
@@ -114,6 +125,7 @@ Each job reports:
 | `interval` | Current interval |
 | `paused` | Whether it's suspended |
 | `system` | Read-only system job |
+| `once` | Runs once at startup and has no interval; `interval` reads `0s` and `next_run_at` is absent |
 | `running` | Currently executing |
 | `status` | `never` \| `success` \| `error` \| `skipped` |
 | `last_started_at`, `last_finished_at` | Timestamps |

@@ -68,7 +68,7 @@
 	<td class="px-4 py-3 align-middle">
 		<span
 			class="rounded bg-bg-card px-1.5 py-0.5 font-mono text-xs text-fg"
-			>{row.interval}</span
+			>{row.once ? i18n.schedule_once() : row.interval}</span
 		>
 	</td>
 	<td class="px-4 py-3 align-middle text-fg">
@@ -150,6 +150,8 @@
 				>
 					<Zap size={14} aria-hidden="true" />
 				</button>
+			{/if}
+			{#if !row.system && !row.once}
 				<button
 					type="button"
 					disabled={toggle.pending}

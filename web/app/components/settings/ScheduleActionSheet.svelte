@@ -98,6 +98,7 @@
 			>
 		</button>
 
+		{#if !job.once}
 		<button type="button" disabled={busy} onclick={toggle} class={item}>
 			{#if paused}
 				<Play
@@ -134,5 +135,6 @@
 				</span>
 			</span>
 		</button>
+		{/if}
 	</BottomSheet>
 {/if}
