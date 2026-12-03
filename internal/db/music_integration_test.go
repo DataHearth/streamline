@@ -1702,6 +1702,27 @@ var _ = Describe("Music persistence", Label("integration", "db"), func() {
 			},
 		)
 
+		It(
+			"ranks a query's hits by name match ahead of newer album-only ones",
+			func() {
+				for _, a := range []CreateArtistParams{
+					{MBID: "r-1", Name: "Ze", SortName: "Ze"},
+					{MBID: "r-2", Name: "Blaze Foley", SortName: "Foley, Blaze"},
+					{
+						MBID: "r-3", Name: "Other", SortName: "Other",
+						Albums: []AlbumSeed{{MBID: "r-3-1", Title: "Zealot"}},
+					},
+				} {
+					_, err := store.CreateArtist(ctx, a)
+					Expect(err).NotTo(HaveOccurred())
+				}
+				Expect(names(ListArtistsParams{Query: "ze"})).
+					To(Equal([]string{"Ze", "Zebra", "Blaze Foley", "Other"}))
+				Expect(names(ListArtistsParams{Query: "ze", Sort: "recent"})).
+					To(Equal([]string{"Other", "Blaze Foley", "Ze", "Zebra"}))
+			},
+		)
+
 		It("counts what the filters match, unless asked not to", func() {
 			rows, total, err := store.ListArtists(ctx,
 				ListArtistsParams{Monitored: "monitored", Limit: 1, Now: now})

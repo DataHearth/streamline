@@ -1413,8 +1413,11 @@ paths:
         Returns a paginated list of artists in the library. Items carry their albums as tile
          summaries (no tracks). `query` matches accent-folded over name, sort name, genre and
          album titles; `sort=recent` is newest first, `sort=name` ascending, and `order`
-         overrides either. A `limit` outside [1, 100] answers 400. Open to every authenticated
-         user: the command palette reads it with `query` and `limit=5`.
+         overrides either. With `query` and no `sort`, an artist named the query comes first,
+         then one whose name starts with it, then one whose name, sort name or genre holds it,
+         then one found only through an album title, newest first within each. A `limit`
+         outside [1, 100] answers 400. Open to every authenticated user: the command palette
+         reads it with `query` and `limit=5`.
       tags: [music]
       parameters:
         - $ref: "#/components/parameters/SeriesPage"

@@ -512,7 +512,7 @@ func (db *DB) AlbumIDsByMBID(
 // ListArtistsParams filters, sorts and pages the artist list. Status is
 // "wanted", "downloading", "available" or ""; Monitored is "monitored",
 // "unmonitored" or ""; Genre is an artist's genre or ""; Sort is "recent" or
-// "name".
+// "name", or "" for recent behind a Query's match rank (byArtistMatch).
 type ListArtistsParams struct {
 	Status    string
 	Monitored string
@@ -642,6 +642,9 @@ func (db *DB) ListArtists(
 ) ([]*ent.Artist, uint32, error) {
 	desc := p.Order == "desc"
 	var order []artist.OrderOption
+	if p.Sort == "" && p.Query != "" {
+		order = append(order, byArtistMatch(p.Query))
+	}
 	switch p.Sort {
 	case "name":
 		order = append(order, orderArtistName(desc))
@@ -672,6 +675,28 @@ func (db *DB) ListArtists(
 		return nil, 0, fmt.Errorf("list artists: %w", err)
 	}
 	return rows, numeric.SaturateU32(total), nil
+}
+
+// byArtistMatch ranks a search hit by its name: equal to the query, then
+// starting with it, then holding it (or its sort name or genre does), then an
+// artist found only through an album title. A palette asking for five artists
+// otherwise fills them with the newest ones whose album title holds the query
+// ("Shadow Moses" for "ado") and leaves out the artist named Ado.
+func byArtistMatch(query string) func(*entsql.Selector) {
+	return func(s *entsql.Selector) {
+		f := foldText(query)
+		name := "fold(" + s.C(artist.FieldName) + ")"
+		s.OrderExpr(entsql.ExprP(
+			"CASE WHEN "+name+" = ? THEN 0 WHEN "+name+" LIKE ? THEN 1 WHEN "+
+				name+" LIKE ? OR fold("+s.C(artist.FieldSortName)+") LIKE ? OR fold("+
+				s.C(artist.FieldGenre)+") LIKE ? THEN 2 ELSE 3 END",
+			f,
+			f+"%",
+			"%"+f+"%",
+			"%"+f+"%",
+			"%"+f+"%",
+		))
+	}
 }
 
 // orderArtistName sorts by letter first, so "#" comes before A and each letter
