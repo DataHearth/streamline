@@ -69,7 +69,8 @@ type Refresher interface {
 
 // KindMusic and KindBook join "movie" and "series" as RefreshAll kinds. Plex
 // holds music in "artist" sections and has no book library type at all, so a
-// book refresh reaches Jellyfin and Emby only.
+// book refresh reaches Jellyfin and Emby only. A server with no section or
+// library of either kind is skipped rather than rescanned whole.
 const (
 	KindMusic = "music"
 	KindBook  = "book"
@@ -343,6 +344,10 @@ func (d *Dispatcher) dispatch(
 		}
 		req := refreshRequest(ms, kind, libraryPath, folders)
 		scope, err := client.RefreshLibrary(ctx, req)
+		if err == nil && scope == ScopeNone {
+			countRefresh(ctx, ms, "skipped", "")
+			continue
+		}
 		st := RefreshStatus{At: time.Now(), Outcome: "ok", Scope: scope}
 		if scope == ScopeFolders {
 			st.Folders = len(req.Folders)
@@ -382,7 +387,9 @@ func refreshRequest(
 	switch kind {
 	case KindMusic:
 		req.SectionType = plexMusicSectionType
+		req.LibraryType = "music"
 	case KindBook:
+		req.LibraryType = "books"
 	default:
 		section := ms.LibrarySection
 		if kind == "series" {

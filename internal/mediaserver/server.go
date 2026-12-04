@@ -43,9 +43,12 @@ type RefreshRequest struct {
 	// SectionKey is the Plex section configured for this kind; "" lets Plex
 	// find it. Jellyfin and Emby ignore it.
 	SectionKey string
-	// SectionType limits a Plex fallback to the sections of one type
-	// ("artist" for music) when no key is configured; "" means any.
+	// SectionType limits Plex to the sections of one type ("artist" for
+	// music) when no key is configured; "" means any.
 	SectionType string
+	// LibraryType limits Jellyfin and Emby to the libraries of one collection
+	// type ("music", "books"), a mixed library counting as any; "" means any.
+	LibraryType string
 }
 
 // RefreshScope is what a server was actually asked to rescan.
@@ -58,4 +61,7 @@ const (
 	// (Jellyfin, Emby): no folder was given, or one of them lies outside
 	// everything the server reports.
 	ScopeLibrary RefreshScope = "library"
+	// ScopeNone is no request at all: the server holds no section or library
+	// of the request's type, so nothing on it can show the change.
+	ScopeNone RefreshScope = "none"
 )

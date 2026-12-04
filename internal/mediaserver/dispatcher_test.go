@@ -215,6 +215,13 @@ var _ = Describe("Dispatcher", Label("unit", "mediaserver"), func() {
 			var hits int
 			jf := httptest.NewServer(
 				http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					if r.URL.Path == "/Library/VirtualFolders" {
+						w.Header().Set("Content-Type", "application/json")
+						Expect(json.NewEncoder(w).Encode([]map[string]any{
+							{"Name": "All", "Locations": []string{"/data"}},
+						})).To(Succeed())
+						return
+					}
 					Expect(r.URL.Path).To(Equal("/Library/Refresh"))
 					hits++
 					w.WriteHeader(http.StatusNoContent)
@@ -241,9 +248,26 @@ var _ = Describe("Dispatcher", Label("unit", "mediaserver"), func() {
 			Expect(hits).To(Equal(4))
 		})
 
-		It("fails a music refresh when Plex holds no artist section", func() {
+		It("skips a server holding no library of the kind", func() {
+			var rescans []string
 			empty := httptest.NewServer(
-				http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					if r.URL.Path == "/Library/VirtualFolders" {
+						w.Header().Set("Content-Type", "application/json")
+						Expect(json.NewEncoder(w).Encode([]map[string]any{
+							{
+								"Name":           "Movies",
+								"CollectionType": "movies",
+								"Locations":      []string{"/data/movies"},
+							},
+						})).To(Succeed())
+						return
+					}
+					if r.URL.Path != "/library/sections" {
+						rescans = append(rescans, r.URL.Path)
+						w.WriteHeader(http.StatusNoContent)
+						return
+					}
 					w.Header().Set("Content-Type", "application/json")
 					Expect(json.NewEncoder(w).Encode(map[string]any{
 						"MediaContainer": map[string]any{
@@ -261,13 +285,25 @@ var _ = Describe("Dispatcher", Label("unit", "mediaserver"), func() {
 				}),
 			)
 			DeferCleanup(empty.Close)
-			configtest.Setup(mediaServerConfig(map[string]any{
-				"name": "plex", "server_type": "plex",
-				"host": empty.URL, "api_key": "tok", "enabled": true,
-			}))
+			configtest.Setup(mediaServerConfig(
+				map[string]any{
+					"name": "plex", "server_type": "plex",
+					"host": empty.URL, "api_key": "tok", "enabled": true,
+				},
+				map[string]any{
+					"name": "jf", "server_type": "jellyfin",
+					"host": empty.URL, "api_key": "tok", "enabled": true,
+				},
+			))
 
-			Expect(d.RefreshAll(context.Background(), KindMusic, "/data/music")).
-				To(MatchError(ContainSubstring("no artist library section")))
+			Expect(
+				d.RefreshAll(context.Background(), KindMusic, "/data/music"),
+			).To(Succeed())
+			Expect(rescans).To(BeEmpty())
+			for _, name := range []string{"plex", "jf"} {
+				_, ok := d.LastRefresh(name)
+				Expect(ok).To(BeFalse())
+			}
 		})
 	})
 

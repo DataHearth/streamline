@@ -48,10 +48,11 @@ func newFakeMediaServer(sections []map[string]any) *fakeMediaServer {
 					for _, l := range s["Location"].([]map[string]any) {
 						locs = append(locs, l["path"].(string))
 					}
-					out = append(
-						out,
-						map[string]any{"Name": s["key"], "Locations": locs},
-					)
+					out = append(out, map[string]any{
+						"Name":           s["key"],
+						"CollectionType": jellyfinCollectionTypes[s["type"].(string)],
+						"Locations":      locs,
+					})
 				}
 				w.Header().Set("Content-Type", "application/json")
 				_ = json.NewEncoder(w).Encode(out)
@@ -86,6 +87,14 @@ func (f *fakeMediaServer) Calls() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return append([]string(nil), f.calls...)
+}
+
+// jellyfinCollectionTypes names, for each Plex section type, the collection
+// type the fake reports for the same library to a Jellyfin client.
+var jellyfinCollectionTypes = map[string]string{
+	"movie":  "movies",
+	"show":   "tvshows",
+	"artist": "music",
 }
 
 func section(key, typ string, locs ...string) map[string]any {
@@ -212,6 +221,21 @@ var _ = Describe("targeted refresh", Label("unit", "mediaserver"), func() {
 				"/library/sections/7/refresh?/data/music/Artist/Album",
 			}))
 		})
+
+		It("asks nothing of a server holding no section of the type", func() {
+			srv := newFakeMediaServer(sections[:2])
+			scope, err := NewPlex(srv.URL, "tok").RefreshLibrary(
+				context.Background(),
+				RefreshRequest{
+					Root:        "/data/music",
+					Folders:     []string{"/data/music/Artist/Album"},
+					SectionType: plexMusicSectionType,
+				},
+			)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(scope).To(Equal(ScopeNone))
+			Expect(srv.Calls()).To(BeEmpty())
+		})
 	})
 
 	Describe("Jellyfin and Emby", func() {
@@ -244,6 +268,57 @@ var _ = Describe("targeted refresh", Label("unit", "mediaserver"), func() {
 			Expect(err).NotTo(HaveOccurred())
 			Expect(scope).To(Equal(ScopeLibrary))
 			Expect(srv.Calls()).To(Equal([]string{"/Library/Refresh"}))
+		})
+
+		It("matches folders against the libraries of the type only", func() {
+			srv := newFakeMediaServer([]map[string]any{
+				section("1", "movie", "/data"),
+				section("7", "artist", "/data/music"),
+			})
+			scope, err := NewJellyfin(srv.URL, "tok").RefreshLibrary(
+				context.Background(),
+				RefreshRequest{
+					Root:        "/data/music",
+					Folders:     []string{"/data/music/Artist/Album"},
+					LibraryType: "music",
+				},
+			)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(scope).To(Equal(ScopeFolders))
+			Expect(srv.updated).To(Equal([][]string{{"/data/music/Artist/Album"}}))
+		})
+
+		It("counts a mixed library as one of every type", func() {
+			srv := newFakeMediaServer([]map[string]any{
+				section("1", "mixed", "/data"),
+			})
+			scope, err := NewJellyfin(srv.URL, "tok").RefreshLibrary(
+				context.Background(),
+				RefreshRequest{
+					Root:        "/data/music",
+					Folders:     []string{"/data/music/Artist/Album"},
+					LibraryType: "music",
+				},
+			)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(scope).To(Equal(ScopeFolders))
+		})
+
+		It("asks nothing of a server holding no library of the type", func() {
+			srv := newFakeMediaServer(sections[:2])
+			for _, folders := range [][]string{nil, {"/data/music/Artist/Album"}} {
+				scope, err := NewJellyfin(srv.URL, "tok").RefreshLibrary(
+					context.Background(),
+					RefreshRequest{
+						Root:        "/data/music",
+						Folders:     folders,
+						LibraryType: "music",
+					},
+				)
+				Expect(err).NotTo(HaveOccurred())
+				Expect(scope).To(Equal(ScopeNone))
+			}
+			Expect(srv.Calls()).To(BeEmpty())
 		})
 	})
 

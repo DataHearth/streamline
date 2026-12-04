@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -78,6 +79,12 @@ func (p *Plex) RefreshLibrary(
 			"plex: listing the sections failed, rescanning the configured one",
 			"section", req.SectionKey, "error", err)
 		return ScopeLibrary, p.refreshSection(ctx, req.SectionKey, "")
+	}
+	if req.SectionKey == "" && req.SectionType != "" &&
+		!slices.ContainsFunc(sections, func(s Section) bool {
+			return s.Type == req.SectionType
+		}) {
+		return ScopeNone, nil
 	}
 	if len(req.Folders) > 0 {
 		if targets, ok := plexTargets(sections, req); ok {
@@ -170,18 +177,13 @@ func (p *Plex) refreshLibrary(
 	)
 
 	var errs []error
-	matched := 0
 	for _, s := range sections {
 		if req.SectionType != "" && s.Type != req.SectionType {
 			continue
 		}
-		matched++
 		if err := p.refreshSection(ctx, s.Key, ""); err != nil {
 			errs = append(errs, err)
 		}
-	}
-	if matched == 0 && req.SectionType != "" {
-		return fmt.Errorf("plex: no %s library section to refresh", req.SectionType)
 	}
 	return errors.Join(errs...)
 }

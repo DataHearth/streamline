@@ -65,30 +65,43 @@ func (j *Jellyfin) TestConnection(ctx context.Context) error {
 // libraries; otherwise, or without folders, it falls back to /Library/Refresh,
 // a scan of every library. Jellyfin and Emby share both endpoints. A path
 // outside every library is dropped silently by the server, so the locations
-// are checked here first.
+// are checked here first. With a LibraryType, only the libraries of that type
+// count, and a server holding none is not asked at all.
 func (j *Jellyfin) RefreshLibrary(
 	ctx context.Context,
 	req RefreshRequest,
 ) (RefreshScope, error) {
-	if len(req.Folders) > 0 {
-		locs, err := j.libraryLocations(ctx)
-		switch {
-		case err != nil:
-			slog.WarnContext(ctx,
-				"jellyfin: listing the libraries failed, rescanning all of them",
-				"error", err)
-		case allContained(req.Folders, locs):
-			return ScopeFolders, j.reportUpdated(ctx, req.Folders)
-		default:
-			slog.InfoContext(
-				ctx,
-				"jellyfin: a folder lies outside every library, rescanning all of them",
-				"folders",
-				req.Folders,
-				"path",
-				req.Root,
-			)
+	if len(req.Folders) == 0 && req.LibraryType == "" {
+		return ScopeLibrary, j.refreshAll(ctx)
+	}
+	libs, err := j.libraries(ctx)
+	if err != nil {
+		slog.WarnContext(ctx,
+			"jellyfin: listing the libraries failed, rescanning all of them",
+			"error", err)
+		return ScopeLibrary, j.refreshAll(ctx)
+	}
+	var locs []string
+	for _, l := range libs {
+		if req.LibraryType == "" || l.holds(req.LibraryType) {
+			locs = append(locs, l.Locations...)
 		}
+	}
+	if len(locs) == 0 {
+		return ScopeNone, nil
+	}
+	if len(req.Folders) > 0 {
+		if allContained(req.Folders, locs) {
+			return ScopeFolders, j.reportUpdated(ctx, req.Folders)
+		}
+		slog.InfoContext(
+			ctx,
+			"jellyfin: a folder lies outside every library, rescanning all of them",
+			"folders",
+			req.Folders,
+			"path",
+			req.Root,
+		)
 	}
 	return ScopeLibrary, j.refreshAll(ctx)
 }
@@ -185,13 +198,23 @@ func (j *Jellyfin) reportUpdated(ctx context.Context, folders []string) error {
 }
 
 type jellyfinVirtualFolder struct {
-	Name      string   `json:"Name"`
-	Locations []string `json:"Locations"`
+	Name           string   `json:"Name"`
+	CollectionType string   `json:"CollectionType"`
+	Locations      []string `json:"Locations"`
 }
 
-// libraryLocations lists every folder the server's libraries are built on,
-// in the server's own view.
-func (j *Jellyfin) libraryLocations(ctx context.Context) ([]string, error) {
+// holds reports whether the library takes media of the collection type. A
+// mixed library has no type in Jellyfin and "mixed" in Emby, and takes any.
+func (f jellyfinVirtualFolder) holds(collectionType string) bool {
+	switch f.CollectionType {
+	case "", "mixed", collectionType:
+		return true
+	}
+	return false
+}
+
+// libraries lists the server's libraries, their folders in its own view.
+func (j *Jellyfin) libraries(ctx context.Context) ([]jellyfinVirtualFolder, error) {
 	req, err := http.NewRequestWithContext(
 		ctx,
 		http.MethodGet,
@@ -219,11 +242,7 @@ func (j *Jellyfin) libraryLocations(ctx context.Context) ([]string, error) {
 	if err := otelx.DecodeJSON(resp.Body, maxSmallResponse, &folders); err != nil {
 		return nil, fmt.Errorf("jellyfin libraries decode: %w", err)
 	}
-	var out []string
-	for _, f := range folders {
-		out = append(out, f.Locations...)
-	}
-	return out, nil
+	return folders, nil
 }
 
 type jellyfinItemsResponse struct {
