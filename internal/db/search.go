@@ -44,8 +44,8 @@ func byMatch(col, query string) func(*entsql.Selector) {
 	}
 }
 
-// SearchAlbums pages the albums whose title holds the query, each with its
-// artist loaded, the closest title first. An artist's whole discography is
+// SearchAlbums pages the albums whose title or an alias holds the query, each
+// with its artist loaded, the closest title first. An artist's whole discography is
 // album rows, so among equal matches the albums holding a file come first:
 // those are the ones a search is usually for. A non-empty types keeps only
 // albums of those release types.
@@ -60,7 +60,10 @@ func (db *DB) SearchAlbums(
 	}
 	if p.Query != "" {
 		q = q.Where(func(s *entsql.Selector) {
-			s.Where(foldContains(s, album.FieldTitle, p.Query))
+			s.Where(entsql.Or(
+				foldContains(s, album.FieldTitle, p.Query),
+				foldAliasContains(s, p.Query),
+			))
 		})
 	}
 	rows, err := q.
@@ -126,8 +129,8 @@ func (db *DB) SearchEpisodes(
 	return rows, nil
 }
 
-// SearchTracks pages the tracks whose title holds the query, each with its
-// album and the album's artist loaded, the closest title first. Among equal
+// SearchTracks pages the tracks whose title or an alias holds the query, each
+// with its album and the album's artist loaded, the closest title first. Among equal
 // matches the tracks holding a file come first, then those of a monitored
 // album, then the newest album.
 func (db *DB) SearchTracks(
@@ -137,7 +140,10 @@ func (db *DB) SearchTracks(
 	q := db.client.Track.Query()
 	if p.Query != "" {
 		q = q.Where(func(s *entsql.Selector) {
-			s.Where(foldContains(s, track.FieldTitle, p.Query))
+			s.Where(entsql.Or(
+				foldContains(s, track.FieldTitle, p.Query),
+				foldAliasContains(s, p.Query),
+			))
 		})
 	}
 	rows, err := q.

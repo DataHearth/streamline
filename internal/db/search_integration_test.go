@@ -74,6 +74,22 @@ var _ = Describe("Title search", Label("integration", "db"), func() {
 			Expect(rows[0].Edges.Artist.Name).To(Equal("John Lennon"))
 		})
 
+		It("matches an alias, read whole even where its JSON escapes it", func() {
+			client.Album.Create().
+				SetMbid("rg-skazka").SetTitle("Сказка").
+				SetAliases([]string{"Fairytale", "Skazka & Co"}).
+				SetArtist(lennon).SaveX(ctx)
+
+			for _, q := range []string{"skazka", "skazka & co"} {
+				rows, err := store.SearchAlbums(ctx, TitleSearchParams{
+					Query: q, Limit: 5,
+				}, nil)
+				Expect(err).NotTo(HaveOccurred())
+				Expect(rows).To(HaveLen(1))
+				Expect(rows[0].Title).To(Equal("Сказка"))
+			}
+		})
+
 		It("puts an album holding a file before newer and monitored ones", func() {
 			// A followed artist's whole discography is album rows: the one a
 			// search is for is usually the one on disk.
@@ -278,6 +294,17 @@ var _ = Describe("Title search", Label("integration", "db"), func() {
 			Expect(rows[0].Edges.Album.Title).To(Equal("Pest & Power"))
 			Expect(rows[0].Edges.Album.Edges.Artist).NotTo(BeNil())
 			Expect(rows[0].Edges.Album.Edges.Artist.Name).To(Equal("Patty Gurdy"))
+		})
+
+		It("matches a track by its alias", func() {
+			tr := seedTrack("Gen", "創造", day(2025, 5, 14), true)
+			client.Track.UpdateOne(tr).SetAliases([]string{"Sōzō"}).ExecX(ctx)
+
+			rows, err := store.SearchTracks(ctx, TitleSearchParams{
+				Query: "sozo", Limit: 5,
+			})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(ids(rows)).To(Equal([]uint32{tr.ID}))
 		})
 
 		It(

@@ -1411,8 +1411,8 @@ paths:
       summary: List music artists
       description: |
         Returns a paginated list of artists in the library. Items carry their albums as tile
-         summaries (no tracks). `query` matches accent-folded over name, sort name, genre and
-         album titles; `sort=recent` is newest first, `sort=name` ascending, and `order`
+         summaries (no tracks). `query` matches accent-folded over name, sort name, aliases,
+         genre and album titles and aliases; `sort=recent` is newest first, `sort=name` ascending, and `order`
          overrides either. With `query` and no `sort`, an artist named the query comes first,
          then one whose name starts with it, then one whose name, sort name or genre holds it,
          then one found only through an album title, newest first within each. A `limit`
@@ -1720,7 +1720,7 @@ paths:
       operationId: listMusicAlbums
       summary: Search the library's albums by title
       description: |
-        Every album row in the library whose title holds `query`, with
+        Every album row in the library whose title or an alias holds `query`, with
         accents, case and punctuation folded on both sides. A title equal to
         the query ranks first, then one starting with it, then the rest; among
         equal matches the albums holding at least one track file come first
@@ -2256,7 +2256,7 @@ paths:
       operationId: listMusicTracks
       summary: Search the library's tracks by title
       description: |
-        Every track of every album in the library whose title holds `query`,
+        Every track of every album in the library whose title or an alias holds `query`,
         with accents, case and punctuation folded on both sides. A title equal
         to the query ranks first, then one starting with it, then the rest;
         among equal matches the tracks holding a file come first, then those
@@ -7202,7 +7202,7 @@ components:
       name: query
       in: query
       required: false
-      description: Accent-folded match over artist name, sort name, genre and album titles.
+      description: Accent-folded match over artist name, sort name, aliases, genre and album titles and aliases.
       schema:
         type: string
     MusicArtistSortParam:

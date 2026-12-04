@@ -98,3 +98,19 @@ func orderFold(col string, desc bool) func(*entsql.Selector) {
 func foldContains(s *entsql.Selector, col, q string) *entsql.Predicate {
 	return entsql.ExprP("fold("+s.C(col)+") LIKE ?", "%"+foldText(q)+"%")
 }
+
+// aliasesColumn is the JSON string array of other names artists, albums and
+// tracks all keep.
+const aliasesColumn = "aliases"
+
+// foldAliasContains matches q against each of the selected row's aliases as
+// foldContains does. The names are read through json_each, since the stored
+// JSON escapes characters ("&" is \u0026) a LIKE over its text would miss.
+func foldAliasContains(s *entsql.Selector, q string) *entsql.Predicate {
+	return entsql.ExprP(
+		"EXISTS (SELECT 1 FROM json_each("+s.C(
+			aliasesColumn,
+		)+") WHERE fold(value) LIKE ?)",
+		"%"+foldText(q)+"%",
+	)
+}

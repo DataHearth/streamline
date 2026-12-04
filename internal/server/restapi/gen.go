@@ -12064,7 +12064,7 @@ type ListMusicArtistsParams struct {
 	// Genre An artist's genre, exactly as `/music/artists/counts` lists it.
 	Genre *MusicArtistGenreParam `form:"genre,omitempty" json:"genre,omitempty"`
 
-	// Query Accent-folded match over artist name, sort name, genre and album titles.
+	// Query Accent-folded match over artist name, sort name, aliases, genre and album titles and aliases.
 	Query *MusicArtistQueryParam `form:"query,omitempty" json:"query,omitempty"`
 
 	// Sort `recent` is by added time, newest first; `name` is by the displayed name, ascending, accents folded, with anything that does not start with A–Z first, under `#`. `order` overrides either; ties break on id.
@@ -12100,7 +12100,7 @@ type GetMusicArtistCountsParams struct {
 	// Genre An artist's genre, exactly as `/music/artists/counts` lists it.
 	Genre *MusicArtistGenreParam `form:"genre,omitempty" json:"genre,omitempty"`
 
-	// Query Accent-folded match over artist name, sort name, genre and album titles.
+	// Query Accent-folded match over artist name, sort name, aliases, genre and album titles and aliases.
 	Query *MusicArtistQueryParam `form:"query,omitempty" json:"query,omitempty"`
 }
 

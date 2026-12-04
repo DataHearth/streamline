@@ -623,10 +623,14 @@ func artistFilters(p ListArtistsParams, skip facet) []predicate.Artist {
 					foldContains(s, artist.FieldName, p.Query),
 					foldContains(s, artist.FieldSortName, p.Query),
 					foldContains(s, artist.FieldGenre, p.Query),
+					foldAliasContains(s, p.Query),
 				))
 			},
 			artistHasAlbum(func(s *entsql.Selector) {
-				s.Where(foldContains(s, album.FieldTitle, p.Query))
+				s.Where(entsql.Or(
+					foldContains(s, album.FieldTitle, p.Query),
+					foldAliasContains(s, p.Query),
+				))
 			}),
 		))
 	}
@@ -678,8 +682,8 @@ func (db *DB) ListArtists(
 }
 
 // byArtistMatch ranks a search hit by its name: equal to the query, then
-// starting with it, then holding it (or its sort name or genre does), then an
-// artist found only through an album title. A palette asking for five artists
+// starting with it, then holding it (or its sort name, genre or an alias
+// does), then an artist found only through an album title. A palette asking for five artists
 // otherwise fills them with the newest ones whose album title holds the query
 // ("Shadow Moses" for "ado") and leaves out the artist named Ado.
 func byArtistMatch(query string) func(*entsql.Selector) {
@@ -689,9 +693,13 @@ func byArtistMatch(query string) func(*entsql.Selector) {
 		s.OrderExpr(entsql.ExprP(
 			"CASE WHEN "+name+" = ? THEN 0 WHEN "+name+" LIKE ? THEN 1 WHEN "+
 				name+" LIKE ? OR fold("+s.C(artist.FieldSortName)+") LIKE ? OR fold("+
-				s.C(artist.FieldGenre)+") LIKE ? THEN 2 ELSE 3 END",
+				s.C(
+					artist.FieldGenre,
+				)+") LIKE ? OR EXISTS (SELECT 1 FROM json_each("+
+				s.C(aliasesColumn)+") WHERE fold(value) LIKE ?) THEN 2 ELSE 3 END",
 			f,
 			f+"%",
+			"%"+f+"%",
 			"%"+f+"%",
 			"%"+f+"%",
 			"%"+f+"%",

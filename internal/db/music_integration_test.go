@@ -1702,6 +1702,24 @@ var _ = Describe("Music persistence", Label("integration", "db"), func() {
 			},
 		)
 
+		It("searches an artist's aliases and those of its albums", func() {
+			_, err := store.CreateArtist(ctx, CreateArtistParams{
+				MBID: "r-gen", Name: "星野源", SortName: "Hoshino, Gen",
+				Aliases: []string{"Gen Hoshino"},
+				Albums:  []AlbumSeed{{MBID: "r-gen-1", Title: "ばかのうた"}},
+			})
+			Expect(err).NotTo(HaveOccurred())
+			client.Album.Update().Where(album.MbidEQ("r-gen-1")).
+				SetAliases([]string{"Baka no Uta"}).ExecX(ctx)
+
+			Expect(
+				names(ListArtistsParams{Query: "gen hoshino"}),
+			).To(Equal([]string{"星野源"}))
+			Expect(
+				names(ListArtistsParams{Query: "baka no uta"}),
+			).To(Equal([]string{"星野源"}))
+		})
+
 		It(
 			"ranks a query's hits by name match ahead of newer album-only ones",
 			func() {
