@@ -155,7 +155,34 @@ var _ = Describe("Filename Parser", Label("unit", "library"), func() {
 			"That Time I Got Reincarnated as a Slime S04E08 VOSTFR 1080p WEB x264 AAC -Tsundere-Raws (CR)",
 			"Tsundere-Raws",
 		),
+		Entry("hyphenated episode title in a template name",
+			"Example Show (2020) - S02E04 - Savez-vous danser [2160p].mkv", ""),
+		Entry("plain episode title in a template name",
+			"Example Show (2020) - S02E05 - Un jour sans fin [2160p].mkv", ""),
+		Entry("hyphenated last word of an episode title",
+			"Example Show (2020) - S01E03 - Le camping-car [1080p].mkv", ""),
+		Entry("hyphenated first word of an episode title",
+			"Example Show (2020) - S01E07 - Rendez-vous avec Marie [1080p].mkv", ""),
+		Entry("hyphenated movie title in a template name",
+			"Half-Time (2001) [1080p].mkv", ""),
+		Entry("hyphenated movie title alone", "The Half-Time Story.mkv", ""),
+		Entry("hyphenated movie title in a scene name",
+			"Half-Time.2001.1080p.BluRay.x264-GRP.mkv", "GRP"),
+		Entry("hyphenated episode title in a template without separators",
+			"Example Show (2020) S02E04 Savez-vous danser [2160p].mkv", ""),
+		Entry("scene name whose tags the parser does not know",
+			"Show.S03E07.PDTV.XviD-LOL", "LOL"),
+		Entry("scene name with nothing but a year", "Movie.2019-GRP", "GRP"),
+		Entry("spaced release name",
+			"Jean-Claude Van Johnson S01E01 1080p WEB H264-GRP", "GRP"),
+		Entry("group after the bracketed tags",
+			"Half-Time (2001) [1080p BluRay]-GRP.mkv", "GRP"),
+		Entry("group after a bracketed year", "Half-Time (2001)-GRP.mkv", "GRP"),
 	)
+
+	It("keeps a hyphenated word in the title", func() {
+		Expect(Parse("X-Men (2000) [2160p].mkv").Title).To(Equal("X-Men"))
+	})
 
 	It("widens a dash-chained group in one pass", func(_ SpecContext) {
 		chain := strings.Repeat("ab-", 100_000)
