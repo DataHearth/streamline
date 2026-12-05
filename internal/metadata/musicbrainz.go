@@ -990,17 +990,40 @@ type mbReleaseGroupDetail struct {
 }
 
 // aliases is every other title the group goes by: its own aliases, then the
-// titles of its releases, pseudo-releases included, since that is where
-// MusicBrainz files a transliteration.
-func (rg mbReleaseGroupDetail) aliases() []string {
+// titles of its releases in another script than the followed one, which is
+// where MusicBrainz files a transliteration or a translation. A release in the
+// same script is a reissue, a promo or a bootleg, and editors file box sets
+// under the group as well: "Power to the People" sits beside "Some Time in New
+// York City", and as an alias it accepted a bootleg of that name as the album.
+func (rg mbReleaseGroupDetail) aliases(followed string) []string {
 	out := []string{}
 	for _, a := range rg.Aliases {
 		out = appendAlias(out, rg.Title, a.Name, false)
 	}
+	script := releaseScript(rg.Releases, followed)
 	for _, r := range rg.Releases {
-		out = appendAlias(out, rg.Title, r.Title, false)
+		out = appendAlias(out, rg.Title, r.Title, !otherScript(r, script))
 	}
 	return out
+}
+
+// releaseScript is the script the release with this id is written in, empty
+// when MusicBrainz records none or the group does not list it.
+func releaseScript(releases []mbRelease, id string) string {
+	for _, r := range releases {
+		if r.ID == id {
+			return r.Text.Script
+		}
+	}
+	return ""
+}
+
+// otherScript reports whether a release renders the group in another script
+// than script: a pseudo-release always does, any other only when both scripts
+// are known and differ.
+func otherScript(r mbRelease, script string) bool {
+	return r.Status == "Pseudo-Release" ||
+		(r.Text.Script != "" && script != "" && r.Text.Script != script)
 }
 
 // maxAliasReleases caps the extra release calls one album's track aliases
@@ -1017,19 +1040,13 @@ func (m *MusicBrainz) fillTrackAliases(
 	details *ReleaseGroupDetails,
 	releases []mbRelease,
 ) error {
-	var script string
-	for _, r := range releases {
-		if r.ID == details.ReleaseMBID {
-			script = r.Text.Script
-		}
-	}
+	script := releaseScript(releases, details.ReleaseMBID)
 	var seen []string
 	titles := map[string][]string{}
 	for _, r := range releases {
-		other := r.Status == "Pseudo-Release" ||
-			(r.Text.Script != "" && script != "" && r.Text.Script != script)
 		key := r.Text.Script + "\x00" + r.Title
-		if r.ID == details.ReleaseMBID || !other || slices.Contains(seen, key) {
+		if r.ID == details.ReleaseMBID || !otherScript(r, script) ||
+			slices.Contains(seen, key) {
 			continue
 		}
 		if len(seen) == maxAliasReleases {
@@ -1173,7 +1190,7 @@ func (m *MusicBrainz) GetReleaseGroupEdition(
 		Canonical:        canonical,
 		EditionListed:    listed,
 		Genres:           topGenres(rg.Genres),
-		Aliases:          rg.aliases(),
+		Aliases:          rg.aliases(release),
 	}
 	for _, r := range rg.Releases {
 		details.Editions = append(details.Editions, toEdition(r))
