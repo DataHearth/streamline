@@ -6570,12 +6570,28 @@ paths:
       - $ref: "#/components/parameters/ResourceID"
     post:
       operationId: followMetadataChange
+      parameters:
+        - name: delete_files
+          in: query
+          required: false
+          description: |
+            With a `tracks_unlisted` change, also remove the tracks' files
+            from disk (without it they stay there, untracked). The album's
+            status is left as it is. Every path is checked against the music
+            root first: `409 code: outside_root` when one lies outside it,
+            nothing deleted; `409 code: library_offline` while the music root
+            is offline. Any other kind answers `422 code:
+            delete_files_unsupported`.
+          schema:
+            type: boolean
+            default: false
       summary: Apply the provider's change (admin)
       description: |
         Applies the change as the provider has it now and forgets it. An album
         moves to the edition MusicBrainz prefers, or the one its edition was
         merged into; tracks or episodes no longer listed are removed, their
-        files left on disk, untracked; a merged album or artist moves to what
+        files left on disk, untracked (a track's files go too with
+        `delete_files`); a merged album or artist moves to what
         it was merged into, joining it when the library already holds it; a
         book format whose edition Hardcover removed gets the edition Hardcover
         offers now, its file kept.
@@ -6598,6 +6614,8 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
         "429":
           $ref: "#/components/responses/RateLimited"
         "500":

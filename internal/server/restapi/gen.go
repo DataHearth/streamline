@@ -11973,6 +11973,18 @@ type ListMetadataChangesParams struct {
 // ListMetadataChangesParamsMedia defines parameters for ListMetadataChanges.
 type ListMetadataChangesParamsMedia string
 
+// FollowMetadataChangeParams defines parameters for FollowMetadataChange.
+type FollowMetadataChangeParams struct {
+	// DeleteFiles With a `tracks_unlisted` change, also remove the tracks' files
+	// from disk (without it they stay there, untracked). The album's
+	// status is left as it is. Every path is checked against the music
+	// root first: `409 code: outside_root` when one lies outside it,
+	// nothing deleted; `409 code: library_offline` while the music root
+	// is offline. Any other kind answers `422 code:
+	// delete_files_unsupported`.
+	DeleteFiles *bool `form:"delete_files,omitempty" json:"delete_files,omitempty"`
+}
+
 // ListMoviesParams defines parameters for ListMovies.
 type ListMoviesParams struct {
 	Page  *uint16 `form:"page,omitempty" json:"page,omitempty"`
@@ -13280,7 +13292,7 @@ type ServerInterface interface {
 	GetMetadataChangeCounts(w http.ResponseWriter, r *http.Request)
 	// FollowMetadataChange Apply the provider's change (admin)
 	// (POST /metadata-changes/{id}/follow)
-	FollowMetadataChange(w http.ResponseWriter, r *http.Request, id ResourceID)
+	FollowMetadataChange(w http.ResponseWriter, r *http.Request, id ResourceID, params FollowMetadataChangeParams)
 	// KeepMetadataChange Keep the item as it is (admin)
 	// (POST /metadata-changes/{id}/keep)
 	KeepMetadataChange(w http.ResponseWriter, r *http.Request, id ResourceID)
@@ -14579,7 +14591,7 @@ func (_ Unimplemented) GetMetadataChangeCounts(w http.ResponseWriter, r *http.Re
 
 // FollowMetadataChange Apply the provider's change (admin)
 // (POST /metadata-changes/{id}/follow)
-func (_ Unimplemented) FollowMetadataChange(w http.ResponseWriter, r *http.Request, id ResourceID) {
+func (_ Unimplemented) FollowMetadataChange(w http.ResponseWriter, r *http.Request, id ResourceID, params FollowMetadataChangeParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -19636,8 +19648,24 @@ func (siw *ServerInterfaceWrapper) FollowMetadataChange(w http.ResponseWriter, r
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params FollowMetadataChangeParams
+
+	// ------------- Optional query parameter "delete_files" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "delete_files", r.URL.Query(), &params.DeleteFiles, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "delete_files"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "delete_files", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.FollowMetadataChange(w, r, id)
+		siw.Handler.FollowMetadataChange(w, r, id, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -35805,7 +35833,8 @@ func (response GetMetadataChangeCounts500JSONResponse) VisitGetMetadataChangeCou
 }
 
 type FollowMetadataChangeRequestObject struct {
-	Id ResourceID `json:"id"`
+	Id     ResourceID `json:"id"`
+	Params FollowMetadataChangeParams
 }
 
 type FollowMetadataChangeResponseObject interface {
@@ -35857,6 +35886,22 @@ func (response FollowMetadataChange409JSONResponse) VisitFollowMetadataChangeRes
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type FollowMetadataChange422JSONResponse struct {
+	UnprocessableEntityJSONResponse
+}
+
+func (response FollowMetadataChange422JSONResponse) VisitFollowMetadataChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnprocessableEntityJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -50679,10 +50724,11 @@ func (sh *strictHandler) GetMetadataChangeCounts(w http.ResponseWriter, r *http.
 }
 
 // FollowMetadataChange operation middleware
-func (sh *strictHandler) FollowMetadataChange(w http.ResponseWriter, r *http.Request, id ResourceID) {
+func (sh *strictHandler) FollowMetadataChange(w http.ResponseWriter, r *http.Request, id ResourceID, params FollowMetadataChangeParams) {
 	var request FollowMetadataChangeRequestObject
 
 	request.Id = id
+	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
 		return sh.ssi.FollowMetadataChange(ctx, request.(FollowMetadataChangeRequestObject))

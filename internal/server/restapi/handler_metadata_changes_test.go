@@ -13,6 +13,7 @@ import (
 	"github.com/datahearth/streamline/ent/metadatachange"
 	"github.com/datahearth/streamline/internal/db"
 	"github.com/datahearth/streamline/internal/media/book"
+	"github.com/datahearth/streamline/internal/media/music"
 	"github.com/datahearth/streamline/internal/metadata"
 )
 
@@ -193,6 +194,64 @@ var _ = Describe("Handler: MetadataChanges", Label("unit", "server"), func() {
 				Expect(*errorOf(resp).Code).To(Equal("not_followable"))
 			},
 		)
+
+		Describe("with delete_files", func() {
+			unlisted := func() *ent.MetadataChange {
+				c := albumChange(metadatachange.StatePending)
+				c.Kind = metadatachange.KindTracksUnlisted
+				c.Fingerprint = "11,12"
+				return c
+			}
+			follow := func() *http.Response {
+				return app.do(app.req(
+					http.MethodPost,
+					"/api/v1/metadata-changes/5/follow?delete_files=true",
+					app.adminKey,
+					nil,
+				))
+			}
+
+			It(
+				"hands an unlisted-tracks change to the file-deleting follow",
+				func() {
+					c := unlisted()
+					app.store.EXPECT().FindChange(mock.Anything, uint32(5)).
+						Return(c, nil).Once()
+					app.music.EXPECT().
+						FollowUnlistedDeletingFiles(mock.Anything, c).
+						Return(nil).
+						Once()
+					resp := follow()
+					resp.Body.Close()
+					Expect(resp.StatusCode).To(Equal(http.StatusNoContent))
+				},
+			)
+
+			It(
+				"answers 409 outside_root when a file lies outside the music root",
+				func() {
+					c := unlisted()
+					app.store.EXPECT().FindChange(mock.Anything, uint32(5)).
+						Return(c, nil).Once()
+					app.music.EXPECT().
+						FollowUnlistedDeletingFiles(mock.Anything, c).
+						Return(music.ErrOutsideRoot).
+						Once()
+					resp := follow()
+					Expect(resp.StatusCode).To(Equal(http.StatusConflict))
+					Expect(errorOf(resp).Code).To(HaveValue(Equal("outside_root")))
+				},
+			)
+
+			It("answers 422 delete_files_unsupported for any other change", func() {
+				app.store.EXPECT().FindChange(mock.Anything, uint32(5)).
+					Return(albumChange(metadatachange.StatePending), nil).Once()
+				resp := follow()
+				Expect(resp.StatusCode).To(Equal(http.StatusUnprocessableEntity))
+				Expect(errorOf(resp).Code).
+					To(HaveValue(Equal("delete_files_unsupported")))
+			})
+		})
 
 		It("answers 404 for a change already kept", func() {
 			app.store.EXPECT().FindChange(mock.Anything, uint32(5)).

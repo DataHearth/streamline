@@ -65,6 +65,7 @@ const BY_CODE: Record<string, () => string> = {
 	too_many_attempts: i18n.err_rate_limited,
 	rate_limited: i18n.err_provider_rate_limited,
 	no_quality_profile: i18n.err_no_quality_profile,
+	outside_root: i18n.err_outside_root,
 	smtp_not_configured: i18n.account_device_unconfigured,
 	series_volume: i18n.err_series_volume,
 	bad_request: i18n.err_bad_request,
