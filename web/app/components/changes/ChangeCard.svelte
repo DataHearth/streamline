@@ -383,6 +383,7 @@
 		filesLabel={i18n.bulk_delete_files_label({ items: NOUN_FILE.items })}
 		filesNote={i18n.common_cannot_undo()}
 		canDeleteFiles={files > 0}
+		removesTorrents={false}
 		pending={follow.isPending}
 		onClose={() => (unlistedOpen = false)}
 		onConfirm={(withFiles) => follow.mutate(withFiles)}

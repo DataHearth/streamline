@@ -14,6 +14,7 @@
 		filesLabel,
 		filesNote,
 		canDeleteFiles = true,
+		removesTorrents = true,
 		pending = false,
 		onClose,
 		onConfirm,
@@ -25,6 +26,8 @@
 		filesNote?: string;
 		// False when there is nothing on disk — the checkbox would be a lie.
 		canDeleteFiles?: boolean;
+		// False where deleting the files leaves the torrents in the client.
+		removesTorrents?: boolean;
 		pending?: boolean;
 		onClose: () => void;
 		onConfirm: (withFiles: boolean) => void;
@@ -70,11 +73,13 @@
 				{#if filesNote}
 					<span class="mt-0.5 block text-xs text-fg-muted">{filesNote}</span>
 				{/if}
-				<!-- Every title delete with files also clears the download
+				<!-- A title delete with files also clears the download
 				     folder of them: said here, where the box is ticked. -->
-				<span class="mt-0.5 block text-xs text-fg-muted">
-					{i18n.delete_with_files_torrents()}
-				</span>
+				{#if removesTorrents}
+					<span class="mt-0.5 block text-xs text-fg-muted">
+						{i18n.delete_with_files_torrents()}
+					</span>
+				{/if}
 			</span>
 		</label>
 	{/if}
