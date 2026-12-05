@@ -1003,15 +1003,14 @@ func (rg mbReleaseGroupDetail) aliases() []string {
 	return out
 }
 
-// maxAliasReleases caps the extra release calls one album's track aliases
-// may cost.
-const maxAliasReleases = 2
-
 // fillTrackAliases gives each track the titles its recording carries on the
 // group's releases in another script: a pseudo-release is the same track
-// list transliterated or translated, recording for recording. One light call
-// per such release, none for a group that has only one script. A release
-// that cannot be read is skipped; a rate limit is the caller's to wait out.
+// list transliterated or translated, recording for recording. A group with
+// no such release costs nothing; otherwise one browse reads every release
+// with its recordings, since the one sharing the followed recordings can sit
+// anywhere in the group and two releases of one title can hold different
+// recordings. A browse that fails for any reason but a rate limit leaves the
+// tracks without aliases; a rate limit is the caller's to wait out.
 func (m *MusicBrainz) fillTrackAliases(
 	ctx context.Context,
 	details *ReleaseGroupDetails,
@@ -1023,33 +1022,29 @@ func (m *MusicBrainz) fillTrackAliases(
 			script = r.Text.Script
 		}
 	}
-	var seen []string
+	other := func(r mbRelease) bool {
+		return r.ID != details.ReleaseMBID && (r.Status == "Pseudo-Release" ||
+			(r.Text.Script != "" && r.Text.Script != script))
+	}
 	titles := map[string][]string{}
-	for _, r := range releases {
-		other := r.Status == "Pseudo-Release" ||
-			(r.Text.Script != "" && script != "" && r.Text.Script != script)
-		key := r.Text.Script + "\x00" + r.Title
-		if r.ID == details.ReleaseMBID || !other || slices.Contains(seen, key) {
-			continue
-		}
-		if len(seen) == maxAliasReleases {
-			break
-		}
-		seen = append(seen, key)
-		var rel mbRelease
-		err := m.getMax(ctx, "/release/"+url.PathEscape(r.ID),
-			url.Values{"inc": {"recordings"}}, maxMusicReleaseResponse, &rel)
+	if slices.ContainsFunc(releases, other) {
+		all, err := m.browseReleases(ctx, details.MBID, "recordings")
 		switch {
+		case err == nil:
 		case errors.Is(err, ErrRateLimited) || ctx.Err() != nil:
 			return err
-		case err != nil:
-			slog.WarnContext(ctx, "musicbrainz track aliases: release skipped",
-				"musicbrainz.release", r.ID, "error", err)
-			continue
+		default:
+			slog.WarnContext(ctx, "musicbrainz track aliases: releases unreadable",
+				"musicbrainz.release_group", details.MBID, "error", err)
 		}
-		for _, md := range rel.Media {
-			for _, t := range md.Tracks {
-				titles[t.Recording.ID] = append(titles[t.Recording.ID], t.Title)
+		for _, r := range all {
+			if !other(r) {
+				continue
+			}
+			for _, md := range r.Media {
+				for _, t := range md.Tracks {
+					titles[t.Recording.ID] = append(titles[t.Recording.ID], t.Title)
+				}
 			}
 		}
 	}
@@ -1079,7 +1074,7 @@ func (m *MusicBrainz) fetchReleaseGroup(
 	if err != nil || len(rg.Releases) < mbLookupReleaseCap {
 		return rg, err
 	}
-	rg.Releases, err = m.browseReleases(ctx, mbid)
+	rg.Releases, err = m.browseReleases(ctx, mbid, "media")
 	return rg, err
 }
 
@@ -1087,6 +1082,7 @@ func (m *MusicBrainz) fetchReleaseGroup(
 func (m *MusicBrainz) browseReleases(
 	ctx context.Context,
 	mbid string,
+	inc string,
 ) ([]mbRelease, error) {
 	var releases []mbRelease
 	for {
@@ -1096,7 +1092,7 @@ func (m *MusicBrainz) browseReleases(
 		}
 		params := url.Values{
 			"release-group": {mbid},
-			"inc":           {"media"},
+			"inc":           {inc},
 			"limit":         {"100"},
 			"offset":        {fmt.Sprint(len(releases))},
 		}

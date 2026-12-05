@@ -570,38 +570,228 @@ var _ = Describe("MusicBrainz provider", Label("unit", "metadata"), func() {
 			return &incs
 		}
 
-		It("reads a track's other titles off a pseudo-release", func() {
-			track := func(title string) string {
-				return `{"id":"rel","media":[{"position":1,"format":"CD","tracks":[
-					{"id":"t-1","position":1,"title":"` + title + `","recording":{"id":"rec-1"}}]}]}`
+		Context("filling track aliases", func() {
+			type aliasRelease struct {
+				id, title, status, date, script, track, recording string
 			}
-			var alias []string
-			mb.client.Transport = mbRoundTripper(
-				func(r *http.Request) (*http.Response, error) {
-					switch r.URL.Path {
-					case "/ws/2/release-group/rg-1":
-						return jsonResponse(
-							200,
-							`{"id":"rg-1","title":"Сказка","releases":[
-							{"id":"rel-1","title":"Сказка","status":"Official","date":"2018","text-representation":{"script":"Cyrl"},"media":[{"format":"CD","track-count":1}]},
-							{"id":"rel-9","title":"Skazka","status":"Pseudo-Release","text-representation":{"script":"Latn"},"media":[{"format":"CD","track-count":1}]}]}`,
-						), nil
-					case "/ws/2/release/rel-1":
-						return jsonResponse(200, track("Привет")), nil
-					case "/ws/2/release/rel-9":
-						alias = append(alias, r.URL.Query().Get("inc"))
-						return jsonResponse(200, track("Privet")), nil
+			releaseJSON := func(r aliasRelease, tracks bool) string {
+				media := `{"position":1,"format":"Digital Media","track-count":1}`
+				if tracks {
+					media = `{"position":1,"format":"Digital Media","tracks":[{"id":"t-` + r.id +
+						`","position":1,"title":"` + r.track + `","recording":{"id":"` + r.recording + `"}}]}`
+				}
+				return `{"id":"` + r.id + `","title":"` + r.title + `","status":"` + r.status +
+					`","date":"` + r.date + `","text-representation":{"script":"` + r.script +
+					`"},"media":[` + media + `]}`
+			}
+			serveAliases := func(browse func(*http.Request) *http.Response, rels ...aliasRelease) *[]url.Values {
+				var browses []url.Values
+				list := func(tracks bool) string {
+					rows := make([]string, len(rels))
+					for i, r := range rels {
+						rows[i] = releaseJSON(r, tracks)
 					}
-					return jsonResponse(404, `{}`), nil
+					return strings.Join(rows, ",")
+				}
+				mb.client.Transport = mbRoundTripper(
+					func(r *http.Request) (*http.Response, error) {
+						switch r.URL.Path {
+						case "/ws/2/release-group/rg-1":
+							return jsonResponse(
+								200,
+								`{"id":"rg-1","title":"Сказка","releases":[`+list(
+									false,
+								)+`]}`,
+							), nil
+						case "/ws/2/release/" + rels[0].id:
+							return jsonResponse(200, releaseJSON(rels[0], true)), nil
+						case "/ws/2/release":
+							browses = append(browses, r.URL.Query())
+							if browse != nil {
+								return browse(r), nil
+							}
+							return jsonResponse(
+								200,
+								fmt.Sprintf(`{"release-count":%d,"releases":[%s]}`,
+									len(rels), list(true)),
+							), nil
+						}
+						return jsonResponse(404, `{}`), nil
+					},
+				)
+				return &browses
+			}
+			followed := aliasRelease{
+				"rel-1",
+				"Сказка",
+				"Official",
+				"2018",
+				"Cyrl",
+				"Привет",
+				"rec-1",
+			}
+
+			It(
+				"reads the title a pseudo-release gives the followed recording",
+				func() {
+					browses := serveAliases(
+						nil,
+						followed,
+						aliasRelease{
+							"rel-9",
+							"Skazka",
+							"Pseudo-Release",
+							"",
+							"Latn",
+							"Privet",
+							"rec-1",
+						},
+					)
+
+					rg, err := mb.GetReleaseGroup(ctx, "rg-1")
+
+					Expect(err).NotTo(HaveOccurred())
+					Expect(rg.ReleaseMBID).To(Equal("rel-1"))
+					Expect(rg.Tracks).To(HaveLen(1))
+					Expect(rg.Tracks[0].Title).To(Equal("Привет"))
+					Expect(rg.Tracks[0].Aliases).To(Equal([]string{"Privet"}))
+					Expect(*browses).To(HaveLen(1))
+					Expect((*browses)[0].Get("release-group")).To(Equal("rg-1"))
+					Expect((*browses)[0].Get("inc")).To(Equal("recordings"))
 				},
 			)
-			rg, err := mb.GetReleaseGroup(ctx, "rg-1")
-			Expect(err).NotTo(HaveOccurred())
-			Expect(alias).To(Equal([]string{"recordings"}))
-			Expect(rg.ReleaseMBID).To(Equal("rel-1"))
-			Expect(rg.Tracks).To(HaveLen(1))
-			Expect(rg.Tracks[0].Title).To(Equal("Привет"))
-			Expect(rg.Tracks[0].Aliases).To(Equal([]string{"Privet"}))
+
+			It(
+				"finds the release sharing the recording behind others of the same title",
+				func() {
+					serveAliases(
+						nil,
+						followed,
+						aliasRelease{
+							"rel-2",
+							"Skazka",
+							"Official",
+							"2019",
+							"Latn",
+							"Privyet",
+							"rec-2",
+						},
+						aliasRelease{
+							"rel-3",
+							"Skazka",
+							"Official",
+							"2019",
+							"Latn",
+							"Privyet",
+							"rec-3",
+						},
+						aliasRelease{
+							"rel-9",
+							"Skazka",
+							"Pseudo-Release",
+							"",
+							"Latn",
+							"Privet",
+							"rec-1",
+						},
+					)
+
+					rg, err := mb.GetReleaseGroup(ctx, "rg-1")
+
+					Expect(err).NotTo(HaveOccurred())
+					Expect(rg.Tracks[0].Aliases).To(Equal([]string{"Privet"}))
+				},
+			)
+
+			It(
+				"reads an official release in a script when the followed one names none",
+				func() {
+					serveAliases(
+						nil,
+						aliasRelease{
+							"rel-1",
+							"リベリオン",
+							"Official",
+							"2018",
+							"",
+							"リベリオン",
+							"rec-1",
+						},
+						aliasRelease{
+							"rel-2",
+							"Rebellion",
+							"Official",
+							"2019",
+							"Latn",
+							"Rebellion",
+							"rec-1",
+						},
+					)
+
+					rg, err := mb.GetReleaseGroup(ctx, "rg-1")
+
+					Expect(err).NotTo(HaveOccurred())
+					Expect(rg.Tracks[0].Aliases).To(Equal([]string{"Rebellion"}))
+				},
+			)
+
+			It("spends no browse on a group in one script", func() {
+				browses := serveAliases(
+					nil,
+					followed,
+					aliasRelease{
+						"rel-2",
+						"Сказка",
+						"Official",
+						"2019",
+						"Cyrl",
+						"Привет",
+						"rec-1",
+					},
+				)
+
+				rg, err := mb.GetReleaseGroup(ctx, "rg-1")
+
+				Expect(err).NotTo(HaveOccurred())
+				Expect(rg.Tracks[0].Aliases).To(BeEmpty())
+				Expect(*browses).To(BeEmpty())
+			})
+
+			It(
+				"leaves the tracks without aliases when the releases cannot be read",
+				func() {
+					serveAliases(
+						func(*http.Request) *http.Response { return jsonResponse(500, `{}`) },
+						followed,
+						aliasRelease{
+							"rel-9",
+							"Skazka",
+							"Pseudo-Release",
+							"",
+							"Latn",
+							"Privet",
+							"rec-1",
+						},
+					)
+
+					rg, err := mb.GetReleaseGroup(ctx, "rg-1")
+
+					Expect(err).NotTo(HaveOccurred())
+					Expect(rg.Tracks[0].Aliases).To(BeEmpty())
+				},
+			)
+
+			It("fails on a rate limit", func() {
+				serveAliases(func(*http.Request) *http.Response {
+					resp := jsonResponse(503, `{}`)
+					resp.Header.Set("Retry-After", "7")
+					return resp
+				}, followed, aliasRelease{"rel-9", "Skazka", "Pseudo-Release", "", "Latn", "Privet", "rec-1"})
+
+				_, err := mb.GetReleaseGroup(ctx, "rg-1")
+
+				Expect(err).To(MatchError(ErrRateLimited))
+			})
 		})
 
 		It("lists the editions oldest first, leaving out what has no audio", func() {
