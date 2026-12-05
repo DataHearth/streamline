@@ -174,7 +174,7 @@ Every metadata refresh, scheduled or asked for on a title's page, updates your l
 - **Movies** — TMDB no longer knows the movie.
 - **Books** — Hardcover no longer knows the book, or no longer has the edition a format you have a file for follows.
 
-Each change shows what you have next to what the provider says now, and offers **Follow** (apply it), **Keep as is** (leave the item as it is; you are not asked about that change again, only if the provider changes the same thing differently), and where it applies **Pick another edition…**, **Find it again…** (point a movie or series at another TMDB/TVDB entry) or **Remove from library…**. Following never deletes a file: tracks and episodes it removes leave their files on disk, untracked.
+Each change shows what you have next to what the provider says now, and offers **Follow** (apply it), **Keep as is** (leave the item as it is; you are not asked about that change again, only if the provider changes the same thing differently), and where it applies **Pick another edition…**, **Find it again…** (point a movie or series at another TMDB/TVDB entry) or **Remove from library…**. Following never deletes a file on its own: tracks and episodes it removes leave their files on disk, untracked. For tracks an edition no longer lists, **Follow** asks first, and ticking **Also delete files from disk** removes those tracks' files as well (`?delete_files=true` on the API); the album keeps its status, since it lacks nothing more without them.
 
 An item waiting on a decision carries a **Changed** (amber) or **Removed** (red) badge on its cover, and its page opens with the same choices. The dashboard's *Needs you* strip counts them.
 

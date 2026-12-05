@@ -63,6 +63,10 @@ type Manager interface {
 	// as MusicBrainz has it now: db.ErrNotFollowable for one that only
 	// removes the item, db.ErrChangeConflict when it cannot be applied.
 	FollowChange(ctx context.Context, c *ent.MetadataChange) error
+	// FollowUnlistedDeletingFiles follows a tracks_unlisted change and
+	// removes the tracks' files from disk: ErrDeleteFilesUnsupported for any
+	// other change, ErrOutsideRoot when a file lies outside the music root.
+	FollowUnlistedDeletingFiles(ctx context.Context, c *ent.MetadataChange) error
 	Add(ctx context.Context, p AddParams) (*ent.Artist, error)
 	List(ctx context.Context, p db.ListArtistsParams) (ArtistPage, error)
 	Counts(ctx context.Context, p db.ListArtistsParams) (db.ArtistCounts, error)

@@ -183,12 +183,23 @@
 				: [c.details.current],
 	);
 
-	const follow = createAction(() => ({
-		run: () => followChange(c.id),
+	// Following unlisted tracks removes them, so it confirms first and asks
+	// whether their files go too; any other change follows at once.
+	const unlisted = $derived(c.kind === "tracks_unlisted");
+	let unlistedOpen = $state(false);
+	const follow = createAction<boolean>(() => ({
+		run: (withFiles) => followChange(c.id, withFiles === true),
 		refresh: [["metadata-changes"], ...refreshKeys],
 		failed: updateFailed,
 		succeeded: () => i18n.change_followed({ provider }),
+		after: () => {
+			unlistedOpen = false;
+		},
 	}));
+	function startFollow() {
+		if (unlisted) unlistedOpen = true;
+		else follow.mutate(false);
+	}
 	const keep = createAction(() => ({
 		run: () => keepChange(c.id),
 		refresh: [["metadata-changes"]],
@@ -278,7 +289,11 @@
 	{/if}
 	<div class="mt-3 flex flex-wrap gap-2">
 		{#if !removed}
-			<Button size="sm" disabled={busy} onclick={() => follow.mutate()}>
+			<Button
+				size="sm"
+				disabled={busy}
+				onclick={startFollow}
+			>
 				<span class="max-md:hidden">{i18n.change_follow({ provider })}</span>
 				<span class="md:hidden">{i18n.change_follow_short()}</span>
 			</Button>
@@ -358,6 +373,20 @@
 		id={c.owner.id}
 		currentTitle={c.owner.title}
 		onClose={() => (reidentifyOpen = false)}
+	/>
+{/if}
+{#if unlisted}
+	<DeleteTitleDialog
+		open={unlistedOpen}
+		title={i18n.change_unlisted_remove_title()}
+		body={i18n.change_unlisted_remove_body()}
+		filesLabel={i18n.bulk_delete_files_label({ items: NOUN_FILE.items })}
+		filesNote={i18n.common_cannot_undo()}
+		canDeleteFiles={files > 0}
+		removesTorrents={false}
+		pending={follow.isPending}
+		onClose={() => (unlistedOpen = false)}
+		onConfirm={(withFiles) => follow.mutate(withFiles)}
 	/>
 {/if}
 {#if removeBase}

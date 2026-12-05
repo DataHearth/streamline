@@ -1606,6 +1606,135 @@ var _ = Describe("MusicBrainz provider", Label("unit", "metadata"), func() {
 				})).To(Equal("de-cd"))
 			})
 
+			Describe("and a lyrics preference", func() {
+				// Chocolate Starfish: the worldwide digital release is the
+				// clean one, the explicit one carries no country.
+				starfish := []mbRelease{
+					{
+						ID:      "us-cd",
+						Status:  "Official",
+						Date:    "2000-10-17",
+						Country: "US",
+						Media:   []mbMedium{cdM},
+					},
+					{
+						ID:       "explicit",
+						Status:   "Official",
+						Date:     "2015-07-24",
+						Disambig: "explicit",
+						Media:    []mbMedium{digital},
+					},
+					{
+						ID:       "xw-clean",
+						Status:   "Official",
+						Date:     "2015-07-24",
+						Country:  "XW",
+						Disambig: "clean",
+						Media:    []mbMedium{digital},
+					},
+				}
+				xwDigital := func(lyrics string) config.MusicEditionsConfig {
+					return config.MusicEditionsConfig{
+						Formats:   []string{"digital"},
+						Countries: []string{"XW"},
+						Lyrics:    lyrics,
+					}
+				}
+
+				It(
+					"takes the uncensored release over the preferred country",
+					func() {
+						Expect(canonicalRelease(starfish, xwDigital("uncensored"))).
+							To(Equal("explicit"))
+						// Empty is the default.
+						Expect(canonicalRelease(starfish, xwDigital(""))).
+							To(Equal("explicit"))
+					},
+				)
+
+				It("takes the censored release first when asked to", func() {
+					Expect(canonicalRelease(starfish, xwDigital("censored"))).
+						To(Equal("xw-clean"))
+				})
+
+				It("ranks both alike with any", func() {
+					Expect(canonicalRelease(starfish, xwDigital("any"))).
+						To(Equal("xw-clean"))
+				})
+
+				It("ranks a censored release before a voiceless one", func() {
+					Expect(canonicalRelease([]mbRelease{
+						{
+							ID:       "instrumental",
+							Status:   "Official",
+							Date:     "2011-02-05",
+							Disambig: "instrumentals",
+							Media:    []mbMedium{cdM},
+						},
+						{
+							ID:       "edited",
+							Status:   "Official",
+							Date:     "2011-12-02",
+							Disambig: "edited tracks",
+							Media:    []mbMedium{cdM},
+						},
+						{
+							ID:     "sung",
+							Status: "Official",
+							Date:   "2011-12-02",
+							Media:  []mbMedium{cdM},
+						},
+					}, config.MusicEditionsConfig{Lyrics: "censored"})).
+						To(Equal("edited"))
+				})
+			})
+
+			It(
+				"ranks a release without its vocals last whatever lyrics says",
+				func() {
+					for _, lyrics := range []string{"", "uncensored", "censored", "any"} {
+						Expect(canonicalRelease([]mbRelease{
+							{
+								ID:       "karaoke",
+								Status:   "Official",
+								Date:     "2001-01-01",
+								Disambig: "Karaoke",
+								Media:    []mbMedium{digital},
+							},
+							{
+								ID:       "xw-instrumentals",
+								Status:   "Official",
+								Date:     "2001-01-01",
+								Country:  "XW",
+								Disambig: "instrumental",
+								Media:    []mbMedium{digital},
+							},
+							{
+								ID:     "de-cd",
+								Status: "Official",
+								Date:   "2014-06-24",
+								Media:  []mbMedium{cdM},
+							},
+						}, config.MusicEditionsConfig{
+							Formats:   []string{"digital"},
+							Countries: []string{"XW"},
+							Lyrics:    lyrics,
+						})).To(Equal("de-cd"), "lyrics %q", lyrics)
+					}
+				},
+			)
+
+			It("reads only whole words as censored", func() {
+				Expect(releaseVariant("uncensored", "uncensored")).To(Equal(0))
+				Expect(releaseVariant("unedited version", "uncensored")).To(Equal(0))
+				Expect(releaseVariant("explicit lyrics", "uncensored")).To(Equal(0))
+				Expect(releaseVariant("clean, edited", "uncensored")).To(Equal(1))
+				Expect(releaseVariant("Edited Tracks", "uncensored")).To(Equal(1))
+				Expect(releaseVariant("2023 Abbey Road remaster", "uncensored")).
+					To(Equal(0))
+				Expect(releaseVariant("a cappella", "any")).To(Equal(2))
+			})
+
 			It("counts a release mixing families as none of them", func() {
 				Expect(canonicalRelease([]mbRelease{
 					{

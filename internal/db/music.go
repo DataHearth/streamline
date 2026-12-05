@@ -1740,6 +1740,11 @@ func (db *DB) ListAlbumsAwaitingCredits(
 // looser would leave the file under another song's title. That held row outranks an empty one carrying the listed
 // recording, which has nothing to keep and is left over, or the file would stay
 // on a row the release no longer lists beside an empty twin in its place.
+// A held row whose title the edition lists nowhere at its own position follows
+// that title to wherever the edition lists it, still under another recording:
+// Results May Vary's digital edition inserts Take It Home at 9 and credits the
+// six songs after it to other recordings, and their files stayed on six rows
+// the release no longer listed beside six empty twins one place further.
 func matchStoredTracks(
 	stored []*ent.Track,
 	listed []TrackSeed,
@@ -1783,6 +1788,9 @@ func matchStoredTracks(
 	})
 	take(func(s TrackSeed, r *ent.Track) bool {
 		return held(r) && sameSlot(s, r) && sameTitle(s, r)
+	})
+	take(func(s TrackSeed, r *ent.Track) bool {
+		return held(r) && sameTitle(s, r)
 	})
 	take(func(s TrackSeed, r *ent.Track) bool {
 		return sameRecording(s, r) && sameSlot(s, r)

@@ -220,7 +220,7 @@ var _ = Describe("Handler: Config API", Label("unit", "server", "config"), func(
 				Expect(config.Get().Library.MusicEditions.Formats).To(BeEmpty())
 				body := strings.NewReader(
 					`{"music_editions":{"formats":["digital","cd","digital"],` +
-						`"countries":["xw"," XE ","XW"]}}`,
+						`"countries":["xw"," XE ","XW"],"lyrics":"any"}}`,
 				)
 				resp := app.do(
 					jsonReq(app, http.MethodPatch, "/api/v1/config/library", body),
@@ -232,9 +232,11 @@ var _ = Describe("Handler: Config API", Label("unit", "server", "config"), func(
 				Expect(*got.MusicEditions.Formats).
 					To(Equal([]MusicEditionFormat{"digital", "cd"}))
 				Expect(*got.MusicEditions.Countries).To(Equal([]string{"XW", "XE"}))
+				Expect(*got.MusicEditions.Lyrics).To(Equal(MusicEditionLyricsAny))
 				want := config.MusicEditionsConfig{
 					Formats:   []string{"digital", "cd"},
 					Countries: []string{"XW", "XE"},
+					Lyrics:    "any",
 				}
 				Expect(config.Get().Library.MusicEditions).To(Equal(want))
 				// The suite stubs the call; what it was told is on the mock.
@@ -258,6 +260,7 @@ var _ = Describe("Handler: Config API", Label("unit", "server", "config"), func(
 				Expect(config.Get().Library.MusicEditions.Formats).
 					To(Equal([]string{"digital", "cd"}))
 				Expect(config.Get().Library.MusicEditions.Countries).To(BeEmpty())
+				Expect(config.Get().Library.MusicEditions.Lyrics).To(Equal("any"))
 			},
 		)
 
@@ -284,6 +287,10 @@ var _ = Describe("Handler: Config API", Label("unit", "server", "config"), func(
 			Entry(
 				"a country that is not letters",
 				`{"music_editions":{"countries":["X1"]}}`,
+			),
+			Entry(
+				"an unknown lyrics preference",
+				`{"music_editions":{"lyrics":"explicit"}}`,
 			),
 		)
 

@@ -1044,10 +1044,13 @@ export type LibraryConfig = {
 };
 
 // library.music_editions: the editions an album follows when nobody picked
-// one, each list preferred first. Either list is optional on a patch.
+// one, each list preferred first, and which of a censored and an uncensored
+// release wins. Every field is optional on a patch.
+export type MusicEditionLyrics = "uncensored" | "censored" | "any";
 export type MusicEditionsConfig = {
 	formats: ("digital" | "cd" | "vinyl" | "cassette")[];
 	countries: string[];
+	lyrics: MusicEditionLyrics;
 };
 
 // library.music_tags: what Streamline writes into music files. Every field is

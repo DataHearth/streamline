@@ -97,7 +97,9 @@ export function markIndex(all: MetadataChange[] | undefined) {
 		markOf(by.get(`${type}:${id}`) ?? []);
 }
 
-export const followChange = (id: number) =>
-	api(`/metadata-changes/${id}/follow`, { method: "POST" });
+// deleteFiles removes the files of a tracks_unlisted change's tracks too;
+// the server refuses it for any other kind.
+export const followChange = (id: number, deleteFiles = false) =>
+	api(`/metadata-changes/${id}/follow${deleteFiles ? "?delete_files=true" : ""}`, { method: "POST" });
 export const keepChange = (id: number) =>
 	api(`/metadata-changes/${id}/keep`, { method: "POST" });

@@ -356,7 +356,7 @@ The `cast` array on a stored movie or series (`GET /movies/{id}`, `GET /series/{
 | `POST` | `/activity/history/{id}/retry` | Re-run a failed import — clears the attempt counter and re-queues the record (409 unless it failed) | 🔒 Admin |
 | `GET` | `/metadata-changes` | Provider changes a refresh left for you (`media=music\|series\|movies\|books`, `kind`, `page`, `limit` 1–100); each names its item (`owner`) and what changed (`details`) | 🔒 Admin |
 | `GET` | `/metadata-changes/counts` | Pending changes by media and by kind | 🔒 Admin |
-| `POST` | `/metadata-changes/{id}/follow` | Apply the provider's change; `409 not_followable` for an item the provider removed, `409 change_conflict` when it cannot be applied as it stands; a book's change answers `404` when Hardcover no longer has the book, and `429` or `503` as the other Hardcover calls, staying listed to follow again | 🔒 Admin |
+| `POST` | `/metadata-changes/{id}/follow` | Apply the provider's change; `409 not_followable` for an item the provider removed, `409 change_conflict` when it cannot be applied as it stands; a book's change answers `404` when Hardcover no longer has the book, and `429` or `503` as the other Hardcover calls, staying listed to follow again. `?delete_files=true` on a `tracks_unlisted` change removes the tracks' files from disk too (`409 outside_root` when one lies outside the music root, nothing deleted; `422 delete_files_unsupported` on any other kind) | 🔒 Admin |
 | `POST` | `/metadata-changes/{id}/keep` | Keep the item as it is; the same change is not asked again | 🔒 Admin |
 
 ### Requests

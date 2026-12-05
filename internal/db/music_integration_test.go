@@ -1174,6 +1174,74 @@ var _ = Describe("Music persistence", Label("integration", "db"), func() {
 			)
 
 			It(
+				"moves held files to their titles when the edition shifts them under other recordings",
+				func() {
+					hydrate(
+						TrackSeed{
+							MBID:     "r-8",
+							Title:    "Red Light‐Green Light",
+							Disc:     1,
+							Position: 8,
+						},
+						TrackSeed{
+							MBID:     "r-9",
+							Title:    "The Only One",
+							Disc:     1,
+							Position: 9,
+						},
+						TrackSeed{
+							MBID:     "r-10",
+							Title:    "Lonely World",
+							Disc:     1,
+							Position: 10,
+						},
+					)
+					kept := holdFile("r-8", "/m/08.flac")
+					one := holdFile("r-9", "/m/09.flac")
+					lonely := holdFile("r-10", "/m/10.flac")
+
+					// Take It Home at 9; the songs after it on other recordings.
+					hydrate(
+						TrackSeed{
+							MBID:     "r-8",
+							Title:    "Red Light‐Green Light",
+							Disc:     1,
+							Position: 8,
+						},
+						TrackSeed{
+							MBID:     "d-9",
+							Title:    "Take It Home",
+							Disc:     1,
+							Position: 9,
+						},
+						TrackSeed{
+							MBID:     "d-10",
+							Title:    "The Only One",
+							Disc:     1,
+							Position: 10,
+						},
+						TrackSeed{
+							MBID:     "d-11",
+							Title:    "Lonely World",
+							Disc:     1,
+							Position: 11,
+						},
+					)
+
+					rows := albumTracks()
+					Expect(rows).To(HaveLen(4))
+					Expect(rows[0].ID).To(Equal(kept.ID))
+					Expect(rows[1].Title).To(Equal("Take It Home"))
+					Expect(rows[1].QueryMediaFiles().ExistX(ctx)).To(BeFalse())
+					Expect(rows[2].ID).To(Equal(one.ID))
+					Expect(rows[2].Mbid).To(Equal("d-10"))
+					Expect(rows[2].Position).To(Equal(uint16(10)))
+					Expect(rows[3].ID).To(Equal(lonely.ID))
+					Expect(rows[3].Position).To(Equal(uint16(11)))
+				},
+			)
+
+			It(
 				"keeps a held file at its position when the edition drops a guest from the title",
 				func() {
 					hydrate(

@@ -7,7 +7,9 @@ import (
 	"github.com/datahearth/streamline/ent"
 	"github.com/datahearth/streamline/ent/metadatachange"
 	"github.com/datahearth/streamline/internal/db"
+	"github.com/datahearth/streamline/internal/library/roothealth"
 	"github.com/datahearth/streamline/internal/media/book"
+	"github.com/datahearth/streamline/internal/media/music"
 )
 
 const metadataChangesMaxLimit = 100
@@ -149,8 +151,27 @@ func (s *Server) FollowMetadataChange(
 	if err != nil {
 		return nil, err
 	}
+	deleteFiles := req.Params.DeleteFiles != nil && *req.Params.DeleteFiles
+	if deleteFiles {
+		if c.Kind != metadatachange.KindTracksUnlisted {
+			code := "delete_files_unsupported"
+			return FollowMetadataChange422JSONResponse{
+				Message: "only a change listing tracks no longer on the edition has files to delete",
+				Code:    &code,
+			}, nil
+		}
+		if err := roothealth.Require(ctx, db.RootMusic); err != nil {
+			return nil, err
+		}
+	}
 	switch db.ChangeOwnerOf(c).Type {
-	case db.ChangeOwnerArtist, db.ChangeOwnerAlbum:
+	case db.ChangeOwnerAlbum:
+		if deleteFiles {
+			err = s.music.FollowUnlistedDeletingFiles(ctx, c)
+		} else {
+			err = s.music.FollowChange(ctx, c)
+		}
+	case db.ChangeOwnerArtist:
 		err = s.music.FollowChange(ctx, c)
 	case db.ChangeOwnerTVShow:
 		err = s.tvshows.FollowChange(ctx, c)
@@ -162,6 +183,12 @@ func (s *Server) FollowMetadataChange(
 	switch {
 	case err == nil:
 		return FollowMetadataChange204Response{}, nil
+	case errors.Is(err, music.ErrOutsideRoot):
+		code := "outside_root"
+		return FollowMetadataChange409JSONResponse{
+			Message: "a file of these tracks is outside the music library; nothing was deleted",
+			Code:    &code,
+		}, nil
 	case errors.Is(err, db.ErrNotFollowable), errors.Is(err, db.ErrChangeConflict):
 		code := "change_conflict"
 		if errors.Is(err, db.ErrNotFollowable) {

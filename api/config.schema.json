@@ -745,8 +745,13 @@
         "music_editions": {
           "type": "object",
           "additionalProperties": false,
-          "description": "The editions an album follows when nobody picked one: the earliest official release of the first format listed, then of the first country listed. Empty lists leave the pick to the release dates. An album holding files keeps its edition. Runtime-editable (Settings → Music).",
+          "description": "The editions an album follows when nobody picked one: a sung release before one without its vocals and the censorship lyrics asks for before the other, then the earliest official release of the first format listed, then of the first country listed. Empty lists leave the pick to the release dates. An album holding files keeps its edition. Runtime-editable (Settings → Music).",
           "properties": {
+            "lyrics": {
+              "enum": ["uncensored", "censored", "any"],
+              "default": "uncensored",
+              "description": "Which of a censored and an uncensored release wins, read from the release's MusicBrainz disambiguation (clean, edited or censored marks a censored one): uncensored ranks a censored release last, censored ranks it first, any ranks both alike. Ranks before the formats and countries."
+            },
             "formats": {
               "type": "array",
               "items": { "enum": ["digital", "cd", "vinyl", "cassette"] },

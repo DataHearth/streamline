@@ -4,14 +4,22 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"slices"
 	"strconv"
 	"strings"
 
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
+
 	"github.com/datahearth/streamline/ent"
 	"github.com/datahearth/streamline/ent/metadatachange"
+	"github.com/datahearth/streamline/internal/config"
 	"github.com/datahearth/streamline/internal/db"
+	"github.com/datahearth/streamline/internal/library"
+	"github.com/datahearth/streamline/internal/mediaserver"
 	"github.com/datahearth/streamline/internal/metadata"
+	"github.com/datahearth/streamline/internal/otelx"
 )
 
 var albumKinds = []metadatachange.Kind{
@@ -279,13 +287,9 @@ func (s *Service) FollowChange(ctx context.Context, c *ent.MetadataChange) error
 	case metadatachange.KindEditionMerged:
 		return s.SetAlbumEdition(ctx, owner.ID, c.Fingerprint)
 	case metadatachange.KindTracksUnlisted:
-		var ids []uint32
-		for part := range strings.SplitSeq(c.Fingerprint, ",") {
-			id, err := strconv.ParseUint(part, 10, 32)
-			if err != nil {
-				return err
-			}
-			ids = append(ids, uint32(id))
+		ids, err := unlistedTrackIDs(c)
+		if err != nil {
+			return err
 		}
 		if err := s.db.DeleteAlbumTracks(ctx, owner.ID, ids); err != nil {
 			return err
@@ -327,4 +331,99 @@ func (s *Service) FollowChange(ctx context.Context, c *ent.MetadataChange) error
 		return err
 	}
 	return db.ErrNotFollowable
+}
+
+// ErrDeleteFilesUnsupported is a follow asked to delete files for a change
+// that leaves none behind: only tracks_unlisted does.
+var ErrDeleteFilesUnsupported = errors.New(
+	"only a tracks_unlisted change has files to delete",
+)
+
+// unlistedTrackIDs reads the track ids a tracks_unlisted change names.
+func unlistedTrackIDs(c *ent.MetadataChange) ([]uint32, error) {
+	var ids []uint32
+	for part := range strings.SplitSeq(c.Fingerprint, ",") {
+		id, err := strconv.ParseUint(part, 10, 32)
+		if err != nil {
+			return nil, err
+		}
+		ids = append(ids, uint32(id))
+	}
+	return ids, nil
+}
+
+// FollowUnlistedDeletingFiles follows a tracks_unlisted change as
+// FollowChange does and removes the tracks' files from disk first, where
+// FollowChange leaves them there untracked. Every path is checked against the
+// music root before anything is deleted (ErrOutsideRoot, nothing touched),
+// and it holds the album's file lock, so no tag write renames a copy back over
+// a deleted file. The album's status stays as it is: the tracks are ones the
+// edition no longer lists, so the album lacks nothing more without them,
+// where DeleteTrackFile would send it back to wanted and to the searches.
+func (s *Service) FollowUnlistedDeletingFiles(
+	ctx context.Context,
+	c *ent.MetadataChange,
+) error {
+	owner := db.ChangeOwnerOf(c)
+	ctx, span := tracer.Start(ctx, "music.follow_unlisted_deleting_files",
+		trace.WithAttributes(attribute.Int64("album.id", int64(owner.ID))))
+	defer span.End()
+
+	if c.Kind != metadatachange.KindTracksUnlisted ||
+		owner.Type != db.ChangeOwnerAlbum {
+		return otelx.RecordSpanError(span, ErrDeleteFilesUnsupported)
+	}
+	ids, err := unlistedTrackIDs(c)
+	if err != nil {
+		return otelx.RecordSpanError(span, err)
+	}
+	defer library.LockAlbumFiles(owner.ID)()
+
+	root := config.Get().Library.MusicPath
+	var files []*ent.MediaFile
+	for _, id := range ids {
+		t, err := s.db.FindTrackByID(ctx, id)
+		if ent.IsNotFound(err) {
+			continue
+		}
+		if err != nil {
+			return otelx.RecordSpanError(span, err)
+		}
+		if t.Edges.Album == nil || t.Edges.Album.ID != owner.ID {
+			continue
+		}
+		for _, f := range t.Edges.MediaFiles {
+			if !library.PathUnderRoot(f.Path, root) {
+				return otelx.RecordSpanError(span,
+					fmt.Errorf("delete %s: %w", f.Path, ErrOutsideRoot))
+			}
+			files = append(files, f)
+		}
+	}
+	if len(files) > 0 {
+		removed := make([]string, 0, len(files))
+		for _, f := range files {
+			removed = append(removed, f.Path)
+		}
+		defer mediaserver.RefreshInBackground(
+			ctx, s.ms, mediaserver.KindMusic, root, removed...,
+		)
+	}
+	for _, f := range files {
+		// A file already gone is what the delete wanted; its row still goes.
+		if err := library.RemoveMediaFile(ctx, f.Path, root); err != nil &&
+			!errors.Is(err, fs.ErrNotExist) {
+			return otelx.RecordSpanError(span, err)
+		}
+		if err := s.db.DeleteMediaFile(ctx, f.ID); err != nil {
+			return otelx.RecordSpanError(span,
+				fmt.Errorf("delete media file %d: %w", f.ID, err))
+		}
+	}
+	span.SetAttributes(attribute.Int("files.deleted", len(files)))
+	if err := s.db.DeleteAlbumTracks(ctx, owner.ID, ids); err != nil {
+		return otelx.RecordSpanError(span, err)
+	}
+	return otelx.RecordSpanError(span,
+		s.db.ClearChange(ctx, owner, metadatachange.KindTracksUnlisted))
 }

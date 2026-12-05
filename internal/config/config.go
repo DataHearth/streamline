@@ -323,12 +323,35 @@ type LibraryConfig struct {
 // as MusicBrainz's medium formats fold into them.
 var MusicEditionFormats = []string{"digital", "cd", "vinyl", "cassette"}
 
+// MusicEditionLyrics are the values of library.music_editions.lyrics.
+const (
+	// MusicEditionLyricsUncensored ranks a release MusicBrainz marks clean,
+	// edited or censored after every other one.
+	MusicEditionLyricsUncensored = "uncensored"
+	// MusicEditionLyricsCensored ranks such a release before every other one.
+	MusicEditionLyricsCensored = "censored"
+	// MusicEditionLyricsAny ranks both alike.
+	MusicEditionLyricsAny = "any"
+)
+
+// MusicEditionLyricsValues are the values library.music_editions.lyrics takes.
+var MusicEditionLyricsValues = []string{
+	MusicEditionLyricsUncensored,
+	MusicEditionLyricsCensored,
+	MusicEditionLyricsAny,
+}
+
 // MusicEditionsConfig orders the releases of a release group the album
-// follows when nobody picked one: the earliest official release among those
-// of the first format listed, then of the first country listed. Empty lists
-// leave the pick to the release dates alone. Runtime-editable; an album
-// holding files keeps the edition it follows.
+// follows when nobody picked one: an uncensored release before a censored
+// one (Lyrics), then the earliest official release among those of the first
+// format listed, then of the first country listed. Empty lists leave the
+// pick to the release dates alone. Runtime-editable; an album holding files
+// keeps the edition it follows.
 type MusicEditionsConfig struct {
+	// Lyrics says which of a censored and an uncensored release wins, read
+	// from the release's MusicBrainz disambiguation; empty reads as
+	// uncensored. It ranks before the formats.
+	Lyrics string `koanf:"lyrics" validate:"omitempty,oneof=uncensored censored any"`
 	// Formats are format families, preferred first: a release counts as one
 	// when every audio medium it carries is of it.
 	Formats []string `koanf:"formats" validate:"dive,oneof=digital cd vinyl cassette"`
@@ -1244,6 +1267,7 @@ func defaults() map[string]any {
 		},
 		"library.music_editions.formats":   []string{},
 		"library.music_editions.countries": []string{},
+		"library.music_editions.lyrics":    MusicEditionLyricsUncensored,
 		"metadata.tmdb_api_key":            "",
 		"metadata.tmdb_api_key_file":       "",
 		"metadata.tvdb_api_key":            "",

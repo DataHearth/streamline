@@ -1,6 +1,9 @@
 package music
 
 import (
+	"os"
+	"path/filepath"
+
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	"github.com/stretchr/testify/mock"
@@ -10,6 +13,7 @@ import (
 	"github.com/datahearth/streamline/ent/mediafile"
 	"github.com/datahearth/streamline/ent/metadatachange"
 	"github.com/datahearth/streamline/ent/track"
+	"github.com/datahearth/streamline/internal/config"
 	"github.com/datahearth/streamline/internal/db"
 	"github.com/datahearth/streamline/internal/metadata"
 )
@@ -169,6 +173,81 @@ var _ = Describe("Provider changes", Label("unit", "integration", "music"), func
 			Expect(e.svc.FollowChange(e.ctx, only())).To(Succeed())
 			Expect(tracksOf(e, alb.ID)).To(ConsistOf(HaveField("Title", "A")))
 			none()
+		})
+
+		Describe("deleting files", func() {
+			// The tracks' files, moved under the music root and onto the disk.
+			place := func() map[string]string {
+				GinkgoHelper()
+				paths := map[string]string{}
+				for _, f := range e.client.MediaFile.Query().WithTrack().AllX(e.ctx) {
+					path := filepath.Join(
+						config.Get().Library.MusicPath, "Dream Theater",
+						"Train of Thought", f.Edges.Track.Title+".flac",
+					)
+					Expect(os.MkdirAll(filepath.Dir(path), 0o755)).To(Succeed())
+					Expect(os.WriteFile(path, []byte("x"), 0o600)).To(Succeed())
+					e.client.MediaFile.UpdateOne(f).SetPath(path).ExecX(e.ctx)
+					paths[f.Edges.Track.Title] = path
+				}
+				return paths
+			}
+
+			It(
+				"removes the unlisted tracks' files and leaves the album's status",
+				func() {
+					e.client.Album.UpdateOneID(alb.ID).
+						SetStatus(album.StatusAvailable).ExecX(e.ctx)
+					paths := place()
+					onEdition(release("rel-us", "A"))
+					refresh()
+
+					Expect(
+						e.svc.FollowUnlistedDeletingFiles(e.ctx, only()),
+					).To(Succeed())
+
+					Expect(paths["B"]).NotTo(BeAnExistingFile())
+					Expect(paths["A"]).To(BeAnExistingFile())
+					Expect(
+						tracksOf(e, alb.ID),
+					).To(ConsistOf(HaveField("Title", "A")))
+					Expect(e.client.MediaFile.Query().CountX(e.ctx)).To(Equal(1))
+					Expect(e.client.Album.GetX(e.ctx, alb.ID).Status).
+						To(Equal(album.StatusAvailable))
+					none()
+				},
+			)
+
+			It("deletes nothing when a file lies outside the music root", func() {
+				paths := place()
+				outside := filepath.Join(GinkgoT().TempDir(), "B.flac")
+				Expect(os.WriteFile(outside, []byte("x"), 0o600)).To(Succeed())
+				b := e.client.Track.Query().Where(
+					track.TitleEQ("B"), track.HasAlbumWith(album.ID(alb.ID)),
+				).OnlyX(e.ctx)
+				e.addFile(b, outside, "lossless")
+				onEdition(release("rel-us", "A"))
+				refresh()
+
+				Expect(e.svc.FollowUnlistedDeletingFiles(e.ctx, only())).
+					To(MatchError(ErrOutsideRoot))
+
+				Expect(paths["B"]).To(BeAnExistingFile())
+				Expect(outside).To(BeAnExistingFile())
+				Expect(tracksOf(e, alb.ID)).To(HaveLen(2))
+				Expect(only().Kind).To(Equal(metadatachange.KindTracksUnlisted))
+			})
+
+			It("refuses a change that leaves no files behind", func() {
+				d := release("rel-us", "A", "B")
+				d.Canonical = "rel-jp"
+				onEdition(d)
+				refresh()
+
+				Expect(e.svc.FollowUnlistedDeletingFiles(e.ctx, only())).
+					To(MatchError(ErrDeleteFilesUnsupported))
+				Expect(only().Kind).To(Equal(metadatachange.KindEditionPreferred))
+			})
 		})
 
 		It("moves to the edition MusicBrainz prefers", func() {

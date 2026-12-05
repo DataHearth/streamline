@@ -1198,6 +1198,63 @@ func (_c *MockManager_FollowChange_Call) RunAndReturn(run func(ctx context.Conte
 	return _c
 }
 
+// FollowUnlistedDeletingFiles provides a mock function for the type MockManager
+func (_mock *MockManager) FollowUnlistedDeletingFiles(ctx context.Context, c *ent.MetadataChange) error {
+	ret := _mock.Called(ctx, c)
+
+	if len(ret) == 0 {
+		panic("no return value specified for FollowUnlistedDeletingFiles")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, *ent.MetadataChange) error); ok {
+		r0 = returnFunc(ctx, c)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MockManager_FollowUnlistedDeletingFiles_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'FollowUnlistedDeletingFiles'
+type MockManager_FollowUnlistedDeletingFiles_Call struct {
+	*mock.Call
+}
+
+// FollowUnlistedDeletingFiles is a helper method to define mock.On call
+//   - ctx context.Context
+//   - c *ent.MetadataChange
+func (_e *MockManager_Expecter) FollowUnlistedDeletingFiles(ctx any, c any) *MockManager_FollowUnlistedDeletingFiles_Call {
+	return &MockManager_FollowUnlistedDeletingFiles_Call{Call: _e.mock.On("FollowUnlistedDeletingFiles", ctx, c)}
+}
+
+func (_c *MockManager_FollowUnlistedDeletingFiles_Call) Run(run func(ctx context.Context, c *ent.MetadataChange)) *MockManager_FollowUnlistedDeletingFiles_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 *ent.MetadataChange
+		if args[1] != nil {
+			arg1 = args[1].(*ent.MetadataChange)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockManager_FollowUnlistedDeletingFiles_Call) Return(err error) *MockManager_FollowUnlistedDeletingFiles_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockManager_FollowUnlistedDeletingFiles_Call) RunAndReturn(run func(ctx context.Context, c *ent.MetadataChange) error) *MockManager_FollowUnlistedDeletingFiles_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // GrabAlbum provides a mock function for the type MockManager
 func (_mock *MockManager) GrabAlbum(ctx context.Context, albumID uint32, result indexer.SearchResult, replace bool) error {
 	ret := _mock.Called(ctx, albumID, result, replace)

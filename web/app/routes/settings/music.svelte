@@ -12,6 +12,7 @@
 	import { toast } from "@lib/toast";
 	import type {
 		LibraryConfig,
+		MusicEditionLyrics,
 		MusicEditionsConfig,
 		MusicTagsConfig,
 		MusicTagsMode,
@@ -241,6 +242,34 @@
 				<h2 class="text-sm font-medium text-fg">{i18n.music_editions_title()}</h2>
 				<p class="mt-1 max-w-xl text-xs leading-relaxed text-fg-subtle">
 					{i18n.music_editions_help()}
+				</p>
+			</div>
+
+			<div class="max-w-sm">
+				<Select
+					label={i18n.music_editions_lyrics()}
+					value={editions.lyrics}
+					options={[
+						{
+							value: "uncensored",
+							label: i18n.music_editions_lyrics_uncensored(),
+							hint: i18n.music_editions_lyrics_uncensored_hint(),
+						},
+						{
+							value: "censored",
+							label: i18n.music_editions_lyrics_censored(),
+							hint: i18n.music_editions_lyrics_censored_hint(),
+						},
+						{
+							value: "any",
+							label: i18n.music_editions_lyrics_any(),
+							hint: i18n.music_editions_lyrics_any_hint(),
+						},
+					]}
+					onChange={(v) => saveEditions({ lyrics: v as MusicEditionLyrics })}
+				/>
+				<p class="mt-1 max-w-xl text-xs leading-relaxed text-fg-subtle">
+					{i18n.music_editions_lyrics_help()}
 				</p>
 			</div>
 
