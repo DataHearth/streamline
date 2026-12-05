@@ -909,32 +909,41 @@ var _ = Describe("MusicBrainz provider", Label("unit", "metadata"), func() {
 			},
 		)
 
-		It("lists the group's aliases, then its releases' titles in another script", func() {
-			mb.client.Transport = mbRoundTripper(
-				func(r *http.Request) (*http.Response, error) {
-					switch r.URL.Path {
-					case "/ws/2/release-group/rg-1":
-						return jsonResponse(200, `{"id":"rg-1","title":"Some Time in New York City",
+		It(
+			"lists the group's aliases, then its releases' titles in another script",
+			func() {
+				mb.client.Transport = mbRoundTripper(
+					func(r *http.Request) (*http.Response, error) {
+						switch r.URL.Path {
+						case "/ws/2/release-group/rg-1":
+							return jsonResponse(
+								200,
+								`{"id":"rg-1","title":"Some Time in New York City",
 							"aliases":[{"name":"Sometime In New York City"}],"releases":[
 							{"id":"rel-1","title":"Some Time in New York City","status":"Official","date":"1972-09-15","country":"GB","text-representation":{"script":"Latn"},"media":[{"format":"12\" Vinyl"}]},
 							{"id":"rel-2","title":"Power to the People","status":"Official","date":"2025-10-17","text-representation":{"script":"Latn"},"media":[{"format":"CD"}]},
 							{"id":"rel-3","title":"Power to the People (Home Jam)","status":"Bootleg","date":"1971","media":[{"format":"CD"}]},
 							{"id":"rel-4","title":"サムタイム・イン・ニューヨーク・シティ","status":"Official","date":"1989","country":"JP","text-representation":{"script":"Jpan"},"media":[{"format":"CD"}]},
-							{"id":"rel-5","title":"Samutaimu in Nyuyoku Shiti","status":"Pseudo-Release","media":[{"format":"CD"}]}]}`), nil
-					case "/ws/2/release/rel-1":
-						return jsonResponse(200, `{"id":"rel-1","media":[]}`), nil
-					}
-					return jsonResponse(404, `{}`), nil
-				},
-			)
-			rg, err := mb.GetReleaseGroupEdition(ctx, "rg-1", "rel-1")
-			Expect(err).NotTo(HaveOccurred())
-			Expect(rg.Aliases).To(Equal([]string{
-				"Sometime In New York City",
-				"サムタイム・イン・ニューヨーク・シティ",
-				"Samutaimu in Nyuyoku Shiti",
-			}))
-		})
+							{"id":"rel-5","title":"Samutaimu in Nyuyoku Shiti","status":"Pseudo-Release","media":[{"format":"CD"}]}]}`,
+							), nil
+						case "/ws/2/release/rel-1":
+							return jsonResponse(
+								200,
+								`{"id":"rel-1","media":[]}`,
+							), nil
+						}
+						return jsonResponse(404, `{}`), nil
+					},
+				)
+				rg, err := mb.GetReleaseGroupEdition(ctx, "rg-1", "rel-1")
+				Expect(err).NotTo(HaveOccurred())
+				Expect(rg.Aliases).To(Equal([]string{
+					"Sometime In New York City",
+					"サムタイム・イン・ニューヨーク・シティ",
+					"Samutaimu in Nyuyoku Shiti",
+				}))
+			},
+		)
 
 		It("reads no edition date from a date MusicBrainz did not write", func() {
 			serve(func(string) *http.Response {
