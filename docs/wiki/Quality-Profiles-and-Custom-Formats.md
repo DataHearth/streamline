@@ -384,7 +384,7 @@ Applying one never saves — it fills the form and you edit from there, includin
 
 ### What a file can be scored on
 
-A file in the library is scored from the columns the importer stored — its release group, the source/resolution/codec parsed from the release name at import, and (once probed) its audio track count, audio languages and subtitle languages — with the probe winning wherever it has an answer. It is **not** scored by re-parsing its path: the renamer wrote that path from your naming template, and the default template keeps only the resolution, so the group and source are gone from it.
+A file in the library is scored from the columns the importer stored — its release group, the source/resolution/codec parsed from the release name at import, and (once probed) its audio track count, audio languages and subtitle languages — with the probe winning wherever it has an answer. It is **not** scored by re-parsing its path: the renamer wrote that path from your naming template, and the default template keeps only the resolution, so the group and source are gone from it. A hyphenated word of the title (`Half-Time`, `Savez-vous`) is never taken for a group: in a name written with spaces, a dash introduces one only after the resolution, source or codec, or after a closing bracket. A file adopted under a name your naming template wrote therefore records no group, and a `release_group` format is left out of its comparison rather than read as a miss.
 
 The exception is `release_title`. It matches the whole raw release name, and a file in your library no longer has one — so against a file this condition is treated as **unanswerable**, not as a miss.
 

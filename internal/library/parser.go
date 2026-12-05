@@ -147,11 +147,12 @@ func Parse(filename string) ParseResult {
 		filename,
 	); m != nil &&
 		cleanGroup(m[1]) != "" {
-		r.Group = cleanGroup(m[1])
-		r.Group, filename = expandHyphenatedGroup(
-			r.Group, filename[:len(filename)-len(m[0])],
+		group, rest := expandHyphenatedGroup(
+			cleanGroup(m[1]), filename[:len(filename)-len(m[0])],
 		)
-		filename += m[2]
+		if inGroupPosition(rest) {
+			r.Group, filename = group, rest+m[2]
+		}
 	} else if m := dotGroupRe.FindStringSubmatch(
 		filename,
 	); m != nil {
@@ -371,6 +372,28 @@ func expandHyphenatedGroup(group, rest string) (string, string) {
 		return group, rest
 	}
 	return rest[cut+1:] + "-" + group, rest[:cut]
+}
+
+// inGroupPosition reports whether a dash cut from the end of a name, leaving
+// rest before it, sits where a release group goes. A name written without
+// spaces is a scene name, whose last dash is its group as soon as anything
+// marks it as a release ("Show.S03E07.PDTV.XviD-LOL"). A name with spaces
+// carries its title as written, hyphenated words included, so the dash must
+// follow a resolution, source or codec ("… 1080p WEB x264-GRP") or a closing
+// bracket ("… [1080p]-GRP"). "Show (2020) - S02E04 - Savez-vous danser
+// [2160p]", the shape the default naming template writes, has neither: read
+// as the group "vous danser", it makes a release_group custom format score
+// the file as a known non-preferred group, and the same release is grabbed
+// again as an upgrade. A year or an episode number proves nothing there,
+// since the template puts both before the episode title.
+func inGroupPosition(rest string) bool {
+	if !strings.Contains(rest, " ") {
+		return looksLikeRelease(rest)
+	}
+	rest = strings.TrimRight(rest, " ")
+	return strings.HasSuffix(rest, ")") || strings.HasSuffix(rest, "]") ||
+		resolutionRe.MatchString(rest) || sourceRe.MatchString(rest) ||
+		codecRe.MatchString(rest)
 }
 
 // looksLikeRelease reports whether s carries at least one release token,
