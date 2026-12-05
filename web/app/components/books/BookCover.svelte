@@ -13,9 +13,9 @@
 	}: { src?: string; alt?: string; dim?: boolean; dashed?: boolean; loading?: "eager" | "lazy"; class?: string } = $props();
 </script>
 
-<div class={twMerge("relative aspect-[2/3] w-full overflow-hidden", klass)}>
+<div class={twMerge("group/cover relative aspect-[2/3] w-full overflow-hidden", klass)}>
 	<div class="absolute inset-0 grid place-items-center bg-bg-card text-fg-faint">
-		<BookOpen class="h-1/5 w-1/5" aria-hidden="true" />
+		<BookOpen class="group-has-[>img]/cover:hidden h-1/5 w-1/5" aria-hidden="true" />
 	</div>
 	{#if src}
 		<Poster {src} {alt} {loading} class={twMerge("relative h-full w-full object-cover", dim && "opacity-35 grayscale")} />
