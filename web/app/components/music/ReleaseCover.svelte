@@ -28,9 +28,9 @@
 	} = $props();
 </script>
 
-<div class={twMerge("relative aspect-square w-full overflow-hidden", klass)}>
+<div class={twMerge("group/cover relative aspect-square w-full overflow-hidden", klass)}>
 	<div class="absolute inset-0 grid place-items-center bg-bg-card text-fg-faint">
-		<Music class="h-1/4 w-1/4" aria-hidden="true" />
+		<Music class="group-has-[>img]/cover:hidden h-1/4 w-1/4" aria-hidden="true" />
 	</div>
 	<Poster {src} {alt} class={twMerge("relative h-full w-full object-cover", dim && "opacity-35 grayscale")} />
 	<ChangeMark {mark} {compact} />
