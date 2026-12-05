@@ -357,9 +357,13 @@ func (p *MusicTagsPatch) apply(c *MusicTagsConfig) {
 type MusicEditionsPatch struct {
 	Formats   *[]string
 	Countries *[]string
+	Lyrics    *string
 }
 
 func (p *MusicEditionsPatch) apply(c *MusicEditionsConfig) {
+	if p.Lyrics != nil {
+		c.Lyrics = *p.Lyrics
+	}
 	if p.Formats != nil {
 		c.Formats = *p.Formats
 	}

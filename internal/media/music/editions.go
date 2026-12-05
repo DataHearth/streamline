@@ -9,7 +9,7 @@ import (
 )
 
 // EditionSettingsChanged reacts to a library.music_editions patch that moved
-// either list. An album holding files keeps the release it follows: it is
+// either list or the lyrics preference. An album holding files keeps the release it follows: it is
 // pinned to it, or the next refresh would ask about each one whose pick moved.
 // Every album without files that follows the pick is queued for the
 // background worker, which fetches it again under the new rules.
@@ -18,7 +18,8 @@ func (s *Service) EditionSettingsChanged(
 	before, after config.MusicEditionsConfig,
 ) {
 	if slices.Equal(before.Formats, after.Formats) &&
-		slices.Equal(before.Countries, after.Countries) {
+		slices.Equal(before.Countries, after.Countries) &&
+		lyricsOf(before) == lyricsOf(after) {
 		return
 	}
 	pinned, err := s.db.PinHeldAlbumEditions(ctx)
@@ -60,4 +61,12 @@ func (s *Service) EditionSettingsChanged(
 	}
 	slog.InfoContext(ctx, "albums queued after an edition preference change",
 		"queued", len(rows), "pinned", pinned)
+}
+
+// lyricsOf is the lyrics preference as the pick reads it: empty is uncensored.
+func lyricsOf(c config.MusicEditionsConfig) string {
+	if c.Lyrics == "" {
+		return config.MusicEditionLyricsUncensored
+	}
+	return c.Lyrics
 }

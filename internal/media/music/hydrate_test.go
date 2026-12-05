@@ -231,8 +231,43 @@ var _ = Describe("Album hydration", Label("unit", "integration", "music"), func(
 				SetCreditsFetchedAt(time.Now()).ExecX(e.ctx)
 
 			e.svc.EditionSettingsChanged(e.ctx, digital, digital)
+			// An empty lyrics preference is the uncensored default.
+			e.svc.EditionSettingsChanged(
+				e.ctx,
+				digital,
+				config.MusicEditionsConfig{
+					Formats: digital.Formats,
+					Lyrics:  config.MusicEditionLyricsUncensored,
+				},
+			)
 
 			Expect(e.idle()).To(BeTrue())
+		})
+
+		It("fetches the albums again when only the lyrics moved", func() {
+			_, albums := e.seedArtist(
+				"Limp Bizkit",
+				albumSeed{
+					mbid:   "bare",
+					title:  "Chocolate Starfish",
+					tracks: []string{"A"},
+				},
+			)
+			e.client.Album.UpdateOneID(albums[0].ID).SetReleaseMbid("rel-bare").
+				SetCreditsFetchedAt(time.Now()).ExecX(e.ctx)
+			// Once: the mock fails the spec unless the worker fetched it.
+			e.provider.EXPECT().GetReleaseGroup(mock.Anything, "bare").
+				Return(hydrated("bare", "A"), nil).Once()
+
+			e.svc.EditionSettingsChanged(
+				e.ctx,
+				digital,
+				config.MusicEditionsConfig{
+					Formats: digital.Formats,
+					Lyrics:  config.MusicEditionLyricsAny,
+				},
+			)
+			Eventually(e.idle).Should(BeTrue())
 		})
 	})
 

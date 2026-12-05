@@ -201,6 +201,7 @@ func (s *Server) UpdateConfigLibrary(
 		"music_tags.mode", updated.MusicTags.Mode,
 		"music_editions.formats", updated.MusicEditions.Formats,
 		"music_editions.countries", updated.MusicEditions.Countries,
+		"music_editions.lyrics", updated.MusicEditions.Lyrics,
 	)
 	if s.music != nil {
 		s.music.TagSettingsChanged(ctx, before.MusicTags, updated.MusicTags)
@@ -806,9 +807,10 @@ func musicMonitoredTypes(in *[]MusicAlbumType) (*[]string, error) {
 // one of its own (XW worldwide, XE Europe).
 var releaseCountryRe = regexp.MustCompile(`^[A-Z]{2}$`)
 
-// musicEditionsPatch checks a music_editions patch: the format families
-// against the enum and the countries against releaseCountryRe once upper-cased
-// (nothing validates a body against the spec), each list dropping repeats.
+// musicEditionsPatch checks a music_editions patch: the format families and
+// the lyrics preference against their enums and the countries against
+// releaseCountryRe once upper-cased (nothing validates a body against the
+// spec), each list dropping repeats.
 func musicEditionsPatch(
 	in *MusicEditionsConfig,
 ) (*config.MusicEditionsPatch, error) {
@@ -848,6 +850,15 @@ func musicEditionsPatch(
 		}
 		p.Countries = &out
 	}
+	if in.Lyrics != nil {
+		if in.Lyrics.Valid() {
+			l := string(*in.Lyrics)
+			p.Lyrics = &l
+		} else {
+			errs = append(errs, fmt.Errorf(
+				"music_editions.lyrics: unknown value %q", *in.Lyrics))
+		}
+	}
 	return p, errors.Join(errs...)
 }
 
@@ -857,7 +868,15 @@ func musicEditionsView(c config.MusicEditionsConfig) MusicEditionsConfig {
 		formats = append(formats, MusicEditionFormat(f))
 	}
 	countries := append([]string{}, c.Countries...)
-	return MusicEditionsConfig{Formats: &formats, Countries: &countries}
+	lyrics := MusicEditionLyrics(c.Lyrics)
+	if lyrics == "" {
+		lyrics = MusicEditionLyricsUncensored
+	}
+	return MusicEditionsConfig{
+		Formats:   &formats,
+		Countries: &countries,
+		Lyrics:    &lyrics,
+	}
 }
 
 // tagKeyRe is a tag property key as the strip and preserve lists take it:

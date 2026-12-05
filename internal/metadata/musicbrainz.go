@@ -836,7 +836,9 @@ type mbCredit struct {
 }
 
 // canonicalRelease is the release an album follows when nobody picked one:
-// among the official releases, the one of the most preferred format family,
+// among the official releases, a sung one before a release without its vocals
+// (instrumentals, karaoke), and the censorship prefs.Lyrics asks for before
+// the other (releaseVariant), then the one of the most preferred format family,
 // then of the most preferred country (prefs, both orders empty by default),
 // then the earliest. Among releases out the same day the one with the fewest
 // audio tracks wins, then the fewest audio discs, then the first listed: the
@@ -850,12 +852,14 @@ func canonicalRelease(
 	prefs config.MusicEditionsConfig,
 ) string {
 	type rank struct {
-		format, country int
-		date            string
-		tracks, discs   int
+		variant, format, country int
+		date                     string
+		tracks, discs            int
 	}
 	less := func(a, b rank) bool {
 		switch {
+		case a.variant != b.variant:
+			return a.variant < b.variant
 		case a.format != b.format:
 			return a.format < b.format
 		case a.country != b.country:
@@ -879,6 +883,7 @@ func canonicalRelease(
 			tracks = math.MaxInt
 		}
 		rk := rank{
+			variant: releaseVariant(r.Disambig, prefs.Lyrics),
 			format:  preferenceRank(prefs.Formats, releaseFamily(r.Media)),
 			country: preferenceRank(prefs.Countries, r.Country),
 			date:    releaseSortDate(r.Date),
@@ -893,6 +898,41 @@ func canonicalRelease(
 		return releases[0].ID
 	}
 	return best
+}
+
+// Words of a release's MusicBrainz disambiguation, matched whole and case
+// aside: censoredRe for a censored release ("clean", "edited tracks"; never
+// "uncensored" or "unedited"), voicelessRe for one without its vocals.
+var (
+	censoredRe  = regexp.MustCompile(`(?i)\b(clean|edited|censored)\b`)
+	voicelessRe = regexp.MustCompile(`(?i)\b(instrumentals?|karaoke|a ?cappella)\b`)
+)
+
+// releaseVariant ranks a release by what its disambiguation says of its
+// vocals, lower first. A release without them (Korn's The Path of Totality
+// has an instrumental CD dated before the album) is last whatever lyrics
+// says; a censored one follows lyrics, empty reading as uncensored. It ranks
+// before the formats and countries: a worldwide digital release is often
+// only the clean one, the explicit one carrying no country (Limp Bizkit's
+// Chocolate Starfish).
+func releaseVariant(disambiguation, lyrics string) int {
+	if voicelessRe.MatchString(disambiguation) {
+		return 2
+	}
+	censored := censoredRe.MatchString(disambiguation)
+	switch lyrics {
+	case config.MusicEditionLyricsAny:
+		return 0
+	case config.MusicEditionLyricsCensored:
+		if censored {
+			return 0
+		}
+		return 1
+	}
+	if censored {
+		return 1
+	}
+	return 0
 }
 
 // preferenceRank is v's place in an order of preference, after every listed

@@ -2284,6 +2284,27 @@ func (e MusicEditionFormat) Valid() bool {
 	}
 }
 
+// Defines values for MusicEditionLyrics.
+const (
+	MusicEditionLyricsAny        MusicEditionLyrics = "any"
+	MusicEditionLyricsCensored   MusicEditionLyrics = "censored"
+	MusicEditionLyricsUncensored MusicEditionLyrics = "uncensored"
+)
+
+// Valid indicates whether the value is a known member of the MusicEditionLyrics enum.
+func (e MusicEditionLyrics) Valid() bool {
+	switch e {
+	case MusicEditionLyricsAny:
+		return true
+	case MusicEditionLyricsCensored:
+		return true
+	case MusicEditionLyricsUncensored:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for MusicMedium.
 const (
 	MusicMediumCassette MusicMedium = "cassette"
@@ -7006,11 +7027,13 @@ type LibraryConfigPatch struct {
 	MovieNaming                *string `json:"movie_naming,omitempty"`
 
 	// MusicEditions The editions an album follows when nobody picked one
-	// (`library.music_editions`): the earliest official release of the first
+	// (`library.music_editions`): a sung release before one without its
+	// vocals (instrumentals, karaoke) and the censorship `lyrics` asks for
+	// before the other, then the earliest official release of the first
 	// format listed, then of the first country listed, then the earliest of
 	// all. Empty lists leave the pick to the release dates. The view always
-	// carries both lists; when patched, a list provided replaces the stored
-	// one. A change re-fetches, in the background, every album that holds no
+	// carries both lists and `lyrics`; when patched, a field provided
+	// replaces the stored one. A change re-fetches, in the background, every album that holds no
 	// file and follows no edition picked by hand; an album holding files
 	// keeps the edition it follows.
 	MusicEditions       *MusicEditionsConfig `json:"music_editions,omitempty"`
@@ -7071,11 +7094,13 @@ type LibraryConfigView struct {
 	MoviePath *string `json:"movie_path,omitempty"`
 
 	// MusicEditions The editions an album follows when nobody picked one
-	// (`library.music_editions`): the earliest official release of the first
+	// (`library.music_editions`): a sung release before one without its
+	// vocals (instrumentals, karaoke) and the censorship `lyrics` asks for
+	// before the other, then the earliest official release of the first
 	// format listed, then of the first country listed, then the earliest of
 	// all. Empty lists leave the pick to the release dates. The view always
-	// carries both lists; when patched, a list provided replaces the stored
-	// one. A change re-fetches, in the background, every album that holds no
+	// carries both lists and `lyrics`; when patched, a field provided
+	// replaces the stored one. A change re-fetches, in the background, every album that holds no
 	// file and follows no edition picked by hand; an album holding files
 	// keeps the edition it follows.
 	MusicEditions MusicEditionsConfig `json:"music_editions"`
@@ -8182,12 +8207,22 @@ type MusicCreditRole string
 // MusicEditionFormat defines model for MusicEditionFormat.
 type MusicEditionFormat string
 
+// MusicEditionLyrics Which of a censored and an uncensored release the automatic pick
+// prefers, read from the release's MusicBrainz disambiguation (`clean`,
+// `edited` or `censored` marks a censored one). `uncensored`, the
+// default, ranks a censored release after every other; `censored` ranks
+// it first; `any` ranks both alike. It ranks before the formats and
+// countries.
+type MusicEditionLyrics string
+
 // MusicEditionsConfig The editions an album follows when nobody picked one
-// (`library.music_editions`): the earliest official release of the first
+// (`library.music_editions`): a sung release before one without its
+// vocals (instrumentals, karaoke) and the censorship `lyrics` asks for
+// before the other, then the earliest official release of the first
 // format listed, then of the first country listed, then the earliest of
 // all. Empty lists leave the pick to the release dates. The view always
-// carries both lists; when patched, a list provided replaces the stored
-// one. A change re-fetches, in the background, every album that holds no
+// carries both lists and `lyrics`; when patched, a field provided
+// replaces the stored one. A change re-fetches, in the background, every album that holds no
 // file and follows no edition picked by hand; an album holding files
 // keeps the edition it follows.
 type MusicEditionsConfig struct {
@@ -8198,6 +8233,14 @@ type MusicEditionsConfig struct {
 	// Formats Format families, preferred first. A release is of a family when
 	// every audio medium it carries is.
 	Formats *[]MusicEditionFormat `json:"formats,omitempty"`
+
+	// Lyrics Which of a censored and an uncensored release the automatic pick
+	// prefers, read from the release's MusicBrainz disambiguation (`clean`,
+	// `edited` or `censored` marks a censored one). `uncensored`, the
+	// default, ranks a censored release after every other; `censored` ranks
+	// it first; `any` ranks both alike. It ranks before the formats and
+	// countries.
+	Lyrics *MusicEditionLyrics `json:"lyrics,omitempty"`
 }
 
 // MusicGenreCount defines model for MusicGenreCount.

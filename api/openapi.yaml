@@ -15332,11 +15332,13 @@ components:
       type: object
       description: |
         The editions an album follows when nobody picked one
-        (`library.music_editions`): the earliest official release of the first
+        (`library.music_editions`): a sung release before one without its
+        vocals (instrumentals, karaoke) and the censorship `lyrics` asks for
+        before the other, then the earliest official release of the first
         format listed, then of the first country listed, then the earliest of
         all. Empty lists leave the pick to the release dates. The view always
-        carries both lists; when patched, a list provided replaces the stored
-        one. A change re-fetches, in the background, every album that holds no
+        carries both lists and `lyrics`; when patched, a field provided
+        replaces the stored one. A change re-fetches, in the background, every album that holds no
         file and follows no edition picked by hand; an album holding files
         keeps the edition it follows.
       properties:
@@ -15357,6 +15359,19 @@ components:
           description: |
             MusicBrainz release countries, preferred first: ISO 3166-1 codes,
             `XW` for worldwide, `XE` for Europe.
+        lyrics:
+          $ref: "#/components/schemas/MusicEditionLyrics"
+
+    MusicEditionLyrics:
+      type: string
+      enum: [uncensored, censored, any]
+      description: |
+        Which of a censored and an uncensored release the automatic pick
+        prefers, read from the release's MusicBrainz disambiguation (`clean`,
+        `edited` or `censored` marks a censored one). `uncensored`, the
+        default, ranks a censored release after every other; `censored` ranks
+        it first; `any` ranks both alike. It ranks before the formats and
+        countries.
 
     MusicEditionFormat:
       type: string
