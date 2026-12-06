@@ -18,10 +18,11 @@ import (
 	entmovie "github.com/datahearth/streamline/ent/movie"
 	"github.com/datahearth/streamline/internal/db"
 	mockdownload "github.com/datahearth/streamline/internal/download/mocks"
+	mockimagecache "github.com/datahearth/streamline/internal/imagecache/mocks"
 	"github.com/datahearth/streamline/internal/metadata"
 	mockmeta "github.com/datahearth/streamline/internal/metadata/mocks"
-	mockposters "github.com/datahearth/streamline/internal/posters/mocks"
 	"github.com/datahearth/streamline/internal/testutil/configtest"
+	"github.com/datahearth/streamline/internal/testutil/imagecachetest"
 )
 
 var _ = Describe("MovieService end-to-end", Label("integration", "movies"), func() {
@@ -30,7 +31,8 @@ var _ = Describe("MovieService end-to-end", Label("integration", "movies"), func
 		client  *ent.Client
 		store   *db.DB
 		meta    *mockmeta.MockProvider
-		posters *mockposters.MockManager
+		posters *mockimagecache.MockStore
+		images  *mockimagecache.MockManager
 		svc     *Service
 	)
 
@@ -45,8 +47,8 @@ var _ = Describe("MovieService end-to-end", Label("integration", "movies"), func
 		store = db.New(client)
 
 		meta = mockmeta.NewMockProvider(GinkgoT())
-		posters = mockposters.NewMockManager(GinkgoT())
-		svc = NewService(store, meta, posters, nil, nil)
+		images, posters = imagecachetest.NewMocks(GinkgoT())
+		svc = NewService(store, meta, images, nil, nil)
 		configtest.Setup(map[string]any{
 			"metadata": map[string]any{"tmdb_region": ""},
 			"quality_profiles": []map[string]any{{
@@ -404,7 +406,7 @@ var _ = Describe("MovieService end-to-end", Label("integration", "movies"), func
 				)
 				Expect(err).NotTo(HaveOccurred())
 
-				posters.EXPECT().Remove("movies", m.ID).Return(nil).Once()
+				images.EXPECT().Remove("movies", m.ID).Return(nil).Once()
 				// The listing is read from the real store; what it finds is what
 				// the removal is handed once the movie is gone.
 				dl := mockdownload.NewMockDownloader(GinkgoT())
