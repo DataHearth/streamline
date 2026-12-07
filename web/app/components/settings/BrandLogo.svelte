@@ -5,9 +5,12 @@
 		name: string;
 		size?: number;
 		ariaLabel?: string;
+		// Draws the mark in the surrounding text colour instead of the brand's
+		// own, so it reads on whatever surface the caller puts it on.
+		monochrome?: boolean;
 	};
 
-	let { name, size = 20, ariaLabel }: Props = $props();
+	let { name, size = 20, ariaLabel, monochrome = false }: Props = $props();
 
 	const KNOWN_SVG = new Set([
 		"plex",
@@ -39,7 +42,17 @@
 	const fallbackIcon = $derived(FALLBACK_ICON[slug]);
 </script>
 
-{#if hasSvg}
+{#if hasSvg && monochrome}
+	<span
+		role="img"
+		aria-label={ariaLabel}
+		aria-hidden={ariaLabel ? undefined : "true"}
+		class="inline-block shrink-0 bg-current"
+		style:width="{size}px"
+		style:height="{size}px"
+		style:mask="url(/static/images/brand-logos/{slug}.svg) center / contain no-repeat"
+	></span>
+{:else if hasSvg}
 	<img
 		src="/static/images/brand-logos/{slug}.svg"
 		width={size}
@@ -54,14 +67,14 @@
 	{@const Icon = fallbackIcon}
 	<Icon
 		{size}
-		class="inline-block text-fg-faint"
+		class={monochrome ? "inline-block" : "inline-block text-fg-faint"}
 		aria-label={ariaLabel}
 		aria-hidden={ariaLabel ? undefined : "true"}
 	/>
 {:else}
 	<Sparkles
 		{size}
-		class="inline-block text-fg-faint"
+		class={monochrome ? "inline-block" : "inline-block text-fg-faint"}
 		aria-label={ariaLabel}
 		aria-hidden={ariaLabel ? undefined : "true"}
 	/>
