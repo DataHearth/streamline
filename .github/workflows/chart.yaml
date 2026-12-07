@@ -69,7 +69,7 @@ jobs:
       - name: Install Helm
         uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
         with:
-          version: v4.3.2
+          version: v4.3.3
 
       # The tag names the release; Chart.yaml is what actually gets packaged.
       # If they disagree the push lands on a version nobody asked for.
