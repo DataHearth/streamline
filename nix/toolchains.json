@@ -6,9 +6,9 @@
     "26.13.1": "sha256-p/YgT/Y7aizSdNSJAyhau4btU6mQcOUy1ML9eHRX2eY="
   },
   "pnpm": {
-    "12.23.0": {
-      "x86_64-linux": "sha512-vu/N1nUJxLA0IIumbxL/rR6leGA+++SQY0XL+5KPJ1O2kyvzJoLQYL1ibLGO7TRqsZ90wclboEdhIIWvr3Qsig==",
-      "aarch64-linux": "sha512-RLby8T0CIWAbljrbmjaX6S3PYhMHnLbUp+IDcOmZIY1/+wy8hJoQpjMPZlV4VJIGl8lZKUXtxJcLJ2XZ1z2SVw=="
+    "12.26.0": {
+      "x86_64-linux": "sha512-MZiMSTkC8buH3EGfkDootc2WvE/5tUzXhrM6hVcCgDWS7WbU7AefjLAp7hEjBw74E88JXglp7d+A0BSbRt91yA==",
+      "aarch64-linux": "sha512-UrKGXpcTmvm7S8nEMCcJk0nRq/GtuJU+bhYaXtjQ/9nKT9HEINmMLEZJeli9wfgfgr+cWP1hv4SPhgZAOERX/w=="
     }
   }
 }
