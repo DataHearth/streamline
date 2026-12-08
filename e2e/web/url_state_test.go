@@ -3,7 +3,6 @@ package web
 import (
 	"context"
 	"fmt"
-	"strings"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -176,9 +175,7 @@ var _ = Describe("Query-string state", Label("e2e"), func() {
 		before := historyLength(page)
 
 		visibleElement(page, `a[href="/movies"]`).MustClick()
-		Eventually(func() string {
-			return strings.TrimPrefix(page.MustInfo().URL, baseURL)
-		}).Should(Equal("/movies"))
+		expectPath(page, "/movies")
 		Expect(historyLength(page)).To(Equal(before + 1))
 
 		page.MustEval(`() => history.back()`)
@@ -211,17 +208,23 @@ var _ = Describe("Query-string state", Label("e2e"), func() {
 		return fmt.Sprintf("/series/%d", show.ID), target
 	}
 
-	It("opens an episode link naming no season on the episode's season", func() {
-		path, episode := seedShow()
-		page := newSessionPage(fmt.Sprintf("%s?episode=%d", path, episode))
-		expectPath(
-			page,
-			fmt.Sprintf("%s?tab=episodes&season=1&episode=%d", path, episode),
-		)
-		Expect(
-			visibleElement(page, `button[aria-current=true]`).MustText(),
-		).To(MatchRegexp(`(?i)^season 0?1\b`))
-	})
+	DescribeTable(
+		"opens an episode link on the episode's season",
+		func(query string) {
+			path, episode := seedShow()
+			page := newSessionPage(path + fmt.Sprintf(query, episode))
+			expectPath(
+				page,
+				fmt.Sprintf("%s?tab=episodes&season=1&episode=%d", path, episode),
+			)
+			Expect(
+				visibleElement(page, `button[aria-current=true]`).MustText(),
+			).To(MatchRegexp(`(?i)^season 0?1\b`))
+		},
+		Entry("naming no season", "?episode=%d"),
+		Entry("with an empty season", "?season=&episode=%d"),
+		Entry("naming a season the show lacks", "?season=9&episode=%d"),
+	)
 
 	It("closes the episode sheet a link opened when Back leaves it", func() {
 		path, episode := seedShow()
