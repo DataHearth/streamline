@@ -127,6 +127,7 @@ func Open(ctx context.Context, dsn string) (*ent.Client, error) {
 		write: entsql.OpenDB(dialect.SQLite, db),
 		read:  entsql.OpenDB(dialect.SQLite, readDB),
 	}))
+	client.MediaEvent.Use(mediaEventRoots())
 
 	if memory {
 		// In-memory DBs are throwaway per-test fixtures; bypass versioned

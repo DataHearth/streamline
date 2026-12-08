@@ -600,7 +600,7 @@ func (_q *MediaEventQuery) sqlAll(ctx context.Context, hooks ...queryHook) ([]*M
 			_q.withBookSeries != nil,
 		}
 	)
-	if _q.withMovie != nil || _q.withEpisode != nil || _q.withTvShow != nil || _q.withArtist != nil || _q.withAlbum != nil || _q.withBook != nil || _q.withBookSeries != nil {
+	if _q.withMovie != nil || _q.withEpisode != nil || _q.withTvShow != nil || _q.withBook != nil || _q.withBookSeries != nil {
 		withFKs = true
 	}
 	if withFKs {
@@ -772,10 +772,10 @@ func (_q *MediaEventQuery) loadArtist(ctx context.Context, query *ArtistQuery, n
 	ids := make([]uint32, 0, len(nodes))
 	nodeids := make(map[uint32][]*MediaEvent)
 	for i := range nodes {
-		if nodes[i].artist_events == nil {
+		if nodes[i].ArtistID == nil {
 			continue
 		}
-		fk := *nodes[i].artist_events
+		fk := *nodes[i].ArtistID
 		if _, ok := nodeids[fk]; !ok {
 			ids = append(ids, fk)
 		}
@@ -792,7 +792,7 @@ func (_q *MediaEventQuery) loadArtist(ctx context.Context, query *ArtistQuery, n
 	for _, n := range neighbors {
 		nodes, ok := nodeids[n.ID]
 		if !ok {
-			return fmt.Errorf(`unexpected foreign-key "artist_events" returned %v`, n.ID)
+			return fmt.Errorf(`unexpected foreign-key "artist_id" returned %v`, n.ID)
 		}
 		for i := range nodes {
 			assign(nodes[i], n)
@@ -804,10 +804,10 @@ func (_q *MediaEventQuery) loadAlbum(ctx context.Context, query *AlbumQuery, nod
 	ids := make([]uint32, 0, len(nodes))
 	nodeids := make(map[uint32][]*MediaEvent)
 	for i := range nodes {
-		if nodes[i].album_events == nil {
+		if nodes[i].AlbumID == nil {
 			continue
 		}
-		fk := *nodes[i].album_events
+		fk := *nodes[i].AlbumID
 		if _, ok := nodeids[fk]; !ok {
 			ids = append(ids, fk)
 		}
@@ -824,7 +824,7 @@ func (_q *MediaEventQuery) loadAlbum(ctx context.Context, query *AlbumQuery, nod
 	for _, n := range neighbors {
 		nodes, ok := nodeids[n.ID]
 		if !ok {
-			return fmt.Errorf(`unexpected foreign-key "album_events" returned %v`, n.ID)
+			return fmt.Errorf(`unexpected foreign-key "album_id" returned %v`, n.ID)
 		}
 		for i := range nodes {
 			assign(nodes[i], n)
@@ -924,6 +924,12 @@ func (_q *MediaEventQuery) querySpec() *sqlgraph.QuerySpec {
 			if fields[i] != mediaevent.FieldID {
 				_spec.Node.Columns = append(_spec.Node.Columns, fields[i])
 			}
+		}
+		if _q.withArtist != nil {
+			_spec.Node.AddColumnOnce(mediaevent.FieldArtistID)
+		}
+		if _q.withAlbum != nil {
+			_spec.Node.AddColumnOnce(mediaevent.FieldAlbumID)
 		}
 	}
 	if ps := _q.predicates; len(ps) > 0 {

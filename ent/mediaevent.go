@@ -33,11 +33,17 @@ type MediaEvent struct {
 	Type mediaevent.Type `json:"type,omitempty"`
 	// Payload holds the value of the "payload" field.
 	Payload map[string]interface{} `json:"payload,omitempty"`
+	// ArtistID holds the value of the "artist_id" field.
+	ArtistID *uint32 `json:"artist_id,omitempty"`
+	// AlbumID holds the value of the "album_id" field.
+	AlbumID *uint32 `json:"album_id,omitempty"`
+	// SeriesRoot holds the value of the "series_root" field.
+	SeriesRoot *uint32 `json:"series_root,omitempty"`
+	// BookSeriesRoot holds the value of the "book_series_root" field.
+	BookSeriesRoot *uint32 `json:"book_series_root,omitempty"`
 	// Edges holds the relations/edges for other nodes in the graph.
 	// The values are being populated by the MediaEventQuery when eager-loading is set.
 	Edges              MediaEventEdges `json:"edges"`
-	album_events       *uint32
-	artist_events      *uint32
 	book_events        *uint32
 	book_series_events *uint32
 	episode_events     *uint32
@@ -151,25 +157,21 @@ func (*MediaEvent) scanValues(columns []string) ([]any, error) {
 		switch columns[i] {
 		case mediaevent.FieldPayload:
 			values[i] = new([]byte)
-		case mediaevent.FieldID:
+		case mediaevent.FieldID, mediaevent.FieldArtistID, mediaevent.FieldAlbumID, mediaevent.FieldSeriesRoot, mediaevent.FieldBookSeriesRoot:
 			values[i] = new(sql.NullInt64)
 		case mediaevent.FieldType:
 			values[i] = new(sql.NullString)
 		case mediaevent.FieldCreateTime, mediaevent.FieldUpdateTime:
 			values[i] = new(sql.NullTime)
-		case mediaevent.ForeignKeys[0]: // album_events
+		case mediaevent.ForeignKeys[0]: // book_events
 			values[i] = new(sql.NullInt64)
-		case mediaevent.ForeignKeys[1]: // artist_events
+		case mediaevent.ForeignKeys[1]: // book_series_events
 			values[i] = new(sql.NullInt64)
-		case mediaevent.ForeignKeys[2]: // book_events
+		case mediaevent.ForeignKeys[2]: // episode_events
 			values[i] = new(sql.NullInt64)
-		case mediaevent.ForeignKeys[3]: // book_series_events
+		case mediaevent.ForeignKeys[3]: // movie_events
 			values[i] = new(sql.NullInt64)
-		case mediaevent.ForeignKeys[4]: // episode_events
-			values[i] = new(sql.NullInt64)
-		case mediaevent.ForeignKeys[5]: // movie_events
-			values[i] = new(sql.NullInt64)
-		case mediaevent.ForeignKeys[6]: // tv_show_events
+		case mediaevent.ForeignKeys[4]: // tv_show_events
 			values[i] = new(sql.NullInt64)
 		default:
 			values[i] = new(sql.UnknownType)
@@ -218,49 +220,63 @@ func (_m *MediaEvent) assignValues(columns []string, values []any) error {
 					return fmt.Errorf("unmarshal field payload: %w", err)
 				}
 			}
+		case mediaevent.FieldArtistID:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field artist_id", values[i])
+			} else if value.Valid {
+				_m.ArtistID = new(uint32)
+				*_m.ArtistID = uint32(value.Int64)
+			}
+		case mediaevent.FieldAlbumID:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field album_id", values[i])
+			} else if value.Valid {
+				_m.AlbumID = new(uint32)
+				*_m.AlbumID = uint32(value.Int64)
+			}
+		case mediaevent.FieldSeriesRoot:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field series_root", values[i])
+			} else if value.Valid {
+				_m.SeriesRoot = new(uint32)
+				*_m.SeriesRoot = uint32(value.Int64)
+			}
+		case mediaevent.FieldBookSeriesRoot:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field book_series_root", values[i])
+			} else if value.Valid {
+				_m.BookSeriesRoot = new(uint32)
+				*_m.BookSeriesRoot = uint32(value.Int64)
+			}
 		case mediaevent.ForeignKeys[0]:
-			if value, ok := values[i].(*sql.NullInt64); !ok {
-				return fmt.Errorf("unexpected type %T for edge-field album_events", value)
-			} else if value.Valid {
-				_m.album_events = new(uint32)
-				*_m.album_events = uint32(value.Int64)
-			}
-		case mediaevent.ForeignKeys[1]:
-			if value, ok := values[i].(*sql.NullInt64); !ok {
-				return fmt.Errorf("unexpected type %T for edge-field artist_events", value)
-			} else if value.Valid {
-				_m.artist_events = new(uint32)
-				*_m.artist_events = uint32(value.Int64)
-			}
-		case mediaevent.ForeignKeys[2]:
 			if value, ok := values[i].(*sql.NullInt64); !ok {
 				return fmt.Errorf("unexpected type %T for edge-field book_events", value)
 			} else if value.Valid {
 				_m.book_events = new(uint32)
 				*_m.book_events = uint32(value.Int64)
 			}
-		case mediaevent.ForeignKeys[3]:
+		case mediaevent.ForeignKeys[1]:
 			if value, ok := values[i].(*sql.NullInt64); !ok {
 				return fmt.Errorf("unexpected type %T for edge-field book_series_events", value)
 			} else if value.Valid {
 				_m.book_series_events = new(uint32)
 				*_m.book_series_events = uint32(value.Int64)
 			}
-		case mediaevent.ForeignKeys[4]:
+		case mediaevent.ForeignKeys[2]:
 			if value, ok := values[i].(*sql.NullInt64); !ok {
 				return fmt.Errorf("unexpected type %T for edge-field episode_events", value)
 			} else if value.Valid {
 				_m.episode_events = new(uint32)
 				*_m.episode_events = uint32(value.Int64)
 			}
-		case mediaevent.ForeignKeys[5]:
+		case mediaevent.ForeignKeys[3]:
 			if value, ok := values[i].(*sql.NullInt64); !ok {
 				return fmt.Errorf("unexpected type %T for edge-field movie_events", value)
 			} else if value.Valid {
 				_m.movie_events = new(uint32)
 				*_m.movie_events = uint32(value.Int64)
 			}
-		case mediaevent.ForeignKeys[6]:
+		case mediaevent.ForeignKeys[4]:
 			if value, ok := values[i].(*sql.NullInt64); !ok {
 				return fmt.Errorf("unexpected type %T for edge-field tv_show_events", value)
 			} else if value.Valid {
@@ -349,6 +365,26 @@ func (_m *MediaEvent) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("payload=")
 	builder.WriteString(fmt.Sprintf("%v", _m.Payload))
+	builder.WriteString(", ")
+	if v := _m.ArtistID; v != nil {
+		builder.WriteString("artist_id=")
+		builder.WriteString(fmt.Sprintf("%v", *v))
+	}
+	builder.WriteString(", ")
+	if v := _m.AlbumID; v != nil {
+		builder.WriteString("album_id=")
+		builder.WriteString(fmt.Sprintf("%v", *v))
+	}
+	builder.WriteString(", ")
+	if v := _m.SeriesRoot; v != nil {
+		builder.WriteString("series_root=")
+		builder.WriteString(fmt.Sprintf("%v", *v))
+	}
+	builder.WriteString(", ")
+	if v := _m.BookSeriesRoot; v != nil {
+		builder.WriteString("book_series_root=")
+		builder.WriteString(fmt.Sprintf("%v", *v))
+	}
 	builder.WriteByte(')')
 	return builder.String()
 }

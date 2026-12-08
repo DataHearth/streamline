@@ -65,6 +65,26 @@ func UpdateTime(v time.Time) predicate.MediaEvent {
 	return predicate.MediaEvent(sql.FieldEQ(FieldUpdateTime, v))
 }
 
+// ArtistID applies equality check predicate on the "artist_id" field. It's identical to ArtistIDEQ.
+func ArtistID(v uint32) predicate.MediaEvent {
+	return predicate.MediaEvent(sql.FieldEQ(FieldArtistID, v))
+}
+
+// AlbumID applies equality check predicate on the "album_id" field. It's identical to AlbumIDEQ.
+func AlbumID(v uint32) predicate.MediaEvent {
+	return predicate.MediaEvent(sql.FieldEQ(FieldAlbumID, v))
+}
+
+// SeriesRoot applies equality check predicate on the "series_root" field. It's identical to SeriesRootEQ.
+func SeriesRoot(v uint32) predicate.MediaEvent {
+	return predicate.MediaEvent(sql.FieldEQ(FieldSeriesRoot, v))
+}
+
+// BookSeriesRoot applies equality check predicate on the "book_series_root" field. It's identical to BookSeriesRootEQ.
+func BookSeriesRoot(v uint32) predicate.MediaEvent {
+	return predicate.MediaEvent(sql.FieldEQ(FieldBookSeriesRoot, v))
+}
+
 // CreateTimeEQ applies the EQ predicate on the "create_time" field.
 func CreateTimeEQ(v time.Time) predicate.MediaEvent {
 	return predicate.MediaEvent(sql.FieldEQ(FieldCreateTime, v))
@@ -173,6 +193,166 @@ func PayloadIsNil() predicate.MediaEvent {
 // PayloadNotNil applies the NotNil predicate on the "payload" field.
 func PayloadNotNil() predicate.MediaEvent {
 	return predicate.MediaEvent(sql.FieldNotNull(FieldPayload))
+}
+
+// ArtistIDEQ applies the EQ predicate on the "artist_id" field.
+func ArtistIDEQ(v uint32) predicate.MediaEvent {
+	return predicate.MediaEvent(sql.FieldEQ(FieldArtistID, v))
+}
+
+// ArtistIDNEQ applies the NEQ predicate on the "artist_id" field.
+func ArtistIDNEQ(v uint32) predicate.MediaEvent {
+	return predicate.MediaEvent(sql.FieldNEQ(FieldArtistID, v))
+}
+
+// ArtistIDIn applies the In predicate on the "artist_id" field.
+func ArtistIDIn(vs ...uint32) predicate.MediaEvent {
+	return predicate.MediaEvent(sql.FieldIn(FieldArtistID, vs...))
+}
+
+// ArtistIDNotIn applies the NotIn predicate on the "artist_id" field.
+func ArtistIDNotIn(vs ...uint32) predicate.MediaEvent {
+	return predicate.MediaEvent(sql.FieldNotIn(FieldArtistID, vs...))
+}
+
+// ArtistIDIsNil applies the IsNil predicate on the "artist_id" field.
+func ArtistIDIsNil() predicate.MediaEvent {
+	return predicate.MediaEvent(sql.FieldIsNull(FieldArtistID))
+}
+
+// ArtistIDNotNil applies the NotNil predicate on the "artist_id" field.
+func ArtistIDNotNil() predicate.MediaEvent {
+	return predicate.MediaEvent(sql.FieldNotNull(FieldArtistID))
+}
+
+// AlbumIDEQ applies the EQ predicate on the "album_id" field.
+func AlbumIDEQ(v uint32) predicate.MediaEvent {
+	return predicate.MediaEvent(sql.FieldEQ(FieldAlbumID, v))
+}
+
+// AlbumIDNEQ applies the NEQ predicate on the "album_id" field.
+func AlbumIDNEQ(v uint32) predicate.MediaEvent {
+	return predicate.MediaEvent(sql.FieldNEQ(FieldAlbumID, v))
+}
+
+// AlbumIDIn applies the In predicate on the "album_id" field.
+func AlbumIDIn(vs ...uint32) predicate.MediaEvent {
+	return predicate.MediaEvent(sql.FieldIn(FieldAlbumID, vs...))
+}
+
+// AlbumIDNotIn applies the NotIn predicate on the "album_id" field.
+func AlbumIDNotIn(vs ...uint32) predicate.MediaEvent {
+	return predicate.MediaEvent(sql.FieldNotIn(FieldAlbumID, vs...))
+}
+
+// AlbumIDIsNil applies the IsNil predicate on the "album_id" field.
+func AlbumIDIsNil() predicate.MediaEvent {
+	return predicate.MediaEvent(sql.FieldIsNull(FieldAlbumID))
+}
+
+// AlbumIDNotNil applies the NotNil predicate on the "album_id" field.
+func AlbumIDNotNil() predicate.MediaEvent {
+	return predicate.MediaEvent(sql.FieldNotNull(FieldAlbumID))
+}
+
+// SeriesRootEQ applies the EQ predicate on the "series_root" field.
+func SeriesRootEQ(v uint32) predicate.MediaEvent {
+	return predicate.MediaEvent(sql.FieldEQ(FieldSeriesRoot, v))
+}
+
+// SeriesRootNEQ applies the NEQ predicate on the "series_root" field.
+func SeriesRootNEQ(v uint32) predicate.MediaEvent {
+	return predicate.MediaEvent(sql.FieldNEQ(FieldSeriesRoot, v))
+}
+
+// SeriesRootIn applies the In predicate on the "series_root" field.
+func SeriesRootIn(vs ...uint32) predicate.MediaEvent {
+	return predicate.MediaEvent(sql.FieldIn(FieldSeriesRoot, vs...))
+}
+
+// SeriesRootNotIn applies the NotIn predicate on the "series_root" field.
+func SeriesRootNotIn(vs ...uint32) predicate.MediaEvent {
+	return predicate.MediaEvent(sql.FieldNotIn(FieldSeriesRoot, vs...))
+}
+
+// SeriesRootGT applies the GT predicate on the "series_root" field.
+func SeriesRootGT(v uint32) predicate.MediaEvent {
+	return predicate.MediaEvent(sql.FieldGT(FieldSeriesRoot, v))
+}
+
+// SeriesRootGTE applies the GTE predicate on the "series_root" field.
+func SeriesRootGTE(v uint32) predicate.MediaEvent {
+	return predicate.MediaEvent(sql.FieldGTE(FieldSeriesRoot, v))
+}
+
+// SeriesRootLT applies the LT predicate on the "series_root" field.
+func SeriesRootLT(v uint32) predicate.MediaEvent {
+	return predicate.MediaEvent(sql.FieldLT(FieldSeriesRoot, v))
+}
+
+// SeriesRootLTE applies the LTE predicate on the "series_root" field.
+func SeriesRootLTE(v uint32) predicate.MediaEvent {
+	return predicate.MediaEvent(sql.FieldLTE(FieldSeriesRoot, v))
+}
+
+// SeriesRootIsNil applies the IsNil predicate on the "series_root" field.
+func SeriesRootIsNil() predicate.MediaEvent {
+	return predicate.MediaEvent(sql.FieldIsNull(FieldSeriesRoot))
+}
+
+// SeriesRootNotNil applies the NotNil predicate on the "series_root" field.
+func SeriesRootNotNil() predicate.MediaEvent {
+	return predicate.MediaEvent(sql.FieldNotNull(FieldSeriesRoot))
+}
+
+// BookSeriesRootEQ applies the EQ predicate on the "book_series_root" field.
+func BookSeriesRootEQ(v uint32) predicate.MediaEvent {
+	return predicate.MediaEvent(sql.FieldEQ(FieldBookSeriesRoot, v))
+}
+
+// BookSeriesRootNEQ applies the NEQ predicate on the "book_series_root" field.
+func BookSeriesRootNEQ(v uint32) predicate.MediaEvent {
+	return predicate.MediaEvent(sql.FieldNEQ(FieldBookSeriesRoot, v))
+}
+
+// BookSeriesRootIn applies the In predicate on the "book_series_root" field.
+func BookSeriesRootIn(vs ...uint32) predicate.MediaEvent {
+	return predicate.MediaEvent(sql.FieldIn(FieldBookSeriesRoot, vs...))
+}
+
+// BookSeriesRootNotIn applies the NotIn predicate on the "book_series_root" field.
+func BookSeriesRootNotIn(vs ...uint32) predicate.MediaEvent {
+	return predicate.MediaEvent(sql.FieldNotIn(FieldBookSeriesRoot, vs...))
+}
+
+// BookSeriesRootGT applies the GT predicate on the "book_series_root" field.
+func BookSeriesRootGT(v uint32) predicate.MediaEvent {
+	return predicate.MediaEvent(sql.FieldGT(FieldBookSeriesRoot, v))
+}
+
+// BookSeriesRootGTE applies the GTE predicate on the "book_series_root" field.
+func BookSeriesRootGTE(v uint32) predicate.MediaEvent {
+	return predicate.MediaEvent(sql.FieldGTE(FieldBookSeriesRoot, v))
+}
+
+// BookSeriesRootLT applies the LT predicate on the "book_series_root" field.
+func BookSeriesRootLT(v uint32) predicate.MediaEvent {
+	return predicate.MediaEvent(sql.FieldLT(FieldBookSeriesRoot, v))
+}
+
+// BookSeriesRootLTE applies the LTE predicate on the "book_series_root" field.
+func BookSeriesRootLTE(v uint32) predicate.MediaEvent {
+	return predicate.MediaEvent(sql.FieldLTE(FieldBookSeriesRoot, v))
+}
+
+// BookSeriesRootIsNil applies the IsNil predicate on the "book_series_root" field.
+func BookSeriesRootIsNil() predicate.MediaEvent {
+	return predicate.MediaEvent(sql.FieldIsNull(FieldBookSeriesRoot))
+}
+
+// BookSeriesRootNotNil applies the NotNil predicate on the "book_series_root" field.
+func BookSeriesRootNotNil() predicate.MediaEvent {
+	return predicate.MediaEvent(sql.FieldNotNull(FieldBookSeriesRoot))
 }
 
 // HasMovie applies the HasEdge predicate on the "movie" edge.

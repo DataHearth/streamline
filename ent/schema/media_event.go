@@ -2,6 +2,7 @@ package schema
 
 import (
 	"entgo.io/ent"
+	"entgo.io/ent/dialect/entsql"
 	"entgo.io/ent/schema/edge"
 	"entgo.io/ent/schema/field"
 	"entgo.io/ent/schema/index"
@@ -45,6 +46,23 @@ func (MediaEvent) Fields() []ent.Field {
 				"transcode_rejected",
 			),
 		field.JSON("payload", map[string]any{}).Optional(),
+		// The owner columns of the artist and album edges, declared as fields
+		// so an index can put create_time after them.
+		field.Uint32("artist_id").
+			Optional().
+			Nillable().
+			StorageKey("artist_events"),
+		field.Uint32("album_id").
+			Optional().
+			Nillable().
+			StorageKey("album_events"),
+		// The show of a series-scoped or episode event, and the book series of
+		// a series-scoped or volume event: the title whose History tab lists
+		// the row. Copied from the owner when the row is created (an episode's
+		// season and a book's series never change), so that tab reads one
+		// index range in create_time order. Set by db's MediaEvent hook.
+		field.Uint32("series_root").Optional().Nillable(),
+		field.Uint32("book_series_root").Optional().Nillable(),
 	}
 }
 
@@ -64,8 +82,11 @@ func (MediaEvent) Edges() []ent.Edge {
 		edge.From("movie", Movie.Type).Ref("events").Unique(),
 		edge.From("episode", Episode.Type).Ref("events").Unique(),
 		edge.From("tv_show", TVShow.Type).Ref("events").Unique(),
-		edge.From("artist", Artist.Type).Ref("events").Unique(),
-		edge.From("album", Album.Type).Ref("events").Unique(),
+		edge.From("artist", Artist.Type).
+			Ref("events").
+			Unique().
+			Field("artist_id"),
+		edge.From("album", Album.Type).Ref("events").Unique().Field("album_id"),
 		edge.From("book", Book.Type).Ref("events").Unique(),
 		edge.From("book_series", BookSeries.Type).Ref("events").Unique(),
 	}
@@ -80,9 +101,19 @@ func (MediaEvent) Indexes() []ent.Index {
 		index.Edges("movie"),
 		index.Edges("episode"),
 		index.Edges("tv_show"),
-		index.Edges("artist"),
-		index.Edges("album"),
 		index.Edges("book"),
 		index.Edges("book_series"),
+		// A History tab reads its title's newest rows through these. They are
+		// partial: exactly one owner is set per row, and ANALYZE counts a
+		// column's NULLs as one value, so a full index on an owner few rows
+		// have reads as matching most of the table.
+		index.Fields("artist_id", "create_time").
+			Annotations(entsql.IndexWhere("artist_events IS NOT NULL")),
+		index.Fields("album_id", "create_time").
+			Annotations(entsql.IndexWhere("album_events IS NOT NULL")),
+		index.Fields("series_root", "create_time").
+			Annotations(entsql.IndexWhere("series_root IS NOT NULL")),
+		index.Fields("book_series_root", "create_time").
+			Annotations(entsql.IndexWhere("book_series_root IS NOT NULL")),
 	}
 }

@@ -1009,6 +1009,8 @@ var (
 		{Name: "update_time", Type: field.TypeTime},
 		{Name: "type", Type: field.TypeEnum, Enums: []string{"grabbed", "download_completed", "download_failed", "download_cancelled", "grab_widened", "imported", "import_failed", "import_held_for_review", "drift_detected", "drift_confirmed", "drift_reverted", "drift_recovered", "searched", "added", "file_renamed", "file_removed", "reidentified", "metadata_refreshed", "monitoring_changed", "request_approved", "transcode_completed", "transcode_failed", "transcode_rejected"}},
 		{Name: "payload", Type: field.TypeJSON, Nullable: true},
+		{Name: "series_root", Type: field.TypeUint32, Nullable: true},
+		{Name: "book_series_root", Type: field.TypeUint32, Nullable: true},
 		{Name: "album_events", Type: field.TypeUint32, Nullable: true},
 		{Name: "artist_events", Type: field.TypeUint32, Nullable: true},
 		{Name: "book_events", Type: field.TypeUint32, Nullable: true},
@@ -1025,43 +1027,43 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "media_events_albums_events",
-				Columns:    []*schema.Column{MediaEventsColumns[5]},
+				Columns:    []*schema.Column{MediaEventsColumns[7]},
 				RefColumns: []*schema.Column{AlbumsColumns[0]},
 				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "media_events_artists_events",
-				Columns:    []*schema.Column{MediaEventsColumns[6]},
+				Columns:    []*schema.Column{MediaEventsColumns[8]},
 				RefColumns: []*schema.Column{ArtistsColumns[0]},
 				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "media_events_books_events",
-				Columns:    []*schema.Column{MediaEventsColumns[7]},
+				Columns:    []*schema.Column{MediaEventsColumns[9]},
 				RefColumns: []*schema.Column{BooksColumns[0]},
 				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "media_events_book_series_events",
-				Columns:    []*schema.Column{MediaEventsColumns[8]},
+				Columns:    []*schema.Column{MediaEventsColumns[10]},
 				RefColumns: []*schema.Column{BookSeriesColumns[0]},
 				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "media_events_episodes_events",
-				Columns:    []*schema.Column{MediaEventsColumns[9]},
+				Columns:    []*schema.Column{MediaEventsColumns[11]},
 				RefColumns: []*schema.Column{EpisodesColumns[0]},
 				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "media_events_movies_events",
-				Columns:    []*schema.Column{MediaEventsColumns[10]},
+				Columns:    []*schema.Column{MediaEventsColumns[12]},
 				RefColumns: []*schema.Column{MoviesColumns[0]},
 				OnDelete:   schema.Cascade,
 			},
 			{
 				Symbol:     "media_events_tv_shows_events",
-				Columns:    []*schema.Column{MediaEventsColumns[11]},
+				Columns:    []*schema.Column{MediaEventsColumns[13]},
 				RefColumns: []*schema.Column{TvShowsColumns[0]},
 				OnDelete:   schema.Cascade,
 			},
@@ -1080,37 +1082,59 @@ var (
 			{
 				Name:    "mediaevent_movie_events",
 				Unique:  false,
-				Columns: []*schema.Column{MediaEventsColumns[10]},
+				Columns: []*schema.Column{MediaEventsColumns[12]},
 			},
 			{
 				Name:    "mediaevent_episode_events",
 				Unique:  false,
-				Columns: []*schema.Column{MediaEventsColumns[9]},
+				Columns: []*schema.Column{MediaEventsColumns[11]},
 			},
 			{
 				Name:    "mediaevent_tv_show_events",
 				Unique:  false,
-				Columns: []*schema.Column{MediaEventsColumns[11]},
-			},
-			{
-				Name:    "mediaevent_artist_events",
-				Unique:  false,
-				Columns: []*schema.Column{MediaEventsColumns[6]},
-			},
-			{
-				Name:    "mediaevent_album_events",
-				Unique:  false,
-				Columns: []*schema.Column{MediaEventsColumns[5]},
+				Columns: []*schema.Column{MediaEventsColumns[13]},
 			},
 			{
 				Name:    "mediaevent_book_events",
 				Unique:  false,
-				Columns: []*schema.Column{MediaEventsColumns[7]},
+				Columns: []*schema.Column{MediaEventsColumns[9]},
 			},
 			{
 				Name:    "mediaevent_book_series_events",
 				Unique:  false,
-				Columns: []*schema.Column{MediaEventsColumns[8]},
+				Columns: []*schema.Column{MediaEventsColumns[10]},
+			},
+			{
+				Name:    "mediaevent_artist_events_create_time",
+				Unique:  false,
+				Columns: []*schema.Column{MediaEventsColumns[8], MediaEventsColumns[1]},
+				Annotation: &entsql.IndexAnnotation{
+					Where: "artist_events IS NOT NULL",
+				},
+			},
+			{
+				Name:    "mediaevent_album_events_create_time",
+				Unique:  false,
+				Columns: []*schema.Column{MediaEventsColumns[7], MediaEventsColumns[1]},
+				Annotation: &entsql.IndexAnnotation{
+					Where: "album_events IS NOT NULL",
+				},
+			},
+			{
+				Name:    "mediaevent_series_root_create_time",
+				Unique:  false,
+				Columns: []*schema.Column{MediaEventsColumns[5], MediaEventsColumns[1]},
+				Annotation: &entsql.IndexAnnotation{
+					Where: "series_root IS NOT NULL",
+				},
+			},
+			{
+				Name:    "mediaevent_book_series_root_create_time",
+				Unique:  false,
+				Columns: []*schema.Column{MediaEventsColumns[6], MediaEventsColumns[1]},
+				Annotation: &entsql.IndexAnnotation{
+					Where: "book_series_root IS NOT NULL",
+				},
 			},
 		},
 	}

@@ -67,6 +67,62 @@ func (_c *MediaEventCreate) SetPayload(v map[string]interface{}) *MediaEventCrea
 	return _c
 }
 
+// SetArtistID sets the "artist_id" field.
+func (_c *MediaEventCreate) SetArtistID(v uint32) *MediaEventCreate {
+	_c.mutation.SetArtistID(v)
+	return _c
+}
+
+// SetNillableArtistID sets the "artist_id" field if the given value is not nil.
+func (_c *MediaEventCreate) SetNillableArtistID(v *uint32) *MediaEventCreate {
+	if v != nil {
+		_c.SetArtistID(*v)
+	}
+	return _c
+}
+
+// SetAlbumID sets the "album_id" field.
+func (_c *MediaEventCreate) SetAlbumID(v uint32) *MediaEventCreate {
+	_c.mutation.SetAlbumID(v)
+	return _c
+}
+
+// SetNillableAlbumID sets the "album_id" field if the given value is not nil.
+func (_c *MediaEventCreate) SetNillableAlbumID(v *uint32) *MediaEventCreate {
+	if v != nil {
+		_c.SetAlbumID(*v)
+	}
+	return _c
+}
+
+// SetSeriesRoot sets the "series_root" field.
+func (_c *MediaEventCreate) SetSeriesRoot(v uint32) *MediaEventCreate {
+	_c.mutation.SetSeriesRoot(v)
+	return _c
+}
+
+// SetNillableSeriesRoot sets the "series_root" field if the given value is not nil.
+func (_c *MediaEventCreate) SetNillableSeriesRoot(v *uint32) *MediaEventCreate {
+	if v != nil {
+		_c.SetSeriesRoot(*v)
+	}
+	return _c
+}
+
+// SetBookSeriesRoot sets the "book_series_root" field.
+func (_c *MediaEventCreate) SetBookSeriesRoot(v uint32) *MediaEventCreate {
+	_c.mutation.SetBookSeriesRoot(v)
+	return _c
+}
+
+// SetNillableBookSeriesRoot sets the "book_series_root" field if the given value is not nil.
+func (_c *MediaEventCreate) SetNillableBookSeriesRoot(v *uint32) *MediaEventCreate {
+	if v != nil {
+		_c.SetBookSeriesRoot(*v)
+	}
+	return _c
+}
+
 // SetID sets the "id" field.
 func (_c *MediaEventCreate) SetID(v uint32) *MediaEventCreate {
 	_c.mutation.SetID(v)
@@ -130,37 +186,9 @@ func (_c *MediaEventCreate) SetTvShow(v *TVShow) *MediaEventCreate {
 	return _c.SetTvShowID(v.ID)
 }
 
-// SetArtistID sets the "artist" edge to the Artist entity by ID.
-func (_c *MediaEventCreate) SetArtistID(id uint32) *MediaEventCreate {
-	_c.mutation.SetArtistID(id)
-	return _c
-}
-
-// SetNillableArtistID sets the "artist" edge to the Artist entity by ID if the given value is not nil.
-func (_c *MediaEventCreate) SetNillableArtistID(id *uint32) *MediaEventCreate {
-	if id != nil {
-		_c = _c.SetArtistID(*id)
-	}
-	return _c
-}
-
 // SetArtist sets the "artist" edge to the Artist entity.
 func (_c *MediaEventCreate) SetArtist(v *Artist) *MediaEventCreate {
 	return _c.SetArtistID(v.ID)
-}
-
-// SetAlbumID sets the "album" edge to the Album entity by ID.
-func (_c *MediaEventCreate) SetAlbumID(id uint32) *MediaEventCreate {
-	_c.mutation.SetAlbumID(id)
-	return _c
-}
-
-// SetNillableAlbumID sets the "album" edge to the Album entity by ID if the given value is not nil.
-func (_c *MediaEventCreate) SetNillableAlbumID(id *uint32) *MediaEventCreate {
-	if id != nil {
-		_c = _c.SetAlbumID(*id)
-	}
-	return _c
 }
 
 // SetAlbum sets the "album" edge to the Album entity.
@@ -315,6 +343,14 @@ func (_c *MediaEventCreate) createSpec() (*MediaEvent, *sqlgraph.CreateSpec) {
 		_spec.SetField(mediaevent.FieldPayload, field.TypeJSON, value)
 		_node.Payload = value
 	}
+	if value, ok := _c.mutation.SeriesRoot(); ok {
+		_spec.SetField(mediaevent.FieldSeriesRoot, field.TypeUint32, value)
+		_node.SeriesRoot = &value
+	}
+	if value, ok := _c.mutation.BookSeriesRoot(); ok {
+		_spec.SetField(mediaevent.FieldBookSeriesRoot, field.TypeUint32, value)
+		_node.BookSeriesRoot = &value
+	}
 	if nodes := _c.mutation.MovieIDs(); len(nodes) > 0 {
 		edge := &sqlgraph.EdgeSpec{
 			Rel:     sqlgraph.M2O,
@@ -380,7 +416,7 @@ func (_c *MediaEventCreate) createSpec() (*MediaEvent, *sqlgraph.CreateSpec) {
 		for _, k := range nodes {
 			edge.Target.Nodes = append(edge.Target.Nodes, k)
 		}
-		_node.artist_events = &nodes[0]
+		_node.ArtistID = &nodes[0]
 		_spec.Edges = append(_spec.Edges, edge)
 	}
 	if nodes := _c.mutation.AlbumIDs(); len(nodes) > 0 {
@@ -397,7 +433,7 @@ func (_c *MediaEventCreate) createSpec() (*MediaEvent, *sqlgraph.CreateSpec) {
 		for _, k := range nodes {
 			edge.Target.Nodes = append(edge.Target.Nodes, k)
 		}
-		_node.album_events = &nodes[0]
+		_node.AlbumID = &nodes[0]
 		_spec.Edges = append(_spec.Edges, edge)
 	}
 	if nodes := _c.mutation.BookIDs(); len(nodes) > 0 {
