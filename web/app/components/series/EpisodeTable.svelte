@@ -110,10 +110,10 @@
 							stopLabel={i18n.action_stop_monitoring_episode()}
 						/>
 					</td>
-					<td class="px-3 py-2.5 font-mono text-xs tabular text-fg-muted">
+					<td class="whitespace-nowrap px-3 py-2.5 font-mono text-xs tabular text-fg-muted">
 						{epCode(ep)}
 						{#if ep.absolute_number && seriesType !== "anime"}
-							<span class="text-fg-subtle">· #{ep.absolute_number}</span>
+							<span class="hidden text-fg-subtle @lg:inline">· #{ep.absolute_number}</span>
 						{/if}
 					</td>
 					<!-- max-w-0 + w-full, not min-w-0: the table lays out auto, where a
@@ -150,7 +150,7 @@
 						{/if}
 					</td>
 					<td
-						class="hidden px-3 py-2.5 text-right font-mono text-xs tabular text-fg-muted @lg:table-cell"
+						class="hidden whitespace-nowrap px-3 py-2.5 text-right font-mono text-xs tabular text-fg-muted @lg:table-cell"
 					>
 						{formatBytes(ep.size)}
 					</td>
