@@ -320,8 +320,10 @@ two independent questions, and each has its own key: `email_linking` says which
 existing accounts it may take over, `allow_admin` says whether it may hand out
 the `admin` role. Both default closed.
 
-`name` identifies the provider everywhere — in the callback URL, in the trust
-lookup, in the discovered-verifier cache — so two entries may not share one.
+`id` (or `name`, its former spelling) identifies the provider everywhere — in
+the callback URL, in the trust lookup, in the discovered-verifier cache, in
+linked accounts — so two entries may not share one. `label` is the text of its
+sign-in button and defaults to the `id`.
 Streamline refuses to start on a duplicate rather than let the entry that
 validates a token differ from the entry whose `allow_admin` bounds it.
 

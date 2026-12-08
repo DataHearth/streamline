@@ -349,7 +349,7 @@ secretFiles:
 
 # OIDC redirect_uri is derived per-request from the host you connect on, so
 # multi-domain SSO works without config — just register each domain's
-# /auth/oidc/<name>/callback at the IdP. STREAMLINE_PUBLIC_URL sets the
+# /auth/oidc/<id>/callback at the IdP. STREAMLINE_PUBLIC_URL sets the
 # canonical base for invite links (http://<host>:<port> without it), marks the
 # session cookie Secure when it is https://, and its host is trusted by the
 # same-origin and trusted-network checks. Set it here:

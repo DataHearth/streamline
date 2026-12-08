@@ -47,7 +47,7 @@ import (
 // would leave curl, mobile and CLI clients no way in at all.
 //
 // Note this guard does not cover every session-minting path: GET
-// /auth/oidc/{name}/callback also calls auth.SetSession. That is deliberate —
+// /auth/oidc/{id}/callback also calls auth.SetSession. That is deliberate —
 // an IdP redirect is inherently cross-site, and it carries its own state,
 // nonce and PKCE cookies instead.
 func csrfGuard(next http.Handler) http.Handler {

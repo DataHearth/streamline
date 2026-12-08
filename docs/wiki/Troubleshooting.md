@@ -272,10 +272,10 @@ Also: **a provider whose discovery fails at startup is unavailable until the nex
 The redirect URI to register at your IdP is:
 
 ```
-<scheme>://<host you reached Streamline on>/auth/oidc/<provider-name>/callback
+<scheme>://<host you reached Streamline on>/auth/oidc/<id>/callback
 ```
 
-using the exact `name` you gave the provider.
+where `<id>` is the provider's `id` (or `name`, its former spelling, exactly as written).
 
 **"Invalid parameter: redirect_uri" from the IdP.** The URI Streamline sends is built per-request from the scheme and host the request arrived on, so behind a TLS-terminating proxy it comes out as `http://…` — never matching the `https://…` you registered — unless `server.trusted_proxies` names that proxy. Same fix as [Login loops back to the login page](#login-loops-back-to-the-login-page). `STREAMLINE_PUBLIC_URL` does **not** override it.
 

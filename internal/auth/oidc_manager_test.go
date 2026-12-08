@@ -31,12 +31,14 @@ var _ = Describe("OIDCManager", Label("unit", "auth"), func() {
 	Describe("Register and Get", func() {
 		It("registers and retrieves a provider by name", func() {
 			By("Registering a test provider")
-			mgr.(*oidcManager).Register(&OIDCProvider{Name: "test-provider"})
+			mgr.(*oidcManager).Register(
+				&OIDCProvider{ID: "test-provider"},
+			)
 
 			By("Retrieving it")
 			p, ok := mgr.Get("test-provider")
 			Expect(ok).To(BeTrue())
-			Expect(p.Name).To(Equal("test-provider"))
+			Expect(p.ID).To(Equal("test-provider"))
 		})
 
 		It("returns false for unknown provider", func() {
@@ -45,8 +47,8 @@ var _ = Describe("OIDCManager", Label("unit", "auth"), func() {
 		})
 
 		It("overwrites existing provider on duplicate Register", func() {
-			mgr.(*oidcManager).Register(&OIDCProvider{Name: "p1"})
-			mgr.(*oidcManager).Register(&OIDCProvider{Name: "p1"})
+			mgr.(*oidcManager).Register(&OIDCProvider{ID: "p1"})
+			mgr.(*oidcManager).Register(&OIDCProvider{ID: "p1"})
 			_, ok := mgr.Get("p1")
 			Expect(ok).To(BeTrue())
 		})
