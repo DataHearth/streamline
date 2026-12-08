@@ -38,8 +38,9 @@
 //     constructor, so there is no way to obtain an OIDC-sourced Value that
 //     skipped it. Splitting "cap it" from "wrap it" would hand the OIDC path an
 //     uncapped door spelled in blessed calls.
-//   - Federated takes the provider's *name*, not its config. A ceiling passed in
-//     as a value could be written at the call site, and
+//   - Federated takes the provider's *ID* (config.OIDCConfig.ProviderID), not
+//     its config. A ceiling passed in as a value could be written at the call
+//     site, and
 //     Federated(config.OIDCConfig{AllowAdmin: true}, "admin") would be an
 //     escalation spelled entirely in blessed calls. Named, the ceiling can only
 //     come from what the operator configured for that provider.
@@ -180,8 +181,8 @@ func Federated(provider, fallback string, candidates ...string) Value {
 	return known(best)
 }
 
-// providerAllowsAdmin reports whether the operator opted the named provider
-// into granting admin.
+// providerAllowsAdmin reports whether the operator opted the provider whose
+// ID (config.OIDCConfig.ProviderID) is provider into granting admin.
 //
 // It fails closed twice over: a provider missing from the config — one removed
 // mid-flight, or a name nobody configured — confers no admin rather than
@@ -193,7 +194,7 @@ func providerAllowsAdmin(provider string) bool {
 		return false
 	}
 	for _, p := range cfg.Auth.OIDC {
-		if p.Name == provider {
+		if p.ProviderID() == provider {
 			return p.AllowAdmin
 		}
 	}

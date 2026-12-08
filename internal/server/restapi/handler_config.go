@@ -579,7 +579,7 @@ func (s *Server) GetOIDCProvider(
 		}, nil
 	}
 	for _, p := range config.Get().Auth.OIDC {
-		if p.Name == req.Name {
+		if p.ProviderID() == req.Name {
 			return GetOIDCProvider200JSONResponse{
 				OIDCProviderJSONResponse: OIDCProviderJSONResponse(
 					oidcProviderView(p),
@@ -691,7 +691,7 @@ func (s *Server) UpdateOIDCProvider(
 		"update",
 	)
 	for _, p := range config.Get().Auth.OIDC {
-		if p.Name == req.Name {
+		if p.ProviderID() == req.Name {
 			return UpdateOIDCProvider200JSONResponse{
 				OIDCProviderJSONResponse: OIDCProviderJSONResponse(
 					oidcProviderView(p),
@@ -1265,7 +1265,7 @@ func transcodingConfigView(
 // The raw secret never leaves the process — only a "configured" flag is emitted.
 func oidcProviderView(p config.OIDCConfig) OIDCProviderView {
 	return OIDCProviderView{
-		Name:            p.Name,
+		Name:            p.ProviderID(),
 		Issuer:          p.Issuer,
 		ClientId:        p.ClientID,
 		ClientSecretSet: p.ClientSecret != "" || p.ClientSecretFile != "",

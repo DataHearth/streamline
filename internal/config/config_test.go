@@ -532,6 +532,82 @@ auth:
 				Expect(err).To(MatchError(ContainSubstring("auth.oidc")))
 			})
 
+			It("rejects an auth.oidc id outside a-z, 0-9, _ and -", func() {
+				err := loadWith(`auth:
+  oidc:
+    - id: Keycloak
+      issuer: https://strong.example.com
+      client_id: streamline
+      client_secret: secret
+`)
+				Expect(
+					err,
+				).To(MatchError(ContainSubstring(`"Keycloak": id may hold`)))
+			})
+
+			It("accepts a former name that id would refuse", func() {
+				Expect(loadWith(`auth:
+  oidc:
+    - name: Keycloak
+      issuer: https://strong.example.com
+      client_id: streamline
+      client_secret: secret
+`)).To(Succeed())
+			})
+
+			It("rejects a provider whose id and name differ", func() {
+				err := loadWith(`auth:
+  oidc:
+    - id: keycloak
+      name: kc
+      issuer: https://strong.example.com
+      client_id: streamline
+      client_secret: secret
+`)
+				Expect(err).To(MatchError(ContainSubstring("differs from id")))
+			})
+
+			It("rejects a provider with neither id nor name", func() {
+				err := loadWith(`auth:
+  oidc:
+    - label: Keycloak
+      issuer: https://strong.example.com
+      client_id: streamline
+      client_secret: secret
+`)
+				Expect(err).To(HaveOccurred())
+			})
+
+			It("rejects an id that is another provider's name", func() {
+				err := loadWith(`auth:
+  oidc:
+    - name: kc
+      issuer: https://strong.example.com
+      client_id: streamline
+      client_secret: secret
+      allow_admin: true
+    - id: kc
+      label: Keycloak
+      issuer: https://weak.example.com
+      client_id: streamline
+      client_secret: secret
+`)
+				Expect(err).To(
+					MatchError(ContainSubstring(`duplicate provider id "kc"`)),
+				)
+			})
+
+			It("accepts a provider with an id and a label", func() {
+				Expect(loadWith(`auth:
+  oidc:
+    - id: keycloak
+      label: Keycloak
+      issuer: https://strong.example.com
+      client_id: streamline
+      client_secret: secret
+`)).To(Succeed())
+			})
+
 			It("accepts two providers with distinct names", func() {
 				Expect(loadWith(`auth:
   oidc:

@@ -3,7 +3,7 @@ import { m as i18n } from "./paraglide/messages.js";
 
 export type AuthConfig = {
 	registration_mode: "disabled" | "open" | "invite";
-	providers: { name: string }[];
+	providers: { id: string; label: string }[];
 	read_only: boolean;
 };
 
@@ -40,11 +40,11 @@ export function postRegister(body: RegisterInput): Promise<null> {
 // oidcStartURL builds the bootstrap redirect that the SPA navigates to in
 // order to hand off to the IdP. The `next` parameter is carried through the
 // transient state cookie and applied after the callback.
-export function oidcStartURL(provider: string, next: string): string {
+export function oidcStartURL(providerID: string, next: string): string {
 	const params = new URLSearchParams();
 	if (next) params.set("next", next);
 	const qs = params.toString();
-	return `/auth/oidc/${encodeURIComponent(provider)}/start${qs ? `?${qs}` : ""}`;
+	return `/auth/oidc/${encodeURIComponent(providerID)}/start${qs ? `?${qs}` : ""}`;
 }
 
 // oidcErrorMessage maps the error code carried in /login?error=... back to a

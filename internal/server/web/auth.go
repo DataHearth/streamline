@@ -37,8 +37,8 @@ func (h *Handler) registerWebAuthRoutes(r chi.Router) {
 	r.With(csrfGuard).Post("/auth/login", h.authLogin)
 	r.With(csrfGuard).Post("/auth/register", h.authRegister)
 	r.With(csrfGuard).Post("/auth/logout", h.authLogout)
-	r.Get("/auth/oidc/{name}/start", h.oidcStart)
-	r.Get("/auth/oidc/{name}/callback", h.oidcCallback)
+	r.Get("/auth/oidc/{id}/start", h.oidcStart)
+	r.Get("/auth/oidc/{id}/callback", h.oidcCallback)
 }
 
 type authConfigResponse struct {
@@ -47,8 +47,11 @@ type authConfigResponse struct {
 	ReadOnly         bool           `json:"read_only"`
 }
 
+// providerInfo is one sign-in button: Label is its text, ID the
+// /auth/oidc/<id>/start path segment.
 type providerInfo struct {
-	Name string `json:"name"`
+	ID    string `json:"id"`
+	Label string `json:"label"`
 }
 
 func (h *Handler) authConfig(w http.ResponseWriter, r *http.Request) {
@@ -62,8 +65,11 @@ func (h *Handler) authConfig(w http.ResponseWriter, r *http.Request) {
 	// button, since its /start answers 404.
 	if h.oidc != nil {
 		for _, p := range cfg.Auth.OIDC {
-			if _, ok := h.oidc.Get(p.Name); ok {
-				body.Providers = append(body.Providers, providerInfo{Name: p.Name})
+			if _, ok := h.oidc.Get(p.ProviderID()); ok {
+				body.Providers = append(
+					body.Providers,
+					providerInfo{ID: p.ProviderID(), Label: p.ButtonLabel()},
+				)
 			}
 		}
 	}
@@ -413,7 +419,7 @@ const (
 
 // sanitizeNext accepts an in-app return-to path and returns a value safe to
 // hand to http.Redirect. Only a rooted, single-slash path survives, and never
-// an /auth/* one, so a stale next=/auth/oidc/<name>/start can't re-launch the
+// an /auth/* one, so a stale next=/auth/oidc/<id>/start can't re-launch the
 // SSO flow after login.
 //
 // A backslash is rejected outright rather than escaped: browsers fold "\" into
@@ -455,8 +461,8 @@ func sanitizeNext(n string) string {
 // steers /start and /callback at a host the operator never configured. Scheme
 // detection is httputil.ServedOverTLS, shared with the session cookie and HSTS,
 // so a proxy reporting https by any of its spellings yields an https callback.
-func oidcRedirectURI(r *http.Request, name string) string {
-	return httputil.RequestOrigin(r) + "/auth/oidc/" + name + "/callback"
+func oidcRedirectURI(r *http.Request, id string) string {
+	return httputil.RequestOrigin(r) + "/auth/oidc/" + id + "/callback"
 }
 
 func (h *Handler) oidcStart(w http.ResponseWriter, r *http.Request) {
@@ -464,8 +470,7 @@ func (h *Handler) oidcStart(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	name := chi.URLParam(r, "name")
-	prv, ok := h.oidc.Get(name)
+	prv, ok := h.oidc.Get(chi.URLParam(r, "id"))
 	if !ok {
 		http.NotFound(w, r)
 		return
@@ -483,10 +488,10 @@ func (h *Handler) oidcStart(w http.ResponseWriter, r *http.Request) {
 	url := prv.OAuth2.AuthCodeURL(state,
 		oidc.Nonce(nonce),
 		oauth2.S256ChallengeOption(verifier),
-		oauth2.SetAuthURLParam("redirect_uri", oidcRedirectURI(r, name)),
+		oauth2.SetAuthURLParam("redirect_uri", oidcRedirectURI(r, prv.ID)),
 	)
 	//nolint:gosec // url is AuthCodeURL for a provider h.oidc.Get validated
-	// above, so the name interpolated into redirect_uri can only be a
+	// above, so the id interpolated into redirect_uri can only be a
 	// configured one — and the IdP only honors registered redirect_uris
 	http.Redirect(w, r, url, http.StatusFound)
 }
@@ -500,8 +505,7 @@ func (h *Handler) oidcCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	name := chi.URLParam(r, "name")
-	prv, ok := h.oidc.Get(name)
+	prv, ok := h.oidc.Get(chi.URLParam(r, "id"))
 	if !ok {
 		http.NotFound(w, r)
 		return
@@ -528,7 +532,7 @@ func (h *Handler) oidcCallback(w http.ResponseWriter, r *http.Request) {
 
 	tok, err := prv.OAuth2.Exchange(r.Context(), r.URL.Query().Get("code"),
 		oauth2.VerifierOption(cookies[oidcVerifierCookie]),
-		oauth2.SetAuthURLParam("redirect_uri", oidcRedirectURI(r, name)))
+		oauth2.SetAuthURLParam("redirect_uri", oidcRedirectURI(r, prv.ID)))
 	if err != nil {
 		slog.WarnContext(
 			r.Context(),
@@ -536,7 +540,7 @@ func (h *Handler) oidcCallback(w http.ResponseWriter, r *http.Request) {
 			"err",
 			err,
 			"provider",
-			name,
+			prv.ID,
 		)
 		clearAll()
 		oidcFail(w, r, "oidc_provider_error")
@@ -556,7 +560,7 @@ func (h *Handler) oidcCallback(w http.ResponseWriter, r *http.Request) {
 			"err",
 			err,
 			"provider",
-			name,
+			prv.ID,
 		)
 		clearAll()
 		oidcFail(w, r, "oidc_provider_error")
@@ -589,7 +593,7 @@ func (h *Handler) oidcCallback(w http.ResponseWriter, r *http.Request) {
 
 	_, sessTok, err := h.auth.LoginOIDC(
 		r.Context(),
-		name,
+		prv.ID,
 		claims.Sub,
 		claims.Email,
 		claims.Name,
@@ -601,7 +605,7 @@ func (h *Handler) oidcCallback(w http.ResponseWriter, r *http.Request) {
 		code := oidcRefusalCode(err)
 		if code == "" {
 			slog.ErrorContext(r.Context(), "oidc login failed",
-				"err", err, "provider", name)
+				"err", err, "provider", prv.ID)
 			code = "oidc_provider_error"
 		}
 		clearAll()

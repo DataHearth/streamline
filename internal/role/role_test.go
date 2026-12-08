@@ -73,6 +73,22 @@ var _ = Describe("Cap", Label("unit", "auth"), func() {
 			false, "member", []string{"superuser"}, "member"),
 	)
 
+	It("reads allow_admin off the provider whose ID it is given", func() {
+		configtest.Setup(map[string]any{
+			"auth": map[string]any{
+				"oidc": []any{map[string]any{
+					"id":            "keycloak",
+					"label":         "Keycloak",
+					"issuer":        "https://kc.example.com",
+					"client_id":     "cid",
+					"client_secret": "sec",
+					"allow_admin":   true,
+				}},
+			},
+		})
+		Expect(Federated("keycloak", "", "admin").String()).To(Equal("admin"))
+	})
+
 	It("reports the zero value as empty", func() {
 		seedAdopting(false)
 		Expect(Value{}.Empty()).To(BeTrue())

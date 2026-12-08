@@ -755,7 +755,8 @@ func applyRotatePatch(dst *LogRotate, p *LogRotatePatch) {
 
 // AddOIDCProvider probes the issuer's discovery document, then appends the
 // provider to the auth.oidc list. Returns ErrOIDCProviderExists if the name
-// is already in use or ErrOIDCDiscoveryFailed if the issuer is unreachable.
+// is already a provider's ID or ErrOIDCDiscoveryFailed if the issuer is
+// unreachable.
 //
 // Discovery runs against the caller's ctx (with a 5s timeout) so slow remotes
 // can't hold the config lock — Update is called only after the probe returns.
@@ -763,7 +764,7 @@ func AddOIDCProvider(ctx context.Context, p OIDCConfig) error {
 	cur := Get()
 	if cur != nil {
 		for _, existing := range cur.Auth.OIDC {
-			if existing.Name == p.Name {
+			if existing.ProviderID() == p.ProviderID() {
 				slog.WarnContext(
 					ctx,
 					"oidc provider name already in use",
@@ -789,7 +790,7 @@ func AddOIDCProvider(ctx context.Context, p OIDCConfig) error {
 
 	return Update(ctx, func(c *Config) error {
 		for _, existing := range c.Auth.OIDC {
-			if existing.Name == p.Name {
+			if existing.ProviderID() == p.ProviderID() {
 				return ErrOIDCProviderExists
 			}
 		}
@@ -826,7 +827,7 @@ func UpdateOIDCProvider(
 	return Update(ctx, func(c *Config) error {
 		idx := -1
 		for i, p := range c.Auth.OIDC {
-			if p.Name == name {
+			if p.ProviderID() == name {
 				idx = i
 				break
 			}
@@ -879,7 +880,7 @@ func DeleteOIDCProvider(ctx context.Context, name string) error {
 		found := false
 		next := make([]OIDCConfig, 0, len(c.Auth.OIDC))
 		for _, p := range c.Auth.OIDC {
-			if p.Name == name {
+			if p.ProviderID() == name {
 				found = true
 				continue
 			}

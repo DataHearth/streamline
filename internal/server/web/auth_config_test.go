@@ -19,17 +19,17 @@ type discovered map[string]bool
 
 func (discovered) Init(context.Context, string) {}
 
-func (d discovered) Get(name string) (*auth.OIDCProvider, bool) {
-	if !d[name] {
+func (d discovered) Get(id string) (*auth.OIDCProvider, bool) {
+	if !d[id] {
 		return nil, false
 	}
-	return &auth.OIDCProvider{Name: name}, true
+	return &auth.OIDCProvider{ID: id}, true
 }
 
 var _ = Describe("authConfig", Label("unit", "server"), func() {
-	provider := func(name string) map[string]any {
+	provider := func(key, id, label string) map[string]any {
 		return map[string]any{
-			"name": name, "issuer": "https://" + name + ".example",
+			key: id, "label": label, "issuer": "https://" + id + ".example",
 			"client_id": "c", "client_secret": "s",
 		}
 	}
@@ -37,7 +37,11 @@ var _ = Describe("authConfig", Label("unit", "server"), func() {
 	providers := func(oidc auth.OIDCManager) []providerInfo {
 		GinkgoHelper()
 		configtest.Setup(map[string]any{"auth": map[string]any{
-			"oidc": []any{provider("up"), provider("down")},
+			"oidc": []any{
+				provider("id", "up", "Up"),
+				provider("name", "down", ""),
+				provider("name", "legacy", ""),
+			},
 		}})
 		rr := httptest.NewRecorder()
 		New(
@@ -51,7 +55,12 @@ var _ = Describe("authConfig", Label("unit", "server"), func() {
 
 	It("lists only the providers whose discovery succeeded", func() {
 		Expect(providers(discovered{"up": true})).
-			To(Equal([]providerInfo{{Name: "up"}}))
+			To(Equal([]providerInfo{{ID: "up", Label: "Up"}}))
+	})
+
+	It("labels a provider without a label by its ID", func() {
+		Expect(providers(discovered{"legacy": true})).
+			To(Equal([]providerInfo{{ID: "legacy", Label: "legacy"}}))
 	})
 
 	It("lists none without an OIDC manager", func() {

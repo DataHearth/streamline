@@ -31,7 +31,7 @@
 	// "/\evil.example" and "/<TAB>/evil.example" read as rooted paths and leave
 	// the site. URLSearchParams has already percent-decoded, so "%2F%5C" arrives
 	// here as "/\" too. Comparing the resolved origin catches all of them without
-	// enumerating any. /auth/* is rejected so a stale next=/auth/oidc/<name>/start
+	// enumerating any. /auth/* is rejected so a stale next=/auth/oidc/<id>/start
 	// can't bounce a local login straight back into the SSO flow.
 	const isSafeNext = (n: string) => {
 		try {
@@ -179,12 +179,12 @@
 			{#each providers as p, i}
 				<Button
 					variant={i === 0 ? "primary" : "secondary"}
-					href={oidcStartURL(p.name, nextParam)}
+					href={oidcStartURL(p.id, nextParam)}
 					target="_self"
 					class="h-11 w-full gap-3"
 				>
-					<BrandLogo name={p.name} size={20} monochrome />
-					{i18n.auth_continue_with_provider({ provider: p.name })}
+					<BrandLogo name={p.id} size={20} monochrome />
+					{i18n.auth_continue_with_provider({ provider: p.label })}
 				</Button>
 			{/each}
 		</div>

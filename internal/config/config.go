@@ -155,7 +155,11 @@ type SeedAdminCfg struct {
 }
 
 type OIDCConfig struct {
-	Name         string `koanf:"name"          validate:"required"`
+	// ID identifies the provider (ProviderID). Name is its former spelling,
+	// still read when ID is absent; Label is the text of its sign-in button.
+	ID           string `koanf:"id"            validate:"required_without=Name"`
+	Name         string `koanf:"name"          validate:"required_without=ID"`
+	Label        string `koanf:"label"`
 	Issuer       string `koanf:"issuer"        validate:"required,url"`
 	ClientID     string `koanf:"client_id"     validate:"required"`
 	ClientSecret string `koanf:"client_secret" validate:"required_without=ClientSecretFile,excluded_with=ClientSecretFile"`
@@ -913,20 +917,35 @@ func (c *Config) checkInvariants() error {
 	// by the other's allow_admin.
 	seenOIDC := map[string]bool{}
 	for _, p := range c.Auth.OIDC {
-		if seenOIDC[p.Name] {
+		if p.ID != "" && p.Name != "" && p.ID != p.Name {
+			errs = append(errs, fmt.Errorf(
+				"auth.oidc %q: name %q differs from id; name is the former "+
+					"spelling of id, keep one of the two",
+				p.ID, p.Name,
+			))
+			continue
+		}
+		if p.ID != "" && !oidcProviderIDPattern.MatchString(p.ID) {
+			errs = append(errs, fmt.Errorf(
+				"auth.oidc %q: id may hold only a-z, 0-9, _ and -",
+				p.ID,
+			))
+			continue
+		}
+		if seenOIDC[p.ProviderID()] {
 			errs = append(
 				errs,
-				fmt.Errorf("auth.oidc: duplicate provider name %q", p.Name),
+				fmt.Errorf("auth.oidc: duplicate provider id %q", p.ProviderID()),
 			)
 			continue
 		}
-		seenOIDC[p.Name] = true
+		seenOIDC[p.ProviderID()] = true
 		for _, sc := range p.Scopes {
 			if !validOIDCScope(sc) {
 				errs = append(errs, fmt.Errorf(
 					"auth.oidc %q: scope %q is not a valid scope token "+
 						"(non-empty, printable ASCII, no space, quote or backslash)",
-					p.Name, sc,
+					p.ProviderID(), sc,
 				))
 			}
 		}

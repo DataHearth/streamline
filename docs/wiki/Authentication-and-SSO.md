@@ -280,12 +280,12 @@ sequenceDiagram
   participant S as Streamline
   participant I as Identity provider
 
-  B->>S: GET /auth/oidc/{name}/start
+  B->>S: GET /auth/oidc/{id}/start
   S-->>B: Set _oidc_* cookies, redirect to IdP
   B->>I: Authorization request (PKCE, state, nonce)
   I-->>B: User authenticates
   I-->>B: Redirect to callback (code, state)
-  B->>S: GET /auth/oidc/{name}/callback
+  B->>S: GET /auth/oidc/{id}/callback
   S->>I: Exchange code for tokens (PKCE verifier)
   I-->>S: ID token + claims
   S->>S: Verify state/nonce, link or create account
@@ -295,10 +295,19 @@ sequenceDiagram
 Redirect URI:
 
 ```
-<scheme>://<host you reached Streamline on>/auth/oidc/<name>/callback
+<scheme>://<host you reached Streamline on>/auth/oidc/<id>/callback
 ```
 
-Register that exact URI at your IdP, using the `name` you configured.
+Register that exact URI at your IdP. `<id>` is the provider's `id`. `label` is the text of its sign-in button, and defaults to the `id`:
+
+```yaml
+auth:
+  oidc:
+    - id: keycloak      # a-z, 0-9, _ and -; the callback URL and linked accounts use it
+      label: Keycloak   # shows "Continue with Keycloak"
+```
+
+`name` is the former spelling of `id` and is still read when `id` is absent, as written and with no character restriction, so a config that names its providers keeps its callback URLs and linked accounts. Renaming `name: keycloak` to `id: keycloak` changes nothing; setting both is allowed only when they are equal. Changing the `id` changes the callback URL to register and leaves the accounts linked under the old one unreachable. Two providers may not share an `id`.
 
 > The redirect URI is derived per-request from the host you connect on, so multi-domain SSO works without extra config — register each domain's callback at the IdP. `STREAMLINE_PUBLIC_URL` does not change it.
 

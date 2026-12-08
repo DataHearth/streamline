@@ -35,9 +35,11 @@ var (
 	ErrOIDCPasswordOnly = errors.New("oidc_password_only")
 )
 
-// OIDCProvider bundles a verifier + OAuth2 config for one named provider.
+// OIDCProvider bundles a verifier + OAuth2 config for one provider. ID is
+// config.OIDCConfig.ProviderID(): the routes, the callback URL and the linked
+// identities carry it.
 type OIDCProvider struct {
-	Name     string
+	ID       string
 	Verifier *oidc.IDTokenVerifier
 	OAuth2   *oauth2.Config
 }
@@ -46,10 +48,10 @@ type OIDCProvider struct {
 // providers at HTTP request time and warming the provider cache at startup.
 type OIDCManager interface {
 	Init(ctx context.Context, redirectBase string)
-	Get(name string) (*OIDCProvider, bool)
+	Get(id string) (*OIDCProvider, bool)
 }
 
-// oidcManager holds initialized OIDC providers keyed by name.
+// oidcManager holds initialized OIDC providers keyed by ID.
 type oidcManager struct {
 	mu        sync.RWMutex
 	providers map[string]*OIDCProvider
@@ -74,7 +76,7 @@ func (m *oidcManager) Init(ctx context.Context, redirectBase string) {
 				ctx,
 				"OIDC provider discovery failed; provider unavailable",
 				"provider",
-				p.Name,
+				p.ProviderID(),
 				"issuer",
 				p.Issuer,
 				"error",
@@ -82,15 +84,15 @@ func (m *oidcManager) Init(ctx context.Context, redirectBase string) {
 			)
 			continue
 		}
-		m.providers[p.Name] = &OIDCProvider{
-			Name:     p.Name,
+		m.providers[p.ProviderID()] = &OIDCProvider{
+			ID:       p.ProviderID(),
 			Verifier: prv.Verifier(&oidc.Config{ClientID: p.ClientID}),
 			OAuth2: &oauth2.Config{
 				ClientID:     p.ClientID,
 				ClientSecret: config.SecretValue(p.ClientSecret, p.ClientSecretFile),
 				Endpoint:     prv.Endpoint(),
 				Scopes:       oidcScopes(p.Scopes),
-				RedirectURL:  redirectBase + "/auth/oidc/" + p.Name + "/callback",
+				RedirectURL:  redirectBase + "/auth/oidc/" + p.ProviderID() + "/callback",
 			},
 		}
 	}
@@ -113,13 +115,14 @@ func oidcScopes(extra []string) []string {
 func (m *oidcManager) Register(p *OIDCProvider) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.providers[p.Name] = p
+	m.providers[p.ID] = p
 }
 
-func (m *oidcManager) Get(name string) (*OIDCProvider, bool) {
+// Get resolves a provider by its ID.
+func (m *oidcManager) Get(id string) (*OIDCProvider, bool) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
-	p, ok := m.providers[name]
+	p, ok := m.providers[id]
 	return p, ok
 }
 
@@ -415,7 +418,7 @@ func (s *auth) LoginOIDC(
 	return u, tok, nil
 }
 
-// findOIDCProvider returns the auth.oidc entry named provider. The zero
+// findOIDCProvider returns the auth.oidc entry whose ID is provider. The zero
 // OIDCConfig comes back when nothing matches, which every caller treats as
 // "no opt-in of any kind" — a provider the operator removed mid-flight must
 // not inherit the permissions of the one that replaced it.
@@ -424,7 +427,7 @@ func findOIDCProvider(
 	provider string,
 ) (config.OIDCConfig, bool) {
 	for _, p := range cfg.Auth.OIDC {
-		if p.Name == provider {
+		if p.ProviderID() == provider {
 			return p, true
 		}
 	}

@@ -21,7 +21,7 @@ import (
 // characters browsers strip from a URL, which would otherwise collapse
 // "/<TAB>/evil.com" the same way.
 //
-// /auth/* is refused so a stale next=/auth/oidc/<name>/start cannot re-launch
+// /auth/* is refused so a stale next=/auth/oidc/<id>/start cannot re-launch
 // the SSO flow immediately after a local login.
 func SafeNextPath(n string) (string, bool) {
 	u, err := url.Parse(n)

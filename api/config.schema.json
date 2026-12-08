@@ -572,9 +572,22 @@
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["name", "issuer", "client_id"],
+            "required": ["issuer", "client_id"],
+            "anyOf": [{ "required": ["id"] }, { "required": ["name"] }],
             "properties": {
-              "name": { "type": "string" },
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z0-9_-]*$",
+                "description": "The provider's identifier: the callback URL /auth/oidc/<id>/callback, the accounts it linked and the settings API carry it. Unique among providers. Empty means name."
+              },
+              "name": {
+                "type": "string",
+                "description": "Former spelling of id, read when id is empty, as written and with no character restriction. When both are set they must be equal."
+              },
+              "label": {
+                "type": "string",
+                "description": "Text of the sign-in button. Defaults to the provider's id."
+              },
               "issuer": { "type": "string", "format": "uri" },
               "client_id": { "type": "string" },
               "client_secret": { "type": "string" },
