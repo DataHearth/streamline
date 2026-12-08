@@ -1468,7 +1468,6 @@
 	"detail_history_kind_library": "bibliothèque",
 	"detail_history_kind_searches": "recherches",
 	"detail_history_repeats": "{count} fois, la première {when}",
-	"detail_history_show_older": "Afficher les événements plus anciens",
 	"movies_in_library_open": "Dans votre bibliothèque — ouvrir les détails",
 	"movies_label": "Films",
 	"movies_last_scan": "dernière analyse {when}",

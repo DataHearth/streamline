@@ -90,7 +90,7 @@
 		searches: i18n.detail_history_kind_searches,
 	};
 
-	const PAGE = 100;
+	const PAGE = 200;
 
 	const q = createInfiniteQuery<
 		ActivityList,
@@ -146,6 +146,23 @@
 			} else out.push({ id: e.id, first: e, oldest: e, events: [e] });
 		}
 		return out;
+	});
+
+	// Older pages load as the list's end comes into view, as on Activity. The
+	// effect also re-runs on every page: folded runs can leave the end on
+	// screen, and an observer reports a change of visibility, not a state.
+	let sentinel = $state<HTMLDivElement | null>(null);
+	$effect(() => {
+		const el = sentinel;
+		void events.length;
+		if (!el) return;
+		const io = new IntersectionObserver((entries) => {
+			if (entries[0]?.isIntersecting && q.hasNextPage && !q.isFetchingNextPage) {
+				q.fetchNextPage();
+			}
+		});
+		io.observe(el);
+		return () => io.disconnect();
 	});
 
 	const open = new SvelteSet<number>();
@@ -332,17 +349,12 @@
 		{/each}
 	</ul>
 	{#if q.hasNextPage}
-		<div class="mt-3 flex justify-center">
-			<button
-				type="button"
-				onclick={() => q.fetchNextPage()}
-				disabled={q.isFetchingNextPage}
-				class="inline-flex h-11 items-center rounded-md border border-border bg-bg-elevated px-4 text-xs text-fg-muted transition hover:text-fg disabled:opacity-60 lg:h-8"
-			>
-				{q.isFetchingNextPage
-					? i18n.common_loading_more()
-					: i18n.detail_history_show_older()}
-			</button>
+		<div bind:this={sentinel} class="h-10">
+			{#if q.isFetchingNextPage}
+				<p class="py-3 text-center text-xs text-fg-subtle">
+					{i18n.common_loading()}
+				</p>
+			{/if}
 		</div>
 	{/if}
 {/if}
