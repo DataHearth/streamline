@@ -56,7 +56,10 @@
 	import { existingFromEpisode } from "@lib/release-facts";
 	import SeriesKebabMenu from "@components/series/SeriesKebabMenu.svelte";
 	import DetailCast from "@components/shared/DetailCast.svelte";
-	import DetailHistory from "@components/shared/DetailHistory.svelte";
+	import DetailHistory, {
+		HISTORY_KINDS,
+		type HistoryKind,
+	} from "@components/shared/DetailHistory.svelte";
 	import { swipeTabs } from "@lib/swipe-tabs";
 	import DetailAbout from "@components/shared/DetailAbout.svelte";
 	import PlayOnMenu from "@components/shared/PlayOnMenu.svelte";
@@ -106,12 +109,15 @@
 	// so per-series UI state is cleared by hand when the path moves, before the
 	// new show's query is read. The first path only records it.
 	let shownPath: string | null = null;
+	let historyKind = $state<HistoryKind>("all");
+
 	syncRouteQuery(
 		/^\/series\/\d+$/,
 		(p, path) => {
 			if (shownPath !== null && path !== shownPath) resetSeriesState();
 			shownPath = path;
 			tab = oneOf(param(p, "tab"), TAB_KEYS, "overview");
+			historyKind = oneOf(param(p, "events"), HISTORY_KINDS, "all");
 			const season = param(p, "season");
 			seasonsClosed = season === "none";
 			const n = season === null ? Number.NaN : Number(season);
@@ -135,6 +141,7 @@
 				p.set("season", String(selectedSeason));
 			}
 			if (focusEpisodeId !== null) p.set("episode", String(focusEpisodeId));
+			if (tab === "history") setParam(p, "events", historyKind, "all");
 			return p;
 		},
 	);
@@ -1100,7 +1107,7 @@
 				</div>
 			{/if}
 		{:else if tab === "history"}
-			<DetailHistory seriesId={show.id} />
+			<DetailHistory seriesId={show.id} bind:kind={historyKind} />
 		{:else if tab === "cast"}
 			<DetailCast cast={show.cast ?? []} />
 			{#if show.crew?.length}

@@ -28,7 +28,10 @@
 	import LibraryActions from "@components/shared/LibraryActions.svelte";
 	import PeopleGrid from "@components/shared/PeopleGrid.svelte";
 	import InfoCard, { type InfoRow } from "@components/shared/InfoCard.svelte";
-	import DetailHistory from "@components/shared/DetailHistory.svelte";
+	import DetailHistory, {
+		HISTORY_KINDS,
+		type HistoryKind,
+	} from "@components/shared/DetailHistory.svelte";
 	import { swipeTabs } from "@lib/swipe-tabs";
 	import {
 		bookPeople,
@@ -53,15 +56,19 @@
 	let tabTrack = $state<HTMLElement | null>(null);
 	// The route component is reused from book to book; a volume link followed
 	// from one book's history opens the next on the tab its URL names.
+	let historyKind = $state<HistoryKind>("all");
+
 	syncRouteQuery(
 		/^\/books\/\d+$/,
 		(p, path) => {
 			id = path.slice("/books/".length);
 			tab = oneOf(param(p, "tab"), TABS, "overview");
+			historyKind = oneOf(param(p, "events"), HISTORY_KINDS, "all");
 		},
 		() => {
 			const p = new URLSearchParams();
 			setParam(p, "tab", tab, "overview");
+			if (tab === "history") setParam(p, "events", historyKind, "all");
 			return p;
 		},
 	);
@@ -360,7 +367,7 @@
 	<div use:swipeTabs={{ keys: TABS, current: tab, onChange: (k) => (tab = k), track: tabTrack }} class="min-h-[60dvh]">
 	{#if tab === "history"}
 		<div class={twMerge("w-full px-4 py-6 md:px-8", canEdit && "pb-24 md:pb-6")}>
-			<DetailHistory bookId={book.id} />
+			<DetailHistory bookId={book.id} bind:kind={historyKind} />
 		</div>
 	{:else}
 	<div class={twMerge("w-full px-4 pt-6 md:px-8 md:pb-8", canEdit ? "pb-24" : "pb-8")}>

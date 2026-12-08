@@ -15,7 +15,10 @@
 	import MonitorToggle from "@components/shared/MonitorToggle.svelte";
 	import DetailAbout from "@components/shared/DetailAbout.svelte";
 	import MovieDetailInfo from "@components/movies/MovieDetailInfo.svelte";
-	import DetailHistory from "@components/shared/DetailHistory.svelte";
+	import DetailHistory, {
+		HISTORY_KINDS,
+		type HistoryKind,
+	} from "@components/shared/DetailHistory.svelte";
 	import { swipeTabs } from "@lib/swipe-tabs";
 	import DetailCast from "@components/shared/DetailCast.svelte";
 	import MovieDetailSimilar from "@components/movies/MovieDetailSimilar.svelte";
@@ -52,12 +55,18 @@
 
 	let tab = $state<Tab>("overview");
 	let tabTrack = $state<HTMLElement | null>(null);
+	let historyKind = $state<HistoryKind>("all");
+
 	syncRouteQuery(
 		/^\/movies\/\d+$/,
-		(p) => (tab = oneOf(param(p, "tab"), TAB_KEYS, "overview")),
+		(p) => {
+			tab = oneOf(param(p, "tab"), TAB_KEYS, "overview");
+			historyKind = oneOf(param(p, "events"), HISTORY_KINDS, "all");
+		},
 		() => {
 			const p = new URLSearchParams();
 			setParam(p, "tab", tab, "overview");
+			if (tab === "history") setParam(p, "events", historyKind, "all");
 			return p;
 		},
 	);
@@ -253,7 +262,7 @@
 				</div>
 			</div>
 		{:else if tab === "history"}
-			<DetailHistory movieId={movie.id} />
+			<DetailHistory movieId={movie.id} bind:kind={historyKind} />
 		{:else if tab === "cast"}
 			<DetailCast cast={movie.cast ?? []} />
 			{#if movie.crew?.length}
