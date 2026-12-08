@@ -2596,35 +2596,38 @@ var _ = Describe("Download record store", Label("integration", "db"), func() {
 			Expect(m.FailureReason).To(Equal("no media"))
 		})
 
-		It("keeps a movie that holds a file available on a terminal failure", func() {
-			client.MediaFile.Create().
-				SetPath("/movies/kept.mkv").SetSize(1).SetQuality("1080p").
-				SetSource(mediafile.SourceAuto).SetMovieID(movieID).SaveX(ctx)
-			Expect(client.Movie.UpdateOneID(movieID).
-				SetStatus(entmovie.StatusImporting).Exec(ctx)).To(Succeed())
-			rec := createRec("mf2", downloadrecord.StatusImporting)
+		It(
+			"keeps a movie that holds a file available on a terminal failure",
+			func() {
+				client.MediaFile.Create().
+					SetPath("/movies/kept.mkv").SetSize(1).SetQuality("1080p").
+					SetSource(mediafile.SourceAuto).SetMovieID(movieID).SaveX(ctx)
+				Expect(client.Movie.UpdateOneID(movieID).
+					SetStatus(entmovie.StatusImporting).Exec(ctx)).To(Succeed())
+				rec := createRec("mf2", downloadrecord.StatusImporting)
 
-			Expect(store.RecordImportFailure(ctx, RecordImportFailureParams{
-				RecordID: rec.ID, MovieID: movieID, Terminal: true,
-				Reason: "movie already has a media file", Attempts: 1,
-			})).To(Succeed())
+				Expect(store.RecordImportFailure(ctx, RecordImportFailureParams{
+					RecordID: rec.ID, MovieID: movieID, Terminal: true,
+					Reason: "movie already has a media file", Attempts: 1,
+				})).To(Succeed())
 
-			m := client.Movie.GetX(ctx, movieID)
-			Expect(m.Status).To(Equal(entmovie.StatusAvailable))
-			Expect(client.DownloadRecord.GetX(ctx, rec.ID).Status).
-				To(Equal(downloadrecord.StatusFailed))
+				m := client.Movie.GetX(ctx, movieID)
+				Expect(m.Status).To(Equal(entmovie.StatusAvailable))
+				Expect(client.DownloadRecord.GetX(ctx, rec.ID).Status).
+					To(Equal(downloadrecord.StatusFailed))
 
-			By("leaving a movie another record is downloading as it is")
-			Expect(client.Movie.UpdateOneID(movieID).
-				SetStatus(entmovie.StatusDownloading).Exec(ctx)).To(Succeed())
-			other := createRec("mf3", downloadrecord.StatusImporting)
-			Expect(store.RecordImportFailure(ctx, RecordImportFailureParams{
-				RecordID: other.ID, MovieID: movieID, Terminal: true,
-				Reason: "movie already has a media file", Attempts: 1,
-			})).To(Succeed())
-			Expect(client.Movie.GetX(ctx, movieID).Status).
-				To(Equal(entmovie.StatusDownloading))
-		})
+				By("leaving a movie another record is downloading as it is")
+				Expect(client.Movie.UpdateOneID(movieID).
+					SetStatus(entmovie.StatusDownloading).Exec(ctx)).To(Succeed())
+				other := createRec("mf3", downloadrecord.StatusImporting)
+				Expect(store.RecordImportFailure(ctx, RecordImportFailureParams{
+					RecordID: other.ID, MovieID: movieID, Terminal: true,
+					Reason: "movie already has a media file", Attempts: 1,
+				})).To(Succeed())
+				Expect(client.Movie.GetX(ctx, movieID).Status).
+					To(Equal(entmovie.StatusDownloading))
+			},
+		)
 
 		It("fails a rejected movie record back to wanted when requeued", func() {
 			rec := createRec("h5", downloadrecord.StatusImporting)

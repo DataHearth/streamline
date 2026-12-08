@@ -190,7 +190,9 @@ var _ = Describe(
 						RecordID: 1, MovieID: 1, Terminal: true, Reason: "x",
 					})
 					Expect(err).To(MatchError(driverErr))
-					Expect(err).To(MatchError(ContainSubstring("check movie media files")))
+					Expect(
+						err,
+					).To(MatchError(ContainSubstring("check movie media files")))
 				})
 			})
 		})

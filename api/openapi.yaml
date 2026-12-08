@@ -6210,7 +6210,8 @@ paths:
         longer at the record's save path, and when a check it failed needs
         ffprobe (`corrupt`, `resolution`, `duration`, `codec`, `tier`,
         `bitrate`) while ffprobe is off or missing, since each would pass
-        unchecked. Every boot of a new build re-verifies the holds an earlier
+        unchecked, and when ffprobe cannot read a file a `tier` or `bitrate`
+        reason names, since both checks pass such a file. Every boot of a new build re-verifies the holds an earlier
         build made in the same way, leaving `location` and `always_ask` holds.
       tags: [activity]
       requestBody:

@@ -100,6 +100,11 @@ type Worker struct {
 	// the import_scan tick, which is a minute away by default.
 	requeue map[uint32]struct{}
 
+	// reverified holds the reasons of each record Reverify sent back to the
+	// importer, until a consumer picks the record up: a re-run that holds it
+	// again for the same reasons files no new event.
+	reverified map[uint32][]schema.HoldReason
+
 	// entityLocks holds one *sync.Mutex per import target. Queue dedup is by
 	// download-record ID, but two records can target one movie or show, and a
 	// destination path is derived from the target alone — concurrent consumers
@@ -123,6 +128,8 @@ func NewWorker(d Deps) *Worker {
 		stop:     make(chan struct{}),
 		inFlight: make(map[uint32]struct{}),
 		requeue:  make(map[uint32]struct{}),
+
+		reverified: make(map[uint32][]schema.HoldReason),
 	}
 }
 
@@ -216,7 +223,20 @@ func (w *Worker) Reverify(ctx context.Context, rec *ent.DownloadRecord) error {
 	if _, err := os.Stat(rec.SavePath); err != nil {
 		return ErrPayloadGone
 	}
-	moved, err := w.db.ReverifyHeldDownloadRecord(ctx, rec.ID)
+	if err := w.probeAudioHolds(ctx, rec.HoldReasons); err != nil {
+		return err
+	}
+	w.mu.Lock()
+	w.reverified[rec.ID] = rec.HoldReasons
+	w.mu.Unlock()
+	// The record goes back through importing, but no download completed.
+	moved, err := w.db.ReverifyHeldDownloadRecord(
+		events.SuppressDownloadStatus(ctx), rec.ID)
+	if err != nil || !moved {
+		w.mu.Lock()
+		delete(w.reverified, rec.ID)
+		w.mu.Unlock()
+	}
 	if err != nil {
 		return err
 	}
@@ -225,6 +245,51 @@ func (w *Worker) Reverify(ctx context.Context, rec *ent.DownloadRecord) error {
 	}
 	w.Enqueue(rec.ID)
 	return nil
+}
+
+// probeAudioHolds probes each file a tier or bitrate hold names. Both checks
+// pass a file the probe fails on, so a re-run would import what the hold was
+// about unchecked: such a hold stays until the file reads again.
+func (w *Worker) probeAudioHolds(
+	ctx context.Context,
+	reasons []schema.HoldReason,
+) error {
+	for _, r := range reasons {
+		if (r.Check != "tier" && r.Check != "bitrate") || r.File == "" {
+			continue
+		}
+		if _, err := w.probe.ProbeAudio(ctx, r.File); err != nil {
+			return fmt.Errorf(
+				"%w: %s: %w",
+				ErrProbeFailed,
+				filepath.Base(r.File),
+				err,
+			)
+		}
+	}
+	return nil
+}
+
+// reverifiedKey carries, on an import Reverify started, the reasons the
+// record was held for before.
+type reverifiedKey struct{}
+
+// sameHold reports whether a and b hold for the same reasons, in any order.
+func sameHold(a, b []schema.HoldReason) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	seen := make(map[schema.HoldReason]int, len(a))
+	for _, r := range a {
+		seen[r]++
+	}
+	for _, r := range b {
+		if seen[r] == 0 {
+			return false
+		}
+		seen[r]--
+	}
+	return true
 }
 
 // ReverifyAfterUpgrade re-verifies every record another build held, so a
@@ -250,6 +315,7 @@ func (w *Worker) ReverifyAfterUpgrade(ctx context.Context, build string) error {
 		case err == nil:
 			n++
 		case errors.Is(err, ErrProbeUnavailable),
+			errors.Is(err, ErrProbeFailed),
 			errors.Is(err, ErrPayloadGone),
 			errors.Is(err, ErrNotHeld):
 			slog.InfoContext(ctx, "held import left held after upgrade",
@@ -301,9 +367,15 @@ func (w *Worker) consume(ctx context.Context) {
 				continue
 			}
 			w.inFlight[id] = struct{}{}
+			prev, reverified := w.reverified[id]
+			delete(w.reverified, id)
 			w.mu.Unlock()
 
-			err := w.runImport(ctx, id)
+			runCtx := ctx
+			if reverified {
+				runCtx = context.WithValue(ctx, reverifiedKey{}, prev)
+			}
+			err := w.runImport(runCtx, id)
 			w.handleOutcome(ctx, id, err)
 
 			w.mu.Lock()
@@ -513,6 +585,12 @@ func (w *Worker) hold(
 	rec *ent.DownloadRecord,
 	reasons []schema.HoldReason,
 ) error {
+	// A re-verified record held again for the same reasons is the hold the
+	// feed already shows.
+	if prev, ok := ctx.Value(reverifiedKey{}).([]schema.HoldReason); ok &&
+		sameHold(prev, reasons) {
+		ctx = events.SuppressDownloadStatus(ctx)
+	}
 	if err := w.db.HoldDownloadRecord(ctx, rec.ID, reasons); err != nil {
 		return otelx.RecordSpanError(span, fmt.Errorf("hold record: %w", err))
 	}

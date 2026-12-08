@@ -313,6 +313,7 @@ func (s *Server) ResolveHeldDownload(
 	if request.Body.Action == ResolveHeldRequestActionReverify {
 		err := s.reverifier.Reverify(ctx, rec)
 		if errors.Is(err, importer.ErrProbeUnavailable) ||
+			errors.Is(err, importer.ErrProbeFailed) ||
 			errors.Is(err, importer.ErrPayloadGone) ||
 			errors.Is(err, importer.ErrNotHeld) {
 			return ResolveHeldDownload409JSONResponse{

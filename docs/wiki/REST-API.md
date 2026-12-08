@@ -873,7 +873,8 @@ failed-record cleanup leaves rejected entries alone. Admin only. `204` on
 success, `400` for an action other than the four above or a `reverify` carrying
 assignments, `409` when the record exists but is not held, `409` on `import` or
 `reverify` for a location hold, and `409` on `reverify` when its files are gone
-or when a check it failed needs ffprobe and ffprobe is off or missing. Every
+or when a check it failed needs ffprobe and ffprobe is off or missing, or
+cannot read the file a `tier` or `bitrate` reason names. Every
 boot of a new version also re-verifies the holds an earlier version made, the
 same way, skipping location and `always_ask` holds. A held record also answers `409` to the queue verbs
 (pause, resume, `DELETE /activity/queue/{id}`) — its download is finished, so

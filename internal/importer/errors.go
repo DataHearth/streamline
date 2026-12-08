@@ -49,7 +49,14 @@ var (
 	)
 	// ErrPayloadGone refuses to re-verify a hold whose files are no longer
 	// at its save path: the re-run would fail the record, not hold it.
-	ErrPayloadGone = errors.New("the download's files are no longer at its save path")
+	ErrPayloadGone = errors.New(
+		"the download's files are no longer at its save path",
+	)
+	// ErrProbeFailed refuses to re-verify a tier or bitrate hold whose file
+	// ffprobe cannot read: both checks pass such a file unmeasured.
+	ErrProbeFailed = errors.New(
+		"ffprobe cannot read a file this download was held for",
+	)
 	// ErrNotHeld is returned when a record is no longer held by the time it
 	// is re-verified.
 	ErrNotHeld = errors.New("download record is not held")

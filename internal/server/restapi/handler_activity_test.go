@@ -446,6 +446,8 @@ var _ = Describe("Handler: resolve held downloads",
 				Expect(string(body)).To(ContainSubstring(refusal.Error()))
 			},
 			Entry("without ffprobe", importer.ErrProbeUnavailable),
+			Entry("with a file ffprobe cannot read",
+				fmt.Errorf("%w: a.flac: invalid data", importer.ErrProbeFailed)),
 			Entry("with its files gone", importer.ErrPayloadGone),
 			Entry("resolved in the meantime", importer.ErrNotHeld),
 		)
