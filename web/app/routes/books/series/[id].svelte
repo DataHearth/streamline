@@ -21,7 +21,10 @@
 	import LibraryActions from "@components/shared/LibraryActions.svelte";
 	import PeopleGrid from "@components/shared/PeopleGrid.svelte";
 	import InfoCard, { type InfoRow } from "@components/shared/InfoCard.svelte";
-	import DetailHistory from "@components/shared/DetailHistory.svelte";
+	import DetailHistory, {
+		HISTORY_KINDS,
+		type HistoryKind,
+	} from "@components/shared/DetailHistory.svelte";
 	import { swipeTabs } from "@lib/swipe-tabs";
 	import {
 		bookPeople,
@@ -43,15 +46,19 @@
 	// once for the whole series, and the volumes sit in a grid.
 	let id = $state("");
 	let tab = $state<string>("overview");
+	let historyKind = $state<HistoryKind>("all");
+
 	syncRouteQuery(
 		/^\/books\/series\/\d+$/,
 		(p, path) => {
 			id = path.slice("/books/series/".length);
 			tab = oneOf(param(p, "tab"), ["overview", "volumes", "history"], "overview");
+			historyKind = oneOf(param(p, "events"), HISTORY_KINDS, "all");
 		},
 		() => {
 			const p = new URLSearchParams();
 			setParam(p, "tab", tab, "overview");
+			if (tab === "history") setParam(p, "events", historyKind, "all");
 			return p;
 		},
 	);
@@ -338,7 +345,7 @@
 			</ol>
 		{:else if tab === "history"}
 			<div class="px-4 py-6 md:px-8">
-				<DetailHistory bookSeriesId={s.id} />
+				<DetailHistory bookSeriesId={s.id} bind:kind={historyKind} />
 			</div>
 		{:else}
 			<div class="grid gap-6 px-4 py-6 md:grid-cols-[1fr_260px] md:gap-7 md:px-8 lg:grid-cols-[1fr_320px] lg:gap-10">

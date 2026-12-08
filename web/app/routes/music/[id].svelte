@@ -29,7 +29,10 @@
 	import ReleaseTagsModal from "@components/music/ReleaseTagsModal.svelte";
 	import UploadSheet from "@components/shared/UploadSheet.svelte";
 	import type { UploadEntry } from "@lib/upload";
-	import DetailHistory from "@components/shared/DetailHistory.svelte";
+	import DetailHistory, {
+		HISTORY_KINDS,
+		type HistoryKind,
+	} from "@components/shared/DetailHistory.svelte";
 	import { swipeTabs } from "@lib/swipe-tabs";
 	import { countMissing } from "@lib/nouns";
 	import {
@@ -79,6 +82,8 @@
 	// does. The release is written only with the discography open, or reading
 	// it back would land on the discography.
 	const TAB_KEYS = ["overview", "discography", "credits", "history"];
+	let historyKind = $state<HistoryKind>("all");
+
 	syncRouteQuery(
 		/^\/music\/\d+$/,
 		(p, path) => {
@@ -90,12 +95,14 @@
 			selectedId = rel;
 			openId = rel;
 			tab = oneOf(param(p, "tab"), TAB_KEYS, rel ? "discography" : "overview");
+			historyKind = oneOf(param(p, "events"), HISTORY_KINDS, "all");
 		},
 		() => {
 			const p = new URLSearchParams();
 			const rel = tab === "discography" ? selectedId : null;
 			setParam(p, "tab", tab, rel ? "discography" : "overview");
 			if (rel) p.set("release", String(rel));
+			if (tab === "history") setParam(p, "events", historyKind, "all");
 			return p;
 		},
 	);
@@ -590,7 +597,7 @@
 			</div>
 		{:else if tab === "history"}
 			<div class="px-4 py-6 md:px-8">
-				<DetailHistory artistId={artist.id} />
+				<DetailHistory artistId={artist.id} bind:kind={historyKind} />
 			</div>
 		{:else}
 			<!-- The movie and series overview: about and people on the left, the
