@@ -9,15 +9,16 @@ import (
 	"strings"
 	"time"
 
+	entsql "entgo.io/ent/dialect/sql"
+
 	"github.com/datahearth/streamline/ent"
-	"github.com/datahearth/streamline/ent/artist"
+	"github.com/datahearth/streamline/ent/album"
 	"github.com/datahearth/streamline/ent/book"
-	"github.com/datahearth/streamline/ent/bookseries"
 	"github.com/datahearth/streamline/ent/episode"
 	"github.com/datahearth/streamline/ent/mediaevent"
 	"github.com/datahearth/streamline/ent/movie"
+	"github.com/datahearth/streamline/ent/predicate"
 	"github.com/datahearth/streamline/ent/season"
-	"github.com/datahearth/streamline/ent/tvshow"
 )
 
 type ActivityFilter struct {
@@ -73,31 +74,45 @@ func (db *DB) RecentActivity(
 	if f.MovieID != nil {
 		q = q.Where(mediaevent.HasMovieWith(movie.ID(*f.MovieID)))
 	}
-	// A series' history is split across the show itself (season-scoped
-	// searches) and its episodes, so both sides are matched.
+	// A series, an artist and a book series own rows of their own and rows of
+	// their children (episodes, albums, volumes), so both sides are matched.
+	// Each side compares the owner column itself, so SQLite can read it
+	// through its owner index. Written as Has*With, each side is a correlated
+	// EXISTS, and SQLite walks the create_time index from the newest row,
+	// testing each one until LIMIT matches: the whole table for a title with
+	// few events.
 	if f.SeriesID != nil {
+		id := *f.SeriesID
+		ep, se := entsql.Table(episode.Table), entsql.Table(season.Table)
+		episodes := entsql.Select(ep.C(episode.FieldID)).From(ep).
+			Join(se).On(ep.C(episode.SeasonColumn), se.C(season.FieldID)).
+			Where(entsql.EQ(se.C(season.TvShowColumn), id))
 		q = q.Where(mediaevent.Or(
-			mediaevent.HasTvShowWith(tvshow.ID(*f.SeriesID)),
-			mediaevent.HasEpisodeWith(
-				episode.HasSeasonWith(season.HasTvShowWith(tvshow.ID(*f.SeriesID))),
-			),
+			ownedBy(mediaevent.TvShowColumn, id),
+			ownedByAny(mediaevent.EpisodeColumn, episodes),
 		))
 	}
 	if f.ArtistID != nil {
+		id := *f.ArtistID
+		al := entsql.Table(album.Table)
+		albums := entsql.Select(al.C(album.FieldID)).From(al)
+		AlbumOfArtist(id)(albums)
 		q = q.Where(mediaevent.Or(
-			mediaevent.HasArtistWith(artist.ID(*f.ArtistID)),
-			mediaevent.HasAlbumWith(AlbumOfArtist(*f.ArtistID)),
+			ownedBy(mediaevent.ArtistColumn, id),
+			ownedByAny(mediaevent.AlbumColumn, albums),
 		))
 	}
 	if f.BookID != nil {
 		q = q.Where(mediaevent.HasBookWith(book.ID(*f.BookID)))
 	}
 	if f.BookSeriesID != nil {
+		id := *f.BookSeriesID
+		bk := entsql.Table(book.Table)
+		volumes := entsql.Select(bk.C(book.FieldID)).From(bk).
+			Where(entsql.EQ(bk.C(book.SeriesColumn), id))
 		q = q.Where(mediaevent.Or(
-			mediaevent.HasBookSeriesWith(bookseries.ID(*f.BookSeriesID)),
-			mediaevent.HasBookWith(
-				book.HasSeriesWith(bookseries.ID(*f.BookSeriesID)),
-			),
+			ownedBy(mediaevent.BookSeriesColumn, id),
+			ownedByAny(mediaevent.BookColumn, volumes),
 		))
 	}
 	if f.Since != nil {
@@ -136,6 +151,18 @@ func (db *DB) RecentActivity(
 		res.Events = rows
 	}
 	return res, nil
+}
+
+// ownedBy matches the events whose owner column names the row id.
+func ownedBy(column string, id uint32) predicate.MediaEvent {
+	return predicate.MediaEvent(entsql.FieldEQ(column, id))
+}
+
+// ownedByAny matches the events whose owner column names a row rows selects.
+func ownedByAny(column string, rows *entsql.Selector) predicate.MediaEvent {
+	return func(s *entsql.Selector) {
+		s.Where(entsql.In(s.C(column), rows))
+	}
 }
 
 func encodeActivityCursor(t time.Time, id uint32) string {

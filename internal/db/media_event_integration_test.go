@@ -85,6 +85,40 @@ var _ = Describe("Store.RecentActivity", Label("integration", "db"), func() {
 		Expect(res.Events[0].Edges.Movie.ID).To(Equal(mid1))
 	})
 
+	It("matches a series' own rows and its episodes', and no other series'", func() {
+		newShow := func(title string, tvdbID uint32) (*ent.TVShow, *ent.Episode) {
+			GinkgoHelper()
+			show := client.TVShow.Create().
+				SetTitle(title).
+				SetOriginalTitle(title).SetYear(2024).SetTvdbID(tvdbID).
+				SaveX(ctx)
+			season := client.Season.Create().SetNumber(1).SetTvShow(show).SaveX(ctx)
+			ep := client.Episode.Create().SetNumber(1).SetSeason(season).SaveX(ctx)
+			return show, ep
+		}
+		show, ep := newShow("Severance", 371980)
+		other, otherEp := newShow("Andor", 393189)
+		client.MediaEvent.Create().SetType("searched").SetTvShow(show).SaveX(ctx)
+		client.MediaEvent.Create().SetType("imported").SetEpisode(ep).SaveX(ctx)
+		client.MediaEvent.Create().SetType("searched").SetTvShow(other).SaveX(ctx)
+		client.MediaEvent.Create().SetType("imported").SetEpisode(otherEp).SaveX(ctx)
+
+		res, err := store.RecentActivity(ctx, ActivityFilter{SeriesID: &show.ID})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(res.Events).To(HaveLen(2))
+		for _, e := range res.Events {
+			if e.Edges.Episode != nil {
+				Expect(e.Edges.Episode.ID).To(Equal(ep.ID))
+				Expect(
+					e.Edges.Episode.Edges.Season.Edges.TvShow.ID,
+				).To(Equal(show.ID),
+					"an episode row names its show")
+			} else {
+				Expect(e.Edges.TvShow.ID).To(Equal(show.ID))
+			}
+		}
+	})
+
 	It("matches the events of an album the artist is co-credited on", func() {
 		owner := client.Artist.Create().SetMbid("a1").SetName("311").SaveX(ctx)
 		guest := client.Artist.Create().
