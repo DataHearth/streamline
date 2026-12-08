@@ -58,9 +58,10 @@ func (MediaEvent) Fields() []ent.Field {
 			StorageKey("album_events"),
 		// The show of a series-scoped or episode event, and the book series of
 		// a series-scoped or volume event: the title whose History tab lists
-		// the row. Copied from the owner when the row is created (an episode's
-		// season and a book's series never change), so that tab reads one
-		// index range in create_time order. Set by db's MediaEvent hook.
+		// the row, so that tab reads one index range in create_time order.
+		// db's MediaEvent hook copies it from the owner when the row is
+		// created; an episode's season never changes, and a standalone book
+		// that joins a series has its rows moved to it by db.addVolumes.
 		field.Uint32("series_root").Optional().Nillable(),
 		field.Uint32("book_series_root").Optional().Nillable(),
 	}

@@ -9,10 +9,9 @@ DROP TABLE `media_events`;
 -- rename temporary table "new_media_events" to "media_events"
 ALTER TABLE `new_media_events` RENAME TO `media_events`;
 -- Fill the History roots of the existing rows: the show of a series or
--- episode event, the book series of a book series or volume event. An
--- episode's season and a book's series are set when the row is created and
--- never change, so this is what the MediaEvent create hook in internal/db
--- writes. It runs before the indexes are built so each is built once.
+-- episode event, the book series of a book series or volume event, as the
+-- MediaEvent create hook in internal/db writes them. It runs before the
+-- indexes are built so each is built once.
 UPDATE `media_events` SET `series_root` = `tv_show_events`
   WHERE `tv_show_events` IS NOT NULL;
 UPDATE `media_events` SET `series_root` = (

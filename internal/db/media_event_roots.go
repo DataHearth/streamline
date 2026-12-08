@@ -12,9 +12,9 @@ import (
 
 // mediaEventRoots fills a new event's History roots from its owner: the show
 // of a series or episode event, the book series of a book series event or of
-// a volume's. An episode's season and a book's series never change after the
-// row is created, and an event is never moved to another owner, so creates
-// are the only writes that set them.
+// a volume's. An event never changes owner and an episode never changes
+// season, so a create sets them for good; the one later move, a standalone
+// book joining a series, is written by addVolumes.
 func mediaEventRoots() ent.Hook {
 	return hook.On(func(next ent.Mutator) ent.Mutator {
 		return hook.MediaEventFunc(
