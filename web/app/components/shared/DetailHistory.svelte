@@ -109,6 +109,8 @@
 		},
 		initialPageParam: null,
 		getNextPageParam: (last) => last.next_cursor ?? undefined,
+		// A refetch replays every loaded page, one request each.
+		refetchOnWindowFocus: false,
 	}));
 
 	function release(event: ActivityEvent): string {
@@ -136,17 +138,44 @@
 		a.type === b.type && scope(a) === scope(b) && detail(a) === detail(b);
 
 	let events = $derived(q.data?.pages.flatMap((p) => p.events) ?? []);
-	let runs = $derived.by(() => {
-		const out: Run[] = [];
-		for (const e of events) {
-			const last = out.at(-1);
-			if (last && sameRow(last.first, e)) {
-				last.events.push(e);
-				last.oldest = e;
-			} else out.push({ id: e.id, first: e, oldest: e, events: [e] });
+	// `idle` counts the trailing pages that only lengthened the last run, which
+	// leave the end of the list where it was.
+	let folded = $derived.by(() => {
+		const runs: Run[] = [];
+		let idle = 0;
+		for (const page of q.data?.pages ?? []) {
+			const before = runs.length;
+			for (const e of page.events) {
+				const last = runs.at(-1);
+				if (last && sameRow(last.first, e)) {
+					last.events.push(e);
+					last.oldest = e;
+				} else runs.push({ id: e.id, first: e, oldest: e, events: [e] });
+			}
+			idle = runs.length > before ? 0 : idle + 1;
 		}
-		return out;
+		return { runs, idle };
 	});
+	let runs = $derived(folded.runs);
+	// Past two such pages the next one waits for a click, or a run of searches
+	// as long as the title's life would load it whole on open.
+	let stalled = $derived(folded.idle >= 2);
+
+	// A click reads on until an event other than the run's shows up, ten pages
+	// at most, rather than one page of the same run per click.
+	let loadingOlder = $state(false);
+	async function loadOlder() {
+		loadingOlder = true;
+		const start = runs.length;
+		try {
+			for (let i = 0; i < 10 && q.hasNextPage && runs.length === start; i++) {
+				await q.fetchNextPage();
+				if (q.isFetchNextPageError) break;
+			}
+		} finally {
+			loadingOlder = false;
+		}
+	}
 
 	// Older pages load as the list's end comes into view, as on Activity. The
 	// effect also re-runs on every page: folded runs can leave the end on
@@ -165,10 +194,13 @@
 		return () => io.disconnect();
 	});
 
+	// An opened run is remembered by the events it held, so it stays open when
+	// a newer event joins it and changes its key.
 	const open = new SvelteSet<number>();
-	function toggle(id: number) {
-		if (open.has(id)) open.delete(id);
-		else open.add(id);
+	const isOpen = (run: Run) => run.events.some((e) => open.has(e.id));
+	function toggle(run: Run) {
+		if (isOpen(run)) for (const e of run.events) open.delete(e.id);
+		else open.add(run.first.id);
 	}
 
 	const markOf = (event: ActivityEvent) =>
@@ -227,28 +259,30 @@
 	</li>
 {/snippet}
 
-{#if events.length > 0 || kind !== "all"}
-	<!-- The Activity toolbar's chip strip, one chip at a time: each is a slice
-	     of the same feed, and "all" is the way back. -->
-	<fieldset
-		class="mb-3 inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-md border border-border bg-bg-elevated p-[3px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+{#if q.isLoading || events.length > 0 || kind !== "all"}
+	<!-- The Activity toolbar's chip strip, one choice at a time: each chip is a
+	     slice of the same feed, and "all" is the way back. -->
+	<div
+		role="radiogroup"
 		aria-label={i18n.detail_history_kind_filter()}
+		class="mb-3 inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-md border border-border bg-bg-elevated p-[3px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
 	>
 		{#each HISTORY_KINDS as k (k)}
-			{@const on = kind === k}
-			<button
-				type="button"
-				onclick={() => (kind = k)}
-				aria-pressed={on}
-				class={twMerge(
-					"inline-flex h-11 shrink-0 items-center whitespace-nowrap rounded-sm px-2.5 font-mono text-[11px] lowercase transition lg:h-7",
-					on ? "bg-accent-soft text-accent-text" : "text-fg-subtle hover:text-fg",
-				)}
+			<label
+				class="inline-flex h-11 shrink-0 cursor-pointer items-center whitespace-nowrap rounded-sm px-2.5 font-mono text-[11px] lowercase text-fg-subtle transition hover:text-fg has-[:checked]:bg-accent-soft has-[:checked]:text-accent-text has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent lg:h-7"
 			>
+				<input
+					type="radio"
+					name="detail-history-kind"
+					value={k}
+					checked={kind === k}
+					onchange={() => (kind = k)}
+					class="sr-only"
+				/>
 				{KIND_LABEL[k]()}
-			</button>
+			</label>
 		{/each}
-	</fieldset>
+	</div>
 {/if}
 
 {#if q.isLoading}
@@ -259,7 +293,7 @@
 			></li>
 		{/each}
 	</ul>
-{:else if q.isError}
+{:else if q.isError && !q.data}
 	<div
 		role="alert"
 		class="rounded-lg border border-dashed border-status-failed/40 bg-status-failed/5 py-10 text-center text-sm text-status-failed"
@@ -292,11 +326,12 @@
 				{@const mark = markOf(first)}
 				{@const sc = scope(first)}
 				{@const rel = detail(first)}
-				{@const expanded = open.has(run.id)}
+				{@const expanded = isOpen(run)}
+				{@const partial = q.hasNextPage && run === runs.at(-1)}
 				<li class="border-b border-border last:border-b-0">
 					<button
 						type="button"
-						onclick={() => toggle(run.id)}
+						onclick={() => toggle(run)}
 						aria-expanded={expanded}
 						class="grid w-full cursor-pointer grid-cols-[28px_1fr_auto_auto] items-center gap-4 px-4 py-3 text-left transition hover:bg-bg-card/50"
 					>
@@ -320,10 +355,12 @@
 								</div>
 							{/if}
 							<div class="mt-0.5 font-mono text-[11.5px] text-fg-muted">
-								{i18n.detail_history_repeats({
-									count: run.events.length,
-									when: formatRelative(oldest.created_at),
-								})}
+								{partial
+									? i18n.detail_history_repeats_partial({ count: run.events.length })
+									: i18n.detail_history_repeats({
+											count: run.events.length,
+											when: formatRelative(oldest.created_at),
+										})}
 							</div>
 						</div>
 						{@render when(first.created_at)}
@@ -348,7 +385,29 @@
 			{/if}
 		{/each}
 	</ul>
-	{#if q.hasNextPage}
+	{#if q.isFetchNextPageError}
+		<div role="alert" class="mt-3 flex items-center justify-center gap-3 text-xs text-status-failed">
+			{errorText(q.error, i18n.detail_history_failed())}
+			<button
+				type="button"
+				onclick={() => q.fetchNextPage()}
+				class="inline-flex h-11 items-center rounded-md border border-border bg-bg-elevated px-3 text-fg-muted transition hover:text-fg lg:h-8"
+			>
+				{i18n.common_retry()}
+			</button>
+		</div>
+	{:else if q.hasNextPage && (stalled || loadingOlder)}
+		<div class="mt-3 flex justify-center">
+			<button
+				type="button"
+				onclick={loadOlder}
+				disabled={loadingOlder}
+				class="inline-flex h-11 items-center rounded-md border border-border bg-bg-elevated px-4 text-xs text-fg-muted transition hover:text-fg disabled:opacity-60 lg:h-8"
+			>
+				{loadingOlder ? i18n.common_loading_more() : i18n.detail_history_show_older()}
+			</button>
+		</div>
+	{:else if q.hasNextPage}
 		<div bind:this={sentinel} class="h-10">
 			{#if q.isFetchingNextPage}
 				<p class="py-3 text-center text-xs text-fg-subtle">
