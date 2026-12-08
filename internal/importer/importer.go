@@ -348,6 +348,15 @@ func (w *Worker) probeSource(
 	return info, nil
 }
 
+// releaseGroup returns the file's own group, else the release title's: a
+// pack's files are often named by their episode title alone.
+func releaseGroup(parsed library.ParseResult, releaseTitle string) string {
+	if parsed.Group != "" {
+		return parsed.Group
+	}
+	return library.Parse(releaseTitle).Group
+}
+
 // verdict verifies one probed source file against what the release claimed and
 // what the profile allows, returning the reasons to hold it. always_ask adds
 // its own reason only when nothing else objected — it needs no probe, so it
@@ -505,7 +514,7 @@ func (w *Worker) importMovieRecord(
 			Size:         imported.Size,
 			Quality:      imported.Parsed.Resolution,
 			Format:       imported.Parsed.Extension,
-			ReleaseGroup: imported.Parsed.Group,
+			ReleaseGroup: releaseGroup(imported.Parsed, rec.Title),
 			Parsed:       &imported.Parsed,
 			Probe:        probeInfo,
 		},
@@ -827,7 +836,7 @@ func (w *Worker) importEpisodeRecord(
 					Size:         imported.Size,
 					Quality:      imported.Parsed.Resolution,
 					Format:       imported.Parsed.Extension,
-					ReleaseGroup: imported.Parsed.Group,
+					ReleaseGroup: releaseGroup(imported.Parsed, rec.Title),
 					Parsed:       &imported.Parsed,
 					Probe:        pf.info,
 				},
@@ -970,7 +979,7 @@ func (w *Worker) importSingleEpisode(
 				Size:         imported.Size,
 				Quality:      imported.Parsed.Resolution,
 				Format:       imported.Parsed.Extension,
-				ReleaseGroup: imported.Parsed.Group,
+				ReleaseGroup: releaseGroup(imported.Parsed, rec.Title),
 				Parsed:       &imported.Parsed,
 				Probe:        probeInfo,
 			},
