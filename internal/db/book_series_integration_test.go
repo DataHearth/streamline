@@ -147,6 +147,31 @@ var _ = Describe("Book series persistence", Label("integration", "db"), func() {
 			Expect(client.Book.Query().CountX(ctx)).To(Equal(2))
 		})
 
+		It("lists an adopted volume's earlier rows in the series' history", func() {
+			standalone, err := store.CreateBook(ctx, volumeSeed(1, 1, now))
+			Expect(err).NotTo(HaveOccurred())
+			before := client.MediaEvent.Create().
+				SetType("imported").SetBookID(standalone.ID).SaveX(ctx)
+			Expect(before.BookSeriesRoot).To(BeNil())
+
+			s, counts, err := store.CreateSeries(ctx, params(volumeSeed(1, 1, now)))
+			Expect(err).NotTo(HaveOccurred())
+			Expect(counts.Adopted).To(Equal(1))
+			after := client.MediaEvent.Create().
+				SetType("grabbed").SetBookID(standalone.ID).SaveX(ctx)
+
+			res, err := store.RecentActivity(
+				ctx,
+				ActivityFilter{BookSeriesID: &s.ID},
+			)
+			Expect(err).NotTo(HaveOccurred())
+			got := make([]uint32, 0, len(res.Events))
+			for _, e := range res.Events {
+				got = append(got, e.ID)
+			}
+			Expect(got).To(ConsistOf(before.ID, after.ID))
+		})
+
 		It("skips a volume that belongs to another series", func() {
 			create(volumeSeed(1, 1, now))
 			other := params(volumeSeed(1, 1, now), volumeSeed(9, 2, now))

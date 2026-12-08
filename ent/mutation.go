@@ -30478,31 +30478,35 @@ func (m *InviteMutation) ResetEdge(name string) error {
 // MediaEventMutation represents an operation that mutates the MediaEvent nodes in the graph.
 type MediaEventMutation struct {
 	config
-	op                 Op
-	typ                string
-	id                 *uint32
-	create_time        *time.Time
-	update_time        *time.Time
-	_type              *mediaevent.Type
-	payload            *map[string]interface{}
-	clearedFields      map[string]struct{}
-	movie              *uint32
-	clearedmovie       bool
-	episode            *uint32
-	clearedepisode     bool
-	tv_show            *uint32
-	clearedtv_show     bool
-	artist             *uint32
-	clearedartist      bool
-	album              *uint32
-	clearedalbum       bool
-	book               *uint32
-	clearedbook        bool
-	book_series        *uint32
-	clearedbook_series bool
-	done               bool
-	oldValue           func(context.Context) (*MediaEvent, error)
-	predicates         []predicate.MediaEvent
+	op                  Op
+	typ                 string
+	id                  *uint32
+	create_time         *time.Time
+	update_time         *time.Time
+	_type               *mediaevent.Type
+	payload             *map[string]interface{}
+	series_root         *uint32
+	addseries_root      *int32
+	book_series_root    *uint32
+	addbook_series_root *int32
+	clearedFields       map[string]struct{}
+	movie               *uint32
+	clearedmovie        bool
+	episode             *uint32
+	clearedepisode      bool
+	tv_show             *uint32
+	clearedtv_show      bool
+	artist              *uint32
+	clearedartist       bool
+	album               *uint32
+	clearedalbum        bool
+	book                *uint32
+	clearedbook         bool
+	book_series         *uint32
+	clearedbook_series  bool
+	done                bool
+	oldValue            func(context.Context) (*MediaEvent, error)
+	predicates          []predicate.MediaEvent
 }
 
 var _ ent.Mutation = (*MediaEventMutation)(nil)
@@ -30766,6 +30770,244 @@ func (m *MediaEventMutation) ResetPayload() {
 	delete(m.clearedFields, mediaevent.FieldPayload)
 }
 
+// SetArtistID sets the "artist_id" field.
+func (m *MediaEventMutation) SetArtistID(u uint32) {
+	m.artist = &u
+}
+
+// ArtistID returns the value of the "artist_id" field in the mutation.
+func (m *MediaEventMutation) ArtistID() (r uint32, exists bool) {
+	v := m.artist
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldArtistID returns the old "artist_id" field's value of the MediaEvent entity.
+// If the MediaEvent object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *MediaEventMutation) OldArtistID(ctx context.Context) (v *uint32, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldArtistID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldArtistID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldArtistID: %w", err)
+	}
+	return oldValue.ArtistID, nil
+}
+
+// ClearArtistID clears the value of the "artist_id" field.
+func (m *MediaEventMutation) ClearArtistID() {
+	m.artist = nil
+	m.clearedFields[mediaevent.FieldArtistID] = struct{}{}
+}
+
+// ArtistIDCleared returns if the "artist_id" field was cleared in this mutation.
+func (m *MediaEventMutation) ArtistIDCleared() bool {
+	_, ok := m.clearedFields[mediaevent.FieldArtistID]
+	return ok
+}
+
+// ResetArtistID resets all changes to the "artist_id" field.
+func (m *MediaEventMutation) ResetArtistID() {
+	m.artist = nil
+	delete(m.clearedFields, mediaevent.FieldArtistID)
+}
+
+// SetAlbumID sets the "album_id" field.
+func (m *MediaEventMutation) SetAlbumID(u uint32) {
+	m.album = &u
+}
+
+// AlbumID returns the value of the "album_id" field in the mutation.
+func (m *MediaEventMutation) AlbumID() (r uint32, exists bool) {
+	v := m.album
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldAlbumID returns the old "album_id" field's value of the MediaEvent entity.
+// If the MediaEvent object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *MediaEventMutation) OldAlbumID(ctx context.Context) (v *uint32, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldAlbumID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldAlbumID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldAlbumID: %w", err)
+	}
+	return oldValue.AlbumID, nil
+}
+
+// ClearAlbumID clears the value of the "album_id" field.
+func (m *MediaEventMutation) ClearAlbumID() {
+	m.album = nil
+	m.clearedFields[mediaevent.FieldAlbumID] = struct{}{}
+}
+
+// AlbumIDCleared returns if the "album_id" field was cleared in this mutation.
+func (m *MediaEventMutation) AlbumIDCleared() bool {
+	_, ok := m.clearedFields[mediaevent.FieldAlbumID]
+	return ok
+}
+
+// ResetAlbumID resets all changes to the "album_id" field.
+func (m *MediaEventMutation) ResetAlbumID() {
+	m.album = nil
+	delete(m.clearedFields, mediaevent.FieldAlbumID)
+}
+
+// SetSeriesRoot sets the "series_root" field.
+func (m *MediaEventMutation) SetSeriesRoot(u uint32) {
+	m.series_root = &u
+	m.addseries_root = nil
+}
+
+// SeriesRoot returns the value of the "series_root" field in the mutation.
+func (m *MediaEventMutation) SeriesRoot() (r uint32, exists bool) {
+	v := m.series_root
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldSeriesRoot returns the old "series_root" field's value of the MediaEvent entity.
+// If the MediaEvent object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *MediaEventMutation) OldSeriesRoot(ctx context.Context) (v *uint32, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldSeriesRoot is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldSeriesRoot requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldSeriesRoot: %w", err)
+	}
+	return oldValue.SeriesRoot, nil
+}
+
+// AddSeriesRoot adds u to the "series_root" field.
+func (m *MediaEventMutation) AddSeriesRoot(u int32) {
+	if m.addseries_root != nil {
+		*m.addseries_root += u
+	} else {
+		m.addseries_root = &u
+	}
+}
+
+// AddedSeriesRoot returns the value that was added to the "series_root" field in this mutation.
+func (m *MediaEventMutation) AddedSeriesRoot() (r int32, exists bool) {
+	v := m.addseries_root
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearSeriesRoot clears the value of the "series_root" field.
+func (m *MediaEventMutation) ClearSeriesRoot() {
+	m.series_root = nil
+	m.addseries_root = nil
+	m.clearedFields[mediaevent.FieldSeriesRoot] = struct{}{}
+}
+
+// SeriesRootCleared returns if the "series_root" field was cleared in this mutation.
+func (m *MediaEventMutation) SeriesRootCleared() bool {
+	_, ok := m.clearedFields[mediaevent.FieldSeriesRoot]
+	return ok
+}
+
+// ResetSeriesRoot resets all changes to the "series_root" field.
+func (m *MediaEventMutation) ResetSeriesRoot() {
+	m.series_root = nil
+	m.addseries_root = nil
+	delete(m.clearedFields, mediaevent.FieldSeriesRoot)
+}
+
+// SetBookSeriesRoot sets the "book_series_root" field.
+func (m *MediaEventMutation) SetBookSeriesRoot(u uint32) {
+	m.book_series_root = &u
+	m.addbook_series_root = nil
+}
+
+// BookSeriesRoot returns the value of the "book_series_root" field in the mutation.
+func (m *MediaEventMutation) BookSeriesRoot() (r uint32, exists bool) {
+	v := m.book_series_root
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldBookSeriesRoot returns the old "book_series_root" field's value of the MediaEvent entity.
+// If the MediaEvent object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *MediaEventMutation) OldBookSeriesRoot(ctx context.Context) (v *uint32, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldBookSeriesRoot is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldBookSeriesRoot requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldBookSeriesRoot: %w", err)
+	}
+	return oldValue.BookSeriesRoot, nil
+}
+
+// AddBookSeriesRoot adds u to the "book_series_root" field.
+func (m *MediaEventMutation) AddBookSeriesRoot(u int32) {
+	if m.addbook_series_root != nil {
+		*m.addbook_series_root += u
+	} else {
+		m.addbook_series_root = &u
+	}
+}
+
+// AddedBookSeriesRoot returns the value that was added to the "book_series_root" field in this mutation.
+func (m *MediaEventMutation) AddedBookSeriesRoot() (r int32, exists bool) {
+	v := m.addbook_series_root
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearBookSeriesRoot clears the value of the "book_series_root" field.
+func (m *MediaEventMutation) ClearBookSeriesRoot() {
+	m.book_series_root = nil
+	m.addbook_series_root = nil
+	m.clearedFields[mediaevent.FieldBookSeriesRoot] = struct{}{}
+}
+
+// BookSeriesRootCleared returns if the "book_series_root" field was cleared in this mutation.
+func (m *MediaEventMutation) BookSeriesRootCleared() bool {
+	_, ok := m.clearedFields[mediaevent.FieldBookSeriesRoot]
+	return ok
+}
+
+// ResetBookSeriesRoot resets all changes to the "book_series_root" field.
+func (m *MediaEventMutation) ResetBookSeriesRoot() {
+	m.book_series_root = nil
+	m.addbook_series_root = nil
+	delete(m.clearedFields, mediaevent.FieldBookSeriesRoot)
+}
+
 // SetMovieID sets the "movie" edge to the Movie entity by id.
 func (m *MediaEventMutation) SetMovieID(id uint32) {
 	m.movie = &id
@@ -30883,27 +31125,15 @@ func (m *MediaEventMutation) ResetTvShow() {
 	m.clearedtv_show = false
 }
 
-// SetArtistID sets the "artist" edge to the Artist entity by id.
-func (m *MediaEventMutation) SetArtistID(id uint32) {
-	m.artist = &id
-}
-
 // ClearArtist clears the "artist" edge to the Artist entity.
 func (m *MediaEventMutation) ClearArtist() {
 	m.clearedartist = true
+	m.clearedFields[mediaevent.FieldArtistID] = struct{}{}
 }
 
 // ArtistCleared reports if the "artist" edge to the Artist entity was cleared.
 func (m *MediaEventMutation) ArtistCleared() bool {
-	return m.clearedartist
-}
-
-// ArtistID returns the "artist" edge ID in the mutation.
-func (m *MediaEventMutation) ArtistID() (id uint32, exists bool) {
-	if m.artist != nil {
-		return *m.artist, true
-	}
-	return
+	return m.ArtistIDCleared() || m.clearedartist
 }
 
 // ArtistIDs returns the "artist" edge IDs in the mutation.
@@ -30922,27 +31152,15 @@ func (m *MediaEventMutation) ResetArtist() {
 	m.clearedartist = false
 }
 
-// SetAlbumID sets the "album" edge to the Album entity by id.
-func (m *MediaEventMutation) SetAlbumID(id uint32) {
-	m.album = &id
-}
-
 // ClearAlbum clears the "album" edge to the Album entity.
 func (m *MediaEventMutation) ClearAlbum() {
 	m.clearedalbum = true
+	m.clearedFields[mediaevent.FieldAlbumID] = struct{}{}
 }
 
 // AlbumCleared reports if the "album" edge to the Album entity was cleared.
 func (m *MediaEventMutation) AlbumCleared() bool {
-	return m.clearedalbum
-}
-
-// AlbumID returns the "album" edge ID in the mutation.
-func (m *MediaEventMutation) AlbumID() (id uint32, exists bool) {
-	if m.album != nil {
-		return *m.album, true
-	}
-	return
+	return m.AlbumIDCleared() || m.clearedalbum
 }
 
 // AlbumIDs returns the "album" edge IDs in the mutation.
@@ -31073,7 +31291,7 @@ func (m *MediaEventMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *MediaEventMutation) Fields() []string {
-	fields := make([]string, 0, 4)
+	fields := make([]string, 0, 8)
 	if m.create_time != nil {
 		fields = append(fields, mediaevent.FieldCreateTime)
 	}
@@ -31085,6 +31303,18 @@ func (m *MediaEventMutation) Fields() []string {
 	}
 	if m.payload != nil {
 		fields = append(fields, mediaevent.FieldPayload)
+	}
+	if m.artist != nil {
+		fields = append(fields, mediaevent.FieldArtistID)
+	}
+	if m.album != nil {
+		fields = append(fields, mediaevent.FieldAlbumID)
+	}
+	if m.series_root != nil {
+		fields = append(fields, mediaevent.FieldSeriesRoot)
+	}
+	if m.book_series_root != nil {
+		fields = append(fields, mediaevent.FieldBookSeriesRoot)
 	}
 	return fields
 }
@@ -31102,6 +31332,14 @@ func (m *MediaEventMutation) Field(name string) (ent.Value, bool) {
 		return m.GetType()
 	case mediaevent.FieldPayload:
 		return m.Payload()
+	case mediaevent.FieldArtistID:
+		return m.ArtistID()
+	case mediaevent.FieldAlbumID:
+		return m.AlbumID()
+	case mediaevent.FieldSeriesRoot:
+		return m.SeriesRoot()
+	case mediaevent.FieldBookSeriesRoot:
+		return m.BookSeriesRoot()
 	}
 	return nil, false
 }
@@ -31119,6 +31357,14 @@ func (m *MediaEventMutation) OldField(ctx context.Context, name string) (ent.Val
 		return m.OldType(ctx)
 	case mediaevent.FieldPayload:
 		return m.OldPayload(ctx)
+	case mediaevent.FieldArtistID:
+		return m.OldArtistID(ctx)
+	case mediaevent.FieldAlbumID:
+		return m.OldAlbumID(ctx)
+	case mediaevent.FieldSeriesRoot:
+		return m.OldSeriesRoot(ctx)
+	case mediaevent.FieldBookSeriesRoot:
+		return m.OldBookSeriesRoot(ctx)
 	}
 	return nil, fmt.Errorf("unknown MediaEvent field %s", name)
 }
@@ -31156,6 +31402,34 @@ func (m *MediaEventMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetPayload(v)
 		return nil
+	case mediaevent.FieldArtistID:
+		v, ok := value.(uint32)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetArtistID(v)
+		return nil
+	case mediaevent.FieldAlbumID:
+		v, ok := value.(uint32)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetAlbumID(v)
+		return nil
+	case mediaevent.FieldSeriesRoot:
+		v, ok := value.(uint32)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetSeriesRoot(v)
+		return nil
+	case mediaevent.FieldBookSeriesRoot:
+		v, ok := value.(uint32)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetBookSeriesRoot(v)
+		return nil
 	}
 	return fmt.Errorf("unknown MediaEvent field %s", name)
 }
@@ -31163,13 +31437,26 @@ func (m *MediaEventMutation) SetField(name string, value ent.Value) error {
 // AddedFields returns all numeric fields that were incremented/decremented during
 // this mutation.
 func (m *MediaEventMutation) AddedFields() []string {
-	return nil
+	var fields []string
+	if m.addseries_root != nil {
+		fields = append(fields, mediaevent.FieldSeriesRoot)
+	}
+	if m.addbook_series_root != nil {
+		fields = append(fields, mediaevent.FieldBookSeriesRoot)
+	}
+	return fields
 }
 
 // AddedField returns the numeric value that was incremented/decremented on a field
 // with the given name. The second boolean return value indicates that this field
 // was not set, or was not defined in the schema.
 func (m *MediaEventMutation) AddedField(name string) (ent.Value, bool) {
+	switch name {
+	case mediaevent.FieldSeriesRoot:
+		return m.AddedSeriesRoot()
+	case mediaevent.FieldBookSeriesRoot:
+		return m.AddedBookSeriesRoot()
+	}
 	return nil, false
 }
 
@@ -31178,6 +31465,20 @@ func (m *MediaEventMutation) AddedField(name string) (ent.Value, bool) {
 // type.
 func (m *MediaEventMutation) AddField(name string, value ent.Value) error {
 	switch name {
+	case mediaevent.FieldSeriesRoot:
+		v, ok := value.(int32)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddSeriesRoot(v)
+		return nil
+	case mediaevent.FieldBookSeriesRoot:
+		v, ok := value.(int32)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddBookSeriesRoot(v)
+		return nil
 	}
 	return fmt.Errorf("unknown MediaEvent numeric field %s", name)
 }
@@ -31188,6 +31489,18 @@ func (m *MediaEventMutation) ClearedFields() []string {
 	var fields []string
 	if m.FieldCleared(mediaevent.FieldPayload) {
 		fields = append(fields, mediaevent.FieldPayload)
+	}
+	if m.FieldCleared(mediaevent.FieldArtistID) {
+		fields = append(fields, mediaevent.FieldArtistID)
+	}
+	if m.FieldCleared(mediaevent.FieldAlbumID) {
+		fields = append(fields, mediaevent.FieldAlbumID)
+	}
+	if m.FieldCleared(mediaevent.FieldSeriesRoot) {
+		fields = append(fields, mediaevent.FieldSeriesRoot)
+	}
+	if m.FieldCleared(mediaevent.FieldBookSeriesRoot) {
+		fields = append(fields, mediaevent.FieldBookSeriesRoot)
 	}
 	return fields
 }
@@ -31205,6 +31518,18 @@ func (m *MediaEventMutation) ClearField(name string) error {
 	switch name {
 	case mediaevent.FieldPayload:
 		m.ClearPayload()
+		return nil
+	case mediaevent.FieldArtistID:
+		m.ClearArtistID()
+		return nil
+	case mediaevent.FieldAlbumID:
+		m.ClearAlbumID()
+		return nil
+	case mediaevent.FieldSeriesRoot:
+		m.ClearSeriesRoot()
+		return nil
+	case mediaevent.FieldBookSeriesRoot:
+		m.ClearBookSeriesRoot()
 		return nil
 	}
 	return fmt.Errorf("unknown MediaEvent nullable field %s", name)
@@ -31225,6 +31550,18 @@ func (m *MediaEventMutation) ResetField(name string) error {
 		return nil
 	case mediaevent.FieldPayload:
 		m.ResetPayload()
+		return nil
+	case mediaevent.FieldArtistID:
+		m.ResetArtistID()
+		return nil
+	case mediaevent.FieldAlbumID:
+		m.ResetAlbumID()
+		return nil
+	case mediaevent.FieldSeriesRoot:
+		m.ResetSeriesRoot()
+		return nil
+	case mediaevent.FieldBookSeriesRoot:
+		m.ResetBookSeriesRoot()
 		return nil
 	}
 	return fmt.Errorf("unknown MediaEvent field %s", name)

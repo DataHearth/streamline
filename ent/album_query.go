@@ -857,6 +857,9 @@ func (_q *AlbumQuery) loadEvents(ctx context.Context, query *MediaEventQuery, no
 		}
 	}
 	query.withFKs = true
+	if len(query.ctx.Fields) > 0 {
+		query.ctx.AppendFieldOnce(mediaevent.FieldAlbumID)
+	}
 	query.Where(predicate.MediaEvent(func(s *sql.Selector) {
 		s.Where(sql.InValues(s.C(album.EventsColumn), fks...))
 	}))
@@ -865,13 +868,13 @@ func (_q *AlbumQuery) loadEvents(ctx context.Context, query *MediaEventQuery, no
 		return err
 	}
 	for _, n := range neighbors {
-		fk := n.album_events
+		fk := n.AlbumID
 		if fk == nil {
-			return fmt.Errorf(`foreign-key "album_events" is nil for node %v`, n.ID)
+			return fmt.Errorf(`foreign-key "album_id" is nil for node %v`, n.ID)
 		}
 		node, ok := nodeids[*fk]
 		if !ok {
-			return fmt.Errorf(`unexpected referenced foreign-key "album_events" returned %v for node %v`, *fk, n.ID)
+			return fmt.Errorf(`unexpected referenced foreign-key "album_id" returned %v for node %v`, *fk, n.ID)
 		}
 		assign(node, n)
 	}

@@ -947,3 +947,105 @@ var _ = Describe("title release group backfill", Label("integration", "db"), fun
 			}))
 		})
 })
+
+const mediaEventHistoryRootsVersion = 20261208134035
+
+var _ = Describe(
+	"media event history roots backfill",
+	Label("integration", "db"),
+	func() {
+		var sqlDB *sql.DB
+		var m *migrate.Migrate
+
+		exec := func(query string, args ...any) {
+			GinkgoHelper()
+			_, err := sqlDB.Exec(query, args...)
+			Expect(err).NotTo(HaveOccurred())
+		}
+
+		BeforeEach(func() {
+			var err error
+			sqlDB, err = sql.Open(
+				"sqlite",
+				"file:"+filepath.Join(GinkgoT().TempDir(), "roots.db"),
+			)
+			Expect(err).NotTo(HaveOccurred())
+			DeferCleanup(func() { Expect(sqlDB.Close()).To(Succeed()) })
+
+			src, err := iofs.New(migrationsFS, "migrations")
+			Expect(err).NotTo(HaveOccurred())
+			previous, err := src.Prev(mediaEventHistoryRootsVersion)
+			Expect(err).NotTo(HaveOccurred())
+			drv, err := sqlite.WithInstance(sqlDB, &sqlite.Config{})
+			Expect(err).NotTo(HaveOccurred())
+			m, err = migrate.NewWithInstance("iofs", src, "sqlite", drv)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(m.Migrate(previous)).To(Succeed())
+
+			exec(
+				`INSERT INTO tv_shows (id, create_time, update_time, title, year, tvdb_id)
+		  VALUES (7, datetime('now'), datetime('now'), 'Show', 2020, 22)`,
+			)
+			exec(
+				`INSERT INTO seasons (id, create_time, update_time, number, tv_show_seasons)
+		  VALUES (1, datetime('now'), datetime('now'), 1, 7)`,
+			)
+			exec(
+				`INSERT INTO episodes (id, create_time, update_time, number, season_episodes)
+		  VALUES (3, datetime('now'), datetime('now'), 1, 1)`,
+			)
+			exec(
+				`INSERT INTO book_series (id, create_time, update_time, hardcover_id, title)
+		  VALUES (9, datetime('now'), datetime('now'), 90, 'Series')`,
+			)
+			exec(
+				`INSERT INTO books (id, create_time, update_time, hardcover_id, title,
+		  book_series_volumes)
+		  VALUES (4, datetime('now'), datetime('now'), 40, 'Volume', 9),
+		         (5, datetime('now'), datetime('now'), 50, 'Alone', NULL)`,
+			)
+			event := func(id int, owner string, ownerID int) {
+				GinkgoHelper()
+				exec(
+					`INSERT INTO media_events (id, create_time, update_time, type, `+owner+`)
+			  VALUES (?, datetime('now'), datetime('now'), 'imported', ?)`,
+					id,
+					ownerID,
+				)
+			}
+			event(1, "tv_show_events", 7)
+			event(2, "episode_events", 3)
+			event(3, "book_series_events", 9)
+			event(4, "book_events", 4)
+			event(5, "book_events", 5)
+		})
+
+		It(
+			"names the show and the book series each existing row belongs to",
+			func() {
+				Expect(m.Migrate(mediaEventHistoryRootsVersion)).To(Succeed())
+				rows, err := sqlDB.Query(`SELECT id, series_root, book_series_root
+		  FROM media_events ORDER BY id`)
+				Expect(err).NotTo(HaveOccurred())
+				defer rows.Close()
+				type roots struct{ series, bookSeries sql.NullInt64 }
+				got := map[int]roots{}
+				for rows.Next() {
+					var id int
+					var r roots
+					Expect(rows.Scan(&id, &r.series, &r.bookSeries)).To(Succeed())
+					got[id] = r
+				}
+				Expect(rows.Err()).NotTo(HaveOccurred())
+				some := func(v int64) sql.NullInt64 { return sql.NullInt64{Int64: v, Valid: true} }
+				Expect(got).To(Equal(map[int]roots{
+					1: {series: some(7)},
+					2: {series: some(7)},
+					3: {bookSeries: some(9)},
+					4: {bookSeries: some(9)},
+					5: {},
+				}))
+			},
+		)
+	},
+)

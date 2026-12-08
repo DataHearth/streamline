@@ -6,11 +6,15 @@ import (
 	"math"
 	"time"
 
+	entsql "entgo.io/ent/dialect/sql"
+
 	"github.com/datahearth/streamline/ent"
 	"github.com/datahearth/streamline/ent/book"
 	"github.com/datahearth/streamline/ent/bookcontribution"
 	"github.com/datahearth/streamline/ent/bookseries"
+	"github.com/datahearth/streamline/ent/mediaevent"
 	"github.com/datahearth/streamline/ent/mediafile"
+	"github.com/datahearth/streamline/ent/predicate"
 	"github.com/datahearth/streamline/internal/media/book/pick"
 )
 
@@ -93,6 +97,15 @@ func addVolumes(
 				u = u.SetQualityProfile(profile)
 			}
 			if err := u.Exec(ctx); err != nil {
+				return counts, err
+			}
+			// The book's own History rows now belong to the series' too.
+			if err := c.MediaEvent.Update().
+				Where(predicate.MediaEvent(
+					entsql.FieldEQ(mediaevent.BookColumn, cur.ID),
+				)).
+				SetBookSeriesRoot(seriesID).
+				Exec(ctx); err != nil {
 				return counts, err
 			}
 			counts.Adopted++

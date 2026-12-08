@@ -68,6 +68,100 @@ func (_u *MediaEventUpdate) ClearPayload() *MediaEventUpdate {
 	return _u
 }
 
+// SetArtistID sets the "artist_id" field.
+func (_u *MediaEventUpdate) SetArtistID(v uint32) *MediaEventUpdate {
+	_u.mutation.SetArtistID(v)
+	return _u
+}
+
+// SetNillableArtistID sets the "artist_id" field if the given value is not nil.
+func (_u *MediaEventUpdate) SetNillableArtistID(v *uint32) *MediaEventUpdate {
+	if v != nil {
+		_u.SetArtistID(*v)
+	}
+	return _u
+}
+
+// ClearArtistID clears the value of the "artist_id" field.
+func (_u *MediaEventUpdate) ClearArtistID() *MediaEventUpdate {
+	_u.mutation.ClearArtistID()
+	return _u
+}
+
+// SetAlbumID sets the "album_id" field.
+func (_u *MediaEventUpdate) SetAlbumID(v uint32) *MediaEventUpdate {
+	_u.mutation.SetAlbumID(v)
+	return _u
+}
+
+// SetNillableAlbumID sets the "album_id" field if the given value is not nil.
+func (_u *MediaEventUpdate) SetNillableAlbumID(v *uint32) *MediaEventUpdate {
+	if v != nil {
+		_u.SetAlbumID(*v)
+	}
+	return _u
+}
+
+// ClearAlbumID clears the value of the "album_id" field.
+func (_u *MediaEventUpdate) ClearAlbumID() *MediaEventUpdate {
+	_u.mutation.ClearAlbumID()
+	return _u
+}
+
+// SetSeriesRoot sets the "series_root" field.
+func (_u *MediaEventUpdate) SetSeriesRoot(v uint32) *MediaEventUpdate {
+	_u.mutation.ResetSeriesRoot()
+	_u.mutation.SetSeriesRoot(v)
+	return _u
+}
+
+// SetNillableSeriesRoot sets the "series_root" field if the given value is not nil.
+func (_u *MediaEventUpdate) SetNillableSeriesRoot(v *uint32) *MediaEventUpdate {
+	if v != nil {
+		_u.SetSeriesRoot(*v)
+	}
+	return _u
+}
+
+// AddSeriesRoot adds value to the "series_root" field.
+func (_u *MediaEventUpdate) AddSeriesRoot(v int32) *MediaEventUpdate {
+	_u.mutation.AddSeriesRoot(v)
+	return _u
+}
+
+// ClearSeriesRoot clears the value of the "series_root" field.
+func (_u *MediaEventUpdate) ClearSeriesRoot() *MediaEventUpdate {
+	_u.mutation.ClearSeriesRoot()
+	return _u
+}
+
+// SetBookSeriesRoot sets the "book_series_root" field.
+func (_u *MediaEventUpdate) SetBookSeriesRoot(v uint32) *MediaEventUpdate {
+	_u.mutation.ResetBookSeriesRoot()
+	_u.mutation.SetBookSeriesRoot(v)
+	return _u
+}
+
+// SetNillableBookSeriesRoot sets the "book_series_root" field if the given value is not nil.
+func (_u *MediaEventUpdate) SetNillableBookSeriesRoot(v *uint32) *MediaEventUpdate {
+	if v != nil {
+		_u.SetBookSeriesRoot(*v)
+	}
+	return _u
+}
+
+// AddBookSeriesRoot adds value to the "book_series_root" field.
+func (_u *MediaEventUpdate) AddBookSeriesRoot(v int32) *MediaEventUpdate {
+	_u.mutation.AddBookSeriesRoot(v)
+	return _u
+}
+
+// ClearBookSeriesRoot clears the value of the "book_series_root" field.
+func (_u *MediaEventUpdate) ClearBookSeriesRoot() *MediaEventUpdate {
+	_u.mutation.ClearBookSeriesRoot()
+	return _u
+}
+
 // SetMovieID sets the "movie" edge to the Movie entity by ID.
 func (_u *MediaEventUpdate) SetMovieID(id uint32) *MediaEventUpdate {
 	_u.mutation.SetMovieID(id)
@@ -125,37 +219,9 @@ func (_u *MediaEventUpdate) SetTvShow(v *TVShow) *MediaEventUpdate {
 	return _u.SetTvShowID(v.ID)
 }
 
-// SetArtistID sets the "artist" edge to the Artist entity by ID.
-func (_u *MediaEventUpdate) SetArtistID(id uint32) *MediaEventUpdate {
-	_u.mutation.SetArtistID(id)
-	return _u
-}
-
-// SetNillableArtistID sets the "artist" edge to the Artist entity by ID if the given value is not nil.
-func (_u *MediaEventUpdate) SetNillableArtistID(id *uint32) *MediaEventUpdate {
-	if id != nil {
-		_u = _u.SetArtistID(*id)
-	}
-	return _u
-}
-
 // SetArtist sets the "artist" edge to the Artist entity.
 func (_u *MediaEventUpdate) SetArtist(v *Artist) *MediaEventUpdate {
 	return _u.SetArtistID(v.ID)
-}
-
-// SetAlbumID sets the "album" edge to the Album entity by ID.
-func (_u *MediaEventUpdate) SetAlbumID(id uint32) *MediaEventUpdate {
-	_u.mutation.SetAlbumID(id)
-	return _u
-}
-
-// SetNillableAlbumID sets the "album" edge to the Album entity by ID if the given value is not nil.
-func (_u *MediaEventUpdate) SetNillableAlbumID(id *uint32) *MediaEventUpdate {
-	if id != nil {
-		_u = _u.SetAlbumID(*id)
-	}
-	return _u
 }
 
 // SetAlbum sets the "album" edge to the Album entity.
@@ -323,6 +389,24 @@ func (_u *MediaEventUpdate) sqlSave(ctx context.Context) (_node int, err error) 
 	}
 	if _u.mutation.PayloadCleared() {
 		_spec.ClearField(mediaevent.FieldPayload, field.TypeJSON)
+	}
+	if value, ok := _u.mutation.SeriesRoot(); ok {
+		_spec.SetField(mediaevent.FieldSeriesRoot, field.TypeUint32, value)
+	}
+	if value, ok := _u.mutation.AddedSeriesRoot(); ok {
+		_spec.AddField(mediaevent.FieldSeriesRoot, field.TypeUint32, value)
+	}
+	if _u.mutation.SeriesRootCleared() {
+		_spec.ClearField(mediaevent.FieldSeriesRoot, field.TypeUint32)
+	}
+	if value, ok := _u.mutation.BookSeriesRoot(); ok {
+		_spec.SetField(mediaevent.FieldBookSeriesRoot, field.TypeUint32, value)
+	}
+	if value, ok := _u.mutation.AddedBookSeriesRoot(); ok {
+		_spec.AddField(mediaevent.FieldBookSeriesRoot, field.TypeUint32, value)
+	}
+	if _u.mutation.BookSeriesRootCleared() {
+		_spec.ClearField(mediaevent.FieldBookSeriesRoot, field.TypeUint32)
 	}
 	if _u.mutation.MovieCleared() {
 		edge := &sqlgraph.EdgeSpec{
@@ -581,6 +665,100 @@ func (_u *MediaEventUpdateOne) ClearPayload() *MediaEventUpdateOne {
 	return _u
 }
 
+// SetArtistID sets the "artist_id" field.
+func (_u *MediaEventUpdateOne) SetArtistID(v uint32) *MediaEventUpdateOne {
+	_u.mutation.SetArtistID(v)
+	return _u
+}
+
+// SetNillableArtistID sets the "artist_id" field if the given value is not nil.
+func (_u *MediaEventUpdateOne) SetNillableArtistID(v *uint32) *MediaEventUpdateOne {
+	if v != nil {
+		_u.SetArtistID(*v)
+	}
+	return _u
+}
+
+// ClearArtistID clears the value of the "artist_id" field.
+func (_u *MediaEventUpdateOne) ClearArtistID() *MediaEventUpdateOne {
+	_u.mutation.ClearArtistID()
+	return _u
+}
+
+// SetAlbumID sets the "album_id" field.
+func (_u *MediaEventUpdateOne) SetAlbumID(v uint32) *MediaEventUpdateOne {
+	_u.mutation.SetAlbumID(v)
+	return _u
+}
+
+// SetNillableAlbumID sets the "album_id" field if the given value is not nil.
+func (_u *MediaEventUpdateOne) SetNillableAlbumID(v *uint32) *MediaEventUpdateOne {
+	if v != nil {
+		_u.SetAlbumID(*v)
+	}
+	return _u
+}
+
+// ClearAlbumID clears the value of the "album_id" field.
+func (_u *MediaEventUpdateOne) ClearAlbumID() *MediaEventUpdateOne {
+	_u.mutation.ClearAlbumID()
+	return _u
+}
+
+// SetSeriesRoot sets the "series_root" field.
+func (_u *MediaEventUpdateOne) SetSeriesRoot(v uint32) *MediaEventUpdateOne {
+	_u.mutation.ResetSeriesRoot()
+	_u.mutation.SetSeriesRoot(v)
+	return _u
+}
+
+// SetNillableSeriesRoot sets the "series_root" field if the given value is not nil.
+func (_u *MediaEventUpdateOne) SetNillableSeriesRoot(v *uint32) *MediaEventUpdateOne {
+	if v != nil {
+		_u.SetSeriesRoot(*v)
+	}
+	return _u
+}
+
+// AddSeriesRoot adds value to the "series_root" field.
+func (_u *MediaEventUpdateOne) AddSeriesRoot(v int32) *MediaEventUpdateOne {
+	_u.mutation.AddSeriesRoot(v)
+	return _u
+}
+
+// ClearSeriesRoot clears the value of the "series_root" field.
+func (_u *MediaEventUpdateOne) ClearSeriesRoot() *MediaEventUpdateOne {
+	_u.mutation.ClearSeriesRoot()
+	return _u
+}
+
+// SetBookSeriesRoot sets the "book_series_root" field.
+func (_u *MediaEventUpdateOne) SetBookSeriesRoot(v uint32) *MediaEventUpdateOne {
+	_u.mutation.ResetBookSeriesRoot()
+	_u.mutation.SetBookSeriesRoot(v)
+	return _u
+}
+
+// SetNillableBookSeriesRoot sets the "book_series_root" field if the given value is not nil.
+func (_u *MediaEventUpdateOne) SetNillableBookSeriesRoot(v *uint32) *MediaEventUpdateOne {
+	if v != nil {
+		_u.SetBookSeriesRoot(*v)
+	}
+	return _u
+}
+
+// AddBookSeriesRoot adds value to the "book_series_root" field.
+func (_u *MediaEventUpdateOne) AddBookSeriesRoot(v int32) *MediaEventUpdateOne {
+	_u.mutation.AddBookSeriesRoot(v)
+	return _u
+}
+
+// ClearBookSeriesRoot clears the value of the "book_series_root" field.
+func (_u *MediaEventUpdateOne) ClearBookSeriesRoot() *MediaEventUpdateOne {
+	_u.mutation.ClearBookSeriesRoot()
+	return _u
+}
+
 // SetMovieID sets the "movie" edge to the Movie entity by ID.
 func (_u *MediaEventUpdateOne) SetMovieID(id uint32) *MediaEventUpdateOne {
 	_u.mutation.SetMovieID(id)
@@ -638,37 +816,9 @@ func (_u *MediaEventUpdateOne) SetTvShow(v *TVShow) *MediaEventUpdateOne {
 	return _u.SetTvShowID(v.ID)
 }
 
-// SetArtistID sets the "artist" edge to the Artist entity by ID.
-func (_u *MediaEventUpdateOne) SetArtistID(id uint32) *MediaEventUpdateOne {
-	_u.mutation.SetArtistID(id)
-	return _u
-}
-
-// SetNillableArtistID sets the "artist" edge to the Artist entity by ID if the given value is not nil.
-func (_u *MediaEventUpdateOne) SetNillableArtistID(id *uint32) *MediaEventUpdateOne {
-	if id != nil {
-		_u = _u.SetArtistID(*id)
-	}
-	return _u
-}
-
 // SetArtist sets the "artist" edge to the Artist entity.
 func (_u *MediaEventUpdateOne) SetArtist(v *Artist) *MediaEventUpdateOne {
 	return _u.SetArtistID(v.ID)
-}
-
-// SetAlbumID sets the "album" edge to the Album entity by ID.
-func (_u *MediaEventUpdateOne) SetAlbumID(id uint32) *MediaEventUpdateOne {
-	_u.mutation.SetAlbumID(id)
-	return _u
-}
-
-// SetNillableAlbumID sets the "album" edge to the Album entity by ID if the given value is not nil.
-func (_u *MediaEventUpdateOne) SetNillableAlbumID(id *uint32) *MediaEventUpdateOne {
-	if id != nil {
-		_u = _u.SetAlbumID(*id)
-	}
-	return _u
 }
 
 // SetAlbum sets the "album" edge to the Album entity.
@@ -866,6 +1016,24 @@ func (_u *MediaEventUpdateOne) sqlSave(ctx context.Context) (_node *MediaEvent, 
 	}
 	if _u.mutation.PayloadCleared() {
 		_spec.ClearField(mediaevent.FieldPayload, field.TypeJSON)
+	}
+	if value, ok := _u.mutation.SeriesRoot(); ok {
+		_spec.SetField(mediaevent.FieldSeriesRoot, field.TypeUint32, value)
+	}
+	if value, ok := _u.mutation.AddedSeriesRoot(); ok {
+		_spec.AddField(mediaevent.FieldSeriesRoot, field.TypeUint32, value)
+	}
+	if _u.mutation.SeriesRootCleared() {
+		_spec.ClearField(mediaevent.FieldSeriesRoot, field.TypeUint32)
+	}
+	if value, ok := _u.mutation.BookSeriesRoot(); ok {
+		_spec.SetField(mediaevent.FieldBookSeriesRoot, field.TypeUint32, value)
+	}
+	if value, ok := _u.mutation.AddedBookSeriesRoot(); ok {
+		_spec.AddField(mediaevent.FieldBookSeriesRoot, field.TypeUint32, value)
+	}
+	if _u.mutation.BookSeriesRootCleared() {
+		_spec.ClearField(mediaevent.FieldBookSeriesRoot, field.TypeUint32)
 	}
 	if _u.mutation.MovieCleared() {
 		edge := &sqlgraph.EdgeSpec{
