@@ -14,7 +14,6 @@ import (
 
 	"github.com/datahearth/streamline/ent"
 	"github.com/datahearth/streamline/ent/album"
-	"github.com/datahearth/streamline/ent/artist"
 	"github.com/datahearth/streamline/ent/book"
 	"github.com/datahearth/streamline/ent/mediaevent"
 	"github.com/datahearth/streamline/ent/movie"
@@ -93,7 +92,9 @@ func (db *DB) RecentActivity(
 		err  error
 	)
 	if f.ArtistID != nil {
-		rows, err = db.artistActivity(ctx, preds, *f.ArtistID, limit+1)
+		rows, err = db.artistActivity(
+			ctx, preds, len(f.Types) > 0, *f.ArtistID, limit+1,
+		)
 	} else {
 		rows, err = activityRows(db.client.MediaEvent.Query().Where(preds...)).
 			Limit(limit + 1).
@@ -136,41 +137,127 @@ func activityRows(q *ent.MediaEventQuery) *ent.MediaEventQuery {
 
 // artistWindow is how many of the newest rows an artist's history is first
 // looked for in.
-var artistWindow = 1000
+var artistWindow = 600
+
+// artistIndexCap is the most rows an artist may have for its history to be
+// read through the owner indexes.
+var artistIndexCap = 1000
 
 // artistActivity is the newest n rows of an artist and of its albums, the
 // co-credited ones included. An album can be credited to several artists, so
-// no root column names the artist; the read takes the cheaper of two paths
-// for the artist at hand.
+// no root column names the artist, and the read picks between two plans.
 //
-// It first walks the newest artistWindow rows: an active artist fills the
-// page there, after a few dozen rows. The owner test is the Has*With form on
-// purpose: as a correlated EXISTS it keeps SQLite walking create_time, where
-// the owner indexes would read every row the artist ever had.
+// The walk (artistWalk) goes down create_time, newest first, until the n-th
+// match. Its cost follows how far back that match is: a few dozen rows for an
+// active artist, the whole table for one with few rows. The index read
+// (artistIndexIDs) takes the artist's rows from the (owner, create_time)
+// indexes; its cost follows how many rows the artist has.
 //
-// When the window holds fewer than n of them, it reads the artist's rows
-// through the (owner, create_time) indexes: ids and times only, sorted, then
-// the n rows themselves. A row outside the window is older than every row in
-// it, so either path returns the same rows.
+// So the newest artistWindow rows are walked first, which answers an active
+// artist. Otherwise the index read answers an artist with at most
+// artistIndexCap rows, and the walk goes on for one with more. A type filter
+// is not in the owner indexes, so with one the walk alone is used.
 func (db *DB) artistActivity(
+	ctx context.Context,
+	preds []predicate.MediaEvent,
+	typed bool,
+	id uint32,
+	n int,
+) ([]*ent.MediaEvent, error) {
+	walk := artistWalk(id)
+	walkAll := func() ([]*ent.MediaEvent, error) {
+		return activityRows(
+			db.client.MediaEvent.Query().Where(append(slices.Clone(preds), walk)...),
+		).Limit(n).All(ctx)
+	}
+	if typed {
+		return walkAll()
+	}
+	if artistWindow > 0 {
+		rows, err := db.artistWindowRows(ctx, preds, walk, n)
+		if err != nil || len(rows) >= n {
+			return rows, err
+		}
+	}
+
+	ids, over, err := db.artistIndexIDs(ctx, preds, id, n)
+	if err != nil {
+		return nil, err
+	}
+	if over {
+		return walkAll()
+	}
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	return activityRows(db.client.MediaEvent.Query().Where(mediaevent.IDIn(ids...))).
+		All(ctx)
+}
+
+// artistIndexIDs reads the ids and times of the artist's rows the other
+// filters keep from the (owner, create_time) indexes, at most
+// artistIndexCap+1 of them, and returns the newest n ids, or over when the
+// artist has more than artistIndexCap. A row has one owner, so the artist's
+// rows and its albums' are a UNION ALL.
+func (db *DB) artistIndexIDs(
 	ctx context.Context,
 	preds []predicate.MediaEvent,
 	id uint32,
 	n int,
-) ([]*ent.MediaEvent, error) {
-	query := func(extra ...predicate.MediaEvent) *ent.MediaEventQuery {
-		return db.client.MediaEvent.Query().
-			Where(append(slices.Clone(preds), extra...)...).
-			Order(ent.Desc(mediaevent.FieldCreateTime), ent.Desc(mediaevent.FieldID))
+) ([]uint32, bool, error) {
+	t := entsql.Table(mediaevent.Table)
+	side := func(owner predicate.MediaEvent) *entsql.Selector {
+		b := entsql.Select(t.C(mediaevent.FieldID), t.C(mediaevent.FieldCreateTime)).
+			From(t)
+		for _, p := range preds {
+			p(b)
+		}
+		owner(b)
+		return b
 	}
-	walk := mediaevent.Or(
-		mediaevent.HasArtistWith(artist.ID(id)),
-		mediaevent.HasAlbumWith(AlbumOfArtist(id)),
-	)
+	var rows []struct {
+		ID    uint32 `json:"id"`
+		Total int    `json:"total"`
+	}
+	err := db.client.MediaEvent.Query().
+		Modify(func(s *entsql.Selector) {
+			owned := entsql.Select(mediaevent.FieldID, mediaevent.FieldCreateTime).
+				From(side(mediaevent.ArtistID(id)).
+					UnionAll(side(albumEventsOfArtist(id))).
+					As("owned")).
+				Limit(artistIndexCap + 1)
+			s.From(owned.As(mediaevent.Table)).
+				Select(s.C(mediaevent.FieldID)).
+				AppendSelectExprAs(entsql.Raw("COUNT(*) OVER ()"), "total").
+				OrderBy(
+					entsql.Desc(s.C(mediaevent.FieldCreateTime)),
+					entsql.Desc(s.C(mediaevent.FieldID)),
+				).
+				Limit(n)
+		}).
+		Scan(ctx, &rows)
+	if err != nil {
+		return nil, false, err
+	}
+	if len(rows) > 0 && rows[0].Total > artistIndexCap {
+		return nil, true, nil
+	}
+	ids := make([]uint32, len(rows))
+	for i, r := range rows {
+		ids[i] = r.ID
+	}
+	return ids, false, nil
+}
 
-	// The newest artistWindow rows the other filters keep, read as a
-	// subquery SQLite streams, so the walk stops at the n-th match. Modify
-	// keeps the modifier on the query, which All then applies.
+// artistWindowRows walks the newest artistWindow rows the other filters
+// keep, as a subquery SQLite streams, so the walk stops at the n-th match.
+// Modify keeps the modifier on the query, which All then applies.
+func (db *DB) artistWindowRows(
+	ctx context.Context,
+	preds []predicate.MediaEvent,
+	walk predicate.MediaEvent,
+	n int,
+) ([]*ent.MediaEvent, error) {
 	q := activityRows(db.client.MediaEvent.Query().Where(walk)).Limit(n)
 	q.Modify(func(s *entsql.Selector) {
 		t := entsql.Table(mediaevent.Table)
@@ -186,25 +273,51 @@ func (db *DB) artistActivity(
 		).Limit(artistWindow)
 		s.From(newest.As(mediaevent.Table))
 	})
-	rows, err := q.All(ctx)
-	if err != nil || len(rows) >= n {
-		return rows, err
-	}
+	return q.All(ctx)
+}
 
-	al := entsql.Table(album.Table)
-	albums := entsql.Select(al.C(album.FieldID)).From(al)
-	AlbumOfArtist(id)(albums)
-	ids, err := query(mediaevent.Or(
-		mediaevent.ArtistID(id),
-		func(s *entsql.Selector) {
-			s.Where(entsql.In(s.C(mediaevent.FieldAlbumID), albums))
-		},
-	)).Limit(n).IDs(ctx)
-	if err != nil || len(ids) == 0 {
-		return nil, err
+// artistWalk matches the rows of the artist and of its albums with no owner
+// index: the unary + keeps SQLite on create_time, newest first, so a read with
+// a LIMIT stops at its last match, and each row costs two comparisons, the
+// album list being read once.
+func artistWalk(id uint32) predicate.MediaEvent {
+	return func(s *entsql.Selector) {
+		s.Where(entsql.Or(
+			entsql.P(func(b *entsql.Builder) {
+				b.WriteString("+").Ident(s.C(mediaevent.FieldArtistID)).
+					WriteOp(entsql.OpEQ).Arg(id)
+			}),
+			entsql.P(func(b *entsql.Builder) {
+				b.WriteString("+").Ident(s.C(mediaevent.FieldAlbumID)).
+					WriteString(" IN ").Wrap(func(b *entsql.Builder) {
+					b.Join(albumsOfArtist(id))
+				})
+			}),
+		))
 	}
-	return activityRows(db.client.MediaEvent.Query().Where(mediaevent.IDIn(ids...))).
-		All(ctx)
+}
+
+// albumsOfArtist selects the ids of the albums the artist owns or is
+// co-credited on, through the owner index of each side.
+func albumsOfArtist(id uint32) *entsql.Selector {
+	al := entsql.Table(album.Table)
+	co := entsql.Table(album.CoArtistsTable)
+	return entsql.Select(al.C(album.FieldID)).
+		From(al).
+		Where(entsql.EQ(al.C(album.ArtistColumn), id)).
+		Union(entsql.Select(co.C(album.CoArtistsPrimaryKey[1])).
+			From(co).
+			Where(entsql.EQ(co.C(album.CoArtistsPrimaryKey[0]), id)))
+}
+
+// albumEventsOfArtist matches the rows of the albums the artist owns or is
+// co-credited on, as album_events IN (owned UNION co-credited): read through
+// the owner indexes on both sides, where AlbumOfArtist's EXISTS scans every
+// album.
+func albumEventsOfArtist(id uint32) predicate.MediaEvent {
+	return func(s *entsql.Selector) {
+		s.Where(entsql.In(s.C(mediaevent.FieldAlbumID), albumsOfArtist(id)))
+	}
 }
 
 func encodeActivityCursor(t time.Time, id uint32) string {

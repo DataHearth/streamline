@@ -182,8 +182,8 @@ var _ = Describe("Store.RecentActivity", Label("integration", "db"), func() {
 			split = client.Album.Create().SetMbid("rg2").SetTitle("Split").
 				SetArtist(guest).AddCoArtists(gojira).SaveX(ctx)
 			filler = createMovie("Filler", 1)
-			artistWindow = 3
-			DeferCleanup(func() { artistWindow = 1000 })
+			artistWindow, artistIndexCap = 3, 3
+			DeferCleanup(func() { artistWindow, artistIndexCap = 600, 1000 })
 		})
 
 		ids := func(res *ActivityResult) []uint32 {
@@ -250,6 +250,31 @@ var _ = Describe("Store.RecentActivity", Label("integration", "db"), func() {
 			Expect(err).NotTo(HaveOccurred())
 			Expect(ids(res)).To(Equal([]uint32{first.ID}))
 		})
+
+		It(
+			"walks the whole feed for an artist with more rows than the indexes take",
+			func() {
+				var want []uint32
+				for i := range 4 {
+					e := client.MediaEvent.Create().
+						SetType("grabbed").
+						SetAlbum(magma).
+						SetCreateTime(at(time.Duration(40-i) * time.Minute)).
+						SaveX(ctx)
+					want = append([]uint32{e.ID}, want...)
+				}
+				for i := range 5 {
+					createEvent(filler, "searched", time.Duration(5-i)*time.Minute)
+				}
+
+				res, err := store.RecentActivity(
+					ctx,
+					ActivityFilter{ArtistID: &gojira.ID},
+				)
+				Expect(err).NotTo(HaveOccurred())
+				Expect(ids(res)).To(Equal(want))
+			},
+		)
 
 		It("answers nothing for an artist with no rows", func() {
 			for i := range 5 {
