@@ -11,6 +11,10 @@
 	"reviewers": ["DataHearth"],
 	"postUpdateOptions": ["gomodTidy"],
 	"gitIgnoredAuthors": ["41898282+github-actions[bot]@users.noreply.github.com"],
+	"nix": {
+		"enabled": true,
+		"lockFileMaintenance": { "enabled": true }
+	},
 	"customManagers": [
 		{
 			"customType": "regex",
