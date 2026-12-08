@@ -89,6 +89,18 @@ var _ = Describe(
 			)
 		})
 
+		// expectReleaseGroup answers at any time: the hydration worker can reach
+		// an album by its edition once it holds files, even after the spec.
+		expectReleaseGroup := func(d metadata.ReleaseGroupDetails) {
+			mb.EXPECT().GetReleaseGroup(mock.Anything, d.MBID).
+				Return(&d, nil).Maybe()
+			edition := d
+			edition.EditionListed = true
+			mb.EXPECT().
+				GetReleaseGroupEdition(mock.Anything, d.MBID, d.ReleaseMBID).
+				Return(&edition, nil).Maybe()
+		}
+
 		expectDiscography := func(artistMBID string, rgs map[string][]string) {
 			GinkgoHelper()
 			infos := make([]metadata.ReleaseGroupInfo, 0, len(rgs))
@@ -102,16 +114,13 @@ var _ = Describe(
 						MBID: rg + t, Title: t, Disc: 1, Position: uint16(i + 1),
 					}
 				}
-				// Maybe: the add queues every album for the background worker,
-				// which races the commit's own hydration of the album it adopts.
-				mb.EXPECT().GetReleaseGroup(mock.Anything, rg).
-					Return(&metadata.ReleaseGroupDetails{
-						MBID:            rg,
-						Title:           rg,
-						ReleaseMBID:     rg + "-rel",
-						Tracks:          tracks,
-						CreditsComplete: true,
-					}, nil).Maybe()
+				expectReleaseGroup(metadata.ReleaseGroupDetails{
+					MBID:            rg,
+					Title:           rg,
+					ReleaseMBID:     rg + "-rel",
+					Tracks:          tracks,
+					CreditsComplete: true,
+				})
 			}
 			mb.EXPECT().GetArtist(mock.Anything, artistMBID).
 				Return(&metadata.ArtistDetails{
@@ -250,15 +259,14 @@ var _ = Describe(
 		)
 
 		It("adopts every disc of a multi-disc album into the one album", func() {
-			mb.EXPECT().GetReleaseGroup(mock.Anything, "rg-1").
-				Return(&metadata.ReleaseGroupDetails{
-					MBID: "rg-1", Title: "rg-1", ReleaseMBID: "rel",
-					Tracks: []metadata.TrackInfo{
-						{MBID: "t1", Title: "One", Disc: 1, Position: 1},
-						{MBID: "t2", Title: "Two", Disc: 2, Position: 1},
-					},
-					CreditsComplete: true,
-				}, nil).Maybe()
+			expectReleaseGroup(metadata.ReleaseGroupDetails{
+				MBID: "rg-1", Title: "rg-1", ReleaseMBID: "rel",
+				Tracks: []metadata.TrackInfo{
+					{MBID: "t1", Title: "One", Disc: 1, Position: 1},
+					{MBID: "t2", Title: "Two", Disc: 2, Position: 1},
+				},
+				CreditsComplete: true,
+			})
 			mb.EXPECT().GetArtist(mock.Anything, "a-1").
 				Return(&metadata.ArtistDetails{
 					MBID: "a-1", Name: "Nirvana",
