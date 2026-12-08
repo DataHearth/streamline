@@ -156,7 +156,7 @@ var artistIndexCap = 1000
 // So the newest artistWindow rows are walked first (artistWindowMatch),
 // which answers an active artist in one statement. Otherwise the index read
 // answers an artist with at most artistIndexCap rows, and the walk goes on
-// below the window for one with more. A type filter is not in the owner
+// below the window's matches for one with more. A type filter is not in the owner
 // indexes, so with one the walk alone is used.
 func (db *DB) artistActivity(
 	ctx context.Context,
@@ -184,13 +184,13 @@ func (db *DB) artistActivity(
 	if err != nil || len(rows) >= n {
 		return rows, err
 	}
-	// The window's oldest row. With none, the window held every row the
-	// filters keep, and its matches are the whole answer.
-	edge, err := db.client.MediaEvent.Query().
+	// With no row past the window, the window held every row the filters
+	// keep, and its matches are the whole answer.
+	_, err = db.client.MediaEvent.Query().
 		Where(preds...).
 		Order(ent.Desc(mediaevent.FieldCreateTime), ent.Desc(mediaevent.FieldID)).
-		Offset(artistWindow-1).
-		Select(mediaevent.FieldID, mediaevent.FieldCreateTime).
+		Offset(artistWindow - 1).
+		Select(mediaevent.FieldID).
 		First(ctx)
 	switch {
 	case ent.IsNotFound(err):
@@ -204,14 +204,21 @@ func (db *DB) artistActivity(
 		return nil, err
 	}
 	if total > artistIndexCap {
-		// The walk goes on below the window, where every row is older.
-		more, err := walkFrom(mediaevent.Or(
-			mediaevent.CreateTimeLT(edge.CreateTime),
-			mediaevent.And(
-				mediaevent.CreateTimeEQ(edge.CreateTime),
-				mediaevent.IDLT(edge.ID),
-			),
-		))
+		// The walk goes on below the last row the window found, or from the
+		// top when it found none. The bound comes from the rows themselves, so
+		// a write committed between the statements repeats or skips nothing.
+		var below []predicate.MediaEvent
+		if len(rows) > 0 {
+			last := rows[len(rows)-1]
+			below = append(below, mediaevent.Or(
+				mediaevent.CreateTimeLT(last.CreateTime),
+				mediaevent.And(
+					mediaevent.CreateTimeEQ(last.CreateTime),
+					mediaevent.IDLT(last.ID),
+				),
+			))
+		}
+		more, err := walkFrom(below...)
 		if err != nil {
 			return nil, err
 		}
@@ -256,6 +263,10 @@ func artistWindowMatch(
 				entsql.EQ(w.C(mediaevent.FieldArtistID), id),
 				entsql.In(w.C(mediaevent.FieldAlbumID), albumsOfArtist(id)),
 			)).
+			OrderBy(
+				entsql.Desc(w.C(mediaevent.FieldCreateTime)),
+				entsql.Desc(w.C(mediaevent.FieldID)),
+			).
 			Limit(n)
 		s.Where(entsql.In(s.C(mediaevent.FieldID), matches))
 	}

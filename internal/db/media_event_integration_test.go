@@ -298,6 +298,52 @@ var _ = Describe("Store.RecentActivity", Label("integration", "db"), func() {
 				"the window ends inside the tie; the rows below it are not lost")
 		})
 
+		It("repeats no row when events are written between its statements", func() {
+			artistWindow, artistIndexCap = 5, 3
+			var albumRows []uint32
+			// Oldest to newest: five of the artist's rows, a filler, one more
+			// of the artist's, two fillers.
+			for i, own := range []bool{true, true, true, true, true, false, true, false, false} {
+				when := at(time.Duration(20-i) * time.Minute)
+				if !own {
+					createEvent(
+						filler,
+						"searched",
+						20*time.Minute-time.Duration(i)*time.Minute,
+					)
+					continue
+				}
+				e := client.MediaEvent.Create().SetType("grabbed").SetAlbum(magma).
+					SetCreateTime(when).SaveX(ctx)
+				albumRows = append([]uint32{e.ID}, albumRows...)
+			}
+			queries := 0
+			client.MediaEvent.Intercept(
+				ent.InterceptFunc(func(next ent.Querier) ent.Querier {
+					return ent.QuerierFunc(
+						func(qctx context.Context, q ent.Query) (ent.Value, error) {
+							queries++
+							if queries == 2 {
+								createEvent(filler, "searched", 0)
+								createEvent(filler, "searched", 0)
+							}
+							return next.Query(qctx, q)
+						},
+					)
+				}),
+			)
+
+			res, err := store.RecentActivity(
+				ctx,
+				ActivityFilter{ArtistID: &gojira.ID, Limit: 3},
+			)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(
+				queries,
+			).To(BeNumerically(">=", 2), "the write lands between statements")
+			Expect(ids(res)).To(Equal(albumRows[:3]))
+		})
+
 		It("answers nothing for an artist with no rows", func() {
 			for i := range 5 {
 				createEvent(filler, "searched", time.Duration(5-i)*time.Minute)
