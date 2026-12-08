@@ -98,8 +98,8 @@ var _ = Describe("GetStats", Label("integration", "db"), func() {
 			SetMovie(m).
 			SetPath("/m/Heat (1995) [1080p].mkv").
 			SetSize(10).
-			SetWidth(1920).
-			SetHeight(800).
+			SetWidth(1780).
+			SetHeight(960).
 			SetVideoCodec("mpeg2video").
 			SetAudioCodec("mp3").
 			SetProbedAt(now).

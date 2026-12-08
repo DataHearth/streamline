@@ -52,6 +52,14 @@ var _ = Describe("verifyFile", Label("unit", "importer"), func() {
 		Expect(rs[0].Actual).To(Equal("720p"))
 	})
 
+	It("passes a 1080p encode cropped on every side", func() {
+		cropped := info(1780, 6000, "hevc")
+		cropped.Height = 960
+		Expect(verifyFile(
+			"f.mkv", parsed1080, cropped, nil, 100, nil, 0.5,
+		)).To(BeEmpty())
+	})
+
 	It("never holds a higher-than-claimed resolution", func() {
 		Expect(verifyFile(
 			"f.mkv", library.ParseResult{Resolution: "720p"},

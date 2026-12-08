@@ -47,12 +47,12 @@ export function resolutionBucket(
 	width?: number,
 	height?: number,
 ): string | undefined {
-	const w = width ?? 0;
-	const h = height ?? 0;
-	if (w >= 3200 || h >= 2000) return "2160p";
-	if (w >= 1800 || h >= 1000) return "1080p";
-	if (w >= 1200 || h >= 700) return "720p";
-	if (w || h) return "480p";
+	const long = Math.max(width ?? 0, height ?? 0);
+	const short = Math.min(width ?? 0, height ?? 0);
+	if (long >= 2880 || short >= 1620) return "2160p";
+	if (long >= 1600 || short >= 900) return "1080p";
+	if (long >= 1150 || short >= 650) return "720p";
+	if (long) return "480p";
 	return undefined;
 }
 

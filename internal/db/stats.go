@@ -145,11 +145,13 @@ type Stats struct {
 }
 
 const (
+	// statsResolutionKey is quality.ResolutionFromDims in SQL; keep the two
+	// in step.
 	statsResolutionKey = `CASE
-		WHEN width >= 3200 OR height >= 1800 THEN '2160p'
-		WHEN width >= 1800 OR height >= 900 THEN '1080p'
-		WHEN width >= 1200 OR height >= 650 THEN '720p'
-		WHEN width > 0 THEN 'sd'
+		WHEN max(COALESCE(width, 0), COALESCE(height, 0)) >= 2880 OR min(COALESCE(width, 0), COALESCE(height, 0)) >= 1620 THEN '2160p'
+		WHEN max(COALESCE(width, 0), COALESCE(height, 0)) >= 1600 OR min(COALESCE(width, 0), COALESCE(height, 0)) >= 900 THEN '1080p'
+		WHEN max(COALESCE(width, 0), COALESCE(height, 0)) >= 1150 OR min(COALESCE(width, 0), COALESCE(height, 0)) >= 650 THEN '720p'
+		WHEN max(COALESCE(width, 0), COALESCE(height, 0)) > 0 THEN 'sd'
 		ELSE 'unknown' END`
 	statsVideoCodecKey = `CASE COALESCE(lower(video_codec), '')
 		WHEN '' THEN 'unknown'

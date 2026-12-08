@@ -244,18 +244,22 @@ func resolutionRank(r string) uint8 {
 	}
 }
 
-// ResolutionFromDims buckets probed dimensions: either side reaching a class
+// ResolutionFromDims buckets probed dimensions. Either side reaching a class
 // is enough, since scope films crop height (1920x800 is 1080p) and 4:3 films
-// crop width (1440x1080 is 1080p).
+// crop width (1440x1080 is 1080p). Each threshold sits halfway between two
+// classes, so an encode cropped on every side (1780x960) keeps its class, and
+// the long side is compared against the widths so portrait video buckets like
+// landscape.
 func ResolutionFromDims(w, h int) string {
+	long, short := max(w, h), min(w, h)
 	switch {
-	case w >= 3200 || h >= 2000:
+	case long >= 2880 || short >= 1620:
 		return "2160p"
-	case w >= 1800 || h >= 1000:
+	case long >= 1600 || short >= 900:
 		return "1080p"
-	case w >= 1200 || h >= 700:
+	case long >= 1150 || short >= 650:
 		return "720p"
-	case w > 0 || h > 0:
+	case long > 0:
 		return "480p"
 	default:
 		return ""
