@@ -137,7 +137,7 @@ func activityRows(q *ent.MediaEventQuery) *ent.MediaEventQuery {
 
 // artistWindow is how many of the newest rows an artist's history is first
 // looked for in.
-var artistWindow = 600
+var artistWindow = 1000
 
 // artistIndexCap is the most rows an artist may have for its history to be
 // read through the owner indexes.
@@ -153,10 +153,11 @@ var artistIndexCap = 1000
 // (artistIndexIDs) takes the artist's rows from the (owner, create_time)
 // indexes; its cost follows how many rows the artist has.
 //
-// So the newest artistWindow rows are walked first, which answers an active
-// artist. Otherwise the index read answers an artist with at most
-// artistIndexCap rows, and the walk goes on for one with more. A type filter
-// is not in the owner indexes, so with one the walk alone is used.
+// So the newest artistWindow rows are walked first (artistWindowMatch),
+// which answers an active artist in one statement. Otherwise the index read
+// answers an artist with at most artistIndexCap rows, and the walk goes on
+// below the window for one with more. A type filter is not in the owner
+// indexes, so with one the walk alone is used.
 func (db *DB) artistActivity(
 	ctx context.Context,
 	preds []predicate.MediaEvent,
@@ -165,46 +166,105 @@ func (db *DB) artistActivity(
 	n int,
 ) ([]*ent.MediaEvent, error) {
 	walk := artistWalk(id)
-	walkAll := func() ([]*ent.MediaEvent, error) {
+	walkFrom := func(extra ...predicate.MediaEvent) ([]*ent.MediaEvent, error) {
+		where := append(slices.Clone(preds), walk)
 		return activityRows(
-			db.client.MediaEvent.Query().Where(append(slices.Clone(preds), walk)...),
-		).Limit(n).All(ctx)
+			db.client.MediaEvent.Query().Where(append(where, extra...)...),
+		).
+			Limit(n).
+			All(ctx)
 	}
 	if typed {
-		return walkAll()
+		return walkFrom()
 	}
-	if artistWindow > 0 {
-		rows, err := db.artistWindowRows(ctx, preds, walk, n)
-		if err != nil || len(rows) >= n {
-			return rows, err
-		}
+	rows, err := activityRows(db.client.MediaEvent.Query().
+		Where(append(slices.Clone(preds), artistWindowMatch(preds, id, n))...)).
+		Limit(n).
+		All(ctx)
+	if err != nil || len(rows) >= n {
+		return rows, err
+	}
+	// The window's oldest row. With none, the window held every row the
+	// filters keep, and its matches are the whole answer.
+	edge, err := db.client.MediaEvent.Query().
+		Where(preds...).
+		Order(ent.Desc(mediaevent.FieldCreateTime), ent.Desc(mediaevent.FieldID)).
+		Offset(artistWindow-1).
+		Select(mediaevent.FieldID, mediaevent.FieldCreateTime).
+		First(ctx)
+	switch {
+	case ent.IsNotFound(err):
+		return rows, nil
+	case err != nil:
+		return nil, err
 	}
 
-	ids, over, err := db.artistIndexIDs(ctx, preds, id, n)
+	ids, total, err := db.artistIndexIDs(ctx, preds, id, n)
 	if err != nil {
 		return nil, err
 	}
-	if over {
-		return walkAll()
+	if total > artistIndexCap {
+		// The walk goes on below the window, where every row is older.
+		more, err := walkFrom(mediaevent.Or(
+			mediaevent.CreateTimeLT(edge.CreateTime),
+			mediaevent.And(
+				mediaevent.CreateTimeEQ(edge.CreateTime),
+				mediaevent.IDLT(edge.ID),
+			),
+		))
+		if err != nil {
+			return nil, err
+		}
+		return append(rows, more[:min(len(more), n-len(rows))]...), nil
 	}
-	if len(ids) == 0 {
+	if total == 0 {
 		return nil, nil
 	}
 	return activityRows(db.client.MediaEvent.Query().Where(mediaevent.IDIn(ids...))).
 		All(ctx)
 }
 
-// artistIndexIDs reads the ids and times of the artist's rows the other
-// filters keep from the (owner, create_time) indexes, at most
-// artistIndexCap+1 of them, and returns the newest n ids, or over when the
-// artist has more than artistIndexCap. A row has one owner, so the artist's
-// rows and its albums' are a UNION ALL.
-func (db *DB) artistIndexIDs(
-	ctx context.Context,
+// artistWindowMatch matches the newest n of the artist's rows among the
+// newest artistWindow rows the other filters keep: id IN (SELECT id FROM
+// (window) WHERE owner test LIMIT n). The window is a subquery SQLite
+// streams with the four columns the test needs, so the walk stops at the
+// n-th match and copies little per row.
+func artistWindowMatch(
 	preds []predicate.MediaEvent,
 	id uint32,
 	n int,
-) ([]uint32, bool, error) {
+) predicate.MediaEvent {
+	return func(s *entsql.Selector) {
+		t := entsql.Table(mediaevent.Table)
+		window := entsql.Select(t.Columns(
+			mediaevent.FieldID,
+			mediaevent.FieldCreateTime,
+			mediaevent.FieldArtistID,
+			mediaevent.FieldAlbumID,
+		)...).From(t)
+		for _, p := range preds {
+			p(window)
+		}
+		window.OrderBy(
+			entsql.Desc(t.C(mediaevent.FieldCreateTime)),
+			entsql.Desc(t.C(mediaevent.FieldID)),
+		).Limit(artistWindow)
+		w := window.As("window")
+		matches := entsql.Select(w.C(mediaevent.FieldID)).
+			From(w).
+			Where(entsql.Or(
+				entsql.EQ(w.C(mediaevent.FieldArtistID), id),
+				entsql.In(w.C(mediaevent.FieldAlbumID), albumsOfArtist(id)),
+			)).
+			Limit(n)
+		s.Where(entsql.In(s.C(mediaevent.FieldID), matches))
+	}
+}
+
+// artistOwned selects the ids and times of the artist's rows the other
+// filters keep, from the (owner, create_time) indexes. A row has one owner,
+// so the artist's rows and its albums' are a UNION ALL.
+func artistOwned(preds []predicate.MediaEvent, id uint32) *entsql.Selector {
 	t := entsql.Table(mediaevent.Table)
 	side := func(owner predicate.MediaEvent) *entsql.Selector {
 		b := entsql.Select(t.C(mediaevent.FieldID), t.C(mediaevent.FieldCreateTime)).
@@ -215,65 +275,50 @@ func (db *DB) artistIndexIDs(
 		owner(b)
 		return b
 	}
-	var rows []struct {
+	return side(mediaevent.ArtistID(id)).UnionAll(side(albumEventsOfArtist(id)))
+}
+
+// artistIndexIDs reads the artist's rows the other filters keep from the
+// owner indexes, at most artistIndexCap+1 of them, once, and returns their
+// count with the newest n ids. Past artistIndexCap the ids are not the
+// newest and must not be used.
+func (db *DB) artistIndexIDs(
+	ctx context.Context,
+	preds []predicate.MediaEvent,
+	id uint32,
+	n int,
+) ([]uint32, int, error) {
+	var out []struct {
 		ID    uint32 `json:"id"`
 		Total int    `json:"total"`
 	}
 	err := db.client.MediaEvent.Query().
 		Modify(func(s *entsql.Selector) {
-			owned := entsql.Select(mediaevent.FieldID, mediaevent.FieldCreateTime).
-				From(side(mediaevent.ArtistID(id)).
-					UnionAll(side(albumEventsOfArtist(id))).
-					As("owned")).
-				Limit(artistIndexCap + 1)
-			s.From(owned.As(mediaevent.Table)).
-				Select(s.C(mediaevent.FieldID)).
-				AppendSelectExprAs(entsql.Raw("COUNT(*) OVER ()"), "total").
+			capped := entsql.With("capped").As(
+				entsql.Select(mediaevent.FieldID, mediaevent.FieldCreateTime).
+					From(artistOwned(preds, id).As("owned")).
+					Limit(artistIndexCap + 1),
+			)
+			t := entsql.Table(capped.Name())
+			s.Prefix(capped).
+				From(t).
+				Select(t.C(mediaevent.FieldID)).
+				AppendSelectExprAs(entsql.Raw("(SELECT COUNT(*) FROM `capped`)"), "total").
 				OrderBy(
-					entsql.Desc(s.C(mediaevent.FieldCreateTime)),
-					entsql.Desc(s.C(mediaevent.FieldID)),
+					entsql.Desc(t.C(mediaevent.FieldCreateTime)),
+					entsql.Desc(t.C(mediaevent.FieldID)),
 				).
 				Limit(n)
 		}).
-		Scan(ctx, &rows)
-	if err != nil {
-		return nil, false, err
+		Scan(ctx, &out)
+	if err != nil || len(out) == 0 {
+		return nil, 0, err
 	}
-	if len(rows) > 0 && rows[0].Total > artistIndexCap {
-		return nil, true, nil
-	}
-	ids := make([]uint32, len(rows))
-	for i, r := range rows {
+	ids := make([]uint32, len(out))
+	for i, r := range out {
 		ids[i] = r.ID
 	}
-	return ids, false, nil
-}
-
-// artistWindowRows walks the newest artistWindow rows the other filters
-// keep, as a subquery SQLite streams, so the walk stops at the n-th match.
-// Modify keeps the modifier on the query, which All then applies.
-func (db *DB) artistWindowRows(
-	ctx context.Context,
-	preds []predicate.MediaEvent,
-	walk predicate.MediaEvent,
-	n int,
-) ([]*ent.MediaEvent, error) {
-	q := activityRows(db.client.MediaEvent.Query().Where(walk)).Limit(n)
-	q.Modify(func(s *entsql.Selector) {
-		t := entsql.Table(mediaevent.Table)
-		newest := entsql.Select(t.Columns(
-			append(slices.Clone(mediaevent.Columns), mediaevent.ForeignKeys...)...,
-		)...).From(t)
-		for _, p := range preds {
-			p(newest)
-		}
-		newest.OrderBy(
-			entsql.Desc(t.C(mediaevent.FieldCreateTime)),
-			entsql.Desc(t.C(mediaevent.FieldID)),
-		).Limit(artistWindow)
-		s.From(newest.As(mediaevent.Table))
-	})
-	return q.All(ctx)
+	return ids, out[0].Total, nil
 }
 
 // artistWalk matches the rows of the artist and of its albums with no owner

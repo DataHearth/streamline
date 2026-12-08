@@ -183,7 +183,7 @@ var _ = Describe("Store.RecentActivity", Label("integration", "db"), func() {
 				SetArtist(guest).AddCoArtists(gojira).SaveX(ctx)
 			filler = createMovie("Filler", 1)
 			artistWindow, artistIndexCap = 3, 3
-			DeferCleanup(func() { artistWindow, artistIndexCap = 600, 1000 })
+			DeferCleanup(func() { artistWindow, artistIndexCap = 1000, 1000 })
 		})
 
 		ids := func(res *ActivityResult) []uint32 {
@@ -275,6 +275,28 @@ var _ = Describe("Store.RecentActivity", Label("integration", "db"), func() {
 				Expect(ids(res)).To(Equal(want))
 			},
 		)
+
+		It("walks on below the window past rows that share its oldest time", func() {
+			artistIndexCap = 1
+			tie := at(10 * time.Minute)
+			var want []uint32
+			for range 3 {
+				e := client.MediaEvent.Create().SetType("grabbed").SetAlbum(magma).
+					SetCreateTime(tie).SaveX(ctx)
+				want = append([]uint32{e.ID}, want...)
+			}
+			for i := range 2 {
+				createEvent(filler, "searched", time.Duration(5-i)*time.Minute)
+			}
+
+			res, err := store.RecentActivity(
+				ctx,
+				ActivityFilter{ArtistID: &gojira.ID},
+			)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(ids(res)).To(Equal(want),
+				"the window ends inside the tie; the rows below it are not lost")
+		})
 
 		It("answers nothing for an artist with no rows", func() {
 			for i := range 5 {
