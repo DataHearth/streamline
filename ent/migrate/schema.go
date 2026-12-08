@@ -1081,36 +1081,57 @@ var (
 				Name:    "mediaevent_movie_events",
 				Unique:  false,
 				Columns: []*schema.Column{MediaEventsColumns[10]},
+				Annotation: &entsql.IndexAnnotation{
+					Where: "movie_events IS NOT NULL",
+				},
 			},
 			{
 				Name:    "mediaevent_episode_events",
 				Unique:  false,
 				Columns: []*schema.Column{MediaEventsColumns[9]},
+				Annotation: &entsql.IndexAnnotation{
+					Where: "episode_events IS NOT NULL",
+				},
 			},
 			{
 				Name:    "mediaevent_tv_show_events",
 				Unique:  false,
 				Columns: []*schema.Column{MediaEventsColumns[11]},
+				Annotation: &entsql.IndexAnnotation{
+					Where: "tv_show_events IS NOT NULL",
+				},
 			},
 			{
 				Name:    "mediaevent_artist_events",
 				Unique:  false,
 				Columns: []*schema.Column{MediaEventsColumns[6]},
+				Annotation: &entsql.IndexAnnotation{
+					Where: "artist_events IS NOT NULL",
+				},
 			},
 			{
 				Name:    "mediaevent_album_events",
 				Unique:  false,
 				Columns: []*schema.Column{MediaEventsColumns[5]},
+				Annotation: &entsql.IndexAnnotation{
+					Where: "album_events IS NOT NULL",
+				},
 			},
 			{
 				Name:    "mediaevent_book_events",
 				Unique:  false,
 				Columns: []*schema.Column{MediaEventsColumns[7]},
+				Annotation: &entsql.IndexAnnotation{
+					Where: "book_events IS NOT NULL",
+				},
 			},
 			{
 				Name:    "mediaevent_book_series_events",
 				Unique:  false,
 				Columns: []*schema.Column{MediaEventsColumns[8]},
+				Annotation: &entsql.IndexAnnotation{
+					Where: "book_series_events IS NOT NULL",
+				},
 			},
 		},
 	}

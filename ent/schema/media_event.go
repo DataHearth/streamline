@@ -2,6 +2,7 @@ package schema
 
 import (
 	"entgo.io/ent"
+	"entgo.io/ent/dialect/entsql"
 	"entgo.io/ent/schema/edge"
 	"entgo.io/ent/schema/field"
 	"entgo.io/ent/schema/index"
@@ -77,12 +78,23 @@ func (MediaEvent) Indexes() []ent.Index {
 		index.Fields("type", "create_time"),
 		// The owner alone: ent puts fields before edges, so adding create_time
 		// here would lead on it, and such an index cannot seek to one owner.
-		index.Edges("movie"),
-		index.Edges("episode"),
-		index.Edges("tv_show"),
-		index.Edges("artist"),
-		index.Edges("album"),
-		index.Edges("book"),
-		index.Edges("book_series"),
+		// Partial: exactly one owner is set per row, and ANALYZE counts the
+		// NULLs as one value, so a full index reads as matching most of the
+		// table (all of it while no row has that owner yet) and the planner
+		// walks create_time instead.
+		index.Edges("movie").
+			Annotations(entsql.IndexWhere("movie_events IS NOT NULL")),
+		index.Edges("episode").
+			Annotations(entsql.IndexWhere("episode_events IS NOT NULL")),
+		index.Edges("tv_show").
+			Annotations(entsql.IndexWhere("tv_show_events IS NOT NULL")),
+		index.Edges("artist").
+			Annotations(entsql.IndexWhere("artist_events IS NOT NULL")),
+		index.Edges("album").
+			Annotations(entsql.IndexWhere("album_events IS NOT NULL")),
+		index.Edges("book").
+			Annotations(entsql.IndexWhere("book_events IS NOT NULL")),
+		index.Edges("book_series").
+			Annotations(entsql.IndexWhere("book_series_events IS NOT NULL")),
 	}
 }
