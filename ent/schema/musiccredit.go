@@ -63,5 +63,8 @@ func (MusicCredit) Indexes() []ent.Index {
 		// An artist page reads one kind over a whole discography's tracks, and
 		// the index on the track alone would visit every row of each to filter.
 		index.Fields("kind").Edges("track"),
+		// Relating artists looks credits up by the credited artist, across
+		// every album and track.
+		index.Fields("mbid"),
 	}
 }

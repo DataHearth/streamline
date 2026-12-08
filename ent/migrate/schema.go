@@ -1482,6 +1482,11 @@ var (
 				Unique:  false,
 				Columns: []*schema.Column{MusicCreditsColumns[3], MusicCreditsColumns[11]},
 			},
+			{
+				Name:    "musiccredit_mbid",
+				Unique:  false,
+				Columns: []*schema.Column{MusicCreditsColumns[6]},
+			},
 		},
 	}
 	// OidcIdentitiesColumns holds the columns for the "oidc_identities" table.
