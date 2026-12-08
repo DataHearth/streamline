@@ -15936,6 +15936,7 @@ type DownloadRecordMutation struct {
 	replace_mode          *downloadrecord.ReplaceMode
 	hold_reasons          *[]schema.HoldReason
 	appendhold_reasons    []schema.HoldReason
+	held_build            *string
 	verification_bypassed *bool
 	track_assignments     *map[string]uint32
 	folder_assignments    *map[string]uint32
@@ -16838,6 +16839,55 @@ func (m *DownloadRecordMutation) ResetHoldReasons() {
 	delete(m.clearedFields, downloadrecord.FieldHoldReasons)
 }
 
+// SetHeldBuild sets the "held_build" field.
+func (m *DownloadRecordMutation) SetHeldBuild(s string) {
+	m.held_build = &s
+}
+
+// HeldBuild returns the value of the "held_build" field in the mutation.
+func (m *DownloadRecordMutation) HeldBuild() (r string, exists bool) {
+	v := m.held_build
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldHeldBuild returns the old "held_build" field's value of the DownloadRecord entity.
+// If the DownloadRecord object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DownloadRecordMutation) OldHeldBuild(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldHeldBuild is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldHeldBuild requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldHeldBuild: %w", err)
+	}
+	return oldValue.HeldBuild, nil
+}
+
+// ClearHeldBuild clears the value of the "held_build" field.
+func (m *DownloadRecordMutation) ClearHeldBuild() {
+	m.held_build = nil
+	m.clearedFields[downloadrecord.FieldHeldBuild] = struct{}{}
+}
+
+// HeldBuildCleared returns if the "held_build" field was cleared in this mutation.
+func (m *DownloadRecordMutation) HeldBuildCleared() bool {
+	_, ok := m.clearedFields[downloadrecord.FieldHeldBuild]
+	return ok
+}
+
+// ResetHeldBuild resets all changes to the "held_build" field.
+func (m *DownloadRecordMutation) ResetHeldBuild() {
+	m.held_build = nil
+	delete(m.clearedFields, downloadrecord.FieldHeldBuild)
+}
+
 // SetVerificationBypassed sets the "verification_bypassed" field.
 func (m *DownloadRecordMutation) SetVerificationBypassed(b bool) {
 	m.verification_bypassed = &b
@@ -17640,7 +17690,7 @@ func (m *DownloadRecordMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *DownloadRecordMutation) Fields() []string {
-	fields := make([]string, 0, 25)
+	fields := make([]string, 0, 26)
 	if m.create_time != nil {
 		fields = append(fields, downloadrecord.FieldCreateTime)
 	}
@@ -17688,6 +17738,9 @@ func (m *DownloadRecordMutation) Fields() []string {
 	}
 	if m.hold_reasons != nil {
 		fields = append(fields, downloadrecord.FieldHoldReasons)
+	}
+	if m.held_build != nil {
+		fields = append(fields, downloadrecord.FieldHeldBuild)
 	}
 	if m.verification_bypassed != nil {
 		fields = append(fields, downloadrecord.FieldVerificationBypassed)
@@ -17756,6 +17809,8 @@ func (m *DownloadRecordMutation) Field(name string) (ent.Value, bool) {
 		return m.ReplaceMode()
 	case downloadrecord.FieldHoldReasons:
 		return m.HoldReasons()
+	case downloadrecord.FieldHeldBuild:
+		return m.HeldBuild()
 	case downloadrecord.FieldVerificationBypassed:
 		return m.VerificationBypassed()
 	case downloadrecord.FieldTrackAssignments:
@@ -17815,6 +17870,8 @@ func (m *DownloadRecordMutation) OldField(ctx context.Context, name string) (ent
 		return m.OldReplaceMode(ctx)
 	case downloadrecord.FieldHoldReasons:
 		return m.OldHoldReasons(ctx)
+	case downloadrecord.FieldHeldBuild:
+		return m.OldHeldBuild(ctx)
 	case downloadrecord.FieldVerificationBypassed:
 		return m.OldVerificationBypassed(ctx)
 	case downloadrecord.FieldTrackAssignments:
@@ -17953,6 +18010,13 @@ func (m *DownloadRecordMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetHoldReasons(v)
+		return nil
+	case downloadrecord.FieldHeldBuild:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetHeldBuild(v)
 		return nil
 	case downloadrecord.FieldVerificationBypassed:
 		v, ok := value.(bool)
@@ -18116,6 +18180,9 @@ func (m *DownloadRecordMutation) ClearedFields() []string {
 	if m.FieldCleared(downloadrecord.FieldHoldReasons) {
 		fields = append(fields, downloadrecord.FieldHoldReasons)
 	}
+	if m.FieldCleared(downloadrecord.FieldHeldBuild) {
+		fields = append(fields, downloadrecord.FieldHeldBuild)
+	}
 	if m.FieldCleared(downloadrecord.FieldTrackAssignments) {
 		fields = append(fields, downloadrecord.FieldTrackAssignments)
 	}
@@ -18174,6 +18241,9 @@ func (m *DownloadRecordMutation) ClearField(name string) error {
 		return nil
 	case downloadrecord.FieldHoldReasons:
 		m.ClearHoldReasons()
+		return nil
+	case downloadrecord.FieldHeldBuild:
+		m.ClearHeldBuild()
 		return nil
 	case downloadrecord.FieldTrackAssignments:
 		m.ClearTrackAssignments()
@@ -18245,6 +18315,9 @@ func (m *DownloadRecordMutation) ResetField(name string) error {
 		return nil
 	case downloadrecord.FieldHoldReasons:
 		m.ResetHoldReasons()
+		return nil
+	case downloadrecord.FieldHeldBuild:
+		m.ResetHeldBuild()
 		return nil
 	case downloadrecord.FieldVerificationBypassed:
 		m.ResetVerificationBypassed()

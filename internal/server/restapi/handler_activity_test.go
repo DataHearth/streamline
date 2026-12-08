@@ -3,6 +3,7 @@ package restapi
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -417,6 +418,60 @@ var _ = Describe("Handler: resolve held downloads",
 				Return(rec, nil).Once()
 
 			Expect(post(6, "import").StatusCode).To(Equal(http.StatusConflict))
+		})
+
+		It("reverify hands the record to the importer", func() {
+			rec := held(10)
+			app.store.EXPECT().FindDownloadRecordByID(mock.Anything, uint32(10)).
+				Return(rec, nil).Once()
+			app.reverifier.EXPECT().Reverify(mock.Anything, rec).
+				Return(nil).Once()
+
+			Expect(post(10, "reverify").StatusCode).
+				To(Equal(http.StatusNoContent))
+		})
+
+		DescribeTable("409s a reverify the importer refuses",
+			func(refusal error) {
+				rec := held(11)
+				app.store.EXPECT().FindDownloadRecordByID(mock.Anything, uint32(11)).
+					Return(rec, nil).Once()
+				app.reverifier.EXPECT().Reverify(mock.Anything, rec).
+					Return(refusal).Once()
+
+				resp := post(11, "reverify")
+				Expect(resp.StatusCode).To(Equal(http.StatusConflict))
+				body, err := io.ReadAll(resp.Body)
+				Expect(err).NotTo(HaveOccurred())
+				Expect(string(body)).To(ContainSubstring(refusal.Error()))
+			},
+			Entry("without ffprobe", importer.ErrProbeUnavailable),
+			Entry("with its files gone", importer.ErrPayloadGone),
+			Entry("resolved in the meantime", importer.ErrNotHeld),
+		)
+
+		It("409s a reverify of a record held for its payload's location", func() {
+			rec := held(12)
+			rec.HoldReasons = []schema.HoldReason{{
+				File: "X", Check: schema.HoldCheckLocation,
+				Expected: "/srv/downloads/X", Actual: "/srv/qbit/X",
+			}}
+			app.store.EXPECT().FindDownloadRecordByID(mock.Anything, uint32(12)).
+				Return(rec, nil).Once()
+
+			Expect(post(12, "reverify").StatusCode).
+				To(Equal(http.StatusConflict))
+		})
+
+		It("400s a reverify carrying assignments", func() {
+			resp, err := http.Post(
+				app.srv.URL+"/api/v1/downloads/13/resolve",
+				"application/json",
+				strings.NewReader(`{"action":"reverify","track_assignments":[]}`),
+			)
+			Expect(err).NotTo(HaveOccurred())
+			DeferCleanup(resp.Body.Close)
+			Expect(resp.StatusCode).To(Equal(http.StatusBadRequest))
 		})
 
 		It("409s a record that is not held", func() {

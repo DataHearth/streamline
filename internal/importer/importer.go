@@ -196,6 +196,99 @@ func (w *Worker) Scan(ctx context.Context) error {
 	return nil
 }
 
+// Reverifier checks a held download again.
+type Reverifier interface {
+	Reverify(ctx context.Context, rec *ent.DownloadRecord) error
+}
+
+// Reverify sends a held record back to the importer with its reasons cleared
+// and verification on, so the re-run imports what passes today's checks and
+// holds the rest again. It refuses what a re-run would wave through rather
+// than check: a hold only ffprobe can confirm while there is no ffprobe, and a
+// payload that is gone, whose import would end failed rather than held.
+func (w *Worker) Reverify(ctx context.Context, rec *ent.DownloadRecord) error {
+	if needsProbe(rec.HoldReasons) && !w.probing() {
+		return ErrProbeUnavailable
+	}
+	if rec.SavePath == "" {
+		return ErrPayloadGone
+	}
+	if _, err := os.Stat(rec.SavePath); err != nil {
+		return ErrPayloadGone
+	}
+	moved, err := w.db.ReverifyHeldDownloadRecord(ctx, rec.ID)
+	if err != nil {
+		return err
+	}
+	if !moved {
+		return ErrNotHeld
+	}
+	w.Enqueue(rec.ID)
+	return nil
+}
+
+// ReverifyAfterUpgrade re-verifies every record another build held, so a
+// fixed check releases what it wrongly held without a person resolving each
+// one. Holds a re-run cannot change are left: a location hold is the download
+// monitor's, and an always_ask hold asks again. So is a record Reverify
+// refuses. An empty build re-runs nothing.
+func (w *Worker) ReverifyAfterUpgrade(ctx context.Context, build string) error {
+	if build == "" {
+		return nil
+	}
+	recs, err := w.db.ListHeldRecordsFromOtherBuilds(ctx, build)
+	if err != nil {
+		return err
+	}
+	var n int
+	for _, r := range recs {
+		if !reverifiable(r.HoldReasons) {
+			continue
+		}
+		err := w.Reverify(ctx, r)
+		switch {
+		case err == nil:
+			n++
+		case errors.Is(err, ErrProbeUnavailable),
+			errors.Is(err, ErrPayloadGone),
+			errors.Is(err, ErrNotHeld):
+			slog.InfoContext(ctx, "held import left held after upgrade",
+				"download_record.id", r.ID, "reason", err)
+		default:
+			return err
+		}
+	}
+	if n > 0 {
+		slog.InfoContext(ctx, "held imports sent back for verification",
+			"count", n, "build", build)
+	}
+	return nil
+}
+
+// reverifiable reports whether running the checks again can change a hold.
+func reverifiable(reasons []schema.HoldReason) bool {
+	return slices.ContainsFunc(reasons, func(r schema.HoldReason) bool {
+		return r.Check != schema.HoldCheckLocation && r.Check != "always_ask"
+	})
+}
+
+// probeChecks are the checks only a probe can make: without one each of them
+// passes.
+var probeChecks = []string{
+	"corrupt", "resolution", "duration", "codec", "tier", "bitrate",
+}
+
+func needsProbe(reasons []schema.HoldReason) bool {
+	return slices.ContainsFunc(reasons, func(r schema.HoldReason) bool {
+		return slices.Contains(probeChecks, r.Check)
+	})
+}
+
+// probing reports whether probeSource would run a probe.
+func (w *Worker) probing() bool {
+	return config.Get().FFmpeg.Enabled && w.probe != nil && w.probe.Available()
+}
+
 func (w *Worker) consume(ctx context.Context) {
 	for {
 		select {
@@ -337,7 +430,7 @@ func (w *Worker) probeSource(
 	ctx context.Context,
 	path string,
 ) (*ffmpeg.Info, error) {
-	if !config.Get().FFmpeg.Enabled || w.probe == nil || !w.probe.Available() {
+	if !w.probing() {
 		return nil, nil
 	}
 	info, err := w.probe.Probe(ctx, path)

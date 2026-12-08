@@ -311,6 +311,26 @@ func (_u *DownloadRecordUpdate) ClearHoldReasons() *DownloadRecordUpdate {
 	return _u
 }
 
+// SetHeldBuild sets the "held_build" field.
+func (_u *DownloadRecordUpdate) SetHeldBuild(v string) *DownloadRecordUpdate {
+	_u.mutation.SetHeldBuild(v)
+	return _u
+}
+
+// SetNillableHeldBuild sets the "held_build" field if the given value is not nil.
+func (_u *DownloadRecordUpdate) SetNillableHeldBuild(v *string) *DownloadRecordUpdate {
+	if v != nil {
+		_u.SetHeldBuild(*v)
+	}
+	return _u
+}
+
+// ClearHeldBuild clears the value of the "held_build" field.
+func (_u *DownloadRecordUpdate) ClearHeldBuild() *DownloadRecordUpdate {
+	_u.mutation.ClearHeldBuild()
+	return _u
+}
+
 // SetVerificationBypassed sets the "verification_bypassed" field.
 func (_u *DownloadRecordUpdate) SetVerificationBypassed(v bool) *DownloadRecordUpdate {
 	_u.mutation.SetVerificationBypassed(v)
@@ -852,6 +872,12 @@ func (_u *DownloadRecordUpdate) sqlSave(ctx context.Context) (_node int, err err
 	}
 	if _u.mutation.HoldReasonsCleared() {
 		_spec.ClearField(downloadrecord.FieldHoldReasons, field.TypeJSON)
+	}
+	if value, ok := _u.mutation.HeldBuild(); ok {
+		_spec.SetField(downloadrecord.FieldHeldBuild, field.TypeString, value)
+	}
+	if _u.mutation.HeldBuildCleared() {
+		_spec.ClearField(downloadrecord.FieldHeldBuild, field.TypeString)
 	}
 	if value, ok := _u.mutation.VerificationBypassed(); ok {
 		_spec.SetField(downloadrecord.FieldVerificationBypassed, field.TypeBool, value)
@@ -1463,6 +1489,26 @@ func (_u *DownloadRecordUpdateOne) ClearHoldReasons() *DownloadRecordUpdateOne {
 	return _u
 }
 
+// SetHeldBuild sets the "held_build" field.
+func (_u *DownloadRecordUpdateOne) SetHeldBuild(v string) *DownloadRecordUpdateOne {
+	_u.mutation.SetHeldBuild(v)
+	return _u
+}
+
+// SetNillableHeldBuild sets the "held_build" field if the given value is not nil.
+func (_u *DownloadRecordUpdateOne) SetNillableHeldBuild(v *string) *DownloadRecordUpdateOne {
+	if v != nil {
+		_u.SetHeldBuild(*v)
+	}
+	return _u
+}
+
+// ClearHeldBuild clears the value of the "held_build" field.
+func (_u *DownloadRecordUpdateOne) ClearHeldBuild() *DownloadRecordUpdateOne {
+	_u.mutation.ClearHeldBuild()
+	return _u
+}
+
 // SetVerificationBypassed sets the "verification_bypassed" field.
 func (_u *DownloadRecordUpdateOne) SetVerificationBypassed(v bool) *DownloadRecordUpdateOne {
 	_u.mutation.SetVerificationBypassed(v)
@@ -2034,6 +2080,12 @@ func (_u *DownloadRecordUpdateOne) sqlSave(ctx context.Context) (_node *Download
 	}
 	if _u.mutation.HoldReasonsCleared() {
 		_spec.ClearField(downloadrecord.FieldHoldReasons, field.TypeJSON)
+	}
+	if value, ok := _u.mutation.HeldBuild(); ok {
+		_spec.SetField(downloadrecord.FieldHeldBuild, field.TypeString, value)
+	}
+	if _u.mutation.HeldBuildCleared() {
+		_spec.ClearField(downloadrecord.FieldHeldBuild, field.TypeString)
 	}
 	if value, ok := _u.mutation.VerificationBypassed(); ok {
 		_spec.SetField(downloadrecord.FieldVerificationBypassed, field.TypeBool, value)

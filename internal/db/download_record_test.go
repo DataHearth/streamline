@@ -162,6 +162,8 @@ var _ = Describe(
 						WillReturnResult(sqlmock.NewResult(0, 1))
 					mock.ExpectQuery(`SELECT .* FROM .download_records.`).
 						WillReturnRows(downloadRecordRow())
+					mock.ExpectQuery(`FROM .media_files.`).
+						WillReturnRows(sqlmock.NewRows([]string{"1"}))
 					mock.ExpectExec(`UPDATE .movies.`).
 						WillReturnError(driverErr)
 					mock.ExpectRollback()
@@ -170,6 +172,25 @@ var _ = Describe(
 					})
 					Expect(err).To(MatchError(driverErr))
 					Expect(err).To(MatchError(ContainSubstring("update movie")))
+				})
+			})
+
+			When("terminal and the movie file check fails", func() {
+				It("rolls back and wraps the error", func() {
+					driverErr := errors.New("file check fail")
+					mock.ExpectBegin()
+					mock.ExpectExec(`UPDATE .download_records.`).
+						WillReturnResult(sqlmock.NewResult(0, 1))
+					mock.ExpectQuery(`SELECT .* FROM .download_records.`).
+						WillReturnRows(downloadRecordRow())
+					mock.ExpectQuery(`FROM .media_files.`).
+						WillReturnError(driverErr)
+					mock.ExpectRollback()
+					err := store.RecordImportFailure(ctx, RecordImportFailureParams{
+						RecordID: 1, MovieID: 1, Terminal: true, Reason: "x",
+					})
+					Expect(err).To(MatchError(driverErr))
+					Expect(err).To(MatchError(ContainSubstring("check movie media files")))
 				})
 			})
 		})

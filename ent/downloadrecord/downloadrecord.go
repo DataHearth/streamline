@@ -47,6 +47,8 @@ const (
 	FieldReplaceMode = "replace_mode"
 	// FieldHoldReasons holds the string denoting the hold_reasons field in the database.
 	FieldHoldReasons = "hold_reasons"
+	// FieldHeldBuild holds the string denoting the held_build field in the database.
+	FieldHeldBuild = "held_build"
 	// FieldVerificationBypassed holds the string denoting the verification_bypassed field in the database.
 	FieldVerificationBypassed = "verification_bypassed"
 	// FieldTrackAssignments holds the string denoting the track_assignments field in the database.
@@ -156,6 +158,7 @@ var Columns = []string{
 	FieldDownloadClientName,
 	FieldReplaceMode,
 	FieldHoldReasons,
+	FieldHeldBuild,
 	FieldVerificationBypassed,
 	FieldTrackAssignments,
 	FieldFolderAssignments,
@@ -411,6 +414,11 @@ func ByDownloadClientName(opts ...sql.OrderTermOption) OrderOption {
 // ByReplaceMode orders the results by the replace_mode field.
 func ByReplaceMode(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldReplaceMode, opts...).ToFunc()
+}
+
+// ByHeldBuild orders the results by the held_build field.
+func ByHeldBuild(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldHeldBuild, opts...).ToFunc()
 }
 
 // ByVerificationBypassed orders the results by the verification_bypassed field.

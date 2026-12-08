@@ -14411,6 +14411,74 @@ func (_c *MockStore_ListHeldRecordsByCheck_Call) RunAndReturn(run func(ctx conte
 	return _c
 }
 
+// ListHeldRecordsFromOtherBuilds provides a mock function for the type MockStore
+func (_mock *MockStore) ListHeldRecordsFromOtherBuilds(ctx context.Context, build string) ([]*ent.DownloadRecord, error) {
+	ret := _mock.Called(ctx, build)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListHeldRecordsFromOtherBuilds")
+	}
+
+	var r0 []*ent.DownloadRecord
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) ([]*ent.DownloadRecord, error)); ok {
+		return returnFunc(ctx, build)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) []*ent.DownloadRecord); ok {
+		r0 = returnFunc(ctx, build)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]*ent.DownloadRecord)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string) error); ok {
+		r1 = returnFunc(ctx, build)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockStore_ListHeldRecordsFromOtherBuilds_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListHeldRecordsFromOtherBuilds'
+type MockStore_ListHeldRecordsFromOtherBuilds_Call struct {
+	*mock.Call
+}
+
+// ListHeldRecordsFromOtherBuilds is a helper method to define mock.On call
+//   - ctx context.Context
+//   - build string
+func (_e *MockStore_Expecter) ListHeldRecordsFromOtherBuilds(ctx any, build any) *MockStore_ListHeldRecordsFromOtherBuilds_Call {
+	return &MockStore_ListHeldRecordsFromOtherBuilds_Call{Call: _e.mock.On("ListHeldRecordsFromOtherBuilds", ctx, build)}
+}
+
+func (_c *MockStore_ListHeldRecordsFromOtherBuilds_Call) Run(run func(ctx context.Context, build string)) *MockStore_ListHeldRecordsFromOtherBuilds_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockStore_ListHeldRecordsFromOtherBuilds_Call) Return(downloadRecords []*ent.DownloadRecord, err error) *MockStore_ListHeldRecordsFromOtherBuilds_Call {
+	_c.Call.Return(downloadRecords, err)
+	return _c
+}
+
+func (_c *MockStore_ListHeldRecordsFromOtherBuilds_Call) RunAndReturn(run func(ctx context.Context, build string) ([]*ent.DownloadRecord, error)) *MockStore_ListHeldRecordsFromOtherBuilds_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // ListHydrationStubs provides a mock function for the type MockStore
 func (_mock *MockStore) ListHydrationStubs(ctx context.Context, limit int) ([]*ent.Book, error) {
 	ret := _mock.Called(ctx, limit)
@@ -22476,6 +22544,72 @@ func (_c *MockStore_RetryTranscodeJob_Call) Return(err error) *MockStore_RetryTr
 }
 
 func (_c *MockStore_RetryTranscodeJob_Call) RunAndReturn(run func(ctx context.Context, id uint32) error) *MockStore_RetryTranscodeJob_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// ReverifyHeldDownloadRecord provides a mock function for the type MockStore
+func (_mock *MockStore) ReverifyHeldDownloadRecord(ctx context.Context, id uint32) (bool, error) {
+	ret := _mock.Called(ctx, id)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ReverifyHeldDownloadRecord")
+	}
+
+	var r0 bool
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32) (bool, error)); ok {
+		return returnFunc(ctx, id)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32) bool); ok {
+		r0 = returnFunc(ctx, id)
+	} else {
+		r0 = ret.Get(0).(bool)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, uint32) error); ok {
+		r1 = returnFunc(ctx, id)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockStore_ReverifyHeldDownloadRecord_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ReverifyHeldDownloadRecord'
+type MockStore_ReverifyHeldDownloadRecord_Call struct {
+	*mock.Call
+}
+
+// ReverifyHeldDownloadRecord is a helper method to define mock.On call
+//   - ctx context.Context
+//   - id uint32
+func (_e *MockStore_Expecter) ReverifyHeldDownloadRecord(ctx any, id any) *MockStore_ReverifyHeldDownloadRecord_Call {
+	return &MockStore_ReverifyHeldDownloadRecord_Call{Call: _e.mock.On("ReverifyHeldDownloadRecord", ctx, id)}
+}
+
+func (_c *MockStore_ReverifyHeldDownloadRecord_Call) Run(run func(ctx context.Context, id uint32)) *MockStore_ReverifyHeldDownloadRecord_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 uint32
+		if args[1] != nil {
+			arg1 = args[1].(uint32)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockStore_ReverifyHeldDownloadRecord_Call) Return(b bool, err error) *MockStore_ReverifyHeldDownloadRecord_Call {
+	_c.Call.Return(b, err)
+	return _c
+}
+
+func (_c *MockStore_ReverifyHeldDownloadRecord_Call) RunAndReturn(run func(ctx context.Context, id uint32) (bool, error)) *MockStore_ReverifyHeldDownloadRecord_Call {
 	_c.Call.Return(run)
 	return _c
 }

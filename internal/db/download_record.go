@@ -22,6 +22,7 @@ import (
 	"github.com/datahearth/streamline/ent/season"
 	"github.com/datahearth/streamline/ent/track"
 	"github.com/datahearth/streamline/ent/tvshow"
+	"github.com/datahearth/streamline/internal/buildinfo"
 	"github.com/datahearth/streamline/internal/ffmpeg"
 	"github.com/datahearth/streamline/internal/library"
 	"github.com/datahearth/streamline/internal/utils/numeric"
@@ -738,7 +739,8 @@ func (db *DB) FindDownloadRecordByID(
 }
 
 // HoldDownloadRecord flips an importing record to held with the reasons the
-// verifier produced, stopping the import until a user resolves it.
+// verifier produced, stopping the import until a user resolves it. The record
+// is stamped with the running build, so the next build checks it again.
 func (db *DB) HoldDownloadRecord(
 	ctx context.Context,
 	id uint32,
@@ -747,7 +749,29 @@ func (db *DB) HoldDownloadRecord(
 	return db.client.DownloadRecord.UpdateOneID(id).
 		SetStatus(downloadrecord.StatusHeld).
 		SetHoldReasons(reasons).
+		SetHeldBuild(buildinfo.ID()).
 		Exec(ctx)
+}
+
+// ListHeldRecordsFromOtherBuilds returns the held records no importer of build
+// held: held by another build, or before holds were stamped.
+func (db *DB) ListHeldRecordsFromOtherBuilds(
+	ctx context.Context,
+	build string,
+) ([]*ent.DownloadRecord, error) {
+	recs, err := db.client.DownloadRecord.Query().
+		Where(
+			downloadrecord.StatusEQ(downloadrecord.StatusHeld),
+			downloadrecord.Or(
+				downloadrecord.HeldBuildIsNil(),
+				downloadrecord.HeldBuildNEQ(build),
+			),
+		).
+		All(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list held records from other builds: %w", err)
+	}
+	return recs, nil
 }
 
 // HoldDownloadingRecord holds a downloading record with reasons, filtered on
@@ -874,6 +898,29 @@ func (db *DB) ReleaseHeldDownloadRecord(
 		update.SetFolderAssignments(folders)
 	}
 	return update.Exec(ctx)
+}
+
+// ReverifyHeldDownloadRecord flips a held record back to importing with its
+// reasons cleared and verification on, so the importer's re-run checks the
+// files again and imports or holds them on today's rules. Filtered on held, so
+// a record resolved in the meantime is left alone. Reports whether it moved.
+func (db *DB) ReverifyHeldDownloadRecord(
+	ctx context.Context,
+	id uint32,
+) (bool, error) {
+	err := db.client.DownloadRecord.UpdateOneID(id).
+		Where(downloadrecord.StatusEQ(downloadrecord.StatusHeld)).
+		SetStatus(downloadrecord.StatusImporting).
+		SetVerificationBypassed(false).
+		ClearHoldReasons().
+		Exec(ctx)
+	if ent.IsNotFound(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("reverify held record: %w", err)
+	}
+	return true, nil
 }
 
 // FailHeldDownloadRecord finalizes a held record the user rejected, and marks
@@ -1379,10 +1426,29 @@ func (db *DB) RecordImportFailure(
 		return fmt.Errorf("update download record: %w", err)
 	}
 	if p.Terminal && p.MovieID != 0 {
-		if err := tx.Movie.UpdateOneID(p.MovieID).
+		// A movie that holds a file is still available: the failed record was
+		// another release for it (an upgrade, or a hold re-verified after the
+		// movie was filled by hand). Filtered on importing, so a movie another
+		// record is downloading keeps that status.
+		hasFile, err := tx.MediaFile.Query().
+			Where(
+				mediafile.HasMovieWith(movie.ID(p.MovieID)),
+				mediafile.MissingSinceIsNil(),
+			).
+			Exist(ctx)
+		if err != nil {
+			tx.Rollback()
+			return fmt.Errorf("check movie media files: %w", err)
+		}
+		u := tx.Movie.UpdateOneID(p.MovieID).
 			SetStatus(movie.StatusFailed).
-			SetFailureReason(p.Reason).
-			Exec(ctx); err != nil {
+			SetFailureReason(p.Reason)
+		if hasFile {
+			u = tx.Movie.UpdateOneID(p.MovieID).
+				Where(movie.StatusEQ(movie.StatusImporting)).
+				SetStatus(movie.StatusAvailable)
+		}
+		if err := u.Exec(ctx); err != nil && !ent.IsNotFound(err) {
 			tx.Rollback()
 			return fmt.Errorf("update movie: %w", err)
 		}

@@ -843,6 +843,9 @@ Every other hold needs a decision:
 # Import it anyway — verification is skipped on the re-run
 api -X POST -d '{"action":"import"}' "$SL/api/v1/downloads/42/resolve"
 
+# Check it again: imported if it now passes, else held with fresh reasons
+api -X POST -d '{"action":"reverify"}' "$SL/api/v1/downloads/42/resolve"
+
 # Bin it and search again for a replacement
 api -X POST -d '{"action":"regrab"}' "$SL/api/v1/downloads/42/resolve"
 
@@ -867,8 +870,12 @@ it. The rejection lasts as long as the history entry: retrying it
 (`POST /activity/history/{id}/retry`) or deleting it
 (`DELETE /activity/history/{id}`) lets the release be grabbed again, and the
 failed-record cleanup leaves rejected entries alone. Admin only. `204` on
-success, `400` for an action other than the three above, `409` when the record
-exists but is not held. A held record also answers `409` to the queue verbs
+success, `400` for an action other than the four above or a `reverify` carrying
+assignments, `409` when the record exists but is not held, `409` on `import` or
+`reverify` for a location hold, and `409` on `reverify` when its files are gone
+or when a check it failed needs ffprobe and ffprobe is off or missing. Every
+boot of a new version also re-verifies the holds an earlier version made, the
+same way, skipping location and `always_ask` holds. A held record also answers `409` to the queue verbs
 (pause, resume, `DELETE /activity/queue/{id}`) — its download is finished, so
 resolving is the only action it accepts.
 

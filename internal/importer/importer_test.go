@@ -93,6 +93,146 @@ var _ = Describe("Worker", Label("unit", "importer"), func() {
 		w = NewWorker(Deps{DB: storeMk, Library: libSvc, MediaServer: msMk})
 	})
 
+	Describe("re-verifying a hold", func() {
+		var payload string
+		BeforeEach(func() {
+			payload = filepath.Join(tmp, "dl")
+			Expect(os.MkdirAll(payload, 0o755)).To(Succeed())
+		})
+		heldFor := func(id uint32, checks ...string) *ent.DownloadRecord {
+			rec := &ent.DownloadRecord{
+				ID:       id,
+				Status:   downloadrecord.StatusHeld,
+				SavePath: payload,
+			}
+			for _, c := range checks {
+				rec.HoldReasons = append(rec.HoldReasons,
+					schema.HoldReason{File: "f", Check: c})
+			}
+			return rec
+		}
+		queued := func() []uint32 {
+			var ids []uint32
+			for {
+				select {
+				case id := <-w.ch:
+					ids = append(ids, id)
+				default:
+					return ids
+				}
+			}
+		}
+		withProbe := func() {
+			configtest.Setup(map[string]any{
+				"ffmpeg": map[string]any{"enabled": true},
+			})
+			prober := mockffmpeg.NewMockProber(GinkgoT())
+			prober.EXPECT().Available().Return(true).Maybe()
+			w = NewWorker(Deps{DB: storeMk, Library: libSvc, MediaServer: msMk, Prober: prober})
+		}
+
+		Describe("Reverify", func() {
+			It("sends the record back to the importer", func() {
+				withProbe()
+				storeMk.EXPECT().ReverifyHeldDownloadRecord(mock.Anything, uint32(1)).
+					Return(true, nil).Once()
+
+				Expect(w.Reverify(context.Background(), heldFor(1, "resolution"))).
+					To(Succeed())
+				Expect(queued()).To(ConsistOf(uint32(1)))
+			})
+
+			It("refuses a probe check without ffprobe: it would pass unchecked", func() {
+				for _, check := range []string{
+					"corrupt", "resolution", "duration", "codec", "tier", "bitrate",
+				} {
+					Expect(w.Reverify(context.Background(), heldFor(1, check))).
+						To(MatchError(ErrProbeUnavailable), check)
+				}
+				Expect(queued()).To(BeEmpty())
+			})
+
+			It("re-runs a check that needs no probe without ffprobe", func() {
+				storeMk.EXPECT().ReverifyHeldDownloadRecord(mock.Anything, uint32(2)).
+					Return(true, nil).Once()
+
+				Expect(w.Reverify(context.Background(), heldFor(2, "track"))).
+					To(Succeed())
+			})
+
+			It("refuses a record whose files are gone: it would fail, not hold", func() {
+				rec := heldFor(3, "track")
+				rec.SavePath = filepath.Join(tmp, "gone")
+				Expect(w.Reverify(context.Background(), rec)).
+					To(MatchError(ErrPayloadGone))
+			})
+
+			It("reports a record resolved in the meantime", func() {
+				storeMk.EXPECT().ReverifyHeldDownloadRecord(mock.Anything, uint32(4)).
+					Return(false, nil).Once()
+
+				Expect(w.Reverify(context.Background(), heldFor(4, "track"))).
+					To(MatchError(ErrNotHeld))
+				Expect(queued()).To(BeEmpty())
+			})
+		})
+
+		Describe("ReverifyAfterUpgrade", func() {
+			It("does nothing for a binary with no build", func() {
+				Expect(w.ReverifyAfterUpgrade(context.Background(), "")).To(Succeed())
+				Expect(queued()).To(BeEmpty())
+			})
+
+			It("re-runs the holds a check can change and leaves the others", func() {
+				withProbe()
+				gone := heldFor(7, "track")
+				gone.SavePath = filepath.Join(tmp, "gone")
+				storeMk.EXPECT().
+					ListHeldRecordsFromOtherBuilds(mock.Anything, "1.2.0+abc").
+					Return([]*ent.DownloadRecord{
+						heldFor(1, "resolution"),
+						heldFor(2, schema.HoldCheckLocation),
+						heldFor(3, "always_ask"),
+						heldFor(4, "duration", "codec"),
+						heldFor(5),
+						heldFor(6, "track"),
+						gone,
+						heldFor(8, schema.HoldCheckLocation, "track"),
+					}, nil).Once()
+				for _, id := range []uint32{1, 4, 8} {
+					storeMk.EXPECT().ReverifyHeldDownloadRecord(mock.Anything, id).
+						Return(true, nil).Once()
+				}
+				By("going on past a record resolved in the meantime")
+				storeMk.EXPECT().ReverifyHeldDownloadRecord(mock.Anything, uint32(6)).
+					Return(false, nil).Once()
+
+				Expect(w.ReverifyAfterUpgrade(context.Background(), "1.2.0+abc")).
+					To(Succeed())
+				Expect(queued()).To(ConsistOf(uint32(1), uint32(4), uint32(8)))
+			})
+
+			It("leaves the probe holds alone without ffprobe", func() {
+				storeMk.EXPECT().
+					ListHeldRecordsFromOtherBuilds(mock.Anything, "1.2.0+abc").
+					Return([]*ent.DownloadRecord{heldFor(1, "resolution")}, nil).Once()
+
+				Expect(w.ReverifyAfterUpgrade(context.Background(), "1.2.0+abc")).
+					To(Succeed())
+				Expect(queued()).To(BeEmpty())
+			})
+
+			It("stops at a store error", func() {
+				storeMk.EXPECT().
+					ListHeldRecordsFromOtherBuilds(mock.Anything, "1.2.0+abc").
+					Return(nil, errors.New("disk gone")).Once()
+
+				Expect(w.ReverifyAfterUpgrade(context.Background(), "1.2.0+abc")).
+					To(MatchError(ContainSubstring("disk gone")))
+			})
+		})
+	})
+
 	It("counts nothing for a record that is no longer importing", func() {
 		ctx := context.Background()
 		storeMk.EXPECT().

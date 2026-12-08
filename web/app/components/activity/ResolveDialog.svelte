@@ -17,8 +17,9 @@
 	} from "@lib/types";
 	import { m as i18n } from "@lib/paraglide/messages.js";
 
-	// The decision a held download is waiting for. Three outcomes, two buttons:
-	// the two destructive ones are one button whose label follows a checkbox,
+	// The decision a held download is waiting for. Four outcomes, three buttons:
+	// check again, import, and the two destructive ones as one button whose
+	// label follows a checkbox,
 	// which is how DeleteTitleDialog settled the same problem — two deletes a row
 	// apart put the irreversible one a slip of the thumb from the safe one.
 	let {
@@ -30,7 +31,7 @@
 		item: QueueEntry | null;
 		pending?: boolean;
 		onResolve: (
-			action: "import" | "regrab" | "delete",
+			action: "import" | "reverify" | "regrab" | "delete",
 			assignments?: HoldAssignments,
 		) => void;
 		onClose: () => void;
@@ -254,6 +255,13 @@
 		...(locationHold
 			? []
 			: [
+					{
+						label: i18n.hold_reverify(),
+						variant: "ghost" as const,
+						dismiss: false,
+						disabled: pending,
+						onClick: () => onResolve("reverify"),
+					},
 					{
 						label: plan || folderPlan ? i18n.hold_import() : i18n.hold_import_anyway(),
 						variant: "ghost" as const,
