@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"strconv"
 	"sync"
@@ -109,13 +110,21 @@ func StartProwlarr(hostPort int) *Prowlarr {
 func (p *Prowlarr) AddTorznabIndexer(caps TorznabIndexerCaps) int {
 	GinkgoHelper()
 
+	// Every indexer needs an app profile, and Prowlarr seeds its default one
+	// at runtime rather than in a migration, so its id is read, not assumed.
+	var profiles []struct {
+		ID int `json:"id"`
+	}
+	p.do(http.MethodGet, "/api/v1/appprofile", nil, &profiles)
+	Expect(profiles).NotTo(BeEmpty(), "Prowlarr has no app profile")
+
 	body := map[string]any{
 		"enable":         true,
 		"name":           caps.Name,
 		"implementation": "Torznab",
 		"configContract": "TorznabSettings",
 		"protocol":       "torrent",
-		"appProfileId":   1,
+		"appProfileId":   profiles[0].ID,
 		"priority":       25,
 		"fields": []map[string]any{
 			{"name": "baseUrl", "value": caps.FeedURL},
@@ -177,6 +186,11 @@ func startProwlarr(hostPort int) (*Prowlarr, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), prowlarrStartTimeout)
 	defer cancel()
 
+	// The last answer the readiness wait saw, for the error when it times out.
+	var (
+		lastStatus int
+		lastBody   string
+	)
 	pw, err := testcontainers.Run(ctx, prowlarrImage,
 		testcontainers.WithEnv(map[string]string{
 			"TZ": "UTC",
@@ -195,10 +209,22 @@ func startProwlarr(hostPort int) (*Prowlarr, error) {
 		// and every registered indexer fails its caps probe.
 		testcontainers.WithHostPortAccess(hostPort),
 		testcontainers.WithWaitStrategy(
-			// /ping is unauthenticated and answers only once the database has
-			// migrated, which is the point the API is usable.
-			wait.ForHTTP("/ping").
+			// Ready means an app profile exists: Prowlarr seeds its default
+			// profile in a startup handler that can finish after the API is
+			// already serving, and an indexer saved in that window is refused
+			// with AppProfileExistsValidator.
+			wait.ForHTTP("/api/v1/appprofile").
 				WithPort(prowlarrHTTPPort).
+				WithHeaders(map[string]string{"X-Api-Key": prowlarrAPIKey}).
+				WithStatusCodeMatcher(func(code int) bool {
+					lastStatus, lastBody = code, ""
+					return code == http.StatusOK
+				}).
+				WithResponseMatcher(func(body io.Reader) bool {
+					b, _ := io.ReadAll(body)
+					lastBody = string(b[:min(len(b), 512)])
+					return hasAppProfile(bytes.NewReader(b))
+				}).
 				WithStartupTimeout(prowlarrReadyTimeout),
 		),
 	)
@@ -206,7 +232,21 @@ func startProwlarr(hostPort int) (*Prowlarr, error) {
 		// Run hands the container back even when startup failed, so its log
 		// tail is available to say why — a readiness timeout is otherwise
 		// indistinguishable from a config the image rejected.
-		wrapped := fmt.Errorf("start %s: %w%s", prowlarrImage, err, logTail(ctx, pw))
+		answer := ""
+		if lastStatus != 0 {
+			answer = fmt.Sprintf(
+				" (last /api/v1/appprofile answer: %d %q)",
+				lastStatus,
+				lastBody,
+			)
+		}
+		wrapped := fmt.Errorf(
+			"start %s%s: %w%s",
+			prowlarrImage,
+			answer,
+			err,
+			logTail(ctx, pw),
+		)
 		if pw == nil {
 			return nil, wrapped
 		}
@@ -236,4 +276,11 @@ func startProwlarr(hostPort int) (*Prowlarr, error) {
 		APIKey:   prowlarrAPIKey,
 		HostPort: hostPort,
 	}, nil
+}
+
+// hasAppProfile reports whether an /api/v1/appprofile body lists at least one
+// profile.
+func hasAppProfile(body io.Reader) bool {
+	var profiles []json.RawMessage
+	return json.NewDecoder(body).Decode(&profiles) == nil && len(profiles) > 0
 }
