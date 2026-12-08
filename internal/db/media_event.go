@@ -14,11 +14,13 @@ import (
 	"github.com/datahearth/streamline/ent"
 	"github.com/datahearth/streamline/ent/album"
 	"github.com/datahearth/streamline/ent/book"
+	"github.com/datahearth/streamline/ent/bookseries"
 	"github.com/datahearth/streamline/ent/episode"
 	"github.com/datahearth/streamline/ent/mediaevent"
 	"github.com/datahearth/streamline/ent/movie"
 	"github.com/datahearth/streamline/ent/predicate"
 	"github.com/datahearth/streamline/ent/season"
+	"github.com/datahearth/streamline/ent/tvshow"
 )
 
 type ActivityFilter struct {
@@ -83,23 +85,18 @@ func (db *DB) RecentActivity(
 	// few events.
 	if f.SeriesID != nil {
 		id := *f.SeriesID
-		ep, se := entsql.Table(episode.Table), entsql.Table(season.Table)
-		episodes := entsql.Select(ep.C(episode.FieldID)).From(ep).
-			Join(se).On(ep.C(episode.SeasonColumn), se.C(season.FieldID)).
-			Where(entsql.EQ(se.C(season.TvShowColumn), id))
 		q = q.Where(mediaevent.Or(
 			ownedBy(mediaevent.TvShowColumn, id),
-			ownedByAny(mediaevent.EpisodeColumn, episodes),
+			ownedByAny(mediaevent.EpisodeColumn, episode.Table,
+				episode.HasSeasonWith(season.HasTvShowWith(tvshow.ID(id)))),
 		))
 	}
 	if f.ArtistID != nil {
 		id := *f.ArtistID
-		al := entsql.Table(album.Table)
-		albums := entsql.Select(al.C(album.FieldID)).From(al)
-		AlbumOfArtist(id)(albums)
 		q = q.Where(mediaevent.Or(
 			ownedBy(mediaevent.ArtistColumn, id),
-			ownedByAny(mediaevent.AlbumColumn, albums),
+			ownedByAny(mediaevent.AlbumColumn, album.Table,
+				AlbumOfArtist(id)),
 		))
 	}
 	if f.BookID != nil {
@@ -107,12 +104,10 @@ func (db *DB) RecentActivity(
 	}
 	if f.BookSeriesID != nil {
 		id := *f.BookSeriesID
-		bk := entsql.Table(book.Table)
-		volumes := entsql.Select(bk.C(book.FieldID)).From(bk).
-			Where(entsql.EQ(bk.C(book.SeriesColumn), id))
 		q = q.Where(mediaevent.Or(
 			ownedBy(mediaevent.BookSeriesColumn, id),
-			ownedByAny(mediaevent.BookColumn, volumes),
+			ownedByAny(mediaevent.BookColumn, book.Table,
+				book.HasSeriesWith(bookseries.ID(id))),
 		))
 	}
 	if f.Since != nil {
@@ -158,9 +153,21 @@ func ownedBy(column string, id uint32) predicate.MediaEvent {
 	return predicate.MediaEvent(entsql.FieldEQ(column, id))
 }
 
-// ownedByAny matches the events whose owner column names a row rows selects.
-func ownedByAny(column string, rows *entsql.Selector) predicate.MediaEvent {
+// ownedByAny matches the events whose owner column names a row of table
+// that every predicate matches: column IN (SELECT id FROM table WHERE ...).
+// The predicates are ent's own, for the table's entity. Has*With renders the
+// same match as a correlated EXISTS, which SQLite cannot read through the
+// column's index inside an OR (ent/ent#4397).
+func ownedByAny[P ~func(*entsql.Selector)](
+	column, table string,
+	preds ...P,
+) predicate.MediaEvent {
 	return func(s *entsql.Selector) {
+		t := entsql.Table(table)
+		rows := entsql.Select(t.C("id")).From(t)
+		for _, p := range preds {
+			p(rows)
+		}
 		s.Where(entsql.In(s.C(column), rows))
 	}
 }
