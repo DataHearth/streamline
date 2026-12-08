@@ -183,7 +183,7 @@
 					target="_self"
 					class="h-11 w-full gap-3"
 				>
-					<BrandLogo name={p.name} size={20} />
+					<BrandLogo name={p.name} size={20} monochrome />
 					{i18n.auth_continue_with_provider({ provider: p.name })}
 				</Button>
 			{/each}

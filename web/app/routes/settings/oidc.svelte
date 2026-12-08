@@ -143,7 +143,7 @@
 						<div
 							class="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-bg-card text-fg-muted"
 						>
-							<BrandLogo name={p.name} size={20} />
+							<BrandLogo name={p.name} size={20} monochrome />
 						</div>
 						<div class="min-w-0 flex-1">
 							<div class="flex items-center gap-2">
