@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"strconv"
 	"sync"
@@ -109,13 +110,21 @@ func StartProwlarr(hostPort int) *Prowlarr {
 func (p *Prowlarr) AddTorznabIndexer(caps TorznabIndexerCaps) int {
 	GinkgoHelper()
 
+	// Every indexer needs an app profile, and Prowlarr seeds its default one
+	// at runtime rather than in a migration, so its id is read, not assumed.
+	var profiles []struct {
+		ID int `json:"id"`
+	}
+	p.do(http.MethodGet, "/api/v1/appprofile", nil, &profiles)
+	Expect(profiles).NotTo(BeEmpty(), "Prowlarr has no app profile")
+
 	body := map[string]any{
 		"enable":         true,
 		"name":           caps.Name,
 		"implementation": "Torznab",
 		"configContract": "TorznabSettings",
 		"protocol":       "torrent",
-		"appProfileId":   1,
+		"appProfileId":   profiles[0].ID,
 		"priority":       25,
 		"fields": []map[string]any{
 			{"name": "baseUrl", "value": caps.FeedURL},
@@ -195,10 +204,14 @@ func startProwlarr(hostPort int) (*Prowlarr, error) {
 		// and every registered indexer fails its caps probe.
 		testcontainers.WithHostPortAccess(hostPort),
 		testcontainers.WithWaitStrategy(
-			// /ping is unauthenticated and answers only once the database has
-			// migrated, which is the point the API is usable.
-			wait.ForHTTP("/ping").
+			// Ready means an app profile exists, not that /ping answers:
+			// Prowlarr seeds its default profile in a startup handler that
+			// can finish after the API is already serving, and an indexer
+			// saved in that window is refused with AppProfileExistsValidator.
+			wait.ForHTTP("/api/v1/appprofile").
 				WithPort(prowlarrHTTPPort).
+				WithHeaders(map[string]string{"X-Api-Key": prowlarrAPIKey}).
+				WithResponseMatcher(hasAppProfile).
 				WithStartupTimeout(prowlarrReadyTimeout),
 		),
 	)
@@ -236,4 +249,11 @@ func startProwlarr(hostPort int) (*Prowlarr, error) {
 		APIKey:   prowlarrAPIKey,
 		HostPort: hostPort,
 	}, nil
+}
+
+// hasAppProfile reports whether an /api/v1/appprofile body lists at least one
+// profile.
+func hasAppProfile(body io.Reader) bool {
+	var profiles []json.RawMessage
+	return json.NewDecoder(body).Decode(&profiles) == nil && len(profiles) > 0
 }
