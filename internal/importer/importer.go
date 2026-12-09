@@ -492,16 +492,6 @@ func (w *Worker) importMovieRecord(
 		putBack(ctx, aside)
 		return otelx.RecordSpanError(span, err)
 	}
-	for _, mf := range existing {
-		if err := unlessGone(
-			w.db.DeleteMediaFileAndRevertMovie(ctx, mf.ID, m.ID),
-		); err != nil {
-			return otelx.RecordSpanError(
-				span, fmt.Errorf("delete replaced movie media file: %w", err),
-			)
-		}
-	}
-
 	if err := w.db.RecordImportSuccess(ctx, db.RecordImportSuccessParams{
 		RecordID: rec.ID,
 		MovieID:  m.ID,
@@ -518,7 +508,9 @@ func (w *Worker) importMovieRecord(
 			Parsed:       &imported.Parsed,
 			Probe:        probeInfo,
 		},
+		ReplacedFileIDs: mediaFileIDs(existing),
 	}); err != nil {
+		putBack(ctx, aside)
 		return otelx.RecordSpanError(
 			span,
 			fmt.Errorf("record import success: %w", err),
@@ -813,15 +805,6 @@ func (w *Worker) importEpisodeRecord(
 				"file", filepath.Base(pf.path), "error", err)
 			continue
 		}
-		if pf.existing != nil {
-			if err := unlessGone(w.db.DeleteMediaFileAndRevertEpisode(
-				ctx, pf.existing.ID, pf.episode.ID,
-			)); err != nil {
-				return otelx.RecordSpanError(span, fmt.Errorf(
-					"delete replaced episode media file: %w", err,
-				))
-			}
-		}
 		if err := w.db.RecordEpisodeImportSuccess(
 			ctx,
 			db.RecordEpisodeImportSuccessParams{
@@ -840,8 +823,10 @@ func (w *Worker) importEpisodeRecord(
 					Parsed:       &imported.Parsed,
 					Probe:        pf.info,
 				},
+				ReplacedFileIDs: mediaFileIDs(replaced),
 			},
 		); err != nil {
+			putBack(ctx, aside)
 			return otelx.RecordSpanError(
 				span,
 				fmt.Errorf("record episode import success: %w", err),
@@ -954,17 +939,6 @@ func (w *Worker) importSingleEpisode(
 		putBack(ctx, aside)
 		return otelx.RecordSpanError(span, err)
 	}
-	if mf != nil {
-		if err := unlessGone(w.db.DeleteMediaFileAndRevertEpisode(
-			ctx,
-			mf.ID,
-			ep.ID,
-		)); err != nil {
-			return otelx.RecordSpanError(
-				span, fmt.Errorf("delete replaced episode media file: %w", err),
-			)
-		}
-	}
 	if err := w.db.RecordEpisodeImportSuccess(
 		ctx,
 		db.RecordEpisodeImportSuccessParams{
@@ -983,8 +957,10 @@ func (w *Worker) importSingleEpisode(
 				Parsed:       &imported.Parsed,
 				Probe:        probeInfo,
 			},
+			ReplacedFileIDs: mediaFileIDs(replaced),
 		},
 	); err != nil {
+		putBack(ctx, aside)
 		return otelx.RecordSpanError(
 			span,
 			fmt.Errorf("record episode import success: %w", err),
@@ -1016,6 +992,15 @@ func (w *Worker) refreshMediaServers(
 	if err := w.ms.RefreshAll(ctx, kind, libraryPath, paths...); err != nil {
 		slog.WarnContext(ctx, "media server refresh reported errors", "error", err)
 	}
+}
+
+// mediaFileIDs lists the ids of files.
+func mediaFileIDs(files []*ent.MediaFile) []uint32 {
+	ids := make([]uint32, 0, len(files))
+	for _, mf := range files {
+		ids = append(ids, mf.ID)
+	}
+	return ids
 }
 
 // mediaFilePaths lists the paths of files.
