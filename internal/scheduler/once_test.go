@@ -189,6 +189,105 @@ var _ = Describe("Once jobs", Label("unit", "scheduler"), func() {
 		Expect(manual.Load()).To(BeTrue())
 	})
 
+	Describe("while a once job runs at startup", func() {
+		// blocked starts s with a once job that holds until the returned
+		// release is called, and waits for it to be running.
+		blocked := func(s *Scheduler) (release func(), stop func()) {
+			GinkgoHelper()
+			hold := make(chan struct{})
+			s.Register("repair", 0, func(context.Context) error {
+				<-hold
+				return nil
+			}, WithOnce())
+			stop = start(s)
+			Eventually(func() bool {
+				info, err := s.Get("repair")
+				Expect(err).NotTo(HaveOccurred())
+				return info.Running
+			}).WithTimeout(time.Second).Should(BeTrue())
+			var once sync.Once
+			return func() { once.Do(func() { close(hold) }) }, stop
+		}
+
+		It("starts a job resumed meanwhile only once, and Pause stops it", func() {
+			var calls atomic.Int32
+			s := New()
+			s.Register("feed", 20*time.Millisecond, func(context.Context) error {
+				calls.Add(1)
+				return nil
+			})
+			// Paused before Start, as the boot replays a pause read from the
+			// database.
+			Expect(s.Pause("feed")).To(Succeed())
+			release, stop := blocked(s)
+			defer stop()
+			defer release()
+
+			Expect(s.Resume("feed")).To(Succeed())
+			Consistently(calls.Load).WithTimeout(100 * time.Millisecond).
+				Should(BeZero())
+
+			release()
+			Eventually(calls.Load).WithTimeout(time.Second).
+				Should(BeNumerically(">=", 2))
+			Expect(s.Pause("feed")).To(Succeed())
+			Eventually(func() bool {
+				info, err := s.Get("feed")
+				Expect(err).NotTo(HaveOccurred())
+				return info.Running
+			}).WithTimeout(time.Second).Should(BeFalse())
+			paused := calls.Load()
+			Consistently(calls.Load).WithTimeout(150 * time.Millisecond).
+				Should(Equal(paused))
+		})
+
+		It("applies a Reschedule made meanwhile when the job starts", func() {
+			var calls atomic.Int32
+			s := New()
+			s.Register("feed", time.Hour, func(context.Context) error {
+				calls.Add(1)
+				return nil
+			})
+			release, stop := blocked(s)
+			defer stop()
+			defer release()
+
+			Expect(s.Reschedule("feed", 20*time.Millisecond)).To(Succeed())
+			Consistently(calls.Load).WithTimeout(100 * time.Millisecond).
+				Should(BeZero())
+
+			release()
+			Eventually(calls.Load).WithTimeout(time.Second).
+				Should(BeNumerically(">=", 3))
+		})
+
+		It("refuses RunNow on every job", func() {
+			var calls atomic.Int32
+			s := New()
+			s.Register("feed", time.Hour, func(context.Context) error {
+				calls.Add(1)
+				return nil
+			})
+			s.Register("second-repair", 0, func(context.Context) error {
+				calls.Add(1)
+				return nil
+			}, WithOnce())
+			release, stop := blocked(s)
+			defer stop()
+			defer release()
+
+			Expect(s.RunNow("feed")).To(MatchError(ErrStarting))
+			Expect(s.RunNow("second-repair")).To(MatchError(ErrStarting))
+			Consistently(calls.Load).WithTimeout(100 * time.Millisecond).
+				Should(BeZero())
+
+			release()
+			Eventually(func() error { return s.RunNow("feed") }).
+				WithTimeout(time.Second).
+				Should(Or(Succeed(), MatchError(ErrJobBusy)))
+		})
+	})
+
 	It("refuses Pause, Resume and Reschedule on a once job", func() {
 		s := New()
 		s.Register("repair", 0, func(context.Context) error { return nil },

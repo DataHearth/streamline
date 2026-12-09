@@ -113,6 +113,9 @@ type OnceRegistrar interface {
 // RegisterOnce registers a scheduler.WithOnce job unless its last run
 // succeeded. The state is kept by name, so a once job's name is never reused:
 // each is a package internal/jobs/once_<id>_<what> and is named <id>-<what>.
+//
+// fn must be idempotent: a manual run that fails, or a success that shutdown
+// kept from being saved, makes it run again at the next boot.
 func RegisterOnce(
 	ctx context.Context,
 	sched OnceRegistrar,
