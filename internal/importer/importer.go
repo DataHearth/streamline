@@ -452,9 +452,7 @@ func (w *Worker) importMovieRecord(
 		rec.ReplaceMode == downloadrecord.ReplaceModeNone {
 		return otelx.RecordSpanError(span, ErrMovieHasFile)
 	}
-	// Before the source: a move stopped after its transfer has no source
-	// left, and the file it left set aside is what the operator needs named.
-	if err := asidesInTheWay(existing); err != nil {
+	if err := restoreAsides(ctx, existing); err != nil {
 		return otelx.RecordSpanError(span, err)
 	}
 
@@ -638,16 +636,34 @@ func asideLeftover(path string) (bool, error) {
 		return false, fmt.Errorf("set aside %s: %w", path, err)
 	}
 	return false, fmt.Errorf(
-		"%w: %s, and its original path holds another file", ErrAsideExists, aside)
+		"%w: %s, and its original path holds another file; "+
+			"compare both with the tracked file before renaming",
+		ErrAsideExists, aside)
 }
 
-// asidesInTheWay is asideLeftover's ErrAsideExists for each of files.
-func asidesInTheWay(files []*ent.MediaFile) error {
+// restoreAsides puts back, before a replace resolves its source, each file an
+// earlier attempt left set aside while its path is free: a move stopped after
+// its transfer leaves no source, and the import would stop there with the
+// original still aside. A file whose path holds another file too is
+// ErrAsideExists.
+func restoreAsides(ctx context.Context, files []*ent.MediaFile) error {
 	var errs []error
 	for _, mf := range files {
-		if _, err := asideLeftover(mf.Path); errors.Is(err, ErrAsideExists) {
+		leftover, err := asideLeftover(mf.Path)
+		if err != nil {
 			errs = append(errs, err)
+			continue
 		}
+		if !leftover {
+			continue
+		}
+		if err := os.Rename(mf.Path+replacedSuffix, mf.Path); err != nil {
+			errs = append(errs, fmt.Errorf("put back %s: %w", mf.Path, err))
+			continue
+		}
+		slog.WarnContext(ctx,
+			"replace: put back a file an earlier attempt left set aside",
+			"path", mf.Path, "set_aside_as", mf.Path+replacedSuffix)
 	}
 	return errors.Join(errs...)
 }
@@ -968,7 +984,8 @@ func (w *Worker) importEpisodeRecord(
 
 	matched, skippedExisting := 0, 0
 	// An episode whose existing file could not be set aside is skipped while
-	// the others import, then fails the record, so the reason names it.
+	// the others import, then fails the import, so the error names it and the
+	// torrent stays with that episode's file.
 	var asideErrs []error
 	touched := map[uint16]struct{}{}
 	var changed []string
@@ -1027,8 +1044,7 @@ func (w *Worker) importEpisodeRecord(
 					Parsed:       &imported.Parsed,
 					Probe:        pf.info,
 				},
-				ReplacedFileIDs:     mediaFileIDs(replaced),
-				KeepRecordImporting: true,
+				ReplacedFileIDs: mediaFileIDs(replaced),
 			},
 		); err != nil {
 			err = fmt.Errorf("record episode import success: %w", err)
@@ -1063,18 +1079,6 @@ func (w *Worker) importEpisodeRecord(
 			span,
 			fmt.Errorf("season pack matched no episodes"),
 		)
-	}
-	// Completed once, after the last file: an episode that failed on the way
-	// leaves the record importing, so its failure is recorded and retried.
-	if inTheWay == nil {
-		if err := w.db.CompletePackRecord(
-			context.WithoutCancel(ctx), rec.ID, nil,
-		); err != nil {
-			return otelx.RecordSpanError(
-				span,
-				fmt.Errorf("complete season pack record: %w", err),
-			)
-		}
 	}
 	slog.InfoContext(ctx, "imported season pack",
 		"tvshow.id", show.ID, "matched", matched, "files", len(files))
@@ -1131,7 +1135,7 @@ func (w *Worker) importSingleEpisode(
 		return otelx.RecordSpanError(span, ErrEpisodeHasFile)
 	}
 	if mf != nil {
-		if err := asidesInTheWay([]*ent.MediaFile{mf}); err != nil {
+		if err := restoreAsides(ctx, []*ent.MediaFile{mf}); err != nil {
 			return otelx.RecordSpanError(span, err)
 		}
 	}
@@ -1330,6 +1334,12 @@ func (w *Worker) handleOutcome(ctx context.Context, recordID uint32, runErr erro
 	rec, err := w.db.FindImportingDownloadRecordByID(ctx, recordID)
 	if err != nil {
 		if ent.IsNotFound(err) {
+			// The record left importing during the run, as a season pack's
+			// does on its first recorded file: nothing retries this failure,
+			// and this line is its only trace.
+			slog.ErrorContext(ctx,
+				"import failed after its record left importing; it is not retried",
+				"download_record.id", recordID, "error", runErr)
 			return
 		}
 		slog.ErrorContext(ctx, "importer outcome lookup failed", "error", err)

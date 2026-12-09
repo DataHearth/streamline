@@ -1603,42 +1603,6 @@ var _ = Describe("Download record store", Label("integration", "db"), func() {
 			Expect(mf.VideoCodec).To(BeEmpty())
 		})
 
-		It("leaves the record importing for a season pack to complete", func() {
-			episodeID := createEpisode(9109)
-			rec, err := store.CreateDownloadRecord(ctx, CreateDownloadRecordParams{
-				Title: "t", Size: 1, TorrentHash: "tv9",
-				Status:             downloadrecord.StatusImporting,
-				EpisodeID:          episodeID,
-				DownloadClientName: clientName,
-			})
-			Expect(err).NotTo(HaveOccurred())
-
-			Expect(store.RecordEpisodeImportSuccess(
-				ctx,
-				RecordEpisodeImportSuccessParams{
-					RecordID: rec.ID, EpisodeID: episodeID,
-					File: MediaFileRow{
-						Path: "/lib/pack-e01.mkv", Size: 1024,
-						Quality: "1080p", Format: "mkv",
-					},
-					KeepRecordImporting: true,
-				},
-			)).To(Succeed())
-
-			got, err := client.DownloadRecord.Get(ctx, rec.ID)
-			Expect(err).NotTo(HaveOccurred())
-			Expect(got.Status).To(Equal(downloadrecord.StatusImporting))
-			e, err := client.Episode.Get(ctx, episodeID)
-			Expect(err).NotTo(HaveOccurred())
-			Expect(e.Status).To(Equal(episode.StatusAvailable))
-
-			Expect(store.CompletePackRecord(ctx, rec.ID, nil)).To(Succeed())
-			got, err = client.DownloadRecord.Get(ctx, rec.ID)
-			Expect(err).NotTo(HaveOccurred())
-			Expect(got.Status).To(Equal(downloadrecord.StatusCompleted))
-			Expect(got.ImportedAt).NotTo(BeNil())
-		})
-
 		It("queues a transcode job when QueueTranscode is true", func() {
 			episodeID := createEpisode(9103)
 			rec, err := store.CreateDownloadRecord(ctx, CreateDownloadRecordParams{
