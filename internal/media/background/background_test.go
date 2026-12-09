@@ -26,9 +26,9 @@ var _ = Describe("Group", Label("unit"), func() {
 
 		stopped := make(chan struct{})
 		go func() {
+			defer close(stopped)
 			defer GinkgoRecover()
 			g.Stop()
-			close(stopped)
 		}()
 		Consistently(stopped, 50*time.Millisecond).ShouldNot(BeClosed())
 		close(release)
@@ -62,9 +62,9 @@ var _ = Describe("Group", Label("unit"), func() {
 
 		stopped := make(chan struct{})
 		go func() {
+			defer close(stopped)
 			defer GinkgoRecover()
 			g.Stop()
-			close(stopped)
 		}()
 		Consistently(stopped, 50*time.Millisecond).ShouldNot(BeClosed())
 		close(release)

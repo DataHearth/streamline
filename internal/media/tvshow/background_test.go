@@ -74,9 +74,9 @@ var _ = Describe("StopBackground", Label("unit", "series"), func() {
 		Eventually(entered).Should(BeClosed())
 		stopped := make(chan struct{})
 		go func() {
+			defer close(stopped)
 			defer GinkgoRecover()
 			svc.StopBackground()
-			close(stopped)
 		}()
 		Consistently(stopped, 50*time.Millisecond).ShouldNot(BeClosed())
 		free()
