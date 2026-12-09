@@ -329,10 +329,17 @@ func NewFromConfig(ctx context.Context) (*App, error) {
 		libraryScanner{client: dbClient, jobs: sched},
 	)
 	registerLibraryHooks(dbClient, extMgr.LibraryChanged)
-	// After the library hooks: an import it starts reaches the extensions.
-	if err := imp.ReverifyAfterUpgrade(ctx, buildinfo.ID()); err != nil {
-		slog.WarnContext(ctx, "re-verifying held imports failed", "error", err)
-	}
+	// After the library hooks, so an import it starts reaches the extensions,
+	// and off the boot path: each record costs a stat of its save path, and an
+	// audio hold a probe of each file it names, which a stalled network mount
+	// would hold for minutes.
+	go func() {
+		defer observability.RecoverPanic(ctx, "held import re-verify", nil)
+		err := imp.ReverifyAfterUpgrade(ctx, buildinfo.ID())
+		if err != nil && ctx.Err() == nil {
+			slog.WarnContext(ctx, "re-verifying held imports failed", "error", err)
+		}
+	}()
 	authMW := middleware.NewAuth(
 		authSvc,
 		apiFailureLimiter(),
