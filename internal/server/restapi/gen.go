@@ -9431,8 +9431,10 @@ type Schedule struct {
 	Name      string     `json:"name"`
 	NextRunAt *time.Time `json:"next_run_at,omitempty"`
 
-	// Once Runs once, at startup and ahead of the scheduled jobs. No interval
-	// and no next run. PATCH, pause and resume are rejected.
+	// Once Runs once, at startup and ahead of the scheduled jobs, which start
+	// when the last such job has ended; until then run answers 409 on
+	// every job. No interval and no next run. PATCH, pause and resume
+	// are rejected; run starts it again.
 	Once   bool `json:"once"`
 	Paused bool `json:"paused"`
 

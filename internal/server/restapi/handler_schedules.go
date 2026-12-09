@@ -68,6 +68,14 @@ func (s *Server) UpdateSchedule(
 			ForbiddenJSONResponse: notAdminResp,
 		}, nil
 	}
+	info, infoErr := s.scheduler.Get(req.Name)
+	if infoErr == nil && info.Once {
+		return UpdateSchedule403JSONResponse{
+			ForbiddenJSONResponse: forbiddenResp(
+				"a job that runs once has no interval",
+			),
+		}, nil
+	}
 	if req.Body == nil {
 		return UpdateSchedule422JSONResponse{
 			UnprocessableEntityJSONResponse: errUnprocessable("missing body"),
@@ -89,21 +97,12 @@ func (s *Server) UpdateSchedule(
 		}, nil
 	}
 	if config.Get().Schedule.Field(req.Name) == nil {
-		for _, j := range s.scheduler.List() {
-			if j.Name == req.Name && j.System {
-				return UpdateSchedule403JSONResponse{
-					ForbiddenJSONResponse: forbiddenResp(
-						"system jobs cannot be edited",
-					),
-				}, nil
-			}
-			if j.Name == req.Name && j.Once {
-				return UpdateSchedule403JSONResponse{
-					ForbiddenJSONResponse: forbiddenResp(
-						"a job that runs once has no interval",
-					),
-				}, nil
-			}
+		if infoErr == nil && info.System {
+			return UpdateSchedule403JSONResponse{
+				ForbiddenJSONResponse: forbiddenResp(
+					"system jobs cannot be edited",
+				),
+			}, nil
 		}
 		return UpdateSchedule404JSONResponse{
 			NotFoundJSONResponse: errNotFound("schedule not found"),
@@ -248,6 +247,12 @@ func (s *Server) RunSchedule(
 	case errors.Is(err, scheduler.ErrJobBusy):
 		return RunSchedule409JSONResponse{
 			ConflictJSONResponse: errConflict("job is currently running"),
+		}, nil
+	case errors.Is(err, scheduler.ErrStarting):
+		return RunSchedule409JSONResponse{
+			ConflictJSONResponse: errConflict(
+				"jobs that run once are still running at startup",
+			),
 		}, nil
 	default:
 		return nil, err

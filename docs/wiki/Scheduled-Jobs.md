@@ -106,10 +106,13 @@ Intervals have a **10 second floor**, in the config file as through PATCH, and e
 
 A job flagged `once: true` is a one-time repair that an upgrade brings with it, for example correcting rows an earlier version wrote. It has no interval:
 
-- It runs at startup, ahead of every other job. The other jobs wait for it to end, then start as on any boot. The web UI and the API stay available meanwhile.
+- It runs at startup, ahead of every other job. The other jobs wait for it to end, then start as on any boot.
+- The web UI and the API stay available meanwhile. Run answers `409` on every job until the last once job has ended. A pause, resume or interval change made meanwhile is kept and takes effect when the other jobs start.
 - It is listed with its status, duration and error like any job, and shows progress while it runs.
-- Once it has succeeded it does not run again, and it is gone from the list after the next restart. One that failed stays listed and runs again at the next startup.
+- Once it has succeeded it does not run again, and it is gone from the list after the next restart. One whose last run failed, at startup or by hand, stays listed and runs again at the next startup.
 - It rejects PATCH, pause and resume. Run starts it again by hand.
+
+A once job can run more than once: a failed run by hand, or a success that a shutdown kept from being saved, makes it run again at the next startup. Each one must therefore be idempotent, repairing only what still needs it.
 
 No two of them share a name. A prefix such as the day the job was written (`20261201-...`) tells them apart.
 
