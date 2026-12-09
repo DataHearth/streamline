@@ -28,7 +28,7 @@ func (s *Service) fillDetailsInBackground(
 		context.WithoutCancel(ctx),
 		trace.SpanContext{},
 	)
-	s.background.start(bg, func(bg context.Context) {
+	s.background.Start(bg, func(bg context.Context) {
 		defer observability.RecoverPanic(bg, "music.artist_details", nil)
 		s.fillDetails(bg, artistID, force)
 	})

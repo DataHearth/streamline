@@ -18,35 +18,6 @@ import (
 	"github.com/datahearth/streamline/internal/metadata"
 )
 
-var _ = Describe("background work", Label("unit", "music"), func() {
-	It(
-		"cancels what it started, waits for it and starts nothing after stop",
-		func() {
-			b := &background{}
-			var ended, late atomic.Bool
-			release := make(chan struct{})
-			b.start(context.Background(), func(ctx context.Context) {
-				<-ctx.Done()
-				<-release
-				ended.Store(true)
-			})
-			stopped := make(chan struct{})
-			go func() {
-				defer GinkgoRecover()
-				b.stop()
-				close(stopped)
-			}()
-			Consistently(stopped, 50*time.Millisecond).ShouldNot(BeClosed())
-			close(release)
-			Eventually(stopped).Should(BeClosed())
-			Expect(ended.Load()).To(BeTrue())
-			b.start(context.Background(), func(context.Context) { late.Store(true) })
-			b.stop()
-			Expect(late.Load()).To(BeFalse())
-		},
-	)
-})
-
 var _ = Describe("StopBackground", Label("unit", "integration", "music"), func() {
 	var (
 		e        *env

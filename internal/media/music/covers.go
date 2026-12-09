@@ -67,7 +67,7 @@ func (s *Service) ResolveCoversInBackground(
 	if len(albumIDs) == 0 {
 		return
 	}
-	s.background.start(context.WithoutCancel(ctx), func(bg context.Context) {
+	s.background.Start(context.WithoutCancel(ctx), func(bg context.Context) {
 		defer observability.RecoverPanic(bg, "music.resolve_covers", nil)
 		for _, id := range albumIDs {
 			a, err := s.db.FindAlbumByID(bg, id)
@@ -97,7 +97,7 @@ func (s *Service) refreshCoversInBackground(
 	if len(albumIDs) == 0 {
 		return
 	}
-	s.background.start(context.WithoutCancel(ctx), func(bg context.Context) {
+	s.background.Start(context.WithoutCancel(ctx), func(bg context.Context) {
 		defer observability.RecoverPanic(bg, "music.refresh_covers", nil)
 		for _, id := range albumIDs {
 			a, err := s.db.FindAlbumByID(bg, id)

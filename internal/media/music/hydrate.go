@@ -197,7 +197,7 @@ func (s *Service) enqueueHydration(artistID uint32, items ...hydrateItem) {
 	if len(items) == 0 || !s.hydrate.add(artistID, items) {
 		return
 	}
-	s.background.start(
+	s.background.Start(
 		metadata.Background(context.Background()),
 		func(bg context.Context) {
 			defer observability.RecoverPanic(bg, "music.hydrate", s.hydrate.reset)
