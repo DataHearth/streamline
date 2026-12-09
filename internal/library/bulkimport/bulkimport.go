@@ -13,6 +13,7 @@ import (
 	"github.com/datahearth/streamline/internal/db"
 	"github.com/datahearth/streamline/internal/ffmpeg"
 	"github.com/datahearth/streamline/internal/library"
+	"github.com/datahearth/streamline/internal/media/background"
 	"github.com/datahearth/streamline/internal/media/book"
 	"github.com/datahearth/streamline/internal/media/movie"
 	"github.com/datahearth/streamline/internal/media/music"
@@ -111,6 +112,7 @@ type Service struct {
 	prober      ffmpeg.Prober
 	// movieFiles serialises commitAttach per movie: see there.
 	movieFiles library.KeyedMutex
+	background background.Group
 }
 
 // Option tunes optional collaborators of the bulk-import service.
@@ -157,6 +159,15 @@ func NewService(
 		o(s)
 	}
 	return s
+}
+
+// StopBackground cancels the scans and commits the service runs off its
+// callers' goroutines (StartScan, Commit) and waits for them to return, so
+// none of them lands after the caller's own teardown. The server never calls
+// it: a scan or a commit lives as long as the process, and one a restart cuts
+// short is failed by AbortInflight at the next boot.
+func (s *Service) StopBackground() {
+	s.background.Stop()
 }
 
 // AbortInflight is the boot-time helper. Called from wire.go before the HTTP server starts.

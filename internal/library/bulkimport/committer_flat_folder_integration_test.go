@@ -71,7 +71,7 @@ var _ = Describe(
 			DeferCleanup(client.Close)
 			store = db.New(client)
 			meta = metamocks.NewMockProvider(GinkgoT())
-			svc = NewService(
+			svc = stopAfterSpec(NewService(
 				store,
 				meta,
 				nil,
@@ -85,7 +85,7 @@ var _ = Describe(
 				nil,
 				nil,
 				nil,
-			)
+			))
 			scan = &ent.ImportScan{
 				ID:         1,
 				Mode:       entimportscan.ModeRename,

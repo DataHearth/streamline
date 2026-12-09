@@ -39,7 +39,7 @@ var _ = Describe("Service.Commit validation", Label("unit", "bulkimport"), func(
 	BeforeEach(func() {
 		ctx = context.Background()
 		store = dbmocks.NewMockStore(GinkgoT())
-		svc = NewService(
+		svc = stopAfterSpec(NewService(
 			store,
 			nil,
 			nil,
@@ -51,7 +51,7 @@ var _ = Describe("Service.Commit validation", Label("unit", "bulkimport"), func(
 			nil,
 			nil,
 			nil,
-		)
+		))
 	})
 
 	It("rejects when scan is not in awaiting_review status", func() {
@@ -171,7 +171,7 @@ var _ = Describe("Service.runCommit", Label("unit", "bulkimport"), func() {
 		configtest.Setup(map[string]any{"library": map[string]any{
 			"movie_path": "/lib",
 		}})
-		svc = NewService(
+		svc = stopAfterSpec(NewService(
 			store,
 			nil,
 			nil,
@@ -183,7 +183,7 @@ var _ = Describe("Service.runCommit", Label("unit", "bulkimport"), func() {
 			nil,
 			nil,
 			nil,
-		)
+		))
 		scan = &ent.ImportScan{ID: 3, Mode: entimportscan.ModeInPlace}
 		store.EXPECT().
 			UpdateImportScanStatus(mock.Anything, uint32(3), entimportscan.StatusCompleted, mock.Anything).
@@ -242,7 +242,7 @@ var _ = Describe("Service.commitAttach", Label("unit", "bulkimport"), func() {
 	BeforeEach(func() {
 		ctx = context.Background()
 		store = dbmocks.NewMockStore(GinkgoT())
-		svc = NewService(
+		svc = stopAfterSpec(NewService(
 			store,
 			nil,
 			nil,
@@ -254,7 +254,7 @@ var _ = Describe("Service.commitAttach", Label("unit", "bulkimport"), func() {
 			nil,
 			nil,
 			nil,
-		)
+		))
 	})
 
 	It(
@@ -469,7 +469,7 @@ var _ = Describe(
 					"import_mode":  "hardlink",
 				},
 			})
-			svc = NewService(
+			svc = stopAfterSpec(NewService(
 				store,
 				nil,
 				nil,
@@ -478,7 +478,7 @@ var _ = Describe(
 				nil,
 				nil,
 				nil, nil, nil, nil,
-			)
+			))
 		})
 
 		It(
@@ -546,7 +546,7 @@ var _ = Describe("Service.addOrFindMovie", Label("unit", "bulkimport"), func() {
 			mock.Anything, mock.Anything, mock.Anything,
 		).Return(nil, nil).Maybe()
 		meta = metamocks.NewMockProvider(GinkgoT())
-		svc = NewService(
+		svc = stopAfterSpec(NewService(
 			store,
 			meta,
 			nil,
@@ -561,7 +561,7 @@ var _ = Describe("Service.addOrFindMovie", Label("unit", "bulkimport"), func() {
 			nil,
 			nil,
 			nil, nil, nil, nil,
-		)
+		))
 	})
 
 	It("returns the existing row when another scan added the movie first", func() {
@@ -621,7 +621,7 @@ var _ = Describe("Service.commitAdoptInPlace", Label("unit", "bulkimport"), func
 				"movie_quality_default_profile":  "hd",
 				"series_quality_default_profile": "hd",
 			})
-			svc = NewService(
+			svc = stopAfterSpec(NewService(
 				store,
 				meta,
 				nil,
@@ -636,7 +636,7 @@ var _ = Describe("Service.commitAdoptInPlace", Label("unit", "bulkimport"), func
 				nil,
 				nil,
 				nil, nil, nil, nil,
-			)
+			))
 			f := &ent.ImportScanFile{
 				ID: 7, SourcePath: "/import/Movie.mkv", Size: 1_500_000_000,
 				ParsedQuality: "1080p", ParsedReleaseGroup: "X",
@@ -679,7 +679,7 @@ var _ = Describe("Service.commitAdoptInPlace", Label("unit", "bulkimport"), func
 			"movie_quality_default_profile":  "hd",
 			"series_quality_default_profile": "hd",
 		})
-		svc = NewService(
+		svc = stopAfterSpec(NewService(
 			store,
 			meta,
 			nil,
@@ -694,7 +694,7 @@ var _ = Describe("Service.commitAdoptInPlace", Label("unit", "bulkimport"), func
 			nil,
 			nil,
 			nil, nil, nil, nil,
-		)
+		))
 		f := &ent.ImportScanFile{
 			ID: 8, SourcePath: "/import/Movie2.mkv", Size: 1_500_000_000,
 		}
@@ -773,7 +773,7 @@ var _ = Describe("Service.commitRename", Label("unit", "bulkimport"), func() {
 				"movie_quality_default_profile":  "hd",
 				"series_quality_default_profile": "hd",
 			})
-			svc = NewService(
+			svc = stopAfterSpec(NewService(
 				store,
 				meta,
 				nil,
@@ -787,7 +787,7 @@ var _ = Describe("Service.commitRename", Label("unit", "bulkimport"), func() {
 				nil,
 				nil,
 				nil,
-			)
+			))
 
 			src := filepath.Join(srcDir, "Fight Club - 1999.mkv")
 			Expect(

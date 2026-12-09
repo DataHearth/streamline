@@ -56,7 +56,7 @@ var _ = Describe(
 			// SeriesAdder = real tvshow.Service backed by the mock TVDB provider.
 			tvSvc := stopAfterSpec(tvshow.NewService(store, tvmeta, nil, nil, nil))
 			ms = msmocks.NewMockRefresher(GinkgoT())
-			svc = NewService(
+			svc = stopAfterSpec(NewService(
 				store,
 				nil,
 				tvmeta,
@@ -68,7 +68,7 @@ var _ = Describe(
 				nil,
 				nil,
 				nil,
-			)
+			))
 		})
 
 		// placeEpisode writes a >MinMediaSize file in a season subfolder, exercising
@@ -318,7 +318,7 @@ var _ = Describe(
 				store := db.New(client)
 				tvmeta := metamocks.NewMockTVProvider(GinkgoT())
 				importSvc := library.NewImportService()
-				svc := NewService(
+				svc := stopAfterSpec(NewService(
 					store,
 					nil,
 					tvmeta,
@@ -332,7 +332,7 @@ var _ = Describe(
 					nil,
 					nil,
 					nil,
-				)
+				))
 
 				const tvdbID = uint32(81189)
 				tvmeta.EXPECT().GetSeries(mock.Anything, tvdbID).
@@ -430,7 +430,7 @@ var _ = Describe(
 				tvSvc := stopAfterSpec(
 					tvshow.NewService(store, tvmeta, nil, nil, nil),
 				)
-				svc := NewService(
+				svc := stopAfterSpec(NewService(
 					store,
 					nil,
 					tvmeta,
@@ -439,7 +439,7 @@ var _ = Describe(
 					tvSvc,
 					nil,
 					nil, nil, nil, nil,
-				)
+				))
 
 				const tvdbID = uint32(99123)
 				tvmeta.EXPECT().
@@ -566,11 +566,11 @@ var _ = Describe(
 			DeferCleanup(client.Close)
 			store = db.New(client)
 			tvmeta = metamocks.NewMockTVProvider(GinkgoT())
-			svc = NewService(
+			svc = stopAfterSpec(NewService(
 				store, nil, tvmeta, library.NewImportService(), nil,
 				stopAfterSpec(tvshow.NewService(store, tvmeta, nil, nil, nil)), nil,
 				nil, nil, nil, nil,
-			)
+			))
 			tvmeta.EXPECT().GetSeries(mock.Anything, tvdbID).
 				Return(&metadata.TVDetails{
 					TVDBID: tvdbID, Title: "Breaking Bad", Year: 2008,

@@ -93,7 +93,7 @@ var _ = Describe(
 				nil,
 				nil,
 			))
-			svc = NewService(
+			svc = stopAfterSpec(NewService(
 				store,
 				nil,
 				nil,
@@ -105,7 +105,7 @@ var _ = Describe(
 				nil,
 				bookmeta,
 				bookSvc,
-			)
+			))
 
 			scan, err := store.CreateImportScan(ctx, db.CreateImportScanParams{
 				SourcePath: tmpDir,

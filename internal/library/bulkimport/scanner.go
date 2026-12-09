@@ -98,17 +98,18 @@ func (s *Service) StartScan(
 	}
 	span.SetAttributes(attribute.Int64("scan.id", int64(scan.ID)))
 
-	bg := context.WithoutCancel(ctx)
-	switch p.Kind {
-	case entimportscan.KindSeries:
-		go s.runScanSeries(bg, scan)
-	case entimportscan.KindMusic:
-		go s.runScanMusic(bg, scan)
-	case entimportscan.KindBook:
-		go s.runScanBooks(bg, scan)
-	default:
-		go s.runScan(bg, scan)
-	}
+	s.background.Start(context.WithoutCancel(ctx), func(bg context.Context) {
+		switch p.Kind {
+		case entimportscan.KindSeries:
+			s.runScanSeries(bg, scan)
+		case entimportscan.KindMusic:
+			s.runScanMusic(bg, scan)
+		case entimportscan.KindBook:
+			s.runScanBooks(bg, scan)
+		default:
+			s.runScan(bg, scan)
+		}
+	})
 	slog.InfoContext(ctx, "bulk import scan started",
 		"scan.id", scan.ID, "scan.kind", scan.Kind,
 		"scan.mode", scan.Mode, "scan.source_path", resolved)

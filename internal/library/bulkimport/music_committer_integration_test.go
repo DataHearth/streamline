@@ -64,7 +64,7 @@ var _ = Describe(
 			covers.EXPECT().
 				Fetch(mock.Anything, "albums", mock.Anything, mock.Anything).
 				Return(nil).Maybe()
-			musicSvc = music.NewService(
+			musicSvc = stopAfterSpec(music.NewService(
 				store,
 				mb,
 				covers,
@@ -76,8 +76,8 @@ var _ = Describe(
 				nil,
 				nil,
 				nil,
-			)
-			svc = NewService(
+			))
+			svc = stopAfterSpec(NewService(
 				store,
 				nil,
 				nil,
@@ -89,17 +89,7 @@ var _ = Describe(
 				musicSvc,
 				nil,
 				nil,
-			)
-		})
-
-		// Every AfterEach runs before every DeferCleanup: the background work
-		// the adds and commits start stops while the spec's database, config
-		// and directories still stand.
-		AfterEach(func() {
-			if musicSvc != nil {
-				musicSvc.StopBackground()
-				musicSvc = nil
-			}
+			))
 		})
 
 		// expectReleaseGroup answers the release group, and the edition it
