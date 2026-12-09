@@ -96,7 +96,10 @@ var _ = Describe(
 		// the adds and commits start stops while the spec's database, config
 		// and directories still stand.
 		AfterEach(func() {
-			musicSvc.StopBackground()
+			if musicSvc != nil {
+				musicSvc.StopBackground()
+				musicSvc = nil
+			}
 		})
 
 		// expectReleaseGroup answers the release group, and the edition it
