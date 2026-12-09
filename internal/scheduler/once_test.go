@@ -9,6 +9,7 @@ import (
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 )
 
 var _ = Describe("Once jobs", Label("unit", "scheduler"), func() {
@@ -286,6 +287,64 @@ var _ = Describe("Once jobs", Label("unit", "scheduler"), func() {
 				WithTimeout(time.Second).
 				Should(Or(Succeed(), MatchError(ErrJobBusy)))
 		})
+	})
+
+	It("starts no scheduled job on shutdown during the last once job", func() {
+		var fed atomic.Int32
+		s := New()
+		s.Register("repair", 0, func(ctx context.Context) error {
+			<-ctx.Done()
+			return ctx.Err()
+		}, WithOnce())
+		// Sorts first, so it would run with no boot delay.
+		s.Register("a-feed", time.Hour, func(context.Context) error {
+			fed.Add(1)
+			return nil
+		})
+		stop := start(s)
+		Eventually(func() bool {
+			info, err := s.Get("repair")
+			Expect(err).NotTo(HaveOccurred())
+			return info.Running
+		}).WithTimeout(time.Second).Should(BeTrue())
+
+		stop()
+		Consistently(fed.Load).WithTimeout(100 * time.Millisecond).Should(BeZero())
+		Expect(s.RunNow("a-feed")).To(MatchError(ErrStarting))
+	})
+
+	It("leaves a once job out of the last-success gauge", func() {
+		s := New()
+		s.Register("gauge-repair", 0, func(context.Context) error { return nil },
+			WithOnce())
+		s.Register("gauge-feed", time.Hour, func(context.Context) error {
+			return nil
+		})
+		stop := start(s)
+		defer stop()
+
+		// Every Start registers its own callback, so earlier specs' jobs are
+		// in the gauge too; only these two names are compared.
+		observed := func() []string {
+			var rm metricdata.ResourceMetrics
+			Expect(metricReader.Collect(context.Background(), &rm)).To(Succeed())
+			var names []string
+			for _, sm := range rm.ScopeMetrics {
+				for _, m := range sm.Metrics {
+					if m.Name != "streamline.scheduler.job.last_success_unixtime" {
+						continue
+					}
+					for _, dp := range m.Data.(metricdata.Gauge[int64]).DataPoints {
+						name, _ := dp.Attributes.Value("job.name")
+						names = append(names, name.AsString())
+					}
+				}
+			}
+			return names
+		}
+		Eventually(observed).WithTimeout(time.Second).
+			Should(ContainElement("gauge-feed"))
+		Expect(observed()).NotTo(ContainElement("gauge-repair"))
 	})
 
 	It("refuses Pause, Resume and Reschedule on a once job", func() {

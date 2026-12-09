@@ -104,7 +104,11 @@ func WithSystem() Option {
 // jobsstate.RegisterOnce, which skips one that already succeeded.
 //
 // The job must be idempotent: a manual run that fails, or a success that
-// shutdown kept from being saved, makes it run again at the next boot.
+// shutdown kept from being saved, makes it run again at the next boot, and
+// two manual runs at once leave the second one's "skipped" as its last
+// status, which does too. A manual run also happens alongside the scheduled
+// jobs and any other once job, so the job must be safe there, and it must
+// not depend on an earlier once job having succeeded.
 func WithOnce() Option {
 	return func(j *registeredJob) {
 		j.once = true
@@ -268,11 +272,13 @@ type Scheduler struct {
 	subs    map[chan struct{}]struct{}
 	hook    StateHook
 	rootCtx context.Context
-	// ready is set once Start has run the once jobs and starts the scheduled
-	// ones. An atomic rather than a field under mu: Resume reads it under
-	// job.mu, the same lock Start holds to decide whether to start that job,
-	// so one of the two always starts it and never both.
-	ready atomic.Bool
+	// tickCtx is Start's context, set once the once jobs have ended and the
+	// scheduled jobs start; nil until then. Every ticker runs on it. An atomic
+	// rather than a field under mu: Resume and Reschedule read it under
+	// job.mu, the same lock startJob holds to decide whether to start that
+	// job, so one of them starts it, never both, and never on a context that
+	// shutdown does not cancel.
+	tickCtx atomic.Pointer[context.Context]
 }
 
 func New(opts ...SchedulerOption) *Scheduler {
@@ -373,7 +379,11 @@ func (s *Scheduler) Start(ctx context.Context) {
 		}
 		s.executeJob(ctx, j)
 	}
-	s.ready.Store(true)
+	// Shutdown during the last once job must not start the tickers.
+	if ctx.Err() != nil {
+		return
+	}
+	s.tickCtx.Store(&ctx)
 	for i, j := range scheduled {
 		s.startJob(ctx, j, i)
 	}
@@ -445,7 +455,7 @@ func (s *Scheduler) root() (context.Context, bool) {
 }
 
 // startJob launches the goroutine of scheduled job number index, unless the
-// job is paused or a Resume made after ready was set has already launched it.
+// job is paused or a Resume made after tickCtx was set has already launched it.
 // The boot stagger defers only the first run; the ticker period is unaffected.
 func (s *Scheduler) startJob(ctx context.Context, job *registeredJob, index int) {
 	job.mu.Lock()
@@ -638,10 +648,10 @@ func (s *Scheduler) Resume(name string) error {
 		return ErrJobNotPaused
 	}
 	job.paused = false
-	if s.ready.Load() {
+	if tickCtx := s.tickCtx.Load(); tickCtx != nil {
 		stop := make(chan struct{})
 		job.stopCh = stop
-		go s.runJob(rootCtx, stop, job.interval, job, 0)
+		go s.runJob(*tickCtx, stop, job.interval, job, 0)
 	}
 	slog.InfoContext(rootCtx, "scheduler job resumed", "job", name)
 	return nil
@@ -666,11 +676,12 @@ func (s *Scheduler) Reschedule(name string, interval time.Duration) error {
 	job.mu.Lock()
 	defer job.mu.Unlock()
 	job.interval = interval
-	if job.stopCh != nil {
+	// stopCh is only ever set once tickCtx is.
+	if tickCtx := s.tickCtx.Load(); job.stopCh != nil && tickCtx != nil {
 		close(job.stopCh)
 		stop := make(chan struct{})
 		job.stopCh = stop
-		go s.runJob(rootCtx, stop, interval, job, 0)
+		go s.runJob(*tickCtx, stop, interval, job, 0)
 	}
 	slog.InfoContext(
 		rootCtx,
@@ -686,9 +697,10 @@ func (s *Scheduler) Reschedule(name string, interval time.Duration) error {
 // RunNow triggers a one-off execution. Returns ErrJobBusy if the job is
 // already running, ErrJobSystem on system jobs, ErrNotStarted before Start
 // has run, ErrStarting while Start runs the once jobs (a scheduled job could
-// read rows one of them is still repairing), ErrJobUnknown otherwise. Allowed while the job is paused — manual
-// override is the whole point. The run is marked for Manual, so a job that
-// throttles itself does the work it would otherwise defer.
+// read rows one of them is still repairing), ErrJobUnknown otherwise.
+// Allowed while the job is paused — manual override is the whole point. The
+// run is marked for Manual, so a job that throttles itself does the work it
+// would otherwise defer.
 //
 // The job runs on a context derived from the scheduler's root context with
 // the caller's cancel signal detached, so a short HTTP request timeout
@@ -705,7 +717,7 @@ func (s *Scheduler) RunNow(name string) error {
 	if !started {
 		return ErrNotStarted
 	}
-	if !s.ready.Load() {
+	if s.tickCtx.Load() == nil {
 		return ErrStarting
 	}
 	if job.running.Load() {
