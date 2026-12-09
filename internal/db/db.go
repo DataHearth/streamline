@@ -826,8 +826,16 @@ type Store interface {
 		build string,
 	) ([]*ent.DownloadRecord, error)
 	// ReverifyHeldDownloadRecord moves a held record to importing with
-	// verification on and reports whether it did.
-	ReverifyHeldDownloadRecord(ctx context.Context, id uint32) (bool, error)
+	// verification on, keeping the reasons it was held for, and reports
+	// whether it did.
+	ReverifyHeldDownloadRecord(
+		ctx context.Context,
+		id uint32,
+		reasons []schema.HoldReason,
+	) (bool, error)
+	// RecordTargetHasFile reports whether the title a record imports into
+	// holds a present file.
+	RecordTargetHasFile(ctx context.Context, id uint32) (bool, error)
 	FailHeldDownloadRecord(
 		ctx context.Context,
 		id uint32,

@@ -249,6 +249,12 @@ func (_c *DownloadRecordCreate) SetNillableHeldBuild(v *string) *DownloadRecordC
 	return _c
 }
 
+// SetReverifiedReasons sets the "reverified_reasons" field.
+func (_c *DownloadRecordCreate) SetReverifiedReasons(v []schema.HoldReason) *DownloadRecordCreate {
+	_c.mutation.SetReverifiedReasons(v)
+	return _c
+}
+
 // SetVerificationBypassed sets the "verification_bypassed" field.
 func (_c *DownloadRecordCreate) SetVerificationBypassed(v bool) *DownloadRecordCreate {
 	_c.mutation.SetVerificationBypassed(v)
@@ -730,6 +736,10 @@ func (_c *DownloadRecordCreate) createSpec() (*DownloadRecord, *sqlgraph.CreateS
 	if value, ok := _c.mutation.HeldBuild(); ok {
 		_spec.SetField(downloadrecord.FieldHeldBuild, field.TypeString, value)
 		_node.HeldBuild = value
+	}
+	if value, ok := _c.mutation.ReverifiedReasons(); ok {
+		_spec.SetField(downloadrecord.FieldReverifiedReasons, field.TypeJSON, value)
+		_node.ReverifiedReasons = value
 	}
 	if value, ok := _c.mutation.VerificationBypassed(); ok {
 		_spec.SetField(downloadrecord.FieldVerificationBypassed, field.TypeBool, value)

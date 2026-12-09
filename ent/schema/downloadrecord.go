@@ -62,6 +62,10 @@ func (DownloadRecord) Fields() []ent.Field {
 		// The build (version and commit) whose importer held the record. A
 		// verification hold from another build is checked again at boot.
 		field.String("held_build").Optional(),
+		// The reasons a re-verified record was held for, kept until its re-run
+		// holds, imports or fails it: a re-run held again for the same reasons
+		// files no new event, even after a retry or a restart.
+		field.JSON("reverified_reasons", []HoldReason{}).Optional(),
 		// Set by a resolve-import so the re-run skips verification.
 		field.Bool("verification_bypassed").Default(false),
 		// The file (source path) to track id a person chose on a held album. Once

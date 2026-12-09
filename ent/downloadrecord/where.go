@@ -1080,6 +1080,16 @@ func HeldBuildContainsFold(v string) predicate.DownloadRecord {
 	return predicate.DownloadRecord(sql.FieldContainsFold(FieldHeldBuild, v))
 }
 
+// ReverifiedReasonsIsNil applies the IsNil predicate on the "reverified_reasons" field.
+func ReverifiedReasonsIsNil() predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldIsNull(FieldReverifiedReasons))
+}
+
+// ReverifiedReasonsNotNil applies the NotNil predicate on the "reverified_reasons" field.
+func ReverifiedReasonsNotNil() predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldNotNull(FieldReverifiedReasons))
+}
+
 // VerificationBypassedEQ applies the EQ predicate on the "verification_bypassed" field.
 func VerificationBypassedEQ(v bool) predicate.DownloadRecord {
 	return predicate.DownloadRecord(sql.FieldEQ(FieldVerificationBypassed, v))

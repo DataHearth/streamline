@@ -100,11 +100,6 @@ type Worker struct {
 	// the import_scan tick, which is a minute away by default.
 	requeue map[uint32]struct{}
 
-	// reverified holds the reasons of each record Reverify sent back to the
-	// importer, until a consumer picks the record up: a re-run that holds it
-	// again for the same reasons files no new event.
-	reverified map[uint32][]schema.HoldReason
-
 	// entityLocks holds one *sync.Mutex per import target. Queue dedup is by
 	// download-record ID, but two records can target one movie or show, and a
 	// destination path is derived from the target alone — concurrent consumers
@@ -128,8 +123,6 @@ func NewWorker(d Deps) *Worker {
 		stop:     make(chan struct{}),
 		inFlight: make(map[uint32]struct{}),
 		requeue:  make(map[uint32]struct{}),
-
-		reverified: make(map[uint32][]schema.HoldReason),
 	}
 }
 
@@ -226,17 +219,9 @@ func (w *Worker) Reverify(ctx context.Context, rec *ent.DownloadRecord) error {
 	if err := w.probeAudioHolds(ctx, rec.HoldReasons); err != nil {
 		return err
 	}
-	w.mu.Lock()
-	w.reverified[rec.ID] = rec.HoldReasons
-	w.mu.Unlock()
 	// The record goes back through importing, but no download completed.
 	moved, err := w.db.ReverifyHeldDownloadRecord(
-		events.SuppressDownloadStatus(ctx), rec.ID)
-	if err != nil || !moved {
-		w.mu.Lock()
-		delete(w.reverified, rec.ID)
-		w.mu.Unlock()
-	}
+		events.SuppressDownloadStatus(ctx), rec.ID, rec.HoldReasons)
 	if err != nil {
 		return err
 	}
@@ -270,10 +255,6 @@ func (w *Worker) probeAudioHolds(
 	return nil
 }
 
-// reverifiedKey carries, on an import Reverify started, the reasons the
-// record was held for before.
-type reverifiedKey struct{}
-
 // sameHold reports whether a and b hold for the same reasons, in any order.
 func sameHold(a, b []schema.HoldReason) bool {
 	if len(a) != len(b) {
@@ -296,7 +277,9 @@ func sameHold(a, b []schema.HoldReason) bool {
 // fixed check releases what it wrongly held without a person resolving each
 // one. Holds a re-run cannot change are left: a location hold is the download
 // monitor's, and an always_ask hold asks again. So is a record Reverify
-// refuses. An empty build re-runs nothing.
+// refuses, and a replacing record whose title holds a file now: the person
+// chose to replace what the title held then, so the re-run waits for them to
+// check it again. An empty build re-runs nothing. It stops when ctx ends.
 func (w *Worker) ReverifyAfterUpgrade(ctx context.Context, build string) error {
 	if build == "" {
 		return nil
@@ -307,8 +290,26 @@ func (w *Worker) ReverifyAfterUpgrade(ctx context.Context, build string) error {
 	}
 	var n int
 	for _, r := range recs {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		if !reverifiable(r.HoldReasons) {
+			slog.DebugContext(ctx, "held import left held after upgrade",
+				"download_record.id", r.ID,
+				"reason", "no check a re-run can change")
 			continue
+		}
+		if r.ReplaceMode != downloadrecord.ReplaceModeNone {
+			has, err := w.db.RecordTargetHasFile(ctx, r.ID)
+			if err != nil {
+				return err
+			}
+			if has {
+				slog.InfoContext(ctx, "held import left held after upgrade",
+					"download_record.id", r.ID,
+					"reason", "it replaces a file the title holds")
+				continue
+			}
 		}
 		err := w.Reverify(ctx, r)
 		switch {
@@ -367,15 +368,9 @@ func (w *Worker) consume(ctx context.Context) {
 				continue
 			}
 			w.inFlight[id] = struct{}{}
-			prev, reverified := w.reverified[id]
-			delete(w.reverified, id)
 			w.mu.Unlock()
 
-			runCtx := ctx
-			if reverified {
-				runCtx = context.WithValue(ctx, reverifiedKey{}, prev)
-			}
-			err := w.runImport(runCtx, id)
+			err := w.runImport(ctx, id)
 			w.handleOutcome(ctx, id, err)
 
 			w.mu.Lock()
@@ -587,8 +582,7 @@ func (w *Worker) hold(
 ) error {
 	// A re-verified record held again for the same reasons is the hold the
 	// feed already shows.
-	if prev, ok := ctx.Value(reverifiedKey{}).([]schema.HoldReason); ok &&
-		sameHold(prev, reasons) {
+	if len(rec.ReverifiedReasons) > 0 && sameHold(rec.ReverifiedReasons, reasons) {
 		ctx = events.SuppressDownloadStatus(ctx)
 	}
 	if err := w.db.HoldDownloadRecord(ctx, rec.ID, reasons); err != nil {

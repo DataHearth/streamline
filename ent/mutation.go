@@ -15914,62 +15914,64 @@ func (m *CreditMutation) ResetEdge(name string) error {
 // DownloadRecordMutation represents an operation that mutates the DownloadRecord nodes in the graph.
 type DownloadRecordMutation struct {
 	config
-	op                    Op
-	typ                   string
-	id                    *uint32
-	create_time           *time.Time
-	update_time           *time.Time
-	title                 *string
-	quality               *string
-	size                  *int64
-	addsize               *int64
-	status                *downloadrecord.Status
-	torrent_hash          *string
-	release_group         *string
-	save_path             *string
-	import_attempts       *uint8
-	addimport_attempts    *int8
-	failure_reason        *string
-	imported_at           *time.Time
-	indexer_name          *string
-	download_client_name  *string
-	replace_mode          *downloadrecord.ReplaceMode
-	hold_reasons          *[]schema.HoldReason
-	appendhold_reasons    []schema.HoldReason
-	held_build            *string
-	verification_bypassed *bool
-	track_assignments     *map[string]uint32
-	folder_assignments    *map[string]uint32
-	selected_files        *[]int
-	appendselected_files  []int
-	selected_bytes        *int64
-	addselected_bytes     *int64
-	selection_state       *downloadrecord.SelectionState
-	book_kind             *downloadrecord.BookKind
-	rejected              *bool
-	uploaded              *bool
-	clearedFields         map[string]struct{}
-	movie                 *uint32
-	clearedmovie          bool
-	album                 *uint32
-	clearedalbum          bool
-	track                 *uint32
-	clearedtrack          bool
-	book                  *uint32
-	clearedbook           bool
-	artist                *uint32
-	clearedartist         bool
-	albums                map[uint32]struct{}
-	removedalbums         map[uint32]struct{}
-	clearedalbums         bool
-	anchor_episode        *uint32
-	clearedanchor_episode bool
-	episodes              map[uint32]struct{}
-	removedepisodes       map[uint32]struct{}
-	clearedepisodes       bool
-	done                  bool
-	oldValue              func(context.Context) (*DownloadRecord, error)
-	predicates            []predicate.DownloadRecord
+	op                       Op
+	typ                      string
+	id                       *uint32
+	create_time              *time.Time
+	update_time              *time.Time
+	title                    *string
+	quality                  *string
+	size                     *int64
+	addsize                  *int64
+	status                   *downloadrecord.Status
+	torrent_hash             *string
+	release_group            *string
+	save_path                *string
+	import_attempts          *uint8
+	addimport_attempts       *int8
+	failure_reason           *string
+	imported_at              *time.Time
+	indexer_name             *string
+	download_client_name     *string
+	replace_mode             *downloadrecord.ReplaceMode
+	hold_reasons             *[]schema.HoldReason
+	appendhold_reasons       []schema.HoldReason
+	held_build               *string
+	reverified_reasons       *[]schema.HoldReason
+	appendreverified_reasons []schema.HoldReason
+	verification_bypassed    *bool
+	track_assignments        *map[string]uint32
+	folder_assignments       *map[string]uint32
+	selected_files           *[]int
+	appendselected_files     []int
+	selected_bytes           *int64
+	addselected_bytes        *int64
+	selection_state          *downloadrecord.SelectionState
+	book_kind                *downloadrecord.BookKind
+	rejected                 *bool
+	uploaded                 *bool
+	clearedFields            map[string]struct{}
+	movie                    *uint32
+	clearedmovie             bool
+	album                    *uint32
+	clearedalbum             bool
+	track                    *uint32
+	clearedtrack             bool
+	book                     *uint32
+	clearedbook              bool
+	artist                   *uint32
+	clearedartist            bool
+	albums                   map[uint32]struct{}
+	removedalbums            map[uint32]struct{}
+	clearedalbums            bool
+	anchor_episode           *uint32
+	clearedanchor_episode    bool
+	episodes                 map[uint32]struct{}
+	removedepisodes          map[uint32]struct{}
+	clearedepisodes          bool
+	done                     bool
+	oldValue                 func(context.Context) (*DownloadRecord, error)
+	predicates               []predicate.DownloadRecord
 }
 
 var _ ent.Mutation = (*DownloadRecordMutation)(nil)
@@ -16888,6 +16890,71 @@ func (m *DownloadRecordMutation) ResetHeldBuild() {
 	delete(m.clearedFields, downloadrecord.FieldHeldBuild)
 }
 
+// SetReverifiedReasons sets the "reverified_reasons" field.
+func (m *DownloadRecordMutation) SetReverifiedReasons(sr []schema.HoldReason) {
+	m.reverified_reasons = &sr
+	m.appendreverified_reasons = nil
+}
+
+// ReverifiedReasons returns the value of the "reverified_reasons" field in the mutation.
+func (m *DownloadRecordMutation) ReverifiedReasons() (r []schema.HoldReason, exists bool) {
+	v := m.reverified_reasons
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldReverifiedReasons returns the old "reverified_reasons" field's value of the DownloadRecord entity.
+// If the DownloadRecord object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DownloadRecordMutation) OldReverifiedReasons(ctx context.Context) (v []schema.HoldReason, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldReverifiedReasons is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldReverifiedReasons requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldReverifiedReasons: %w", err)
+	}
+	return oldValue.ReverifiedReasons, nil
+}
+
+// AppendReverifiedReasons adds sr to the "reverified_reasons" field.
+func (m *DownloadRecordMutation) AppendReverifiedReasons(sr []schema.HoldReason) {
+	m.appendreverified_reasons = append(m.appendreverified_reasons, sr...)
+}
+
+// AppendedReverifiedReasons returns the list of values that were appended to the "reverified_reasons" field in this mutation.
+func (m *DownloadRecordMutation) AppendedReverifiedReasons() ([]schema.HoldReason, bool) {
+	if len(m.appendreverified_reasons) == 0 {
+		return nil, false
+	}
+	return m.appendreverified_reasons, true
+}
+
+// ClearReverifiedReasons clears the value of the "reverified_reasons" field.
+func (m *DownloadRecordMutation) ClearReverifiedReasons() {
+	m.reverified_reasons = nil
+	m.appendreverified_reasons = nil
+	m.clearedFields[downloadrecord.FieldReverifiedReasons] = struct{}{}
+}
+
+// ReverifiedReasonsCleared returns if the "reverified_reasons" field was cleared in this mutation.
+func (m *DownloadRecordMutation) ReverifiedReasonsCleared() bool {
+	_, ok := m.clearedFields[downloadrecord.FieldReverifiedReasons]
+	return ok
+}
+
+// ResetReverifiedReasons resets all changes to the "reverified_reasons" field.
+func (m *DownloadRecordMutation) ResetReverifiedReasons() {
+	m.reverified_reasons = nil
+	m.appendreverified_reasons = nil
+	delete(m.clearedFields, downloadrecord.FieldReverifiedReasons)
+}
+
 // SetVerificationBypassed sets the "verification_bypassed" field.
 func (m *DownloadRecordMutation) SetVerificationBypassed(b bool) {
 	m.verification_bypassed = &b
@@ -17690,7 +17757,7 @@ func (m *DownloadRecordMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *DownloadRecordMutation) Fields() []string {
-	fields := make([]string, 0, 26)
+	fields := make([]string, 0, 27)
 	if m.create_time != nil {
 		fields = append(fields, downloadrecord.FieldCreateTime)
 	}
@@ -17741,6 +17808,9 @@ func (m *DownloadRecordMutation) Fields() []string {
 	}
 	if m.held_build != nil {
 		fields = append(fields, downloadrecord.FieldHeldBuild)
+	}
+	if m.reverified_reasons != nil {
+		fields = append(fields, downloadrecord.FieldReverifiedReasons)
 	}
 	if m.verification_bypassed != nil {
 		fields = append(fields, downloadrecord.FieldVerificationBypassed)
@@ -17811,6 +17881,8 @@ func (m *DownloadRecordMutation) Field(name string) (ent.Value, bool) {
 		return m.HoldReasons()
 	case downloadrecord.FieldHeldBuild:
 		return m.HeldBuild()
+	case downloadrecord.FieldReverifiedReasons:
+		return m.ReverifiedReasons()
 	case downloadrecord.FieldVerificationBypassed:
 		return m.VerificationBypassed()
 	case downloadrecord.FieldTrackAssignments:
@@ -17872,6 +17944,8 @@ func (m *DownloadRecordMutation) OldField(ctx context.Context, name string) (ent
 		return m.OldHoldReasons(ctx)
 	case downloadrecord.FieldHeldBuild:
 		return m.OldHeldBuild(ctx)
+	case downloadrecord.FieldReverifiedReasons:
+		return m.OldReverifiedReasons(ctx)
 	case downloadrecord.FieldVerificationBypassed:
 		return m.OldVerificationBypassed(ctx)
 	case downloadrecord.FieldTrackAssignments:
@@ -18017,6 +18091,13 @@ func (m *DownloadRecordMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetHeldBuild(v)
+		return nil
+	case downloadrecord.FieldReverifiedReasons:
+		v, ok := value.([]schema.HoldReason)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetReverifiedReasons(v)
 		return nil
 	case downloadrecord.FieldVerificationBypassed:
 		v, ok := value.(bool)
@@ -18183,6 +18264,9 @@ func (m *DownloadRecordMutation) ClearedFields() []string {
 	if m.FieldCleared(downloadrecord.FieldHeldBuild) {
 		fields = append(fields, downloadrecord.FieldHeldBuild)
 	}
+	if m.FieldCleared(downloadrecord.FieldReverifiedReasons) {
+		fields = append(fields, downloadrecord.FieldReverifiedReasons)
+	}
 	if m.FieldCleared(downloadrecord.FieldTrackAssignments) {
 		fields = append(fields, downloadrecord.FieldTrackAssignments)
 	}
@@ -18244,6 +18328,9 @@ func (m *DownloadRecordMutation) ClearField(name string) error {
 		return nil
 	case downloadrecord.FieldHeldBuild:
 		m.ClearHeldBuild()
+		return nil
+	case downloadrecord.FieldReverifiedReasons:
+		m.ClearReverifiedReasons()
 		return nil
 	case downloadrecord.FieldTrackAssignments:
 		m.ClearTrackAssignments()
@@ -18318,6 +18405,9 @@ func (m *DownloadRecordMutation) ResetField(name string) error {
 		return nil
 	case downloadrecord.FieldHeldBuild:
 		m.ResetHeldBuild()
+		return nil
+	case downloadrecord.FieldReverifiedReasons:
+		m.ResetReverifiedReasons()
 		return nil
 	case downloadrecord.FieldVerificationBypassed:
 		m.ResetVerificationBypassed()

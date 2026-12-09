@@ -49,6 +49,8 @@ const (
 	FieldHoldReasons = "hold_reasons"
 	// FieldHeldBuild holds the string denoting the held_build field in the database.
 	FieldHeldBuild = "held_build"
+	// FieldReverifiedReasons holds the string denoting the reverified_reasons field in the database.
+	FieldReverifiedReasons = "reverified_reasons"
 	// FieldVerificationBypassed holds the string denoting the verification_bypassed field in the database.
 	FieldVerificationBypassed = "verification_bypassed"
 	// FieldTrackAssignments holds the string denoting the track_assignments field in the database.
@@ -159,6 +161,7 @@ var Columns = []string{
 	FieldReplaceMode,
 	FieldHoldReasons,
 	FieldHeldBuild,
+	FieldReverifiedReasons,
 	FieldVerificationBypassed,
 	FieldTrackAssignments,
 	FieldFolderAssignments,

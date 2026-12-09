@@ -331,6 +331,24 @@ func (_u *DownloadRecordUpdate) ClearHeldBuild() *DownloadRecordUpdate {
 	return _u
 }
 
+// SetReverifiedReasons sets the "reverified_reasons" field.
+func (_u *DownloadRecordUpdate) SetReverifiedReasons(v []schema.HoldReason) *DownloadRecordUpdate {
+	_u.mutation.SetReverifiedReasons(v)
+	return _u
+}
+
+// AppendReverifiedReasons appends value to the "reverified_reasons" field.
+func (_u *DownloadRecordUpdate) AppendReverifiedReasons(v []schema.HoldReason) *DownloadRecordUpdate {
+	_u.mutation.AppendReverifiedReasons(v)
+	return _u
+}
+
+// ClearReverifiedReasons clears the value of the "reverified_reasons" field.
+func (_u *DownloadRecordUpdate) ClearReverifiedReasons() *DownloadRecordUpdate {
+	_u.mutation.ClearReverifiedReasons()
+	return _u
+}
+
 // SetVerificationBypassed sets the "verification_bypassed" field.
 func (_u *DownloadRecordUpdate) SetVerificationBypassed(v bool) *DownloadRecordUpdate {
 	_u.mutation.SetVerificationBypassed(v)
@@ -878,6 +896,17 @@ func (_u *DownloadRecordUpdate) sqlSave(ctx context.Context) (_node int, err err
 	}
 	if _u.mutation.HeldBuildCleared() {
 		_spec.ClearField(downloadrecord.FieldHeldBuild, field.TypeString)
+	}
+	if value, ok := _u.mutation.ReverifiedReasons(); ok {
+		_spec.SetField(downloadrecord.FieldReverifiedReasons, field.TypeJSON, value)
+	}
+	if value, ok := _u.mutation.AppendedReverifiedReasons(); ok {
+		_spec.AddModifier(func(u *sql.UpdateBuilder) {
+			sqljson.Append(u, downloadrecord.FieldReverifiedReasons, value)
+		})
+	}
+	if _u.mutation.ReverifiedReasonsCleared() {
+		_spec.ClearField(downloadrecord.FieldReverifiedReasons, field.TypeJSON)
 	}
 	if value, ok := _u.mutation.VerificationBypassed(); ok {
 		_spec.SetField(downloadrecord.FieldVerificationBypassed, field.TypeBool, value)
@@ -1509,6 +1538,24 @@ func (_u *DownloadRecordUpdateOne) ClearHeldBuild() *DownloadRecordUpdateOne {
 	return _u
 }
 
+// SetReverifiedReasons sets the "reverified_reasons" field.
+func (_u *DownloadRecordUpdateOne) SetReverifiedReasons(v []schema.HoldReason) *DownloadRecordUpdateOne {
+	_u.mutation.SetReverifiedReasons(v)
+	return _u
+}
+
+// AppendReverifiedReasons appends value to the "reverified_reasons" field.
+func (_u *DownloadRecordUpdateOne) AppendReverifiedReasons(v []schema.HoldReason) *DownloadRecordUpdateOne {
+	_u.mutation.AppendReverifiedReasons(v)
+	return _u
+}
+
+// ClearReverifiedReasons clears the value of the "reverified_reasons" field.
+func (_u *DownloadRecordUpdateOne) ClearReverifiedReasons() *DownloadRecordUpdateOne {
+	_u.mutation.ClearReverifiedReasons()
+	return _u
+}
+
 // SetVerificationBypassed sets the "verification_bypassed" field.
 func (_u *DownloadRecordUpdateOne) SetVerificationBypassed(v bool) *DownloadRecordUpdateOne {
 	_u.mutation.SetVerificationBypassed(v)
@@ -2086,6 +2133,17 @@ func (_u *DownloadRecordUpdateOne) sqlSave(ctx context.Context) (_node *Download
 	}
 	if _u.mutation.HeldBuildCleared() {
 		_spec.ClearField(downloadrecord.FieldHeldBuild, field.TypeString)
+	}
+	if value, ok := _u.mutation.ReverifiedReasons(); ok {
+		_spec.SetField(downloadrecord.FieldReverifiedReasons, field.TypeJSON, value)
+	}
+	if value, ok := _u.mutation.AppendedReverifiedReasons(); ok {
+		_spec.AddModifier(func(u *sql.UpdateBuilder) {
+			sqljson.Append(u, downloadrecord.FieldReverifiedReasons, value)
+		})
+	}
+	if _u.mutation.ReverifiedReasonsCleared() {
+		_spec.ClearField(downloadrecord.FieldReverifiedReasons, field.TypeJSON)
 	}
 	if value, ok := _u.mutation.VerificationBypassed(); ok {
 		_spec.SetField(downloadrecord.FieldVerificationBypassed, field.TypeBool, value)

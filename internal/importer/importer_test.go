@@ -102,9 +102,10 @@ var _ = Describe("Worker", Label("unit", "importer"), func() {
 		})
 		heldFor := func(id uint32, checks ...string) *ent.DownloadRecord {
 			rec := &ent.DownloadRecord{
-				ID:       id,
-				Status:   downloadrecord.StatusHeld,
-				SavePath: payload,
+				ID:          id,
+				Status:      downloadrecord.StatusHeld,
+				SavePath:    payload,
+				ReplaceMode: downloadrecord.ReplaceModeNone,
 			}
 			for _, c := range checks {
 				rec.HoldReasons = append(rec.HoldReasons,
@@ -150,7 +151,7 @@ var _ = Describe("Worker", Label("unit", "importer"), func() {
 			It("sends the record back to the importer", func() {
 				withProbe()
 				storeMk.EXPECT().
-					ReverifyHeldDownloadRecord(mock.Anything, uint32(1)).
+					ReverifyHeldDownloadRecord(mock.Anything, uint32(1), mock.Anything).
 					Return(true, nil).
 					Once()
 
@@ -162,36 +163,25 @@ var _ = Describe("Worker", Label("unit", "importer"), func() {
 			It(
 				"files no download_completed: the download finished long ago",
 				func() {
-					storeMk.EXPECT().ReverifyHeldDownloadRecord(quiet, uint32(1)).
-						Return(true, nil).Once()
+					storeMk.EXPECT().
+						ReverifyHeldDownloadRecord(quiet, uint32(1), mock.Anything).
+						Return(true, nil).
+						Once()
 
 					Expect(w.Reverify(context.Background(), heldFor(1, "track"))).
 						To(Succeed())
 				},
 			)
 
-			It(
-				"keeps the reasons for the re-run, and drops them when nothing moved",
-				func() {
-					moved := heldFor(1, "track")
-					storeMk.EXPECT().
-						ReverifyHeldDownloadRecord(mock.Anything, uint32(1)).
-						Return(true, nil).
-						Once()
-					storeMk.EXPECT().
-						ReverifyHeldDownloadRecord(mock.Anything, uint32(2)).
-						Return(false, nil).
-						Once()
+			It("keeps the reasons it was held for on the record", func() {
+				rec := heldFor(1, "track", "album")
+				storeMk.EXPECT().
+					ReverifyHeldDownloadRecord(mock.Anything, uint32(1), rec.HoldReasons).
+					Return(true, nil).
+					Once()
 
-					Expect(w.Reverify(context.Background(), moved)).To(Succeed())
-					Expect(w.Reverify(context.Background(), heldFor(2, "track"))).
-						To(MatchError(ErrNotHeld))
-					Expect(
-						w.reverified,
-					).To(HaveKeyWithValue(uint32(1), moved.HoldReasons))
-					Expect(w.reverified).NotTo(HaveKey(uint32(2)))
-				},
-			)
+				Expect(w.Reverify(context.Background(), rec)).To(Succeed())
+			})
 
 			It(
 				"refuses a tier or bitrate hold whose file ffprobe cannot read",
@@ -205,7 +195,6 @@ var _ = Describe("Worker", Label("unit", "importer"), func() {
 							To(MatchError(ErrProbeFailed), check)
 					}
 					Expect(queued()).To(BeEmpty())
-					Expect(w.reverified).To(BeEmpty())
 				},
 			)
 
@@ -214,7 +203,7 @@ var _ = Describe("Worker", Label("unit", "importer"), func() {
 				prober.EXPECT().ProbeAudio(mock.Anything, "f").
 					Return(&ffmpeg.AudioInfo{Codec: "flac"}, nil).Once()
 				storeMk.EXPECT().
-					ReverifyHeldDownloadRecord(mock.Anything, uint32(1)).
+					ReverifyHeldDownloadRecord(mock.Anything, uint32(1), mock.Anything).
 					Return(true, nil).
 					Once()
 
@@ -238,7 +227,7 @@ var _ = Describe("Worker", Label("unit", "importer"), func() {
 
 			It("re-runs a check that needs no probe without ffprobe", func() {
 				storeMk.EXPECT().
-					ReverifyHeldDownloadRecord(mock.Anything, uint32(2)).
+					ReverifyHeldDownloadRecord(mock.Anything, uint32(2), mock.Anything).
 					Return(true, nil).
 					Once()
 
@@ -258,7 +247,7 @@ var _ = Describe("Worker", Label("unit", "importer"), func() {
 
 			It("reports a record resolved in the meantime", func() {
 				storeMk.EXPECT().
-					ReverifyHeldDownloadRecord(mock.Anything, uint32(4)).
+					ReverifyHeldDownloadRecord(mock.Anything, uint32(4), mock.Anything).
 					Return(false, nil).
 					Once()
 
@@ -279,8 +268,11 @@ var _ = Describe("Worker", Label("unit", "importer"), func() {
 				{File: "b.mkv", Check: "duration", Expected: "≥ 80m", Actual: "3m"},
 			}
 			holdAfter := func(prev []schema.HoldReason, now []schema.HoldReason) error {
-				ctx := context.WithValue(context.Background(), reverifiedKey{}, prev)
-				return w.hold(ctx, trace.SpanFromContext(ctx), heldFor(1), now)
+				ctx := context.Background()
+				rec := heldFor(1)
+				rec.Status = downloadrecord.StatusImporting
+				rec.ReverifiedReasons = prev
+				return w.hold(ctx, trace.SpanFromContext(ctx), rec, now)
 			}
 
 			It("files no event for the same reasons, in any order", func() {
@@ -298,6 +290,66 @@ var _ = Describe("Worker", Label("unit", "importer"), func() {
 
 				Expect(holdAfter(reasons, now)).To(MatchError(errHeld))
 			})
+
+			It(
+				"files no event when a retry holds it again: the reasons outlive a run that ends without an outcome",
+				func() {
+					configtest.Setup(map[string]any{
+						"library": map[string]any{
+							"movie_path":   libDir,
+							"import_mode":  "copy",
+							"movie_naming": "{title} ({year})/{title}.{ext}",
+							"probe":        map[string]any{"always_ask": true},
+						},
+					})
+					seedMediaFile(payload, "Flick.2024.1080p.mkv")
+					src := filepath.Join(payload, "Flick.2024.1080p.mkv")
+					rec := fixtureRecord(1, 10, payload, 0)
+					rec.ReverifiedReasons = alwaysAsk(src)
+					// The movies root is offline on the first run, as on a
+					// boot that finds a library mount not up yet.
+					roots := roottest.Offline(db.RootMovies)
+					offline := make(chan struct{})
+					storeMk.EXPECT().
+						FindImportingDownloadRecordByID(mock.Anything, uint32(1)).
+						RunAndReturn(func(context.Context, uint32) (*ent.DownloadRecord, error) {
+							close(offline)
+							return rec, nil
+						}).
+						Once()
+					storeMk.EXPECT().
+						FindImportingDownloadRecordByID(mock.Anything, uint32(1)).
+						RunAndReturn(func(context.Context, uint32) (*ent.DownloadRecord, error) {
+							roots.Back(db.RootMovies)
+							return rec, nil
+						}).
+						Once()
+					storeMk.EXPECT().
+						ListMediaFilesByMovieID(mock.Anything, uint32(10)).
+						Return(nil, nil).
+						Once()
+					// Read here, not matched: a mismatch in the worker's goroutine
+					// would panic the suite rather than fail the spec.
+					suppressed := make(chan bool, 1)
+					storeMk.EXPECT().
+						HoldDownloadRecord(mock.Anything, uint32(1), alwaysAsk(src)).
+						RunAndReturn(func(ctx context.Context, _ uint32, _ []schema.HoldReason) error {
+							suppressed <- events.DownloadStatusSuppressed(ctx)
+							return nil
+						}).
+						Once()
+
+					ctx, cancel := context.WithCancel(context.Background())
+					done := make(chan struct{})
+					go func() { w.Start(ctx); close(done) }()
+					DeferCleanup(func() { cancel(); <-done })
+
+					w.Enqueue(1)
+					Eventually(offline).Should(BeClosed())
+					w.Enqueue(1)
+					Eventually(suppressed).Should(Receive(BeTrue()))
+				},
+			)
 
 			It("files the hold of a record nobody re-verified", func() {
 				storeMk.EXPECT().HoldDownloadRecord(loud, uint32(1), reasons).
@@ -334,18 +386,62 @@ var _ = Describe("Worker", Label("unit", "importer"), func() {
 						heldFor(8, schema.HoldCheckLocation, "track"),
 					}, nil).Once()
 				for _, id := range []uint32{1, 4, 8} {
-					storeMk.EXPECT().ReverifyHeldDownloadRecord(mock.Anything, id).
-						Return(true, nil).Once()
+					storeMk.EXPECT().
+						ReverifyHeldDownloadRecord(mock.Anything, id, mock.Anything).
+						Return(true, nil).
+						Once()
 				}
 				By("going on past a record resolved in the meantime")
 				storeMk.EXPECT().
-					ReverifyHeldDownloadRecord(mock.Anything, uint32(6)).
+					ReverifyHeldDownloadRecord(mock.Anything, uint32(6), mock.Anything).
 					Return(false, nil).
 					Once()
 
 				Expect(w.ReverifyAfterUpgrade(context.Background(), "1.2.0+abc")).
 					To(Succeed())
 				Expect(queued()).To(ConsistOf(uint32(1), uint32(4), uint32(8)))
+			})
+
+			It(
+				"leaves a replacing record to a person when its title holds a file now",
+				func() {
+					replacing := func(id uint32) *ent.DownloadRecord {
+						rec := heldFor(id, "track")
+						rec.ReplaceMode = downloadrecord.ReplaceModeAll
+						return rec
+					}
+					storeMk.EXPECT().
+						ListHeldRecordsFromOtherBuilds(mock.Anything, "1.2.0+abc").
+						Return([]*ent.DownloadRecord{replacing(1), replacing(2)}, nil).
+						Once()
+					storeMk.EXPECT().RecordTargetHasFile(mock.Anything, uint32(1)).
+						Return(true, nil).Once()
+					storeMk.EXPECT().RecordTargetHasFile(mock.Anything, uint32(2)).
+						Return(false, nil).Once()
+					storeMk.EXPECT().
+						ReverifyHeldDownloadRecord(mock.Anything, uint32(2), mock.Anything).
+						Return(true, nil).
+						Once()
+
+					Expect(
+						w.ReverifyAfterUpgrade(context.Background(), "1.2.0+abc"),
+					).
+						To(Succeed())
+					Expect(queued()).To(ConsistOf(uint32(2)))
+				},
+			)
+
+			It("stops when the server shuts down", func() {
+				storeMk.EXPECT().
+					ListHeldRecordsFromOtherBuilds(mock.Anything, "1.2.0+abc").
+					Return([]*ent.DownloadRecord{heldFor(1, "track")}, nil).
+					Once()
+				ctx, cancel := context.WithCancel(context.Background())
+				cancel()
+
+				Expect(w.ReverifyAfterUpgrade(ctx, "1.2.0+abc")).
+					To(MatchError(context.Canceled))
+				Expect(queued()).To(BeEmpty())
 			})
 
 			It("leaves the probe holds alone without ffprobe", func() {

@@ -750,6 +750,7 @@ func (db *DB) HoldDownloadRecord(
 		SetStatus(downloadrecord.StatusHeld).
 		SetHoldReasons(reasons).
 		SetHeldBuild(buildinfo.ID()).
+		ClearReverifiedReasons().
 		Exec(ctx)
 }
 
@@ -772,6 +773,37 @@ func (db *DB) ListHeldRecordsFromOtherBuilds(
 		return nil, fmt.Errorf("list held records from other builds: %w", err)
 	}
 	return recs, nil
+}
+
+// RecordTargetHasFile reports whether the title a record imports into holds a
+// present file: its movie, any episode it covers, a track of its album or of
+// any album of its pack, its track, or its book.
+func (db *DB) RecordTargetHasFile(ctx context.Context, id uint32) (bool, error) {
+	rec := downloadrecord.ID(id)
+	ok, err := db.client.MediaFile.Query().
+		Where(
+			mediafile.MissingSinceIsNil(),
+			mediafile.Or(
+				mediafile.HasMovieWith(movie.HasDownloadRecordsWith(rec)),
+				mediafile.HasEpisodeWith(episode.Or(
+					episode.HasDownloadRecordsWith(rec),
+					episode.HasAnchoredDownloadRecordsWith(rec),
+				)),
+				mediafile.HasTrackWith(track.Or(
+					track.HasDownloadRecordsWith(rec),
+					track.HasAlbumWith(album.Or(
+						album.HasDownloadRecordsWith(rec),
+						album.HasPackRecordsWith(rec),
+					)),
+				)),
+				mediafile.HasBookWith(book.HasDownloadRecordsWith(rec)),
+			),
+		).
+		Exist(ctx)
+	if err != nil {
+		return false, fmt.Errorf("check record target files: %w", err)
+	}
+	return ok, nil
 }
 
 // HoldDownloadingRecord holds a downloading record with reasons, filtered on
@@ -902,17 +934,21 @@ func (db *DB) ReleaseHeldDownloadRecord(
 
 // ReverifyHeldDownloadRecord flips a held record back to importing with its
 // reasons cleared and verification on, so the importer's re-run checks the
-// files again and imports or holds them on today's rules. Filtered on held, so
-// a record resolved in the meantime is left alone. Reports whether it moved.
+// files again and imports or holds them on today's rules. The reasons it was
+// held for stay as reverified_reasons until the re-run ends. Filtered on held,
+// so a record resolved in the meantime is left alone. Reports whether it
+// moved.
 func (db *DB) ReverifyHeldDownloadRecord(
 	ctx context.Context,
 	id uint32,
+	reasons []schema.HoldReason,
 ) (bool, error) {
 	err := db.client.DownloadRecord.UpdateOneID(id).
 		Where(downloadrecord.StatusEQ(downloadrecord.StatusHeld)).
 		SetStatus(downloadrecord.StatusImporting).
 		SetVerificationBypassed(false).
 		ClearHoldReasons().
+		SetReverifiedReasons(reasons).
 		Exec(ctx)
 	if ent.IsNotFound(err) {
 		return false, nil
@@ -1138,6 +1174,7 @@ func (db *DB) RecordImportSuccess(
 	}
 	if err := tx.DownloadRecord.UpdateOneID(p.RecordID).
 		SetStatus(downloadrecord.StatusCompleted).
+		ClearReverifiedReasons().
 		SetImportedAt(time.Now()).
 		SetFailureReason("").
 		Exec(ctx); err != nil {
@@ -1199,6 +1236,7 @@ func (db *DB) RecordEpisodeImportSuccess(
 	}
 	if err := tx.DownloadRecord.UpdateOneID(p.RecordID).
 		SetStatus(downloadrecord.StatusCompleted).
+		ClearReverifiedReasons().
 		SetImportedAt(time.Now()).
 		SetFailureReason("").
 		Exec(ctx); err != nil {
@@ -1255,6 +1293,7 @@ func (db *DB) RecordAlbumImportSuccess(
 	if !p.KeepRecord {
 		if err := tx.DownloadRecord.UpdateOneID(p.RecordID).
 			SetStatus(downloadrecord.StatusCompleted).
+			ClearReverifiedReasons().
 			SetImportedAt(time.Now()).
 			SetFailureReason("").
 			Exec(ctx); err != nil {
@@ -1309,6 +1348,7 @@ func (db *DB) CompletePackRecord(
 	}
 	if err := tx.DownloadRecord.UpdateOneID(recordID).
 		SetStatus(downloadrecord.StatusCompleted).
+		ClearReverifiedReasons().
 		SetImportedAt(time.Now()).
 		SetFailureReason("").
 		Exec(ctx); err != nil {
@@ -1379,6 +1419,7 @@ func (db *DB) RecordBookImportSuccess(
 	}
 	if err := tx.DownloadRecord.UpdateOneID(p.RecordID).
 		SetStatus(downloadrecord.StatusCompleted).
+		ClearReverifiedReasons().
 		SetImportedAt(time.Now()).
 		SetFailureReason("").
 		Exec(ctx); err != nil {
@@ -1419,7 +1460,9 @@ func (db *DB) RecordImportFailure(
 
 	u := tx.DownloadRecord.UpdateOneID(p.RecordID).SetImportAttempts(p.Attempts)
 	if p.Terminal {
-		u = u.SetStatus(downloadrecord.StatusFailed).SetFailureReason(p.Reason)
+		u = u.SetStatus(downloadrecord.StatusFailed).
+			SetFailureReason(p.Reason).
+			ClearReverifiedReasons()
 	}
 	if err := u.Exec(ctx); err != nil {
 		tx.Rollback()
@@ -1605,6 +1648,7 @@ func (db *DB) RetryFailedDownloadRecord(ctx context.Context, id uint32) error {
 		SetImportAttempts(0).
 		SetFailureReason("").
 		SetRejected(false).
+		ClearReverifiedReasons().
 		Exec(ctx); err != nil {
 		tx.Rollback()
 		return fmt.Errorf("update download record: %w", err)
