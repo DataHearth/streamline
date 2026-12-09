@@ -1808,6 +1808,7 @@
 	"schedule_never_ran": "jamais exécuté",
 	"schedule_next_run": "Prochaine exécution",
 	"schedule_none": "Aucune planification enregistrée.",
+	"schedule_once": "Une fois",
 	"schedule_pause": "Mettre en pause",
 	"schedule_purge_downloads": "Purger les anciens enregistrements de téléchargement au-delà de leur rétention",
 	"schedule_purge_sessions": "Supprimer de la base les sessions d'authentification expirées",

@@ -102,6 +102,20 @@ Intervals have a **10 second floor**, in the config file as through PATCH, and e
 
 `purge-sessions`, `purge-api-keys`, `extension-cache-sweep` and `purge-uploads` are flagged `system: true` and reject PATCH, pause, resume and run.
 
+### Jobs that run once
+
+A job flagged `once: true` is a one-time repair that an upgrade brings with it, for example correcting rows an earlier version wrote. It has no interval:
+
+- It runs at startup, ahead of every other job. The other jobs wait for it to end, then start as on any boot.
+- The web UI and the API stay available meanwhile. Run answers `409` on every job until the last once job has ended. A pause, resume or interval change made meanwhile is kept and takes effect when the other jobs start.
+- It is listed with its status, duration and error like any job, and shows progress while it runs.
+- Once it has succeeded it does not run again, and it is gone from the list after the next restart. One whose last run failed, at startup or by hand, stays listed and runs again at the next startup.
+- It rejects PATCH, pause and resume. Run starts it again by hand.
+
+A once job can run more than once: a failed run by hand, a success that a shutdown kept from being saved, or two runs by hand at once (the second is recorded as `skipped`) makes it run again at the next startup. Each one must therefore be idempotent, repairing only what still needs it. A run by hand happens alongside the other jobs, once jobs included, so a once job must be safe there too, and must not rely on an earlier once job having succeeded.
+
+No two of them share a name. A prefix such as the day the job was written (`20261201-...`) tells them apart.
+
 ---
 
 ## Job state
@@ -114,6 +128,7 @@ Each job reports:
 | `interval` | Current interval |
 | `paused` | Whether it's suspended |
 | `system` | Read-only system job |
+| `once` | Runs once at startup and has no interval; `interval` reads `0s` and `next_run_at` is absent |
 | `running` | Currently executing |
 | `status` | `never` \| `success` \| `error` \| `skipped` |
 | `last_started_at`, `last_finished_at` | Timestamps |

@@ -1666,6 +1666,8 @@ export type Schedule = {
 	interval: string;
 	paused: boolean;
 	system: boolean;
+	// Runs once, at startup: no interval, no next run, no pause.
+	once: boolean;
 	running: boolean;
 	status: ScheduleStatus;
 	last_started_at: string | null;

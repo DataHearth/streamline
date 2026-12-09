@@ -68,6 +68,14 @@ func (s *Server) UpdateSchedule(
 			ForbiddenJSONResponse: notAdminResp,
 		}, nil
 	}
+	info, infoErr := s.scheduler.Get(req.Name)
+	if infoErr == nil && info.Once {
+		return UpdateSchedule403JSONResponse{
+			ForbiddenJSONResponse: forbiddenResp(
+				"a job that runs once has no interval",
+			),
+		}, nil
+	}
 	if req.Body == nil {
 		return UpdateSchedule422JSONResponse{
 			UnprocessableEntityJSONResponse: errUnprocessable("missing body"),
@@ -89,14 +97,12 @@ func (s *Server) UpdateSchedule(
 		}, nil
 	}
 	if config.Get().Schedule.Field(req.Name) == nil {
-		for _, j := range s.scheduler.List() {
-			if j.Name == req.Name && j.System {
-				return UpdateSchedule403JSONResponse{
-					ForbiddenJSONResponse: forbiddenResp(
-						"system jobs cannot be edited",
-					),
-				}, nil
-			}
+		if infoErr == nil && info.System {
+			return UpdateSchedule403JSONResponse{
+				ForbiddenJSONResponse: forbiddenResp(
+					"system jobs cannot be edited",
+				),
+			}, nil
 		}
 		return UpdateSchedule404JSONResponse{
 			NotFoundJSONResponse: errNotFound("schedule not found"),
@@ -144,6 +150,12 @@ func (s *Server) PauseSchedule(
 		return PauseSchedule403JSONResponse{
 			ForbiddenJSONResponse: forbiddenResp("system jobs cannot be paused"),
 		}, nil
+	case errors.Is(err, scheduler.ErrJobOnce):
+		return PauseSchedule403JSONResponse{
+			ForbiddenJSONResponse: forbiddenResp(
+				"a job that runs once cannot be paused",
+			),
+		}, nil
 	case errors.Is(err, scheduler.ErrJobAlreadyPaused):
 		return PauseSchedule409JSONResponse{
 			ConflictJSONResponse: errConflict("job already paused"),
@@ -184,6 +196,12 @@ func (s *Server) ResumeSchedule(
 	case errors.Is(err, scheduler.ErrJobSystem):
 		return ResumeSchedule403JSONResponse{
 			ForbiddenJSONResponse: forbiddenResp("system jobs cannot be resumed"),
+		}, nil
+	case errors.Is(err, scheduler.ErrJobOnce):
+		return ResumeSchedule403JSONResponse{
+			ForbiddenJSONResponse: forbiddenResp(
+				"a job that runs once cannot be resumed",
+			),
 		}, nil
 	case errors.Is(err, scheduler.ErrJobNotPaused):
 		return ResumeSchedule409JSONResponse{
@@ -229,6 +247,16 @@ func (s *Server) RunSchedule(
 	case errors.Is(err, scheduler.ErrJobBusy):
 		return RunSchedule409JSONResponse{
 			ConflictJSONResponse: errConflict("job is currently running"),
+		}, nil
+	case errors.Is(err, scheduler.ErrStarting):
+		return RunSchedule409JSONResponse{
+			ConflictJSONResponse: errConflict(
+				"jobs that run once are still running at startup",
+			),
+		}, nil
+	case errors.Is(err, context.Canceled):
+		return RunSchedule409JSONResponse{
+			ConflictJSONResponse: errConflict("streamline is shutting down"),
 		}, nil
 	default:
 		return nil, err
@@ -393,6 +421,7 @@ func buildSchedule(info scheduler.JobInfo, row *ent.ScheduledJob) Schedule {
 		Name:           info.Name,
 		Interval:       info.Interval.String(),
 		System:         info.System,
+		Once:           info.Once,
 		Running:        info.Running,
 		Status:         ScheduleStatus("never"),
 		LastDurationMs: 0,
@@ -422,7 +451,8 @@ func buildSchedule(info scheduler.JobInfo, row *ent.ScheduledJob) Schedule {
 		)
 		out.LastStartedAt = &started
 	}
-	if !out.Paused && !out.Running && row != nil && row.LastFinishedAt != nil {
+	if !info.Once && !out.Paused && !out.Running && row != nil &&
+		row.LastFinishedAt != nil {
 		next := row.LastFinishedAt.Add(info.Interval)
 		out.NextRunAt = &next
 	}

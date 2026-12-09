@@ -5566,6 +5566,8 @@ paths:
         Runs the job once, outside its interval. A manual run skips the job's
         own throttles: the missing searches ignore the no-match cooldown and
         the grab-failure cap, and the metadata refreshes revisit every title.
+        409 while the job runs, and on every job while the jobs that run once
+        are still running at startup.
       tags: [schedules]
       responses:
         "200":
@@ -16343,6 +16345,7 @@ components:
         - interval
         - paused
         - system
+        - once
         - running
         - status
         - last_duration_ms
@@ -16352,8 +16355,15 @@ components:
           description: Job identifier (e.g. "movie-rss-sync").
         interval:
           type: string
-          description: Go duration string (e.g. "15m").
+          description: Go duration string (e.g. "15m"). "0s" for a job that runs once.
           example: 15m
+        once:
+          type: boolean
+          description: |
+            Runs once, at startup and ahead of the scheduled jobs, which start
+            when the last such job has ended; until then run answers 409 on
+            every job. No interval and no next run. PATCH, pause and resume
+            are rejected; run starts it again.
         paused:
           type: boolean
         system:
