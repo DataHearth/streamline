@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -690,6 +691,154 @@ var _ = Describe("Worker", Label("unit", "importer"), func() {
 		Entry("copy, other path", "copy", false),
 		Entry("hardlink, same path", "hardlink", true),
 		Entry("hardlink, other path", "hardlink", false),
+	)
+
+	Describe(
+		"a replace whose record fails and whose undo is not proven safe",
+		func() {
+			var (
+				src, srcFile, dest, old string
+				rec                     *ent.DownloadRecord
+			)
+
+			// stage seeds the release and the movie's existing file, at dest when
+			// samePath, else beside it.
+			stage := func(mode string, samePath bool) {
+				setImportMode(libDir, mode)
+				src = filepath.Join(tmp, "dl")
+				srcFile = filepath.Join(src, "Flick.2024.1080p.mkv")
+				seedMarked(srcFile, "NEW", newFileSize)
+				rec = fixtureRecord(1, 10, src, 0)
+				rec.ReplaceMode = downloadrecord.ReplaceModeAll
+				rec.DownloadClientName = ""
+				var err error
+				_, dest, err = libSvc.MovieDestination(src, rec.Edges.Movie)
+				Expect(err).NotTo(HaveOccurred())
+				old = filepath.Join(libDir, "old.mkv")
+				if samePath {
+					old = dest
+				}
+				seedMarked(old, "OLD", 3)
+			}
+			expectAttempt := func() {
+				storeMk.EXPECT().
+					FindImportingDownloadRecordByID(mock.Anything, uint32(1)).
+					Return(rec, nil).Once()
+				storeMk.EXPECT().ListMediaFilesByMovieID(mock.Anything, uint32(10)).
+					Return([]*ent.MediaFile{{ID: 5, Path: old}}, nil).Once()
+			}
+			// failingWrite fails the success write after running change, which
+			// stands for what happens to the source meanwhile.
+			failingWrite := func(change func()) {
+				storeMk.EXPECT().RecordImportSuccess(mock.Anything, mock.Anything).
+					RunAndReturn(func(context.Context, db.RecordImportSuccessParams) error {
+						change()
+						return errors.New("database is locked")
+					}).
+					Once()
+			}
+
+			It(
+				"keeps a moved file when a same-size file reappears at the source",
+				func() {
+					stage("move", false)
+					expectAttempt()
+					// The download client finds its file gone and preallocates it again.
+					failingWrite(func() { seedMarked(srcFile, "", newFileSize) })
+
+					err := w.runImport(context.Background(), 1)
+					Expect(markOf(dest)).To(Equal("NEW"))
+					Expect(markOf(srcFile)).To(Equal(""))
+					Expect(markOf(old)).To(Equal("OLD"))
+					Expect(err).To(MatchError(ErrReplaceNotUndone))
+					Expect(err).To(MatchError(ContainSubstring(dest)))
+					Expect(classify(err)).To(Equal(terminal))
+				},
+			)
+
+			It(
+				"keeps a hardlinked file whose source became another file of its size",
+				func() {
+					stage("hardlink", false)
+					expectAttempt()
+					failingWrite(func() {
+						Expect(os.Remove(srcFile)).To(Succeed())
+						seedMarked(srcFile, "", newFileSize)
+					})
+
+					err := w.runImport(context.Background(), 1)
+					Expect(markOf(dest)).To(Equal("NEW"))
+					Expect(markOf(old)).To(Equal("OLD"))
+					Expect(err).To(MatchError(ErrReplaceNotUndone))
+					Expect(classify(err)).To(Equal(terminal))
+				},
+			)
+
+			It(
+				"fails terminally on a refused undo, and a retry leaves the set-aside original alone",
+				func() {
+					stage("copy", true)
+					expectAttempt()
+					// The source changes size under the import.
+					failingWrite(func() {
+						Expect(os.Truncate(srcFile, newFileSize+1)).To(Succeed())
+					})
+
+					first := w.runImport(context.Background(), 1)
+					Expect(markOf(dest)).To(Equal("NEW"))
+					Expect(markOf(dest + replacedSuffix)).To(Equal("OLD"))
+
+					// A retry by hand finds the original still set aside.
+					expectAttempt()
+					storeMk.EXPECT().
+						RecordImportSuccess(mock.Anything, mock.Anything).
+						Return(errors.New("database is locked")).
+						Maybe()
+					retry := w.runImport(context.Background(), 1)
+					Expect(markOf(dest)).To(Equal("NEW"))
+					Expect(markOf(dest + replacedSuffix)).To(Equal("OLD"))
+
+					Expect(first).To(MatchError(ErrReplaceNotUndone))
+					Expect(
+						first,
+					).To(MatchError(ContainSubstring(dest + replacedSuffix)))
+					Expect(classify(first)).To(Equal(terminal))
+					Expect(retry).To(MatchError(ErrAsideExists))
+					Expect(classify(retry)).To(Equal(terminal))
+				},
+			)
+
+			It(
+				"removes nothing when the release was already in place through an alias",
+				func() {
+					setImportMode(libDir, "hardlink")
+					rec = fixtureRecord(1, 10, "", 0)
+					rec.DownloadClientName = ""
+					dest := filepath.Join(libDir, "Flick (2024)", "Flick.mkv")
+					seedMarked(dest, "NEW", newFileSize)
+					// The download folder is an alias of the movie's library folder.
+					alias := filepath.Join(tmp, "dl")
+					Expect(os.Symlink(filepath.Dir(dest), alias)).To(Succeed())
+					rec.SavePath = filepath.Join(alias, filepath.Base(dest))
+
+					storeMk.EXPECT().
+						FindImportingDownloadRecordByID(mock.Anything, uint32(1)).
+						Return(rec, nil).Once()
+					storeMk.EXPECT().
+						ListMediaFilesByMovieID(mock.Anything, uint32(10)).
+						Return(nil, nil).
+						Once()
+					storeMk.EXPECT().
+						RecordImportSuccess(mock.Anything, mock.Anything).
+						Return(errors.New("database is locked")).
+						Once()
+
+					Expect(w.runImport(context.Background(), 1)).
+						To(MatchError(ContainSubstring("record import success")))
+					Expect(markOf(dest)).To(Equal("NEW"))
+				},
+			)
+		},
 	)
 
 	It("records a finished transfer when shutdown cancels the import", func() {
@@ -2222,6 +2371,27 @@ func recordingEpisode(episodeID uint32, ids ...uint32) any {
 // newFileSize is the size seedMediaFile gives a release's file.
 const newFileSize = 60 << 20
 
+// seedMarked writes a file of size whose first bytes are mark, so a spec can
+// tell which file ended up where; an empty mark stands for a file of zeros.
+func seedMarked(path, mark string, size int64) {
+	GinkgoHelper()
+	Expect(os.MkdirAll(filepath.Dir(path), 0o755)).To(Succeed())
+	Expect(os.WriteFile(path, []byte(mark), 0o644)).To(Succeed())
+	Expect(os.Truncate(path, size)).To(Succeed())
+}
+
+// markOf reads back the mark seedMarked wrote at path.
+func markOf(path string) string {
+	GinkgoHelper()
+	f, err := os.Open(path)
+	Expect(err).NotTo(HaveOccurred())
+	defer f.Close()
+	buf := make([]byte, 8)
+	n, err := f.Read(buf)
+	Expect(err).NotTo(HaveOccurred())
+	return strings.TrimRight(string(buf[:n]), "\x00")
+}
+
 // setImportMode reconfigures the library the Worker specs import into with
 // another transfer mode.
 func setImportMode(libDir, mode string) {
@@ -2287,22 +2457,37 @@ var _ = Describe("undoReplace", Label("unit", "importer"), func() {
 	})
 
 	It(
-		"keeps a placed file its source does not match, and the old one aside",
+		"keeps a placed copy its source does not match, and the old one aside",
 		func() {
 			Expect(os.WriteFile(src, []byte("changed"), 0o644)).To(Succeed())
 
-			undoReplace(context.Background(), src, placed, []string{placed})
+			err := undoReplace(
+				context.Background(),
+				src,
+				library.ImportedFile{
+					Path:     placed,
+					Transfer: "copy",
+				},
+				[]string{placed},
+			)
 
+			Expect(err).To(MatchError(ErrReplaceNotUndone))
+			Expect(err).To(MatchError(ContainSubstring(placed + replacedSuffix)))
 			Expect(os.ReadFile(placed)).To(BeEquivalentTo("new"))
 			Expect(os.ReadFile(placed + replacedSuffix)).To(BeEquivalentTo("old"))
 			Expect(os.ReadFile(src)).To(BeEquivalentTo("changed"))
 		},
 	)
 
-	It("keeps a placed file that is its own source, and the old one aside", func() {
-		undoReplace(context.Background(), placed, placed, []string{placed})
+	It(
+		"takes nothing out when nothing was transferred, and puts nothing over it",
+		func() {
+			err := undoReplace(context.Background(), placed,
+				library.ImportedFile{Path: placed}, []string{placed})
 
-		Expect(os.ReadFile(placed)).To(BeEquivalentTo("new"))
-		Expect(os.ReadFile(placed + replacedSuffix)).To(BeEquivalentTo("old"))
-	})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(os.ReadFile(placed)).To(BeEquivalentTo("new"))
+			Expect(os.ReadFile(placed + replacedSuffix)).To(BeEquivalentTo("old"))
+		},
+	)
 })

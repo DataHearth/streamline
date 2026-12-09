@@ -25,7 +25,9 @@ func classify(err error) classification {
 		errors.Is(err, ErrEpisodeHasFile),
 		errors.Is(err, ErrNoAlbumTracks),
 		errors.Is(err, ErrCueImage),
-		errors.Is(err, ErrNoBookProfile):
+		errors.Is(err, ErrNoBookProfile),
+		errors.Is(err, ErrReplaceNotUndone),
+		errors.Is(err, ErrAsideExists):
 		return terminal
 	default:
 		return retryable

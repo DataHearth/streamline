@@ -1061,7 +1061,8 @@ func settleFailedAlbums(
 // RecordImportSuccess deletes the replaced rows, writes the MediaFile row,
 // flips DownloadRecord to completed and Movie to available — all in one tx.
 // On error nothing is written: the importer takes the placed file back out,
-// puts the replaced files back and counts a failed attempt.
+// puts the replaced files back and counts a failed attempt, or fails the
+// import when taking the file out cannot be proven safe.
 func (db *DB) RecordImportSuccess(
 	ctx context.Context,
 	p RecordImportSuccessParams,
