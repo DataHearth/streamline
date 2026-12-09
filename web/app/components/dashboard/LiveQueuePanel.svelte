@@ -59,7 +59,7 @@
 			></span>
 			<h3 class="shrink-0 text-sm font-semibold text-fg">{i18n.dash_live_queue()}</h3>
 			<span class="truncate font-mono text-[11px] text-fg-subtle">
-				{i18n.dash_active_count({ count: active })}{#if speedText}<span class="hidden md:inline"><span class="text-fg-faint"> · </span><span class="text-status-downloading">↓ {speedText}</span></span>{/if}
+				{i18n.dash_active_count({ count: active })}{#if speedText}<span class="hidden md:inline">{" "}<span class="text-fg-faint">·</span>{" "}<span class="text-status-downloading">↓ {speedText}</span></span>{/if}
 			</span>
 		</div>
 		<a

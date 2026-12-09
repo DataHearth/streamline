@@ -65,7 +65,7 @@
 						<!-- A guest who is in the library opens their artist page; the
 						     dialog closes first, or it would sit over the next page. -->
 						<dd class="min-w-0 text-right text-fg [text-wrap:pretty]">
-							{#each row.people as p, i (p.name)}{#if i > 0}<span class="text-fg-faint">,</span>{' '}{/if}{#if personHref(p)}<a href={personHref(p)} onclick={onClose} class="text-accent-text transition hover:text-accent">{p.name}</a>{:else}{p.name}{/if}{/each}
+							{#each row.people as p, i (p.name)}{#if i > 0}<span class="text-fg-faint">,</span>{" "}{/if}{#if personHref(p)}<a href={personHref(p)} onclick={onClose} class="text-accent-text transition hover:text-accent">{p.name}</a>{:else}{p.name}{/if}{/each}
 						</dd>
 					{:else}
 						<dd class="min-w-0 truncate text-right text-fg" title={row.v}>{row.v}</dd>
