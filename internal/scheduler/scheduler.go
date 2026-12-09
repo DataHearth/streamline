@@ -3,6 +3,7 @@ package scheduler
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"sort"
 	"sync"
@@ -716,6 +717,9 @@ func (s *Scheduler) RunNow(name string) error {
 	rootCtx, started := s.root()
 	if !started {
 		return ErrNotStarted
+	}
+	if err := rootCtx.Err(); err != nil {
+		return fmt.Errorf("scheduler: stopping: %w", err)
 	}
 	if s.tickCtx.Load() == nil {
 		return ErrStarting

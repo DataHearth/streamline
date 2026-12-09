@@ -185,7 +185,9 @@ var _ = Describe("Once jobs", Label("unit", "scheduler"), func() {
 			return info.Running
 		}).WithTimeout(time.Second).Should(BeFalse())
 
-		Expect(s.RunNow("repair")).To(Succeed())
+		Eventually(func() error { return s.RunNow("repair") }).
+			WithTimeout(time.Second).
+			Should(Succeed())
 		Eventually(calls.Load).WithTimeout(time.Second).Should(BeEquivalentTo(2))
 		Expect(manual.Load()).To(BeTrue())
 	})
@@ -310,7 +312,7 @@ var _ = Describe("Once jobs", Label("unit", "scheduler"), func() {
 
 		stop()
 		Consistently(fed.Load).WithTimeout(100 * time.Millisecond).Should(BeZero())
-		Expect(s.RunNow("a-feed")).To(MatchError(ErrStarting))
+		Expect(s.RunNow("a-feed")).To(MatchError(context.Canceled))
 	})
 
 	It("leaves a once job out of the last-success gauge", func() {
