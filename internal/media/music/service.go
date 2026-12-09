@@ -24,6 +24,7 @@ import (
 	"github.com/datahearth/streamline/internal/ffmpeg"
 	"github.com/datahearth/streamline/internal/indexer"
 	"github.com/datahearth/streamline/internal/library"
+	"github.com/datahearth/streamline/internal/media/background"
 	"github.com/datahearth/streamline/internal/mediaserver"
 	"github.com/datahearth/streamline/internal/metadata"
 	"github.com/datahearth/streamline/internal/otelx"
@@ -197,6 +198,7 @@ type Service struct {
 	releaseSearches *memo[[]metadata.ReleaseGroupSearchResult]
 	hydrate         hydrator
 	seeding         seedingCache
+	background      background.Group
 }
 
 // NewService wires the music service. overviews and photos may be nil, which
@@ -226,6 +228,17 @@ func NewService(
 			detailsTTL, detailsCacheLimit,
 		),
 	}
+}
+
+// StopBackground cancels the work the service runs off its callers'
+// goroutines (the hydration worker, cover resolution, the artist overview and
+// photo step, the album tag write, search now) and waits for it to return, so
+// none of it lands after the caller's own teardown. A media server refresh
+// (mediaserver.RefreshInBackground) is not part of it: it calls only the
+// Refresher, and starts nothing without one. The server never calls it: that
+// work lives as long as the process.
+func (s *Service) StopBackground() {
+	s.background.Stop()
 }
 
 // Adder is the slice of the service the request flow and the adoption path

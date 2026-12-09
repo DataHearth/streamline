@@ -91,7 +91,7 @@ var _ = Describe("Book scan", Label("unit", "bulkimport"), func() {
 		DeferCleanup(client.Close)
 		store = db.New(client)
 		bookmeta = metamocks.NewMockBookProvider(GinkgoT())
-		svc = NewService(
+		svc = stopAfterSpec(NewService(
 			store,
 			nil,
 			nil,
@@ -103,7 +103,7 @@ var _ = Describe("Book scan", Label("unit", "bulkimport"), func() {
 			nil,
 			bookmeta,
 			nil,
-		)
+		))
 	})
 
 	scan := func(root string) []*ent.ImportScanBook {
@@ -429,7 +429,7 @@ var _ = Describe("Book scan", Label("unit", "bulkimport"), func() {
 		})
 
 		It("refuses a book scan when Hardcover is not configured", func() {
-			svc = NewService(
+			svc = stopAfterSpec(NewService(
 				store,
 				nil,
 				nil,
@@ -441,7 +441,7 @@ var _ = Describe("Book scan", Label("unit", "bulkimport"), func() {
 				nil,
 				nil,
 				nil,
-			)
+			))
 			_, err := svc.StartScan(ctx, StartScanParams{
 				SourcePath: ebookRoot,
 				Kind:       entimportscan.KindBook,

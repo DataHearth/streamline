@@ -41,10 +41,10 @@ var _ = Describe("adopted file quality", Label("unit", "bulkimport"), func() {
 			})
 			probe = mockffmpeg.NewMockProber(GinkgoT())
 			probe.EXPECT().Available().Return(true)
-			svc = NewService(
+			svc = stopAfterSpec(NewService(
 				nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
 				WithProber(probe),
-			)
+			))
 		})
 
 		It("measures a lossy file the extension cannot classify", func() {

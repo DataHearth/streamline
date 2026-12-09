@@ -48,8 +48,7 @@ func (s *Service) HydrateSeriesInBackground(ctx context.Context) {
 	if s.metadata == nil || !s.hydrating.CompareAndSwap(false, true) {
 		return
 	}
-	bg := context.WithoutCancel(ctx)
-	go func() {
+	s.background.Start(context.WithoutCancel(ctx), func(bg context.Context) {
 		running := true
 		defer func() {
 			if running {
@@ -69,7 +68,7 @@ func (s *Service) HydrateSeriesInBackground(ctx context.Context) {
 			}
 			running = true
 		}
-	}()
+	})
 }
 
 // hydrateAll drains the stubs and reports whether it ended because none were

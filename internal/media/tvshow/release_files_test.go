@@ -81,7 +81,7 @@ var _ = Describe("PackReleaseFiles", Label("unit", "series"), func() {
 		storeMk = store.EXPECT()
 		dl := mockdownload.NewMockDownloader(GinkgoT())
 		dlMk = dl.EXPECT()
-		svc = NewService(store, nil, nil, dl, nil)
+		svc = stopAfterSpec(NewService(store, nil, nil, dl, nil))
 	})
 
 	type row struct{ has, wanted, in bool }

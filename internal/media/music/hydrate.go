@@ -197,20 +197,23 @@ func (s *Service) enqueueHydration(artistID uint32, items ...hydrateItem) {
 	if len(items) == 0 || !s.hydrate.add(artistID, items) {
 		return
 	}
-	bg := metadata.Background(context.Background())
-	go func() {
-		defer observability.RecoverPanic(bg, "music.hydrate", s.hydrate.reset)
-		s.hydrationWorker(bg)
-	}()
+	s.background.Start(
+		metadata.Background(context.Background()),
+		func(bg context.Context) {
+			defer observability.RecoverPanic(bg, "music.hydrate", s.hydrate.reset)
+			s.hydrationWorker(bg)
+		},
+	)
 }
 
 // hydrationWorker drains the queue one album at a time, then refills it from
 // the albums still waiting in the database (restart recovery) until nothing
-// new turns up. An album that failed in this run is not retried in it; one
-// that succeeded leaves the lists on its own (see refillHydration).
+// new turns up or ctx ends. An album that failed in this run is not retried
+// in it; one that succeeded leaves the lists on its own (see
+// refillHydration).
 func (s *Service) hydrationWorker(ctx context.Context) {
 	failed := map[uint32]struct{}{}
-	for {
+	for ctx.Err() == nil {
 		it, ok := s.hydrate.pop()
 		if !ok {
 			if s.refillHydration(ctx, failed) || !s.hydrate.stop() {

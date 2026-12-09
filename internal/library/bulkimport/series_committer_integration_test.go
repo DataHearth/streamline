@@ -54,9 +54,9 @@ var _ = Describe(
 			store = db.New(client)
 			tvmeta = metamocks.NewMockTVProvider(GinkgoT())
 			// SeriesAdder = real tvshow.Service backed by the mock TVDB provider.
-			tvSvc := tvshow.NewService(store, tvmeta, nil, nil, nil)
+			tvSvc := stopAfterSpec(tvshow.NewService(store, tvmeta, nil, nil, nil))
 			ms = msmocks.NewMockRefresher(GinkgoT())
-			svc = NewService(
+			svc = stopAfterSpec(NewService(
 				store,
 				nil,
 				tvmeta,
@@ -68,7 +68,7 @@ var _ = Describe(
 				nil,
 				nil,
 				nil,
-			)
+			))
 		})
 
 		// placeEpisode writes a >MinMediaSize file in a season subfolder, exercising
@@ -318,11 +318,21 @@ var _ = Describe(
 				store := db.New(client)
 				tvmeta := metamocks.NewMockTVProvider(GinkgoT())
 				importSvc := library.NewImportService()
-				svc := NewService(
-					store, nil, tvmeta, importSvc, nil,
-					tvshow.NewService(store, tvmeta, nil, nil, nil), nil,
-					nil, nil, nil, nil,
-				)
+				svc := stopAfterSpec(NewService(
+					store,
+					nil,
+					tvmeta,
+					importSvc,
+					nil,
+					stopAfterSpec(
+						tvshow.NewService(store, tvmeta, nil, nil, nil),
+					),
+					nil,
+					nil,
+					nil,
+					nil,
+					nil,
+				))
 
 				const tvdbID = uint32(81189)
 				tvmeta.EXPECT().GetSeries(mock.Anything, tvdbID).
@@ -417,8 +427,10 @@ var _ = Describe(
 				DeferCleanup(client.Close)
 				store := db.New(client)
 				tvmeta := metamocks.NewMockTVProvider(GinkgoT())
-				tvSvc := tvshow.NewService(store, tvmeta, nil, nil, nil)
-				svc := NewService(
+				tvSvc := stopAfterSpec(
+					tvshow.NewService(store, tvmeta, nil, nil, nil),
+				)
+				svc := stopAfterSpec(NewService(
 					store,
 					nil,
 					tvmeta,
@@ -427,7 +439,7 @@ var _ = Describe(
 					tvSvc,
 					nil,
 					nil, nil, nil, nil,
-				)
+				))
 
 				const tvdbID = uint32(99123)
 				tvmeta.EXPECT().
@@ -554,11 +566,11 @@ var _ = Describe(
 			DeferCleanup(client.Close)
 			store = db.New(client)
 			tvmeta = metamocks.NewMockTVProvider(GinkgoT())
-			svc = NewService(
+			svc = stopAfterSpec(NewService(
 				store, nil, tvmeta, library.NewImportService(), nil,
-				tvshow.NewService(store, tvmeta, nil, nil, nil), nil,
+				stopAfterSpec(tvshow.NewService(store, tvmeta, nil, nil, nil)), nil,
 				nil, nil, nil, nil,
-			)
+			))
 			tvmeta.EXPECT().GetSeries(mock.Anything, tvdbID).
 				Return(&metadata.TVDetails{
 					TVDBID: tvdbID, Title: "Breaking Bad", Year: 2008,

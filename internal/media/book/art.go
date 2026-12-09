@@ -60,10 +60,12 @@ func (s *Service) fetchArtInBackground(ctx context.Context, jobs ...artJob) {
 	if len(jobs) == 0 {
 		return
 	}
-	bg := context.WithoutCancel(ctx)
-	go func() {
+	s.background.Start(context.WithoutCancel(ctx), func(bg context.Context) {
 		defer observability.RecoverPanic(bg, "book.fetch_art", nil)
 		for _, j := range jobs {
+			if bg.Err() != nil {
+				return
+			}
 			if j.cover != "" {
 				if err := s.posters.Fetch(
 					bg,
@@ -87,5 +89,5 @@ func (s *Service) fetchArtInBackground(ctx context.Context, jobs ...artJob) {
 				}
 			}
 		}
-	}()
+	})
 }
