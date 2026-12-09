@@ -9,6 +9,7 @@ import (
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	"github.com/onsi/gomega/gleak"
 	"github.com/stretchr/testify/mock"
 
 	"github.com/datahearth/streamline/ent"
@@ -17,6 +18,7 @@ import (
 	idxmocks "github.com/datahearth/streamline/internal/indexer/mocks"
 	"github.com/datahearth/streamline/internal/metadata"
 	metamocks "github.com/datahearth/streamline/internal/metadata/mocks"
+	"github.com/datahearth/streamline/internal/testutil"
 	"github.com/datahearth/streamline/internal/testutil/configtest"
 )
 
@@ -111,13 +113,23 @@ func (b *budgetedProvider) ScanReserve() int { return b.reserve }
 var built []*Service
 
 // Every AfterEach runs before every DeferCleanup, so a service's background
-// work stops while the spec's database, config, directories and mocks still
-// stand.
+// work stops, and the spec is checked for goroutines still running, while its
+// database, config, directories and mocks still stand.
 var _ = AfterEach(func() {
-	for _, s := range built {
-		s.StopBackground()
-	}
+	services := built
 	built = nil
+	testutil.StopBackground(
+		services,
+		// The scheduler manualContext starts is the spec's own; its
+		// DeferCleanup stops it after this check, and FailOnLeaks checks it
+		// then.
+		gleak.IgnoringTopFunction(
+			"github.com/datahearth/streamline/internal/scheduler.(*Scheduler).Start",
+		),
+		gleak.IgnoringTopFunction(
+			"github.com/datahearth/streamline/internal/scheduler.(*Scheduler).runJob",
+		),
+	)
 })
 
 // stopAfterSpec stops the service's background work when the spec ends.

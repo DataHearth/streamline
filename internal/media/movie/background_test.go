@@ -11,18 +11,19 @@ import (
 	"github.com/stretchr/testify/mock"
 
 	mockposters "github.com/datahearth/streamline/internal/posters/mocks"
+	"github.com/datahearth/streamline/internal/testutil"
 )
 
 // built is every Service the running spec built.
 var built []*Service
 
 // Every AfterEach runs before every DeferCleanup, so a service's background
-// work stops while the spec's database, config and mocks still stand.
+// work stops, and the spec is checked for goroutines still running, while its
+// database, config and mocks still stand.
 var _ = AfterEach(func() {
-	for _, s := range built {
-		s.StopBackground()
-	}
+	services := built
 	built = nil
+	testutil.StopBackground(services)
 })
 
 // stopAfterSpec stops the service's background work when the spec ends.
