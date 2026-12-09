@@ -42,7 +42,7 @@
 							</div>
 							<div class="mt-0.5 flex items-baseline gap-2.5 font-mono text-[11px] text-fg-subtle">
 								<span class="min-w-0 flex-1 truncate">
-									{#if p.available > 0}<span class="text-status-available">{p.available}</span> {i18n.lc_available()} · {/if}{#if p.denied > 0}<span class="text-status-failed">{p.denied}</span> {i18n.lc_denied()} · {/if}{roleLabel(p.role)}
+									{#if p.available > 0}<span class="text-status-available">{p.available}</span> {i18n.lc_available()} ·{" "}{/if}{#if p.denied > 0}<span class="text-status-failed">{p.denied}</span> {i18n.lc_denied()} ·{" "}{/if}{roleLabel(p.role)}
 								</span>
 								<span class="shrink-0">{p.last_seen_at ? formatRelative(p.last_seen_at) : i18n.common_never()}</span>
 							</div>
