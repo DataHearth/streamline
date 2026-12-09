@@ -84,7 +84,7 @@ var _ = Describe(
 			DeferCleanup(client.Close)
 			store = db.New(client)
 			bookmeta = metamocks.NewMockBookProvider(GinkgoT())
-			bookSvc := book.NewService(
+			bookSvc := stopAfterSpec(book.NewService(
 				store,
 				bookmeta,
 				postersmocks.NewMockManager(GinkgoT()),
@@ -92,7 +92,7 @@ var _ = Describe(
 				nil,
 				nil,
 				nil,
-			)
+			))
 			svc = NewService(
 				store,
 				nil,

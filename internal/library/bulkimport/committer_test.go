@@ -551,13 +551,13 @@ var _ = Describe("Service.addOrFindMovie", Label("unit", "bulkimport"), func() {
 			meta,
 			nil,
 			nil,
-			movie.NewService(
+			stopAfterSpec(movie.NewService(
 				store,
 				meta,
 				nil,
 				nil,
 				nil,
-			),
+			)),
 			nil,
 			nil,
 			nil, nil, nil, nil,
@@ -626,13 +626,13 @@ var _ = Describe("Service.commitAdoptInPlace", Label("unit", "bulkimport"), func
 				meta,
 				nil,
 				nil,
-				movie.NewService(
+				stopAfterSpec(movie.NewService(
 					store,
 					meta,
 					nil,
 					nil,
 					nil,
-				),
+				)),
 				nil,
 				nil,
 				nil, nil, nil, nil,
@@ -684,13 +684,13 @@ var _ = Describe("Service.commitAdoptInPlace", Label("unit", "bulkimport"), func
 			meta,
 			nil,
 			nil,
-			movie.NewService(
+			stopAfterSpec(movie.NewService(
 				store,
 				meta,
 				nil,
 				nil,
 				nil,
-			),
+			)),
 			nil,
 			nil,
 			nil, nil, nil, nil,
@@ -774,9 +774,19 @@ var _ = Describe("Service.commitRename", Label("unit", "bulkimport"), func() {
 				"series_quality_default_profile": "hd",
 			})
 			svc = NewService(
-				store, meta, nil, library.NewImportService(),
-				movie.NewService(store, meta, nil, nil, nil), nil, nil,
-				nil, nil, nil, nil,
+				store,
+				meta,
+				nil,
+				library.NewImportService(),
+				stopAfterSpec(
+					movie.NewService(store, meta, nil, nil, nil),
+				),
+				nil,
+				nil,
+				nil,
+				nil,
+				nil,
+				nil,
 			)
 
 			src := filepath.Join(srcDir, "Fight Club - 1999.mkv")

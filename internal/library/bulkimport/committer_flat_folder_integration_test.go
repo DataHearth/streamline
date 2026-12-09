@@ -72,9 +72,19 @@ var _ = Describe(
 			store = db.New(client)
 			meta = metamocks.NewMockProvider(GinkgoT())
 			svc = NewService(
-				store, meta, nil, library.NewImportService(),
-				movie.NewService(store, meta, nil, nil, nil), nil, nil,
-				nil, nil, nil, nil,
+				store,
+				meta,
+				nil,
+				library.NewImportService(),
+				stopAfterSpec(
+					movie.NewService(store, meta, nil, nil, nil),
+				),
+				nil,
+				nil,
+				nil,
+				nil,
+				nil,
+				nil,
 			)
 			scan = &ent.ImportScan{
 				ID:         1,
