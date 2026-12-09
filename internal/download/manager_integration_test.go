@@ -17,6 +17,7 @@ import (
 	"github.com/datahearth/streamline/ent"
 	"github.com/datahearth/streamline/ent/downloadrecord"
 	"github.com/datahearth/streamline/ent/movie"
+	"github.com/datahearth/streamline/ent/schema"
 	"github.com/datahearth/streamline/internal/config"
 	"github.com/datahearth/streamline/internal/db"
 	"github.com/datahearth/streamline/internal/indexer"
@@ -173,6 +174,29 @@ var _ = Describe("Manager.Grab", Label("integration", "downloads"), func() {
 		Expect(err).NotTo(HaveOccurred())
 		Expect(blocklist.Movie(m.ID, rec.TorrentHash, rec.Title)).To(BeTrue())
 	})
+
+	It(
+		"settles a held record the boot pass re-verified between the read and the reject",
+		func() {
+			store := db.New(dbClient)
+			rec, err := mgr.Grab(ctx, indexer.SearchResult{
+				Title:    "Fight.Club.1999.1080p.BluRay.x264-GROUP",
+				Download: "magnet:?xt=urn:btih:abc123&dn=fightclub",
+			}, m.ID)
+			Expect(err).NotTo(HaveOccurred())
+			reasons := []schema.HoldReason{{File: "f.mkv", Check: "resolution"}}
+			Expect(store.HoldDownloadRecord(ctx, rec.ID, reasons)).To(Succeed())
+
+			racing := New(&reverifyingStore{Store: store, reasons: reasons}, nil)
+			Expect(racing.RejectRecordForHash(ctx, rec.TorrentHash)).To(Succeed())
+
+			live, err := store.FindLiveDownloadRecordByHash(ctx, rec.TorrentHash)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(
+				live,
+			).To(BeNil(), "no record is left importing with its torrent gone")
+		},
+	)
 
 	Describe("a title that already has a download in flight", func() {
 		first := indexer.SearchResult{
@@ -593,3 +617,26 @@ var _ = Describe("Manager.PurgeOrphanedTorrents",
 			Expect(rec.Status).To(Equal(downloadrecord.StatusDownloading))
 		})
 	})
+
+// reverifyingStore re-verifies a held record, as the boot pass does, just
+// before the first FailHeldDownloadRecord reaches it.
+type reverifyingStore struct {
+	db.Store
+	reasons []schema.HoldReason
+	done    bool
+}
+
+func (s *reverifyingStore) FailHeldDownloadRecord(
+	ctx context.Context,
+	id uint32,
+	reason string,
+	requeue bool,
+) error {
+	if !s.done {
+		s.done = true
+		moved, err := s.ReverifyHeldDownloadRecord(ctx, id, "", s.reasons)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(moved).To(BeTrue())
+	}
+	return s.Store.FailHeldDownloadRecord(ctx, id, reason, requeue)
+}

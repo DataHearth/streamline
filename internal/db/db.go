@@ -819,6 +819,28 @@ type Store interface {
 		id uint32,
 		tracks, folders map[string]uint32,
 	) error
+	// ListHeldRecordsFromOtherBuilds returns the held records another build
+	// held, or that carry no build.
+	ListHeldRecordsFromOtherBuilds(
+		ctx context.Context,
+		build string,
+	) ([]*ent.DownloadRecord, error)
+	// ReverifyHeldDownloadRecord moves a held record to importing with
+	// verification on, keeping the reasons it was held for, and reports
+	// whether it did.
+	ReverifyHeldDownloadRecord(
+		ctx context.Context,
+		id uint32,
+		heldBuild string,
+		reasons []schema.HoldReason,
+	) (bool, error)
+	// RecordTargetHasFile reports whether the title a record imports into
+	// holds a present file.
+	RecordTargetHasFile(
+		ctx context.Context,
+		id uint32,
+		bookKind downloadrecord.BookKind,
+	) (bool, error)
 	FailHeldDownloadRecord(
 		ctx context.Context,
 		id uint32,

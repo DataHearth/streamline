@@ -98,6 +98,7 @@ type Config struct {
 	Hygiene         *hygiene.Service
 	Importer        importer.Enqueuer
 	TrackPlans      importer.TrackPlanner
+	Reverifier      importer.Reverifier
 	Prober          ffmpeg.Prober
 	Transcoder      *transcoding.Worker
 	AuthMiddleware  func(http.Handler) http.Handler
@@ -145,6 +146,7 @@ func New(cfg Config) *Server {
 		Hygiene:         cfg.Hygiene,
 		Importer:        cfg.Importer,
 		TrackPlans:      cfg.TrackPlans,
+		Reverifier:      cfg.Reverifier,
 		Store:           cfg.DB,
 		Ent:             cfg.Ent,
 		PublicURL:       config.PublicURL(),

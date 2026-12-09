@@ -958,6 +958,8 @@
 	"hold_track_taken": "Two files are on this track.",
 	"hold_import_anyway": "Import anyway",
 	"hold_imported": "Imported",
+	"hold_reverify": "Check again",
+	"hold_reverifying": "Checking the files again",
 	"hold_search_replacement": "Search for a replacement after deleting",
 	"hold_search_replacement_help": "Automatic searches skip this release for this title from now on, so the same one is not grabbed again.",
 	"hold_searching_again": "Deleted — searching for a replacement",

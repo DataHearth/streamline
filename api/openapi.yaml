@@ -6186,8 +6186,12 @@ paths:
       operationId: resolveHeldDownload
       summary: Release a download held by import verification.
       description: |
-        Imports the held files as-is, or deletes them from the client and
-        either re-searches (regrab) or stops (delete). `import` may carry
+        Imports the held files as-is, checks them again (reverify), or deletes
+        them from the client and either re-searches (regrab) or stops (delete).
+        `reverify` sends the record back to the importer with its reasons
+        cleared and verification on, so the files are imported when they pass
+        today's checks and held again with fresh reasons when they do not;
+        nothing is deleted or rejected. `import` may carry
         `track_assignments`, read from `GET /downloads/{id}/track-plan`; the
         import then files exactly those files on those tracks. On a discography
         pack it may carry `folder_assignments`, read from
@@ -6198,10 +6202,20 @@ paths:
         it for that title from then on (matched by info hash, else by title),
         until the record is retried or removed from the history. Manual search
         and grab are unaffected. 400 when the action is missing or
-        unrecognised, 409 when the record exists but is not held, and 409 on
-        `import` for a record held only for its payload's location (check
-        `location`): there are no files to import, and the download monitor
-        releases it on its own once they are found.
+        unrecognised, or when `reverify` carries assignments; 409 when the
+        record exists but is not held, and 409 on `import` or `reverify` for a
+        record held only for its payload's location (check `location`): there
+        are no files to check, and the download monitor releases it on its own
+        once they are found. `reverify` is also a 409 when the files are no
+        longer at the record's save path, and when a check it failed needs
+        ffprobe (`corrupt`, `resolution`, `duration`, `codec`, `tier`,
+        `bitrate`) while ffprobe is off or missing, since each would pass
+        unchecked, and when ffprobe cannot read a file a `tier` or `bitrate`
+        reason names, since both checks pass such a file. A save path that is
+        there but holds no media is not refused: the re-run fails the record.
+        Every boot of a new build re-verifies the holds an earlier build made
+        in the same way, in the background, leaving `location` and
+        `always_ask` holds and a replacing grab whose title holds a file now.
       tags: [activity]
       requestBody:
         required: true
@@ -17503,12 +17517,14 @@ components:
       required: [action]
       description: |
         How to release a held download. "import" imports it as-is (skipping
-        verification on the re-run), "regrab" deletes it and re-searches,
-        "delete" deletes it and leaves the media alone.
+        verification on the re-run), "reverify" runs verification again (the
+        files import if they now pass, else the record is held again),
+        "regrab" deletes it and re-searches, "delete" deletes it and leaves the
+        media alone.
       properties:
         action:
           type: string
-          enum: [import, regrab, delete]
+          enum: [import, reverify, regrab, delete]
         track_assignments:
           type: array
           description: With `import` on a held album, the whole plan. A file left out is not imported.

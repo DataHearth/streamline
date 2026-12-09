@@ -162,13 +162,7 @@ func (w *Worker) Enqueue(recordID uint32) {
 	default:
 	}
 
-	w.mu.Lock()
-	_, inFlight := w.inFlight[recordID]
-	if inFlight {
-		w.requeue[recordID] = struct{}{}
-	}
-	w.mu.Unlock()
-	if inFlight {
+	if w.coalesce(recordID) {
 		return
 	}
 	select {
@@ -194,6 +188,214 @@ func (w *Worker) Scan(ctx context.Context) error {
 		w.Enqueue(r.ID)
 	}
 	return nil
+}
+
+// Reverifier checks a held download again.
+type Reverifier interface {
+	Reverify(ctx context.Context, rec *ent.DownloadRecord) error
+}
+
+// Reverify sends a held record back to the importer with its reasons cleared
+// and verification on, so the re-run imports what passes today's checks and
+// holds the rest again. It refuses what a re-run would wave through rather
+// than check: a hold only ffprobe can confirm while there is no ffprobe, and a
+// payload that is gone, whose import would end failed rather than held. rec is
+// moved only while it is still the hold that was read.
+func (w *Worker) Reverify(ctx context.Context, rec *ent.DownloadRecord) error {
+	if err := w.reverify(ctx, rec); err != nil {
+		return err
+	}
+	w.Enqueue(rec.ID)
+	return nil
+}
+
+// reverify is Reverify without the enqueue.
+func (w *Worker) reverify(ctx context.Context, rec *ent.DownloadRecord) error {
+	if needsProbe(rec.HoldReasons) && !w.probing() {
+		return ErrProbeUnavailable
+	}
+	if rec.SavePath == "" {
+		return ErrPayloadGone
+	}
+	if _, err := os.Stat(rec.SavePath); err != nil {
+		return ErrPayloadGone
+	}
+	if err := w.probeAudioHolds(ctx, rec.HoldReasons); err != nil {
+		return err
+	}
+	// The record goes back through importing, but no download completed.
+	moved, err := w.db.ReverifyHeldDownloadRecord(
+		events.SuppressDownloadStatus(ctx), rec.ID, rec.HeldBuild, rec.HoldReasons)
+	if err != nil {
+		return err
+	}
+	if !moved {
+		return ErrNotHeld
+	}
+	return nil
+}
+
+// coalesce reports whether recordID is being imported, marking it for one
+// requeue once that import finishes if it is.
+func (w *Worker) coalesce(recordID uint32) bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	_, inFlight := w.inFlight[recordID]
+	if inFlight {
+		w.requeue[recordID] = struct{}{}
+	}
+	return inFlight
+}
+
+// enqueueWait is Enqueue for a burst: it waits for room in the queue rather
+// than drop the record, until ctx ends. A record it gives up on is still
+// importing, and the import scan picks it up.
+func (w *Worker) enqueueWait(ctx context.Context, recordID uint32) error {
+	select {
+	case <-w.stop:
+		return nil
+	default:
+	}
+	if w.coalesce(recordID) {
+		return nil
+	}
+	select {
+	case w.ch <- recordID:
+		return nil
+	case <-w.stop:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+// probeAudioHolds probes each file a tier or bitrate hold names. Both checks
+// pass a file the probe fails on, so a re-run would import what the hold was
+// about unchecked: such a hold stays until the file reads again.
+func (w *Worker) probeAudioHolds(
+	ctx context.Context,
+	reasons []schema.HoldReason,
+) error {
+	for _, r := range reasons {
+		if (r.Check != "tier" && r.Check != "bitrate") || r.File == "" {
+			continue
+		}
+		if _, err := w.probe.ProbeAudio(ctx, r.File); err != nil {
+			return fmt.Errorf(
+				"%w: %s: %w",
+				ErrProbeFailed,
+				filepath.Base(r.File),
+				err,
+			)
+		}
+	}
+	return nil
+}
+
+// sameHold reports whether a and b hold for the same reasons, in any order.
+func sameHold(a, b []schema.HoldReason) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	seen := make(map[schema.HoldReason]int, len(a))
+	for _, r := range a {
+		seen[r]++
+	}
+	for _, r := range b {
+		if seen[r] == 0 {
+			return false
+		}
+		seen[r]--
+	}
+	return true
+}
+
+// ReverifyAfterUpgrade re-verifies every record another build held, so a
+// fixed check releases what it wrongly held without a person resolving each
+// one. Holds a re-run cannot change are left: a location hold is the download
+// monitor's, and an always_ask hold asks again. So is a record Reverify
+// refuses, and a replacing record whose title holds a file now: the person
+// chose to replace what the title held then, so the re-run waits for them to
+// check it again. An empty build re-runs nothing. It stops when ctx ends.
+func (w *Worker) ReverifyAfterUpgrade(ctx context.Context, build string) error {
+	if build == "" {
+		return nil
+	}
+	recs, err := w.db.ListHeldRecordsFromOtherBuilds(ctx, build)
+	if err != nil {
+		return err
+	}
+	var n int
+	for _, r := range recs {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if !reverifiable(r.HoldReasons) {
+			slog.DebugContext(ctx, "held import left held after upgrade",
+				"download_record.id", r.ID,
+				"reason", "no check a re-run can change")
+			continue
+		}
+		if r.ReplaceMode != downloadrecord.ReplaceModeNone {
+			has, err := w.db.RecordTargetHasFile(ctx, r.ID, r.BookKind)
+			if err != nil {
+				return err
+			}
+			if has {
+				slog.InfoContext(ctx, "held import left held after upgrade",
+					"download_record.id", r.ID,
+					"reason", "it replaces a file the title holds")
+				continue
+			}
+		}
+		// Waits for room in the queue: a pass over more holds than it takes
+		// would otherwise drop the rest until the next import scan.
+		err := w.reverify(ctx, r)
+		if err == nil {
+			err = w.enqueueWait(ctx, r.ID)
+		}
+		switch {
+		case err == nil:
+			n++
+		case errors.Is(err, ErrProbeUnavailable),
+			errors.Is(err, ErrProbeFailed),
+			errors.Is(err, ErrPayloadGone),
+			errors.Is(err, ErrNotHeld):
+			slog.InfoContext(ctx, "held import left held after upgrade",
+				"download_record.id", r.ID, "reason", err)
+		default:
+			return err
+		}
+	}
+	if n > 0 {
+		slog.InfoContext(ctx, "held imports sent back for verification",
+			"count", n, "build", build)
+	}
+	return nil
+}
+
+// reverifiable reports whether running the checks again can change a hold.
+func reverifiable(reasons []schema.HoldReason) bool {
+	return slices.ContainsFunc(reasons, func(r schema.HoldReason) bool {
+		return r.Check != schema.HoldCheckLocation && r.Check != "always_ask"
+	})
+}
+
+// probeChecks are the checks only a probe can make: without one each of them
+// passes.
+var probeChecks = []string{
+	"corrupt", "resolution", "duration", "codec", "tier", "bitrate",
+}
+
+func needsProbe(reasons []schema.HoldReason) bool {
+	return slices.ContainsFunc(reasons, func(r schema.HoldReason) bool {
+		return slices.Contains(probeChecks, r.Check)
+	})
+}
+
+// probing reports whether probeSource would run a probe.
+func (w *Worker) probing() bool {
+	return config.Get().FFmpeg.Enabled && w.probe != nil && w.probe.Available()
 }
 
 func (w *Worker) consume(ctx context.Context) {
@@ -337,7 +539,7 @@ func (w *Worker) probeSource(
 	ctx context.Context,
 	path string,
 ) (*ffmpeg.Info, error) {
-	if !config.Get().FFmpeg.Enabled || w.probe == nil || !w.probe.Available() {
+	if !w.probing() {
 		return nil, nil
 	}
 	info, err := w.probe.Probe(ctx, path)
@@ -420,6 +622,11 @@ func (w *Worker) hold(
 	rec *ent.DownloadRecord,
 	reasons []schema.HoldReason,
 ) error {
+	// A re-verified record held again for the same reasons is the hold the
+	// feed already shows.
+	if len(rec.ReverifiedReasons) > 0 && sameHold(rec.ReverifiedReasons, reasons) {
+		ctx = events.SuppressDownloadStatus(ctx)
+	}
 	if err := w.db.HoldDownloadRecord(ctx, rec.ID, reasons); err != nil {
 		return otelx.RecordSpanError(span, fmt.Errorf("hold record: %w", err))
 	}

@@ -96,6 +96,7 @@ type apiKeyApp struct {
 	prober        *ffmpegmocks.MockProber
 	importer      *importermocks.MockEnqueuer
 	trackPlans    *importermocks.MockTrackPlanner
+	reverifier    *importermocks.MockReverifier
 	// extensions is a real manager; corePath is where a spec that runs an
 	// extension creates its core database (db.Open) before reconciling.
 	extensions *extension.Manager
@@ -149,6 +150,7 @@ func newAPIKeyApp() *apiKeyApp {
 		prober:         ffmpegmocks.NewMockProber(t),
 		importer:       importermocks.NewMockEnqueuer(t),
 		trackPlans:     importermocks.NewMockTrackPlanner(t),
+		reverifier:     importermocks.NewMockReverifier(t),
 		adminKey:       "test-admin-token",
 		adminAPIKey:    "test-admin-apikey",
 		adminID:        1,
@@ -195,6 +197,7 @@ func newAPIKeyApp() *apiKeyApp {
 		Prober:     a.prober,
 		Importer:   a.importer,
 		TrackPlans: a.trackPlans,
+		Reverifier: a.reverifier,
 		// A real worker, never started: the handlers only ever ask it for
 		// progress of a job this process is encoding (none) and for a scan,
 		// which drives the store mock.

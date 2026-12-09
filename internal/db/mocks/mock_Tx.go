@@ -14455,6 +14455,74 @@ func (_c *MockTx_ListHeldRecordsByCheck_Call) RunAndReturn(run func(ctx context.
 	return _c
 }
 
+// ListHeldRecordsFromOtherBuilds provides a mock function for the type MockTx
+func (_mock *MockTx) ListHeldRecordsFromOtherBuilds(ctx context.Context, build string) ([]*ent.DownloadRecord, error) {
+	ret := _mock.Called(ctx, build)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListHeldRecordsFromOtherBuilds")
+	}
+
+	var r0 []*ent.DownloadRecord
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) ([]*ent.DownloadRecord, error)); ok {
+		return returnFunc(ctx, build)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) []*ent.DownloadRecord); ok {
+		r0 = returnFunc(ctx, build)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]*ent.DownloadRecord)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string) error); ok {
+		r1 = returnFunc(ctx, build)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockTx_ListHeldRecordsFromOtherBuilds_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListHeldRecordsFromOtherBuilds'
+type MockTx_ListHeldRecordsFromOtherBuilds_Call struct {
+	*mock.Call
+}
+
+// ListHeldRecordsFromOtherBuilds is a helper method to define mock.On call
+//   - ctx context.Context
+//   - build string
+func (_e *MockTx_Expecter) ListHeldRecordsFromOtherBuilds(ctx any, build any) *MockTx_ListHeldRecordsFromOtherBuilds_Call {
+	return &MockTx_ListHeldRecordsFromOtherBuilds_Call{Call: _e.mock.On("ListHeldRecordsFromOtherBuilds", ctx, build)}
+}
+
+func (_c *MockTx_ListHeldRecordsFromOtherBuilds_Call) Run(run func(ctx context.Context, build string)) *MockTx_ListHeldRecordsFromOtherBuilds_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockTx_ListHeldRecordsFromOtherBuilds_Call) Return(downloadRecords []*ent.DownloadRecord, err error) *MockTx_ListHeldRecordsFromOtherBuilds_Call {
+	_c.Call.Return(downloadRecords, err)
+	return _c
+}
+
+func (_c *MockTx_ListHeldRecordsFromOtherBuilds_Call) RunAndReturn(run func(ctx context.Context, build string) ([]*ent.DownloadRecord, error)) *MockTx_ListHeldRecordsFromOtherBuilds_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // ListHydrationStubs provides a mock function for the type MockTx
 func (_mock *MockTx) ListHydrationStubs(ctx context.Context, limit int) ([]*ent.Book, error) {
 	ret := _mock.Called(ctx, limit)
@@ -21162,6 +21230,78 @@ func (_c *MockTx_RecordMediaFileTagFailure_Call) RunAndReturn(run func(ctx conte
 	return _c
 }
 
+// RecordTargetHasFile provides a mock function for the type MockTx
+func (_mock *MockTx) RecordTargetHasFile(ctx context.Context, id uint32, bookKind downloadrecord.BookKind) (bool, error) {
+	ret := _mock.Called(ctx, id, bookKind)
+
+	if len(ret) == 0 {
+		panic("no return value specified for RecordTargetHasFile")
+	}
+
+	var r0 bool
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32, downloadrecord.BookKind) (bool, error)); ok {
+		return returnFunc(ctx, id, bookKind)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32, downloadrecord.BookKind) bool); ok {
+		r0 = returnFunc(ctx, id, bookKind)
+	} else {
+		r0 = ret.Get(0).(bool)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, uint32, downloadrecord.BookKind) error); ok {
+		r1 = returnFunc(ctx, id, bookKind)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockTx_RecordTargetHasFile_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'RecordTargetHasFile'
+type MockTx_RecordTargetHasFile_Call struct {
+	*mock.Call
+}
+
+// RecordTargetHasFile is a helper method to define mock.On call
+//   - ctx context.Context
+//   - id uint32
+//   - bookKind downloadrecord.BookKind
+func (_e *MockTx_Expecter) RecordTargetHasFile(ctx any, id any, bookKind any) *MockTx_RecordTargetHasFile_Call {
+	return &MockTx_RecordTargetHasFile_Call{Call: _e.mock.On("RecordTargetHasFile", ctx, id, bookKind)}
+}
+
+func (_c *MockTx_RecordTargetHasFile_Call) Run(run func(ctx context.Context, id uint32, bookKind downloadrecord.BookKind)) *MockTx_RecordTargetHasFile_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 uint32
+		if args[1] != nil {
+			arg1 = args[1].(uint32)
+		}
+		var arg2 downloadrecord.BookKind
+		if args[2] != nil {
+			arg2 = args[2].(downloadrecord.BookKind)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockTx_RecordTargetHasFile_Call) Return(b bool, err error) *MockTx_RecordTargetHasFile_Call {
+	_c.Call.Return(b, err)
+	return _c
+}
+
+func (_c *MockTx_RecordTargetHasFile_Call) RunAndReturn(run func(ctx context.Context, id uint32, bookKind downloadrecord.BookKind) (bool, error)) *MockTx_RecordTargetHasFile_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // RefreshArtist provides a mock function for the type MockTx
 func (_mock *MockTx) RefreshArtist(ctx context.Context, id uint32, p db.RefreshArtistParams) ([]uint32, error) {
 	ret := _mock.Called(ctx, id, p)
@@ -22520,6 +22660,84 @@ func (_c *MockTx_RetryTranscodeJob_Call) Return(err error) *MockTx_RetryTranscod
 }
 
 func (_c *MockTx_RetryTranscodeJob_Call) RunAndReturn(run func(ctx context.Context, id uint32) error) *MockTx_RetryTranscodeJob_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// ReverifyHeldDownloadRecord provides a mock function for the type MockTx
+func (_mock *MockTx) ReverifyHeldDownloadRecord(ctx context.Context, id uint32, heldBuild string, reasons []schema.HoldReason) (bool, error) {
+	ret := _mock.Called(ctx, id, heldBuild, reasons)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ReverifyHeldDownloadRecord")
+	}
+
+	var r0 bool
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32, string, []schema.HoldReason) (bool, error)); ok {
+		return returnFunc(ctx, id, heldBuild, reasons)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32, string, []schema.HoldReason) bool); ok {
+		r0 = returnFunc(ctx, id, heldBuild, reasons)
+	} else {
+		r0 = ret.Get(0).(bool)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, uint32, string, []schema.HoldReason) error); ok {
+		r1 = returnFunc(ctx, id, heldBuild, reasons)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockTx_ReverifyHeldDownloadRecord_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ReverifyHeldDownloadRecord'
+type MockTx_ReverifyHeldDownloadRecord_Call struct {
+	*mock.Call
+}
+
+// ReverifyHeldDownloadRecord is a helper method to define mock.On call
+//   - ctx context.Context
+//   - id uint32
+//   - heldBuild string
+//   - reasons []schema.HoldReason
+func (_e *MockTx_Expecter) ReverifyHeldDownloadRecord(ctx any, id any, heldBuild any, reasons any) *MockTx_ReverifyHeldDownloadRecord_Call {
+	return &MockTx_ReverifyHeldDownloadRecord_Call{Call: _e.mock.On("ReverifyHeldDownloadRecord", ctx, id, heldBuild, reasons)}
+}
+
+func (_c *MockTx_ReverifyHeldDownloadRecord_Call) Run(run func(ctx context.Context, id uint32, heldBuild string, reasons []schema.HoldReason)) *MockTx_ReverifyHeldDownloadRecord_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 uint32
+		if args[1] != nil {
+			arg1 = args[1].(uint32)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		var arg3 []schema.HoldReason
+		if args[3] != nil {
+			arg3 = args[3].([]schema.HoldReason)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *MockTx_ReverifyHeldDownloadRecord_Call) Return(b bool, err error) *MockTx_ReverifyHeldDownloadRecord_Call {
+	_c.Call.Return(b, err)
+	return _c
+}
+
+func (_c *MockTx_ReverifyHeldDownloadRecord_Call) RunAndReturn(run func(ctx context.Context, id uint32, heldBuild string, reasons []schema.HoldReason) (bool, error)) *MockTx_ReverifyHeldDownloadRecord_Call {
 	_c.Call.Return(run)
 	return _c
 }

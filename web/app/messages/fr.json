@@ -958,6 +958,8 @@
 	"hold_track_taken": "Deux fichiers sont sur cette piste.",
 	"hold_import_anyway": "Importer quand même",
 	"hold_imported": "Importé",
+	"hold_reverify": "Vérifier à nouveau",
+	"hold_reverifying": "Nouvelle vérification des fichiers",
 	"hold_search_replacement": "Rechercher un remplacement après la suppression",
 	"hold_search_replacement_help": "Les recherches automatiques ignorent désormais cette release pour ce titre, afin de ne pas la reprendre.",
 	"hold_searching_again": "Supprimé — recherche d'un remplacement",

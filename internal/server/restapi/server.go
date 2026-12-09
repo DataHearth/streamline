@@ -70,6 +70,7 @@ type Server struct {
 	hygiene         *hygiene.Service
 	importer        importer.Enqueuer
 	trackPlans      importer.TrackPlanner
+	reverifier      importer.Reverifier
 	store           db.Store
 	ent             *ent.Client
 	publicURL       string
@@ -117,6 +118,7 @@ type Deps struct {
 	Hygiene         *hygiene.Service
 	Importer        importer.Enqueuer
 	TrackPlans      importer.TrackPlanner
+	Reverifier      importer.Reverifier
 	Store           db.Store
 	Ent             *ent.Client
 	PublicURL       string
@@ -156,6 +158,7 @@ func New(d Deps) *Server {
 		hygiene:         d.Hygiene,
 		importer:        d.Importer,
 		trackPlans:      d.TrackPlans,
+		reverifier:      d.Reverifier,
 		store:           d.Store,
 		ent:             d.Ent,
 		publicURL:       d.PublicURL,

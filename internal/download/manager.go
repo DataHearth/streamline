@@ -1884,31 +1884,52 @@ func (d *download) RejectRecordForHash(
 	ctx, span := tracer.Start(ctx, "download.reject_record_for_hash")
 	defer span.End()
 
-	rec, err := d.db.FindLiveDownloadRecordByHash(ctx, torrentHash)
-	if err != nil {
-		return otelx.RecordSpanError(
-			span, fmt.Errorf("find record for %s: %w", torrentHash, err),
-		)
+	// Each write is filtered on the status the record was read in. One that
+	// finds it moved on (the boot pass re-verifying a hold sends it to
+	// importing) reads it again once and settles it by its new status.
+	for attempt := 0; ; attempt++ {
+		rec, err := d.db.FindLiveDownloadRecordByHash(ctx, torrentHash)
+		if err != nil {
+			return otelx.RecordSpanError(
+				span, fmt.Errorf("find record for %s: %w", torrentHash, err),
+			)
+		}
+		if rec == nil {
+			return nil
+		}
+		switch rec.Status {
+		case downloadrecord.StatusDownloading:
+			err = d.db.RejectDownloadingRecord(ctx, rec.ID, removedByHandReason)
+		case downloadrecord.StatusHeld:
+			err = d.db.FailHeldDownloadRecord(ctx, rec.ID, removedByHandReason, true)
+		default:
+			// Importing: the importer owns the record, and its files may
+			// already be in the library.
+			if attempt > 0 {
+				slog.WarnContext(
+					ctx,
+					"removed torrent's record purged, not blocklisted: the importer took it",
+					"record.id",
+					rec.ID,
+					"hash",
+					torrentHash,
+				)
+			}
+			return otelx.RecordSpanError(
+				span,
+				d.PurgeRecordForHash(ctx, torrentHash),
+			)
+		}
+		if ent.IsNotFound(err) && attempt == 0 {
+			continue
+		}
+		if err != nil {
+			return otelx.RecordSpanError(
+				span, fmt.Errorf("reject record %d: %w", rec.ID, err),
+			)
+		}
+		return otelx.RecordSpanError(span, d.ReconcileStrandedMedia(ctx))
 	}
-	if rec == nil {
-		return nil
-	}
-	switch rec.Status {
-	case downloadrecord.StatusDownloading:
-		err = d.db.RejectDownloadingRecord(ctx, rec.ID, removedByHandReason)
-	case downloadrecord.StatusHeld:
-		err = d.db.FailHeldDownloadRecord(ctx, rec.ID, removedByHandReason, true)
-	default:
-		// Importing: the importer owns the record, and its files may already
-		// be in the library.
-		return otelx.RecordSpanError(span, d.PurgeRecordForHash(ctx, torrentHash))
-	}
-	if err != nil {
-		return otelx.RecordSpanError(
-			span, fmt.Errorf("reject record %d: %w", rec.ID, err),
-		)
-	}
-	return otelx.RecordSpanError(span, d.ReconcileStrandedMedia(ctx))
 }
 
 // ReconcileStrandedMedia reverts episodes, albums and book slots stranded in

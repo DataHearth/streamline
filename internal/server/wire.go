@@ -16,6 +16,7 @@ import (
 	"github.com/datahearth/streamline/internal/artwork"
 	"github.com/datahearth/streamline/internal/auth"
 	"github.com/datahearth/streamline/internal/bittorrent"
+	"github.com/datahearth/streamline/internal/buildinfo"
 	"github.com/datahearth/streamline/internal/config"
 	"github.com/datahearth/streamline/internal/db"
 	"github.com/datahearth/streamline/internal/dbbackup"
@@ -328,6 +329,17 @@ func NewFromConfig(ctx context.Context) (*App, error) {
 		libraryScanner{client: dbClient, jobs: sched},
 	)
 	registerLibraryHooks(dbClient, extMgr.LibraryChanged)
+	// After the library hooks, so an import it starts reaches the extensions,
+	// and off the boot path: each record costs a stat of its save path, and an
+	// audio hold a probe of each file it names, which a stalled network mount
+	// would hold for minutes.
+	go func() {
+		defer observability.RecoverPanic(ctx, "held import re-verify", nil)
+		err := imp.ReverifyAfterUpgrade(ctx, buildinfo.ID())
+		if err != nil && ctx.Err() == nil {
+			slog.WarnContext(ctx, "re-verifying held imports failed", "error", err)
+		}
+	}()
 	authMW := middleware.NewAuth(
 		authSvc,
 		apiFailureLimiter(),
@@ -615,6 +627,7 @@ func NewFromConfig(ctx context.Context) (*App, error) {
 		Hygiene:         hygieneSvc,
 		Importer:        imp,
 		TrackPlans:      imp,
+		Reverifier:      imp,
 		Prober:          prober,
 		Transcoder:      transcoder,
 		Music:           musicSvc,
