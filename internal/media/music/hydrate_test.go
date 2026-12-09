@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -110,19 +109,6 @@ var _ = Describe("hydrator queue", Label("unit", "music"), func() {
 		h.add(1, []hydrateItem{item(1, true, 0)})
 		h.reset()
 		Expect(h.add(1, []hydrateItem{item(1, true, 0)})).To(BeTrue())
-	})
-
-	It("cancels the worker on close, waits for it and starts none after", func() {
-		var ended, late atomic.Bool
-		h.launch(func(ctx context.Context) {
-			<-ctx.Done()
-			ended.Store(true)
-		})
-		h.close()
-		Expect(ended.Load()).To(BeTrue())
-		h.launch(func(context.Context) { late.Store(true) })
-		h.close()
-		Expect(late.Load()).To(BeFalse())
 	})
 })
 

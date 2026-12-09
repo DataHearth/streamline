@@ -28,10 +28,10 @@ func (s *Service) fillDetailsInBackground(
 		context.WithoutCancel(ctx),
 		trace.SpanContext{},
 	)
-	go func() {
+	s.background.start(bg, func(bg context.Context) {
 		defer observability.RecoverPanic(bg, "music.artist_details", nil)
 		s.fillDetails(bg, artistID, force)
-	}()
+	})
 }
 
 func (s *Service) hasPhoto(artistID uint32) bool {

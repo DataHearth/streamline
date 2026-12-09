@@ -64,13 +64,6 @@ type hydrator struct {
 	next    int
 	queued  map[uint32]uint32 // album id -> artist id, queued or in flight
 	running bool
-
-	// ctx is what every worker run gets, cancelled only by close, which
-	// waits on workers and starts none after it.
-	ctx     context.Context
-	cancel  context.CancelFunc
-	closed  bool
-	workers sync.WaitGroup
 }
 
 // newer orders monitored albums first, then newest first.
@@ -196,58 +189,21 @@ func (h *hydrator) reset() {
 	h.queues, h.queued, h.order, h.next, h.running = nil, nil, nil, 0, false
 }
 
-// launch runs worker on its own goroutine, unless close has run. The worker
-// outlives every request, so it runs on a context of its own: one that
-// carried the first requester's identity would stamp every log line of the
-// worker, for as long as it lives, with that user.
-func (h *hydrator) launch(worker func(ctx context.Context)) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	if h.closed {
-		return
-	}
-	if h.ctx == nil {
-		h.ctx, h.cancel = context.WithCancel(
-			metadata.Background(context.Background()),
-		)
-	}
-	h.workers.Add(1)
-	go func(ctx context.Context) {
-		defer h.workers.Done()
-		worker(ctx)
-	}(h.ctx)
-}
-
-// close cancels the worker's context and waits for it to return. No worker
-// starts after it.
-func (h *hydrator) close() {
-	h.mu.Lock()
-	h.closed = true
-	cancel := h.cancel
-	h.mu.Unlock()
-	if cancel != nil {
-		cancel()
-	}
-	h.workers.Wait()
-}
-
-// StopHydration stops the hydration worker and waits for it to return, so
-// nothing it does lands after the caller's own teardown. The server never
-// calls it: the worker lives as long as the process.
-func (s *Service) StopHydration() {
-	s.hydrate.close()
-}
-
 // enqueueHydration queues albums for the background worker and starts it when
-// idle.
+// idle. The worker outlives every request, so it runs on a context of its own:
+// one that carried the first requester's identity would stamp every log line
+// of the worker, for as long as it lives, with that user.
 func (s *Service) enqueueHydration(artistID uint32, items ...hydrateItem) {
 	if len(items) == 0 || !s.hydrate.add(artistID, items) {
 		return
 	}
-	s.hydrate.launch(func(ctx context.Context) {
-		defer observability.RecoverPanic(ctx, "music.hydrate", s.hydrate.reset)
-		s.hydrationWorker(ctx)
-	})
+	s.background.start(
+		metadata.Background(context.Background()),
+		func(bg context.Context) {
+			defer observability.RecoverPanic(bg, "music.hydrate", s.hydrate.reset)
+			s.hydrationWorker(bg)
+		},
+	)
 }
 
 // hydrationWorker drains the queue one album at a time, then refills it from

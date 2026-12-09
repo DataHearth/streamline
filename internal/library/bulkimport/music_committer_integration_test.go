@@ -76,9 +76,10 @@ var _ = Describe(
 				nil,
 				nil,
 			)
-			// Runs before client.Close: the hydration worker the adds start
-			// must not reach the mocks or the database after the spec.
-			DeferCleanup(musicSvc.StopHydration)
+			// Runs before client.Close: the hydration worker and the cover and
+			// artist details work the adds and commits start must not reach
+			// the mocks or the database after the spec.
+			DeferCleanup(musicSvc.StopBackground)
 			svc = NewService(
 				store,
 				nil,

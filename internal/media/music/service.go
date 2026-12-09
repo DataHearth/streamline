@@ -197,6 +197,7 @@ type Service struct {
 	releaseSearches *memo[[]metadata.ReleaseGroupSearchResult]
 	hydrate         hydrator
 	seeding         seedingCache
+	background      background
 }
 
 // NewService wires the music service. overviews and photos may be nil, which
