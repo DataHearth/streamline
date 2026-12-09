@@ -177,6 +177,10 @@ func startProwlarr(hostPort int) (*Prowlarr, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), prowlarrStartTimeout)
 	defer cancel()
 
+	if err := pullImage(ctx, prowlarrImage); err != nil {
+		return nil, err
+	}
+
 	pw, err := testcontainers.Run(ctx, prowlarrImage,
 		testcontainers.WithEnv(map[string]string{
 			"TZ": "UTC",

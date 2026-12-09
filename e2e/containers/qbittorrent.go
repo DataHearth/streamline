@@ -200,6 +200,10 @@ func startQB(downloadDir string) (*QBittorrent, error) {
 	uid := strconv.Itoa(os.Getuid())
 	gid := strconv.Itoa(os.Getgid())
 
+	if err := pullImage(ctx, qbImage); err != nil {
+		return nil, err
+	}
+
 	qbt, err := testcontainers.Run(ctx, qbImage,
 		testcontainers.WithEnv(map[string]string{
 			"WEBUI_PORT": qbWebUI,

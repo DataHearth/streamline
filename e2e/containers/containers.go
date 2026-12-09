@@ -7,11 +7,15 @@ package containers
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"os"
 	"strings"
 	"time"
 
+	cerrdefs "github.com/containerd/errdefs"
+	"github.com/moby/moby/api/pkg/authconfig"
+	"github.com/moby/moby/client"
 	. "github.com/onsi/ginkgo/v2"
 	"github.com/testcontainers/testcontainers-go"
 )
@@ -70,4 +74,45 @@ func logTail(ctx context.Context, c *testcontainers.DockerContainer) string {
 		lines = lines[len(lines)-logTailLines:]
 	}
 	return "\n" + strings.Join(lines, "\n")
+}
+
+// pullImage puts image in the local store so that testcontainers.Run finds it
+// and skips its own pull. testcontainers-go v0.45 drains the pull response
+// without decoding it: a failure the daemon reports inside the stream, after
+// it has already answered 200 (a registry refusing a blob, say), is dropped,
+// and the create that follows fails with a bare "No such image". Wait decodes
+// the stream and returns that failure.
+func pullImage(ctx context.Context, image string) error {
+	cli, err := testcontainers.NewDockerClientWithOpts(ctx)
+	if err != nil {
+		return err
+	}
+	defer cli.Close()
+
+	_, err = cli.ImageInspect(ctx, image)
+	if err == nil {
+		return nil
+	}
+	if !cerrdefs.IsNotFound(err) {
+		return err
+	}
+
+	var opts client.ImagePullOptions
+	// The same credentials testcontainers would send; none is the usual case
+	// (CI pulls these public images anonymously).
+	if _, auth, err := testcontainers.DockerImageAuth(ctx, image); err == nil {
+		if opts.RegistryAuth, err = authconfig.Encode(auth); err != nil {
+			return err
+		}
+	}
+
+	resp, err := cli.ImagePull(ctx, image, opts)
+	if err != nil {
+		return fmt.Errorf("pull %s: %w", image, err)
+	}
+	defer resp.Close()
+	if err := resp.Wait(ctx); err != nil {
+		return fmt.Errorf("pull %s: %w", image, err)
+	}
+	return nil
 }
