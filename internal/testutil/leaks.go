@@ -53,9 +53,11 @@ func FailOnLeaks() {
 //
 // The check does not wait: every goroutine the spec started must have
 // returned, except those of the spec's own fixtures, which its DeferCleanups
-// stop later and FailOnLeaks checks then. Those are the database/sql
-// connection opener of the spec's database and the ones ignoring names, each
-// with its reason at the call site.
+// stop later and FailOnLeaks checks then: the database/sql connection opener
+// of the spec's database and the ones ignoring names, each with its reason at
+// the call site. It also skips the goroutine database/sql runs beside each
+// transaction and each result set, which returns just after the commit or
+// the close it waits for; a leaked caller still shows as its own goroutine.
 func StopBackground[S interface{ StopBackground() }](
 	services []S,
 	ignoring ...any,
@@ -77,6 +79,8 @@ func StopBackground[S interface{ StopBackground() }](
 		[]any{
 			snapshot,
 			gleak.IgnoringTopFunction("database/sql.(*DB).connectionOpener"),
+			gleak.IgnoringCreator("database/sql.(*DB).beginDC"),
+			gleak.IgnoringCreator("database/sql.(*Rows).initContextClose"),
 		},
 		ignoring...,
 	)...))
