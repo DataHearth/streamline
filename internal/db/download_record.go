@@ -1060,7 +1060,8 @@ func settleFailedAlbums(
 
 // RecordImportSuccess deletes the replaced rows, writes the MediaFile row,
 // flips DownloadRecord to completed and Movie to available — all in one tx.
-// On error, caller retries.
+// On error nothing is written: the importer takes the placed file back out,
+// puts the replaced files back and counts a failed attempt.
 func (db *DB) RecordImportSuccess(
 	ctx context.Context,
 	p RecordImportSuccessParams,
@@ -1337,13 +1338,9 @@ func (db *DB) RecordBookImportSuccess(
 	if err != nil {
 		return err
 	}
-	if len(p.ReplacedFileIDs) > 0 {
-		if _, err := tx.MediaFile.Delete().
-			Where(mediafile.IDIn(p.ReplacedFileIDs...)).
-			Exec(ctx); err != nil {
-			tx.Rollback()
-			return fmt.Errorf("delete replaced media files: %w", err)
-		}
+	if err := deleteReplacedFiles(ctx, tx, p.ReplacedFileIDs); err != nil {
+		tx.Rollback()
+		return err
 	}
 	for _, f := range p.Files {
 		c := applyParsed(tx.MediaFile.Create().

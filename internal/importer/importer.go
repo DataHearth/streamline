@@ -492,25 +492,30 @@ func (w *Worker) importMovieRecord(
 		putBack(ctx, aside)
 		return otelx.RecordSpanError(span, err)
 	}
-	if err := w.db.RecordImportSuccess(ctx, db.RecordImportSuccessParams{
-		RecordID: rec.ID,
-		MovieID:  m.ID,
-		QueueTranscode: config.TranscodeEligible(
-			config.MediaMovie,
-			m.QualityProfile,
-		),
-		File: db.MediaFileRow{
-			Path:         imported.Path,
-			Size:         imported.Size,
-			Quality:      imported.Parsed.Resolution,
-			Format:       imported.Parsed.Extension,
-			ReleaseGroup: releaseGroup(imported.Parsed, rec.Title),
-			Parsed:       &imported.Parsed,
-			Probe:        probeInfo,
+	// Detached from ctx: a shutdown must not abort the record of a transfer
+	// that already finished.
+	if err := w.db.RecordImportSuccess(
+		context.WithoutCancel(ctx),
+		db.RecordImportSuccessParams{
+			RecordID: rec.ID,
+			MovieID:  m.ID,
+			QueueTranscode: config.TranscodeEligible(
+				config.MediaMovie,
+				m.QualityProfile,
+			),
+			File: db.MediaFileRow{
+				Path:         imported.Path,
+				Size:         imported.Size,
+				Quality:      imported.Parsed.Resolution,
+				Format:       imported.Parsed.Extension,
+				ReleaseGroup: releaseGroup(imported.Parsed, rec.Title),
+				Parsed:       &imported.Parsed,
+				Probe:        probeInfo,
+			},
+			ReplacedFileIDs: mediaFileIDs(existing),
 		},
-		ReplacedFileIDs: mediaFileIDs(existing),
-	}); err != nil {
-		putBack(ctx, aside)
+	); err != nil {
+		undoReplace(ctx, src, imported.Path, aside)
 		return otelx.RecordSpanError(
 			span,
 			fmt.Errorf("record import success: %w", err),
@@ -579,6 +584,56 @@ func putBack(ctx context.Context, moved []string) {
 				"path", p, "set_aside_as", p+replacedSuffix, "error", err)
 		}
 	}
+}
+
+// undoReplace backs out a replacement whose record failed, so the retry finds
+// the release where the import found it: the placed file leaves the library,
+// then the set-aside files return. A placed file that cannot be taken out
+// stays, and so does a set-aside file at its path: putting that one back would
+// overwrite the only copy of the new release.
+func undoReplace(ctx context.Context, src, placed string, aside []string) {
+	if err := unplace(ctx, src, placed); err != nil {
+		slog.ErrorContext(
+			ctx,
+			"an imported file whose record failed could not be taken back out of the library",
+			"path",
+			placed,
+			"source",
+			src,
+			"error",
+			err,
+		)
+		aside = slices.DeleteFunc(slices.Clone(aside), func(p string) bool {
+			return filepath.Clean(p) == filepath.Clean(placed)
+		})
+	}
+	putBack(ctx, aside)
+}
+
+// unplace takes the file an import placed at placed back out of the library.
+// It is deleted only while src still holds the same release (a hardlink or a
+// copy); a moved file goes back to src.
+func unplace(ctx context.Context, src, placed string) error {
+	if filepath.Clean(src) == filepath.Clean(placed) {
+		return errors.New("the placed file is its own source")
+	}
+	placedInfo, err := os.Stat(placed)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	srcInfo, err := os.Stat(src)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return library.MoveFile(ctx, placed, src)
+	case err != nil:
+		return err
+	case !os.SameFile(srcInfo, placedInfo) && srcInfo.Size() != placedInfo.Size():
+		return fmt.Errorf("source %s does not match the placed file", src)
+	}
+	return os.Remove(placed)
 }
 
 // dropAside deletes files setAside moved, once the replacement is recorded.
@@ -805,8 +860,10 @@ func (w *Worker) importEpisodeRecord(
 				"file", filepath.Base(pf.path), "error", err)
 			continue
 		}
+		// Detached from ctx: a shutdown must not abort the record of a
+		// transfer that already finished.
 		if err := w.db.RecordEpisodeImportSuccess(
-			ctx,
+			context.WithoutCancel(ctx),
 			db.RecordEpisodeImportSuccessParams{
 				RecordID:  rec.ID,
 				EpisodeID: pf.episode.ID,
@@ -826,7 +883,7 @@ func (w *Worker) importEpisodeRecord(
 				ReplacedFileIDs: mediaFileIDs(replaced),
 			},
 		); err != nil {
-			putBack(ctx, aside)
+			undoReplace(ctx, pf.path, imported.Path, aside)
 			return otelx.RecordSpanError(
 				span,
 				fmt.Errorf("record episode import success: %w", err),
@@ -939,8 +996,10 @@ func (w *Worker) importSingleEpisode(
 		putBack(ctx, aside)
 		return otelx.RecordSpanError(span, err)
 	}
+	// Detached from ctx: a shutdown must not abort the record of a transfer
+	// that already finished.
 	if err := w.db.RecordEpisodeImportSuccess(
-		ctx,
+		context.WithoutCancel(ctx),
 		db.RecordEpisodeImportSuccessParams{
 			RecordID:  rec.ID,
 			EpisodeID: ep.ID,
@@ -960,7 +1019,7 @@ func (w *Worker) importSingleEpisode(
 			ReplacedFileIDs: mediaFileIDs(replaced),
 		},
 	); err != nil {
-		putBack(ctx, aside)
+		undoReplace(ctx, src, imported.Path, aside)
 		return otelx.RecordSpanError(
 			span,
 			fmt.Errorf("record episode import success: %w", err),
