@@ -133,8 +133,13 @@ var _ = Describe(
 					RunScheduleRequestObject{Name: name},
 				)
 				Expect(err).NotTo(HaveOccurred())
-				Expect(resp).To(BeAssignableToTypeOf(RunSchedule409JSONResponse{}),
-					"run %s", name)
+				// The message tells the startup gate from ErrJobBusy, which
+				// the running once job would also answer.
+				Expect(resp).To(Equal(RunSchedule409JSONResponse{
+					ConflictJSONResponse: errConflict(
+						"jobs that run once are still running at startup",
+					),
+				}), "run %s", name)
 			}
 		})
 	})
