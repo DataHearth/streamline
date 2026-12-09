@@ -52,7 +52,7 @@
 					{#if typeof r.value === "string"}
 						{r.value}
 					{:else}
-						{#each r.value as p, j (j)}{#if j > 0}<span class="text-fg-faint">, </span>{/if}{@render link(p)}{/each}
+						{#each r.value as p, j (j)}{#if j > 0}<span class="text-fg-faint">,</span>{' '}{/if}{@render link(p)}{/each}
 					{/if}
 				</dd>
 			{/if}
