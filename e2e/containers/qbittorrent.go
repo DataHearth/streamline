@@ -19,6 +19,8 @@ import (
 	. "github.com/onsi/gomega"
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/wait"
+
+	"github.com/datahearth/streamline/internal/testutil/imagetest"
 )
 
 const (
@@ -200,7 +202,7 @@ func startQB(downloadDir string) (*QBittorrent, error) {
 	uid := strconv.Itoa(os.Getuid())
 	gid := strconv.Itoa(os.Getgid())
 
-	if err := pullImage(ctx, qbImage); err != nil {
+	if err := imagetest.Pull(ctx, qbImage); err != nil {
 		return nil, err
 	}
 

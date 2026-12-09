@@ -15,6 +15,8 @@ import (
 	. "github.com/onsi/gomega"
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/wait"
+
+	"github.com/datahearth/streamline/internal/testutil/imagetest"
 )
 
 const (
@@ -177,7 +179,7 @@ func startProwlarr(hostPort int) (*Prowlarr, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), prowlarrStartTimeout)
 	defer cancel()
 
-	if err := pullImage(ctx, prowlarrImage); err != nil {
+	if err := imagetest.Pull(ctx, prowlarrImage); err != nil {
 		return nil, err
 	}
 
