@@ -78,8 +78,10 @@ func StopBackground[S interface{ StopBackground() }](
 	ginkgo.GinkgoHelper()
 	stopped := make(chan struct{})
 	go func() {
-		defer ginkgo.GinkgoRecover()
+		// Closed last, so that once it is closed this goroutine is only
+		// returning and the leak check below gives it the grace.
 		defer close(stopped)
+		defer ginkgo.GinkgoRecover()
 		for _, s := range slices.Backward(services) {
 			s.StopBackground()
 		}
