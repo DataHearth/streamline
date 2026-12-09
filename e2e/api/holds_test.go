@@ -214,14 +214,17 @@ var _ = Describe("REST API held downloads", Label("e2e"), func() {
 
 			app.Importer.Enqueue(rec.ID)
 			Eventually(heldNow, 10*time.Second, 200*time.Millisecond).To(BeTrue())
-			Expect(heldEvents()).To(Equal(1))
+			// The event row is written just after the status: wait for it, then
+			// make sure no second one follows.
+			Eventually(heldEvents).Should(Equal(1))
 
 			By("holding it again while the check still applies")
 			// The resolve writes importing before it answers, so held here is
 			// the re-run's own hold.
 			reverify()
 			Eventually(heldNow, 10*time.Second, 200*time.Millisecond).To(BeTrue())
-			Expect(heldEvents()).To(Equal(1), "the same hold is filed once")
+			Consistently(heldEvents, time.Second, 100*time.Millisecond).
+				Should(Equal(1), "the same hold is filed once")
 
 			By("importing it once the check passes")
 			alwaysAsk(false)
