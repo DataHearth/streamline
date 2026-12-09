@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"path/filepath"
+	"time"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -36,6 +37,69 @@ var _ = Describe("mergeChanges", Label("unit"), func() {
 		Expect(got).To(Equal(LibraryChange{Full: []string{"movies", "series"}}))
 	})
 })
+
+var _ = Describe(
+	"library changes before the first Reconcile",
+	Label("unit"),
+	func() {
+		var (
+			ctx = context.Background()
+			mgr *Manager
+		)
+
+		pending := func() (LibraryChange, bool) {
+			mgr.library.mu.Lock()
+			defer mgr.library.mu.Unlock()
+			return mgr.library.pending, mgr.library.timer != nil
+		}
+
+		BeforeEach(func() {
+			cfg := configtest.Setup()
+			mgr = NewManager(cfg.DataDir, "", nil, nil)
+			DeferCleanup(func() { mgr.FlushLibraryChanges(ctx) })
+		})
+
+		It("holds them until it returns, then sends them", func() {
+			mgr.library.window = 0
+			mgr.LibraryChanged(LibraryChange{Movies: []uint32{12}})
+			mgr.LibraryChanged(LibraryChange{Series: []uint32{3}})
+			held, armed := pending()
+			Expect(held).To(Equal(LibraryChange{
+				Movies: []uint32{12}, Series: []uint32{3},
+			}))
+			Expect(armed).To(BeFalse())
+
+			Expect(mgr.Reconcile(ctx)).To(Succeed())
+			held, _ = pending()
+			Expect(held.empty()).To(BeTrue())
+		})
+
+		It("opens the window for them once it returns", func() {
+			mgr.library.window = time.Hour
+			mgr.LibraryChanged(LibraryChange{Movies: []uint32{12}})
+			_, armed := pending()
+			Expect(armed).To(BeFalse())
+
+			Expect(mgr.Reconcile(ctx)).To(Succeed())
+			held, armed := pending()
+			Expect(held).To(Equal(LibraryChange{Movies: []uint32{12}}))
+			Expect(armed).To(BeTrue())
+		})
+
+		It(
+			"sends a change reported after it at once, as later reconciles leave it",
+			func() {
+				mgr.library.window = 0
+				Expect(mgr.Reconcile(ctx)).To(Succeed())
+				Expect(mgr.Reconcile(ctx)).To(Succeed())
+				mgr.LibraryChanged(LibraryChange{Movies: []uint32{12}})
+				held, armed := pending()
+				Expect(held.empty()).To(BeTrue())
+				Expect(armed).To(BeFalse())
+			},
+		)
+	},
+)
 
 var _ = Describe("library hook", Label("integration"), func() {
 	var (
@@ -88,6 +152,12 @@ var _ = Describe("library hook", Label("integration"), func() {
 		start("echo-full.wasm", "serve_file", "ffmpeg", "library_scan")
 		mgr.LibraryChanged(LibraryChange{Movies: []uint32{12}})
 		mgr.LibraryChanged(LibraryChange{})
+		Expect(hooked()).To(Equal(`[["{\"movies\":[12]}"]]`))
+	})
+
+	It("reaches a module with what changed before it first ran", func() {
+		mgr.LibraryChanged(LibraryChange{Movies: []uint32{12}})
+		start("echo-full.wasm", "serve_file", "ffmpeg", "library_scan")
 		Expect(hooked()).To(Equal(`[["{\"movies\":[12]}"]]`))
 	})
 

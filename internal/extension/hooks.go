@@ -44,11 +44,13 @@ func (c LibraryChange) empty() bool {
 }
 
 // libraryHooks collects changes over a window and hands them to every running
-// extension that listed the hook.
+// extension that listed the hook. Until the first Reconcile has returned no
+// extension runs yet, so what arrives is held and sent once it has.
 type libraryHooks struct {
 	window time.Duration
 
 	mu      sync.Mutex
+	ready   bool
 	pending LibraryChange
 	timer   *time.Timer
 }
@@ -65,6 +67,29 @@ func (m *Manager) LibraryChanged(c LibraryChange) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.pending = mergeChanges(h.pending, c)
+	m.scheduleLibraryChange()
+}
+
+// libraryReady is called when a Reconcile returns. The first call releases
+// what was collected before any extension ran; later ones change nothing.
+func (m *Manager) libraryReady() {
+	h := &m.library
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.ready {
+		return
+	}
+	h.ready = true
+	m.scheduleLibraryChange()
+}
+
+// scheduleLibraryChange sends what is pending now or arms the window. The
+// caller holds m.library.mu.
+func (m *Manager) scheduleLibraryChange() {
+	h := &m.library
+	if !h.ready || h.pending.empty() {
+		return
+	}
 	if h.window <= 0 {
 		pending := h.pending
 		h.pending = LibraryChange{}

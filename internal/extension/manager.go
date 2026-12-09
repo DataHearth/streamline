@@ -249,6 +249,7 @@ func (m *Manager) Reconcile(ctx context.Context) error {
 
 	m.reconcile.Lock()
 	defer m.reconcile.Unlock()
+	defer m.libraryReady()
 
 	cfg := config.Get()
 	if cfg == nil {
