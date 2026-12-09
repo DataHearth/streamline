@@ -249,6 +249,9 @@ func (m *Manager) Reconcile(ctx context.Context) error {
 
 	m.reconcile.Lock()
 	defer m.reconcile.Unlock()
+	// Runs while m.reconcile is still held: lock order is reconcile, then
+	// library.mu.
+	defer m.libraryReady()
 
 	cfg := config.Get()
 	if cfg == nil {
