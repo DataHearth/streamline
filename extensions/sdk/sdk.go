@@ -357,7 +357,9 @@ type scanResult struct {
 func ScanStatus() (ScanInfo, error) { return scan(hostScanStatus) }
 
 // StartScan starts a library scan and returns at once; one already running is
-// not an error. It needs the library_scan service.
+// not an error. While the host runs its one-time startup jobs it returns an
+// error for a short while: surface it or retry later. It needs the
+// library_scan service.
 func StartScan() error {
 	_, err := scan(hostScanStart)
 	return err
