@@ -114,8 +114,12 @@ type OnceRegistrar interface {
 // succeeded. The state is kept by name, so a once job's name is never reused:
 // each is a package internal/jobs/once_<id>_<what> and is named <id>-<what>.
 //
-// fn must be idempotent: a manual run that fails, or a success that shutdown
-// kept from being saved, makes it run again at the next boot.
+// Call it before Seed: Seed writes the row of every job registered by then,
+// and the hook only updates an existing row, so a once job registered after
+// Seed never records a run and runs again at every boot.
+//
+// fn must be idempotent and safe to run alongside the other jobs, as
+// scheduler.WithOnce says.
 func RegisterOnce(
 	ctx context.Context,
 	sched OnceRegistrar,

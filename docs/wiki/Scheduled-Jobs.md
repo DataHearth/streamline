@@ -112,7 +112,7 @@ A job flagged `once: true` is a one-time repair that an upgrade brings with it, 
 - Once it has succeeded it does not run again, and it is gone from the list after the next restart. One whose last run failed, at startup or by hand, stays listed and runs again at the next startup.
 - It rejects PATCH, pause and resume. Run starts it again by hand.
 
-A once job can run more than once: a failed run by hand, or a success that a shutdown kept from being saved, makes it run again at the next startup. Each one must therefore be idempotent, repairing only what still needs it.
+A once job can run more than once: a failed run by hand, a success that a shutdown kept from being saved, or two runs by hand at once (the second is recorded as `skipped`) makes it run again at the next startup. Each one must therefore be idempotent, repairing only what still needs it. A run by hand happens alongside the other jobs, once jobs included, so a once job must be safe there too, and must not rely on an earlier once job having succeeded.
 
 No two of them share a name. A prefix such as the day the job was written (`20261201-...`) tells them apart.
 
