@@ -12,8 +12,10 @@ import (
 	. "github.com/onsi/gomega"
 
 	"github.com/datahearth/streamline/ent/downloadrecord"
+	"github.com/datahearth/streamline/ent/mediaevent"
 	entmovie "github.com/datahearth/streamline/ent/movie"
 	"github.com/datahearth/streamline/internal/db"
+	"github.com/datahearth/streamline/internal/events"
 )
 
 var _ = Describe("REST API held downloads", Label("e2e"), func() {
@@ -182,10 +184,23 @@ var _ = Describe("REST API held downloads", Label("e2e"), func() {
 			)
 			Expect(err).NotTo(HaveOccurred())
 
+			// Read from the database, not the queue: GET /activity/queue serves a
+			// snapshot up to two seconds old, which still shows the hold a
+			// re-verify has just lifted.
 			heldNow := func() bool {
-				status, checks := queueStatus(rec.ID)
-				return status == "held" && len(checks) == 1 &&
-					checks[0] == "always_ask"
+				got, err := app.DB.DownloadRecord.Get(ctx, rec.ID)
+				Expect(err).NotTo(HaveOccurred())
+				return got.Status == downloadrecord.StatusHeld &&
+					len(got.HoldReasons) == 1 &&
+					got.HoldReasons[0].Check == "always_ask"
+			}
+			heldEvents := func() int {
+				return app.DB.MediaEvent.Query().
+					Where(
+						mediaevent.TypeEQ(mediaevent.Type(events.TypeImportHeld)),
+						mediaevent.HasMovieWith(entmovie.ID(movie.ID)),
+					).
+					CountX(ctx)
 			}
 			reverify := func() {
 				GinkgoHelper()
@@ -199,12 +214,14 @@ var _ = Describe("REST API held downloads", Label("e2e"), func() {
 
 			app.Importer.Enqueue(rec.ID)
 			Eventually(heldNow, 10*time.Second, 200*time.Millisecond).To(BeTrue())
+			Expect(heldEvents()).To(Equal(1))
 
 			By("holding it again while the check still applies")
 			// The resolve writes importing before it answers, so held here is
 			// the re-run's own hold.
 			reverify()
 			Eventually(heldNow, 10*time.Second, 200*time.Millisecond).To(BeTrue())
+			Expect(heldEvents()).To(Equal(1), "the same hold is filed once")
 
 			By("importing it once the check passes")
 			alwaysAsk(false)
