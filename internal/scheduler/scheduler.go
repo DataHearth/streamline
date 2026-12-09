@@ -364,7 +364,9 @@ func (s *Scheduler) Start(ctx context.Context) {
 		}
 	}
 
-	s.registerJobGauge(ctx, jobs)
+	// A once job is left out: its timestamp never advances after its run, so
+	// an alert on it would read as a job that stopped running.
+	s.registerJobGauge(ctx, scheduled)
 	for _, j := range once {
 		if ctx.Err() != nil {
 			return

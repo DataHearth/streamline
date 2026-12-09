@@ -126,7 +126,7 @@ Beyond those, the series worth building alerts on:
 
 | Metric | What it answers |
 | --- | --- |
-| `streamline.scheduler.job.last_success_unixtime` | "Has this background job stopped running?" A job that silently dies produces no errors to count — only a timestamp that stops advancing. |
+| `streamline.scheduler.job.last_success_unixtime` | "Has this background job stopped running?" A job that silently dies produces no errors to count — only a timestamp that stops advancing. Only jobs on an interval report it; a [job that runs once](Scheduled-Jobs#jobs-that-run-once) does not. |
 | `streamline.download.client_reachable` | Whether each download client answered its last call. `0` for more than a few minutes means the client is down. |
 | `streamline.bittorrent.stalled_torrents` | Incomplete torrents with no peers, not counting one that is checking its data. |
 | `streamline.bittorrent.pending_data_removals` | Removed torrents whose files could not be deleted yet. Retried every minute; a value that stays up is a permission or storage problem. |
