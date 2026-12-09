@@ -698,7 +698,8 @@ func (s *Scheduler) Reschedule(name string, interval time.Duration) error {
 // RunNow triggers a one-off execution. Returns ErrJobBusy if the job is
 // already running, ErrJobSystem on system jobs, ErrNotStarted before Start
 // has run, ErrStarting while Start runs the once jobs (a scheduled job could
-// read rows one of them is still repairing), ErrJobUnknown otherwise.
+// read rows one of them is still repairing), an error wrapping the root
+// context's error once Start's ctx is done, ErrJobUnknown otherwise.
 // Allowed while the job is paused — manual override is the whole point. The
 // run is marked for Manual, so a job that throttles itself does the work it
 // would otherwise defer.

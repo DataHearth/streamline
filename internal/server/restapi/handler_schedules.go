@@ -254,6 +254,10 @@ func (s *Server) RunSchedule(
 				"jobs that run once are still running at startup",
 			),
 		}, nil
+	case errors.Is(err, context.Canceled):
+		return RunSchedule409JSONResponse{
+			ConflictJSONResponse: errConflict("streamline is shutting down"),
+		}, nil
 	default:
 		return nil, err
 	}

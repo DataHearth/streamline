@@ -179,4 +179,31 @@ var _ = Describe("Run on a once job", Label("integration", "restapi"), func() {
 			Should(BeAssignableToTypeOf(RunSchedule200JSONResponse{}))
 		Eventually(runs.Load).WithTimeout(time.Second).Should(BeEquivalentTo(2))
 	})
+
+	It("409s once streamline is shutting down", func() {
+		ctx := auth.ContextWithClaims(context.Background(), &auth.Claims{
+			UserID: 1,
+			Email:  "admin@test.com",
+			Role:   "admin",
+			JTI:    "admin-jti",
+		})
+		client := dbtest.SetupTestDB(context.Background())
+		DeferCleanup(client.Close)
+		sched := scheduler.New()
+		sched.Register("feed", time.Hour, func(context.Context) error {
+			return nil
+		})
+		runCtx, cancel := context.WithCancel(context.Background())
+		done := make(chan struct{})
+		go func() { sched.Start(runCtx); close(done) }()
+		cancel()
+		<-done
+		srv := &Server{scheduler: sched, ent: client}
+
+		resp, err := srv.RunSchedule(ctx, RunScheduleRequestObject{Name: "feed"})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(resp).To(Equal(RunSchedule409JSONResponse{
+			ConflictJSONResponse: errConflict("streamline is shutting down"),
+		}))
+	})
 })
