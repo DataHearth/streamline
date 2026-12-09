@@ -21,7 +21,7 @@ nix run github:DataHearth/streamline -- config init --output ./config.yaml
 nix run github:DataHearth/streamline -- --config ./config.yaml
 ```
 
-The binary reports its version as the release the flake was tagged at; `nix build` has no git tag to read, so it is stamped from `nix/package.nix` rather than from the commit.
+The binary reports its version as the release the flake was tagged at; `nix build` has no git tag to read, so it is stamped from `nix/package.nix` rather than from the commit. The commit the flake was built from is stamped beside it, so a build of `main` after an upgrade checks held imports again once, like an image does.
 
 ## Adding the flake
 
