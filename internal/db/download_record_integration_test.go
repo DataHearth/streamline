@@ -2524,6 +2524,83 @@ var _ = Describe("Download record store", Label("integration", "db"), func() {
 			Expect(got.Status).To(Equal(downloadrecord.StatusImporting))
 			Expect(got.VerificationBypassed).To(BeTrue())
 			Expect(got.HoldReasons).To(BeEmpty())
+
+			By("refusing a record that is no longer held")
+			Expect(client.DownloadRecord.UpdateOneID(rec.ID).
+				SetStatus(downloadrecord.StatusCompleted).Exec(ctx)).To(Succeed())
+			err = store.ReleaseHeldDownloadRecord(ctx, rec.ID, nil, nil)
+			Expect(ent.IsNotFound(err)).To(BeTrue())
+			Expect(client.DownloadRecord.GetX(ctx, rec.ID).Status).
+				To(Equal(downloadrecord.StatusCompleted))
+		})
+
+		It("rejects nothing once the record moved on since it was read", func() {
+			rec := createRec("h4x", downloadrecord.StatusImporting)
+			Expect(store.HoldDownloadRecord(ctx, rec.ID, reasons)).To(Succeed())
+			read, err := store.FindHeldDownloadRecordByID(ctx, rec.ID)
+			Expect(err).NotTo(HaveOccurred())
+			By("the boot pass sending it back to the importer meanwhile")
+			moved, err := store.ReverifyHeldDownloadRecord(ctx, rec.ID, "", reasons)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(moved).To(BeTrue())
+
+			err = store.rejectRecord(ctx, read, "rejected by user", false)
+			Expect(ent.IsNotFound(err)).To(BeTrue())
+			got := client.DownloadRecord.GetX(ctx, rec.ID)
+			Expect(got.Status).To(Equal(downloadrecord.StatusImporting))
+			Expect(got.Rejected).To(BeFalse())
+
+			By("and FailHeldDownloadRecord says so as not found")
+			err = store.FailHeldDownloadRecord(
+				ctx,
+				rec.ID,
+				"rejected by user",
+				false,
+			)
+			Expect(ent.IsNotFound(err)).To(BeTrue())
+		})
+
+		It("re-verifies only the hold it read", func() {
+			version, commit := buildinfo.Version, buildinfo.Commit
+			DeferCleanup(func() {
+				buildinfo.Version, buildinfo.Commit = version, commit
+			})
+			buildinfo.Version, buildinfo.Commit = "1.1.0", "aaaaaaa"
+			rec := createRec("h4b", downloadrecord.StatusImporting)
+			Expect(store.HoldDownloadRecord(ctx, rec.ID, reasons)).To(Succeed())
+
+			By("a hold the current build made since the boot pass read it")
+			buildinfo.Version, buildinfo.Commit = "1.2.0", "bbbbbbb"
+			Expect(client.DownloadRecord.UpdateOneID(rec.ID).
+				SetHeldBuild(buildinfo.ID()).Exec(ctx)).To(Succeed())
+			moved, err := store.ReverifyHeldDownloadRecord(
+				ctx,
+				rec.ID,
+				"1.1.0+aaaaaaa",
+				reasons,
+			)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(moved).To(BeFalse())
+			Expect(client.DownloadRecord.GetX(ctx, rec.ID).Status).
+				To(Equal(downloadrecord.StatusHeld))
+
+			moved, err = store.ReverifyHeldDownloadRecord(
+				ctx,
+				rec.ID,
+				"1.2.0+bbbbbbb",
+				reasons,
+			)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(moved).To(BeTrue())
+
+			By("matching an unstamped hold by an empty build")
+			old := createRec("h4c", downloadrecord.StatusImporting)
+			Expect(client.DownloadRecord.UpdateOneID(old.ID).
+				SetStatus(downloadrecord.StatusHeld).SetHoldReasons(reasons).
+				Exec(ctx)).To(Succeed())
+			moved, err = store.ReverifyHeldDownloadRecord(ctx, old.ID, "", reasons)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(moved).To(BeTrue())
 		})
 
 		It("releases a held record for a verified re-import", func() {
@@ -2533,7 +2610,7 @@ var _ = Describe("Download record store", Label("integration", "db"), func() {
 			Expect(client.DownloadRecord.UpdateOneID(rec.ID).
 				SetVerificationBypassed(true).Exec(ctx)).To(Succeed())
 
-			moved, err := store.ReverifyHeldDownloadRecord(ctx, rec.ID, reasons)
+			moved, err := store.ReverifyHeldDownloadRecord(ctx, rec.ID, "", reasons)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(moved).To(BeTrue())
 
@@ -2545,7 +2622,7 @@ var _ = Describe("Download record store", Label("integration", "db"), func() {
 			Expect(got.ReverifiedReasons).To(Equal(reasons))
 
 			By("leaving a record that is no longer held alone")
-			moved, err = store.ReverifyHeldDownloadRecord(ctx, rec.ID, reasons)
+			moved, err = store.ReverifyHeldDownloadRecord(ctx, rec.ID, "", reasons)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(moved).To(BeFalse())
 		})
@@ -2555,7 +2632,12 @@ var _ = Describe("Download record store", Label("integration", "db"), func() {
 				GinkgoHelper()
 				rec := createRec(hash, downloadrecord.StatusImporting)
 				Expect(store.HoldDownloadRecord(ctx, rec.ID, reasons)).To(Succeed())
-				moved, err := store.ReverifyHeldDownloadRecord(ctx, rec.ID, reasons)
+				moved, err := store.ReverifyHeldDownloadRecord(
+					ctx,
+					rec.ID,
+					"",
+					reasons,
+				)
 				Expect(err).NotTo(HaveOccurred())
 				Expect(moved).To(BeTrue())
 				return rec
@@ -2598,23 +2680,60 @@ var _ = Describe("Download record store", Label("integration", "db"), func() {
 
 		It("tells whether a record's title holds a present file", func() {
 			rec := createRec("tf1", downloadrecord.StatusHeld)
-			has, err := store.RecordTargetHasFile(ctx, rec.ID)
+			has, err := store.RecordTargetHasFile(ctx, rec.ID, "")
 			Expect(err).NotTo(HaveOccurred())
 			Expect(has).To(BeFalse())
 
 			mf := client.MediaFile.Create().
 				SetPath("/movies/tf.mkv").SetSize(1).SetQuality("1080p").
 				SetSource(mediafile.SourceAuto).SetMovieID(movieID).SaveX(ctx)
-			has, err = store.RecordTargetHasFile(ctx, rec.ID)
+			has, err = store.RecordTargetHasFile(ctx, rec.ID, "")
 			Expect(err).NotTo(HaveOccurred())
 			Expect(has).To(BeTrue())
 
 			By("not counting a file missing from disk")
 			Expect(client.MediaFile.UpdateOneID(mf.ID).
 				SetMissingSince(time.Now()).Exec(ctx)).To(Succeed())
-			has, err = store.RecordTargetHasFile(ctx, rec.ID)
+			has, err = store.RecordTargetHasFile(ctx, rec.ID, "")
 			Expect(err).NotTo(HaveOccurred())
 			Expect(has).To(BeFalse())
+		})
+
+		It("reads a book record's own slot only", func() {
+			b, err := store.CreateBook(ctx, BookSeed{
+				HardcoverID: 2, Title: "Warbreaker", Kind: "novel",
+				PreferredLanguage: "en",
+			})
+			Expect(err).NotTo(HaveOccurred())
+			rec, err := store.CreateDownloadRecord(ctx, CreateDownloadRecordParams{
+				Title: "t", Size: 1, TorrentHash: "tfb",
+				Status: downloadrecord.StatusHeld, BookID: b.ID,
+				BookKind:           downloadrecord.BookKindAudiobook,
+				DownloadClientName: clientName,
+			})
+			Expect(err).NotTo(HaveOccurred())
+			client.MediaFile.Create().
+				SetPath("/books/w.epub").SetSize(1).SetQuality("epub").
+				SetSource(mediafile.SourceAuto).SetBookID(b.ID).
+				SetBookKind(mediafile.BookKindEbook).SaveX(ctx)
+
+			has, err := store.RecordTargetHasFile(
+				ctx,
+				rec.ID,
+				downloadrecord.BookKindAudiobook,
+			)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(has).To(BeFalse(), "an ebook is not the audiobook it replaces")
+			has, err = store.RecordTargetHasFile(
+				ctx,
+				rec.ID,
+				downloadrecord.BookKindEbook,
+			)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(has).To(BeTrue())
+			has, err = store.RecordTargetHasFile(ctx, rec.ID, "")
+			Expect(err).NotTo(HaveOccurred())
+			Expect(has).To(BeTrue())
 		})
 
 		It("stamps a hold with the build and lists the other builds' holds", func() {

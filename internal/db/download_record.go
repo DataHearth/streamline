@@ -777,9 +777,21 @@ func (db *DB) ListHeldRecordsFromOtherBuilds(
 
 // RecordTargetHasFile reports whether the title a record imports into holds a
 // present file: its movie, any episode it covers, a track of its album or of
-// any album of its pack, its track, or its book.
-func (db *DB) RecordTargetHasFile(ctx context.Context, id uint32) (bool, error) {
+// any album of its pack, its track, or its book (in bookKind's slot when the
+// record names one).
+func (db *DB) RecordTargetHasFile(
+	ctx context.Context,
+	id uint32,
+	bookKind downloadrecord.BookKind,
+) (bool, error) {
 	rec := downloadrecord.ID(id)
+	bookFile := mediafile.HasBookWith(book.HasDownloadRecordsWith(rec))
+	if bookKind != "" {
+		bookFile = mediafile.And(
+			bookFile,
+			mediafile.BookKindEQ(mediafile.BookKind(bookKind)),
+		)
+	}
 	ok, err := db.client.MediaFile.Query().
 		Where(
 			mediafile.MissingSinceIsNil(),
@@ -796,7 +808,7 @@ func (db *DB) RecordTargetHasFile(ctx context.Context, id uint32) (bool, error) 
 						album.HasPackRecordsWith(rec),
 					)),
 				)),
-				mediafile.HasBookWith(book.HasDownloadRecordsWith(rec)),
+				bookFile,
 			),
 		).
 		Exist(ctx)
@@ -914,12 +926,15 @@ func (db *DB) FindHeldDownloadRecordByID(
 // ReleaseHeldDownloadRecord flips a held record back to importing with
 // verification bypassed, so the importer's re-run imports it as-is. Non-nil
 // tracks or folders replace the album's or the pack's matching on that run.
+// Filtered on held: a record that moved on meanwhile (a re-verify by the boot
+// pass included) is a not-found error.
 func (db *DB) ReleaseHeldDownloadRecord(
 	ctx context.Context,
 	id uint32,
 	tracks, folders map[string]uint32,
 ) error {
 	update := db.client.DownloadRecord.UpdateOneID(id).
+		Where(downloadrecord.StatusEQ(downloadrecord.StatusHeld)).
 		SetStatus(downloadrecord.StatusImporting).
 		SetVerificationBypassed(true).
 		ClearHoldReasons()
@@ -935,16 +950,22 @@ func (db *DB) ReleaseHeldDownloadRecord(
 // ReverifyHeldDownloadRecord flips a held record back to importing with its
 // reasons cleared and verification on, so the importer's re-run checks the
 // files again and imports or holds them on today's rules. The reasons it was
-// held for stay as reverified_reasons until the re-run ends. Filtered on held,
-// so a record resolved in the meantime is left alone. Reports whether it
-// moved.
+// held for stay as reverified_reasons until the re-run ends. Filtered on held
+// and on the build that held it as it was read (heldBuild, empty for an
+// unstamped hold), so a record resolved or held again in the meantime is left
+// alone. Reports whether it moved.
 func (db *DB) ReverifyHeldDownloadRecord(
 	ctx context.Context,
 	id uint32,
+	heldBuild string,
 	reasons []schema.HoldReason,
 ) (bool, error) {
+	sameBuild := downloadrecord.HeldBuildEQ(heldBuild)
+	if heldBuild == "" {
+		sameBuild = downloadrecord.Or(sameBuild, downloadrecord.HeldBuildIsNil())
+	}
 	err := db.client.DownloadRecord.UpdateOneID(id).
-		Where(downloadrecord.StatusEQ(downloadrecord.StatusHeld)).
+		Where(downloadrecord.StatusEQ(downloadrecord.StatusHeld), sameBuild).
 		SetStatus(downloadrecord.StatusImporting).
 		SetVerificationBypassed(false).
 		ClearHoldReasons().
@@ -1034,7 +1055,10 @@ func (db *DB) rejectRecord(
 	if err != nil {
 		return err
 	}
+	// Filtered on the status rec was read in: a record that moved on since
+	// is a not-found error, and nothing is rejected.
 	if err := tx.DownloadRecord.UpdateOneID(id).
+		Where(downloadrecord.StatusEQ(rec.Status)).
 		SetStatus(downloadrecord.StatusFailed).
 		SetFailureReason(reason).
 		SetRejected(true).

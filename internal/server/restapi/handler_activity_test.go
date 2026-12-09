@@ -382,28 +382,67 @@ var _ = Describe("Handler: resolve held downloads",
 			Expect(post(1, "import").StatusCode).To(Equal(http.StatusNoContent))
 		})
 
-		It("regrab deletes the torrent with its data and requeues", func() {
-			app.store.EXPECT().FindDownloadRecordByID(mock.Anything, uint32(2)).
-				Return(held(2), nil).Once()
-			app.downloads.EXPECT().
-				RemoveTorrent(mock.Anything, "qb", "H", true).Return(nil).Once()
+		It(
+			"regrab claims the record, then deletes the torrent with its data",
+			func() {
+				app.store.EXPECT().FindDownloadRecordByID(mock.Anything, uint32(2)).
+					Return(held(2), nil).Once()
+				claim := app.store.EXPECT().
+					FailHeldDownloadRecord(mock.Anything, uint32(2), mock.Anything, true).
+					Return(nil).Once()
+				app.downloads.EXPECT().
+					RemoveTorrent(mock.Anything, "qb", "H", true).Return(nil).Once().
+					NotBefore(claim)
+
+				Expect(post(2, "regrab").StatusCode).To(Equal(http.StatusNoContent))
+			},
+		)
+
+		It(
+			"delete claims the record, then removes the torrent without requeueing",
+			func() {
+				app.store.EXPECT().FindDownloadRecordByID(mock.Anything, uint32(3)).
+					Return(held(3), nil).Once()
+				claim := app.store.EXPECT().
+					FailHeldDownloadRecord(mock.Anything, uint32(3), mock.Anything, false).
+					Return(nil).Once()
+				app.downloads.EXPECT().
+					RemoveTorrent(mock.Anything, "qb", "H", true).Return(nil).Once().
+					NotBefore(claim)
+
+				Expect(post(3, "delete").StatusCode).To(Equal(http.StatusNoContent))
+			},
+		)
+
+		It(
+			"409s a delete or regrab that lost the record to a re-verify, removing nothing",
+			func() {
+				for _, action := range []string{"delete", "regrab"} {
+					app.store.EXPECT().
+						FindDownloadRecordByID(mock.Anything, uint32(4)).
+						Return(held(4), nil).
+						Once()
+					app.store.EXPECT().
+						FailHeldDownloadRecord(mock.Anything, uint32(4), mock.Anything, action == "regrab").
+						Return(&ent.NotFoundError{}).Once()
+
+					// No RemoveTorrent expectation: the mock fails the spec on a call.
+					Expect(
+						post(4, action).StatusCode,
+					).To(Equal(http.StatusConflict), action)
+				}
+			},
+		)
+
+		It("409s an import that lost the record to a re-verify", func() {
+			app.store.EXPECT().FindDownloadRecordByID(mock.Anything, uint32(5)).
+				Return(held(5), nil).Once()
 			app.store.EXPECT().
-				FailHeldDownloadRecord(mock.Anything, uint32(2), mock.Anything, true).
-				Return(nil).Once()
+				ReleaseHeldDownloadRecord(mock.Anything, uint32(5), map[string]uint32(nil), map[string]uint32(nil)).
+				Return(&ent.NotFoundError{}).Once()
 
-			Expect(post(2, "regrab").StatusCode).To(Equal(http.StatusNoContent))
-		})
-
-		It("delete removes the torrent without requeueing", func() {
-			app.store.EXPECT().FindDownloadRecordByID(mock.Anything, uint32(3)).
-				Return(held(3), nil).Once()
-			app.downloads.EXPECT().
-				RemoveTorrent(mock.Anything, "qb", "H", true).Return(nil).Once()
-			app.store.EXPECT().
-				FailHeldDownloadRecord(mock.Anything, uint32(3), mock.Anything, false).
-				Return(nil).Once()
-
-			Expect(post(3, "delete").StatusCode).To(Equal(http.StatusNoContent))
+			// No Enqueue expectation: nothing is sent to the importer.
+			Expect(post(5, "import").StatusCode).To(Equal(http.StatusConflict))
 		})
 
 		It("409s an import of a record held for its payload's location", func() {

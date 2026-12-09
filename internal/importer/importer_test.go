@@ -151,7 +151,7 @@ var _ = Describe("Worker", Label("unit", "importer"), func() {
 			It("sends the record back to the importer", func() {
 				withProbe()
 				storeMk.EXPECT().
-					ReverifyHeldDownloadRecord(mock.Anything, uint32(1), mock.Anything).
+					ReverifyHeldDownloadRecord(mock.Anything, uint32(1), mock.Anything, mock.Anything).
 					Return(true, nil).
 					Once()
 
@@ -164,7 +164,7 @@ var _ = Describe("Worker", Label("unit", "importer"), func() {
 				"files no download_completed: the download finished long ago",
 				func() {
 					storeMk.EXPECT().
-						ReverifyHeldDownloadRecord(quiet, uint32(1), mock.Anything).
+						ReverifyHeldDownloadRecord(quiet, uint32(1), mock.Anything, mock.Anything).
 						Return(true, nil).
 						Once()
 
@@ -173,15 +173,19 @@ var _ = Describe("Worker", Label("unit", "importer"), func() {
 				},
 			)
 
-			It("keeps the reasons it was held for on the record", func() {
-				rec := heldFor(1, "track", "album")
-				storeMk.EXPECT().
-					ReverifyHeldDownloadRecord(mock.Anything, uint32(1), rec.HoldReasons).
-					Return(true, nil).
-					Once()
+			It(
+				"keeps the reasons on the record, moving only the hold it read",
+				func() {
+					rec := heldFor(1, "track", "album")
+					rec.HeldBuild = "1.1.0+abc"
+					storeMk.EXPECT().
+						ReverifyHeldDownloadRecord(mock.Anything, uint32(1), "1.1.0+abc", rec.HoldReasons).
+						Return(true, nil).
+						Once()
 
-				Expect(w.Reverify(context.Background(), rec)).To(Succeed())
-			})
+					Expect(w.Reverify(context.Background(), rec)).To(Succeed())
+				},
+			)
 
 			It(
 				"refuses a tier or bitrate hold whose file ffprobe cannot read",
@@ -203,7 +207,7 @@ var _ = Describe("Worker", Label("unit", "importer"), func() {
 				prober.EXPECT().ProbeAudio(mock.Anything, "f").
 					Return(&ffmpeg.AudioInfo{Codec: "flac"}, nil).Once()
 				storeMk.EXPECT().
-					ReverifyHeldDownloadRecord(mock.Anything, uint32(1), mock.Anything).
+					ReverifyHeldDownloadRecord(mock.Anything, uint32(1), mock.Anything, mock.Anything).
 					Return(true, nil).
 					Once()
 
@@ -227,7 +231,7 @@ var _ = Describe("Worker", Label("unit", "importer"), func() {
 
 			It("re-runs a check that needs no probe without ffprobe", func() {
 				storeMk.EXPECT().
-					ReverifyHeldDownloadRecord(mock.Anything, uint32(2), mock.Anything).
+					ReverifyHeldDownloadRecord(mock.Anything, uint32(2), mock.Anything, mock.Anything).
 					Return(true, nil).
 					Once()
 
@@ -247,7 +251,7 @@ var _ = Describe("Worker", Label("unit", "importer"), func() {
 
 			It("reports a record resolved in the meantime", func() {
 				storeMk.EXPECT().
-					ReverifyHeldDownloadRecord(mock.Anything, uint32(4), mock.Anything).
+					ReverifyHeldDownloadRecord(mock.Anything, uint32(4), mock.Anything, mock.Anything).
 					Return(false, nil).
 					Once()
 
@@ -387,13 +391,13 @@ var _ = Describe("Worker", Label("unit", "importer"), func() {
 					}, nil).Once()
 				for _, id := range []uint32{1, 4, 8} {
 					storeMk.EXPECT().
-						ReverifyHeldDownloadRecord(mock.Anything, id, mock.Anything).
+						ReverifyHeldDownloadRecord(mock.Anything, id, mock.Anything, mock.Anything).
 						Return(true, nil).
 						Once()
 				}
 				By("going on past a record resolved in the meantime")
 				storeMk.EXPECT().
-					ReverifyHeldDownloadRecord(mock.Anything, uint32(6), mock.Anything).
+					ReverifyHeldDownloadRecord(mock.Anything, uint32(6), mock.Anything, mock.Anything).
 					Return(false, nil).
 					Once()
 
@@ -410,16 +414,21 @@ var _ = Describe("Worker", Label("unit", "importer"), func() {
 						rec.ReplaceMode = downloadrecord.ReplaceModeAll
 						return rec
 					}
+					audiobook := replacing(2)
+					audiobook.BookKind = downloadrecord.BookKindAudiobook
 					storeMk.EXPECT().
 						ListHeldRecordsFromOtherBuilds(mock.Anything, "1.2.0+abc").
-						Return([]*ent.DownloadRecord{replacing(1), replacing(2)}, nil).
+						Return([]*ent.DownloadRecord{replacing(1), audiobook}, nil).
 						Once()
-					storeMk.EXPECT().RecordTargetHasFile(mock.Anything, uint32(1)).
-						Return(true, nil).Once()
-					storeMk.EXPECT().RecordTargetHasFile(mock.Anything, uint32(2)).
+					storeMk.EXPECT().
+						RecordTargetHasFile(mock.Anything, uint32(1), downloadrecord.BookKind("")).
+						Return(true, nil).
+						Once()
+					storeMk.EXPECT().
+						RecordTargetHasFile(mock.Anything, uint32(2), downloadrecord.BookKindAudiobook).
 						Return(false, nil).Once()
 					storeMk.EXPECT().
-						ReverifyHeldDownloadRecord(mock.Anything, uint32(2), mock.Anything).
+						ReverifyHeldDownloadRecord(mock.Anything, uint32(2), mock.Anything, mock.Anything).
 						Return(true, nil).
 						Once()
 
@@ -442,6 +451,51 @@ var _ = Describe("Worker", Label("unit", "importer"), func() {
 				Expect(w.ReverifyAfterUpgrade(ctx, "1.2.0+abc")).
 					To(MatchError(context.Canceled))
 				Expect(queued()).To(BeEmpty())
+			})
+
+			It("waits for room in the queue rather than drop a record", func() {
+				for i := range channelCap {
+					w.ch <- uint32(1000 + i)
+				}
+				storeMk.EXPECT().
+					ListHeldRecordsFromOtherBuilds(mock.Anything, "1.2.0+abc").
+					Return([]*ent.DownloadRecord{heldFor(1, "track")}, nil).
+					Once()
+				storeMk.EXPECT().
+					ReverifyHeldDownloadRecord(mock.Anything, uint32(1), mock.Anything, mock.Anything).
+					Return(true, nil).
+					Once()
+
+				done := make(chan error, 1)
+				go func() {
+					done <- w.ReverifyAfterUpgrade(context.Background(), "1.2.0+abc")
+				}()
+				Consistently(done, 200*time.Millisecond).ShouldNot(Receive())
+
+				Expect(<-w.ch).To(Equal(uint32(1000)))
+				Eventually(done).Should(Receive(BeNil()))
+				Expect(queued()).To(ContainElement(uint32(1)))
+			})
+
+			It("gives up on a full queue when the server shuts down", func() {
+				for i := range channelCap {
+					w.ch <- uint32(1000 + i)
+				}
+				storeMk.EXPECT().
+					ListHeldRecordsFromOtherBuilds(mock.Anything, "1.2.0+abc").
+					Return([]*ent.DownloadRecord{heldFor(1, "track")}, nil).
+					Once()
+				storeMk.EXPECT().
+					ReverifyHeldDownloadRecord(mock.Anything, uint32(1), mock.Anything, mock.Anything).
+					Return(true, nil).
+					Once()
+				ctx, cancel := context.WithCancel(context.Background())
+				done := make(chan error, 1)
+				go func() { done <- w.ReverifyAfterUpgrade(ctx, "1.2.0+abc") }()
+				Consistently(done, 100*time.Millisecond).ShouldNot(Receive())
+
+				cancel()
+				Eventually(done).Should(Receive(MatchError(context.Canceled)))
 			})
 
 			It("leaves the probe holds alone without ffprobe", func() {

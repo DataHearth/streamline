@@ -291,9 +291,7 @@ func (s *Server) ResolveHeldDownload(
 		return nil, err
 	}
 	if rec.Status != downloadrecord.StatusHeld {
-		return ResolveHeldDownload409JSONResponse{
-			ConflictJSONResponse: errConflict("download record is not held"),
-		}, nil
+		return notHeldAnymore(), nil
 	}
 
 	// A location hold has no files to import or check: the download monitor
@@ -331,18 +329,32 @@ func (s *Server) ResolveHeldDownload(
 		if resp != nil || err != nil {
 			return resp, err
 		}
-		if err := s.store.ReleaseHeldDownloadRecord(
-			ctx,
-			rec.ID,
-			tracks,
-			folders,
-		); err != nil {
+		err = s.store.ReleaseHeldDownloadRecord(ctx, rec.ID, tracks, folders)
+		if ent.IsNotFound(err) {
+			return notHeldAnymore(), nil
+		}
+		if err != nil {
 			return nil, err
 		}
 		s.importer.Enqueue(rec.ID)
 		return ResolveHeldDownload204Response{}, nil
 	}
 
+	// The record is claimed before its files go: the boot pass may have sent
+	// it back to the importer since it was read, and its payload must stay
+	// for that import.
+	requeue := request.Body.Action == ResolveHeldRequestActionRegrab
+	reason := "rejected by user"
+	if requeue {
+		reason = "rejected by user (re-grab)"
+	}
+	err = s.store.FailHeldDownloadRecord(ctx, rec.ID, reason, requeue)
+	if ent.IsNotFound(err) {
+		return notHeldAnymore(), nil
+	}
+	if err != nil {
+		return nil, err
+	}
 	if rec.TorrentHash != "" {
 		if err := s.downloads.RemoveTorrent(
 			ctx, rec.DownloadClientName, rec.TorrentHash, true,
@@ -351,17 +363,15 @@ func (s *Server) ResolveHeldDownload(
 				"hash", rec.TorrentHash, "error", err)
 		}
 	}
-	requeue := request.Body.Action == ResolveHeldRequestActionRegrab
-	reason := "rejected by user"
-	if requeue {
-		reason = "rejected by user (re-grab)"
-	}
-	if err := s.store.FailHeldDownloadRecord(
-		ctx, rec.ID, reason, requeue,
-	); err != nil {
-		return nil, err
-	}
 	return ResolveHeldDownload204Response{}, nil
+}
+
+// notHeldAnymore answers a resolve for a record that is not held, or that
+// moved on between its read and its write.
+func notHeldAnymore() ResolveHeldDownload409JSONResponse {
+	return ResolveHeldDownload409JSONResponse{
+		ConflictJSONResponse: errConflict("download record is not held"),
+	}
 }
 
 // heldAssignments validates a resolve's chosen tracks and folders against the

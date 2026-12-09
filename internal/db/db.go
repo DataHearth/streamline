@@ -831,11 +831,16 @@ type Store interface {
 	ReverifyHeldDownloadRecord(
 		ctx context.Context,
 		id uint32,
+		heldBuild string,
 		reasons []schema.HoldReason,
 	) (bool, error)
 	// RecordTargetHasFile reports whether the title a record imports into
 	// holds a present file.
-	RecordTargetHasFile(ctx context.Context, id uint32) (bool, error)
+	RecordTargetHasFile(
+		ctx context.Context,
+		id uint32,
+		bookKind downloadrecord.BookKind,
+	) (bool, error)
 	FailHeldDownloadRecord(
 		ctx context.Context,
 		id uint32,

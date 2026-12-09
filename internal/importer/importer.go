@@ -162,13 +162,7 @@ func (w *Worker) Enqueue(recordID uint32) {
 	default:
 	}
 
-	w.mu.Lock()
-	_, inFlight := w.inFlight[recordID]
-	if inFlight {
-		w.requeue[recordID] = struct{}{}
-	}
-	w.mu.Unlock()
-	if inFlight {
+	if w.coalesce(recordID) {
 		return
 	}
 	select {
@@ -205,8 +199,18 @@ type Reverifier interface {
 // and verification on, so the re-run imports what passes today's checks and
 // holds the rest again. It refuses what a re-run would wave through rather
 // than check: a hold only ffprobe can confirm while there is no ffprobe, and a
-// payload that is gone, whose import would end failed rather than held.
+// payload that is gone, whose import would end failed rather than held. rec is
+// moved only while it is still the hold that was read.
 func (w *Worker) Reverify(ctx context.Context, rec *ent.DownloadRecord) error {
+	if err := w.reverify(ctx, rec); err != nil {
+		return err
+	}
+	w.Enqueue(rec.ID)
+	return nil
+}
+
+// reverify is Reverify without the enqueue.
+func (w *Worker) reverify(ctx context.Context, rec *ent.DownloadRecord) error {
 	if needsProbe(rec.HoldReasons) && !w.probing() {
 		return ErrProbeUnavailable
 	}
@@ -221,15 +225,48 @@ func (w *Worker) Reverify(ctx context.Context, rec *ent.DownloadRecord) error {
 	}
 	// The record goes back through importing, but no download completed.
 	moved, err := w.db.ReverifyHeldDownloadRecord(
-		events.SuppressDownloadStatus(ctx), rec.ID, rec.HoldReasons)
+		events.SuppressDownloadStatus(ctx), rec.ID, rec.HeldBuild, rec.HoldReasons)
 	if err != nil {
 		return err
 	}
 	if !moved {
 		return ErrNotHeld
 	}
-	w.Enqueue(rec.ID)
 	return nil
+}
+
+// coalesce reports whether recordID is being imported, marking it for one
+// requeue once that import finishes if it is.
+func (w *Worker) coalesce(recordID uint32) bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	_, inFlight := w.inFlight[recordID]
+	if inFlight {
+		w.requeue[recordID] = struct{}{}
+	}
+	return inFlight
+}
+
+// enqueueWait is Enqueue for a burst: it waits for room in the queue rather
+// than drop the record, until ctx ends. A record it gives up on is still
+// importing, and the import scan picks it up.
+func (w *Worker) enqueueWait(ctx context.Context, recordID uint32) error {
+	select {
+	case <-w.stop:
+		return nil
+	default:
+	}
+	if w.coalesce(recordID) {
+		return nil
+	}
+	select {
+	case w.ch <- recordID:
+		return nil
+	case <-w.stop:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }
 
 // probeAudioHolds probes each file a tier or bitrate hold names. Both checks
@@ -300,7 +337,7 @@ func (w *Worker) ReverifyAfterUpgrade(ctx context.Context, build string) error {
 			continue
 		}
 		if r.ReplaceMode != downloadrecord.ReplaceModeNone {
-			has, err := w.db.RecordTargetHasFile(ctx, r.ID)
+			has, err := w.db.RecordTargetHasFile(ctx, r.ID, r.BookKind)
 			if err != nil {
 				return err
 			}
@@ -311,7 +348,12 @@ func (w *Worker) ReverifyAfterUpgrade(ctx context.Context, build string) error {
 				continue
 			}
 		}
-		err := w.Reverify(ctx, r)
+		// Waits for room in the queue: a pass over more holds than it takes
+		// would otherwise drop the rest until the next import scan.
+		err := w.reverify(ctx, r)
+		if err == nil {
+			err = w.enqueueWait(ctx, r.ID)
+		}
 		switch {
 		case err == nil:
 			n++
