@@ -99,42 +99,42 @@
 		</button>
 
 		{#if !job.once}
-		<button type="button" disabled={busy} onclick={toggle} class={item}>
-			{#if paused}
-				<Play
-					size={18}
-					class="shrink-0 text-status-available"
-					aria-hidden="true"
-				/>
-			{:else}
-				<Pause
-					size={18}
-					class="shrink-0 text-status-wanted"
-					aria-hidden="true"
-				/>
-			{/if}
-			<span class="text-[15px] font-medium text-fg">
-				{paused ? i18n.schedule_resume() : i18n.schedule_pause()}
-			</span>
-		</button>
-
-		<button
-			type="button"
-			disabled={config.readOnly}
-			title={config.readOnly ? READONLY_HINT : null}
-			onclick={edit}
-			class={item}
-		>
-			<Pencil size={18} class="shrink-0 text-fg-muted" aria-hidden="true" />
-			<span class="min-w-0">
-				<span class="block text-[15px] font-medium text-fg"
-					>{i18n.schedule_edit_interval()}</span
-				>
-				<span class="mt-0.5 block text-[12px] text-fg-subtle">
-					{i18n.schedule_currently({ interval: job.interval })}
+			<button type="button" disabled={busy} onclick={toggle} class={item}>
+				{#if paused}
+					<Play
+						size={18}
+						class="shrink-0 text-status-available"
+						aria-hidden="true"
+					/>
+				{:else}
+					<Pause
+						size={18}
+						class="shrink-0 text-status-wanted"
+						aria-hidden="true"
+					/>
+				{/if}
+				<span class="text-[15px] font-medium text-fg">
+					{paused ? i18n.schedule_resume() : i18n.schedule_pause()}
 				</span>
-			</span>
-		</button>
+			</button>
+
+			<button
+				type="button"
+				disabled={config.readOnly}
+				title={config.readOnly ? READONLY_HINT : null}
+				onclick={edit}
+				class={item}
+			>
+				<Pencil size={18} class="shrink-0 text-fg-muted" aria-hidden="true" />
+				<span class="min-w-0">
+					<span class="block text-[15px] font-medium text-fg"
+						>{i18n.schedule_edit_interval()}</span
+					>
+					<span class="mt-0.5 block text-[12px] text-fg-subtle">
+						{i18n.schedule_currently({ interval: job.interval })}
+					</span>
+				</span>
+			</button>
 		{/if}
 	</BottomSheet>
 {/if}
