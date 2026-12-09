@@ -7,6 +7,7 @@ package containers
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -25,6 +26,9 @@ const (
 
 	logTailLines = 20
 	logTailGrace = 10 * time.Second
+
+	pullAttempts = 3
+	pullBackoff  = 5 * time.Second
 )
 
 // Require skips the calling spec unless container runs are explicitly
@@ -106,13 +110,47 @@ func pullImage(ctx context.Context, image string) error {
 		}
 	}
 
+	// ghcr.io answers a share of CI's anonymous pulls with 429
+	// TOOMANYREQUESTS, which neither the daemon nor testcontainers retries.
+	// A refusal that says the pin or the credentials are wrong is final.
+	var errs []error
+	for attempt := 1; ; attempt++ {
+		err := pullOnce(ctx, cli, image, opts)
+		if err == nil {
+			return nil
+		}
+		errs = append(errs, fmt.Errorf("attempt %d: %w", attempt, err))
+		if attempt == pullAttempts || finalPullError(err) {
+			return fmt.Errorf("pull %s: %w", image, errors.Join(errs...))
+		}
+		select {
+		case <-ctx.Done():
+			errs = append(errs, ctx.Err())
+			return fmt.Errorf("pull %s: %w", image, errors.Join(errs...))
+		case <-time.After(time.Duration(attempt) * pullBackoff):
+		}
+	}
+}
+
+func pullOnce(
+	ctx context.Context,
+	cli *testcontainers.DockerClient,
+	image string,
+	opts client.ImagePullOptions,
+) error {
 	resp, err := cli.ImagePull(ctx, image, opts)
 	if err != nil {
-		return fmt.Errorf("pull %s: %w", image, err)
+		return err
 	}
 	defer resp.Close()
-	if err := resp.Wait(ctx); err != nil {
-		return fmt.Errorf("pull %s: %w", image, err)
-	}
-	return nil
+	return resp.Wait(ctx)
+}
+
+func finalPullError(err error) bool {
+	return cerrdefs.IsNotFound(err) ||
+		cerrdefs.IsUnauthorized(err) ||
+		cerrdefs.IsPermissionDenied(err) ||
+		cerrdefs.IsInvalidArgument(err) ||
+		errors.Is(err, context.Canceled) ||
+		errors.Is(err, context.DeadlineExceeded)
 }
