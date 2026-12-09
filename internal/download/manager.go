@@ -1905,6 +1905,16 @@ func (d *download) RejectRecordForHash(
 		default:
 			// Importing: the importer owns the record, and its files may
 			// already be in the library.
+			if attempt > 0 {
+				slog.WarnContext(
+					ctx,
+					"removed torrent's record purged, not blocklisted: the importer took it",
+					"record.id",
+					rec.ID,
+					"hash",
+					torrentHash,
+				)
+			}
 			return otelx.RecordSpanError(
 				span,
 				d.PurgeRecordForHash(ctx, torrentHash),
