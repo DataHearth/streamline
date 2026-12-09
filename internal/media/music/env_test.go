@@ -97,6 +97,8 @@ func newEnv(withEnrichment bool) *env {
 		nil,
 		nil,
 	)
+	// Runs before the client closes: no worker call lands after the spec.
+	DeferCleanup(e.svc.StopHydration)
 	e.setConfig(map[string]any{})
 	return e
 }

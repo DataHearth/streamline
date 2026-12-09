@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"slices"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -62,6 +63,22 @@ var _ = Describe(
 			covers.EXPECT().
 				Fetch(mock.Anything, "albums", mock.Anything, mock.Anything).
 				Return(nil).Maybe()
+			musicSvc := music.NewService(
+				store,
+				mb,
+				covers,
+				nil,
+				nil,
+				nil,
+				nil,
+				nil,
+				nil,
+				nil,
+				nil,
+			)
+			// Runs before client.Close: the hydration worker the adds start
+			// must not reach the mocks or the database after the spec.
+			DeferCleanup(musicSvc.StopHydration)
 			svc = NewService(
 				store,
 				nil,
@@ -71,34 +88,37 @@ var _ = Describe(
 				nil,
 				nil,
 				mb,
-				music.NewService(
-					store,
-					mb,
-					covers,
-					nil,
-					nil,
-					nil,
-					nil,
-					nil,
-					nil,
-					nil,
-					nil,
-				),
+				musicSvc,
 				nil,
 				nil,
 			)
 		})
 
-		// expectReleaseGroup answers at any time: the hydration worker can reach
-		// an album by its edition once it holds files, even after the spec.
+		// expectReleaseGroup answers the release group, and the edition it
+		// follows (still listed) that hydration fetches for an album holding
+		// files: the worker the add starts may reach the album before or after
+		// the commit adopts files into it. Each call gets its own copy, as the
+		// worker and the commit can hold one at the same time.
 		expectReleaseGroup := func(d metadata.ReleaseGroupDetails) {
+			answer := func(listed bool) *metadata.ReleaseGroupDetails {
+				c := d
+				c.Tracks = slices.Clone(d.Tracks)
+				c.EditionListed = listed
+				return &c
+			}
 			mb.EXPECT().GetReleaseGroup(mock.Anything, d.MBID).
-				Return(&d, nil).Maybe()
-			edition := d
-			edition.EditionListed = true
+				RunAndReturn(func(
+					context.Context, string,
+				) (*metadata.ReleaseGroupDetails, error) {
+					return answer(d.EditionListed), nil
+				}).Maybe()
 			mb.EXPECT().
 				GetReleaseGroupEdition(mock.Anything, d.MBID, d.ReleaseMBID).
-				Return(&edition, nil).Maybe()
+				RunAndReturn(func(
+					context.Context, string, string,
+				) (*metadata.ReleaseGroupDetails, error) {
+					return answer(true), nil
+				}).Maybe()
 		}
 
 		expectDiscography := func(artistMBID string, rgs map[string][]string) {
