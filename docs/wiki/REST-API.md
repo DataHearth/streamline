@@ -874,11 +874,12 @@ success, `400` for an action other than the four above or a `reverify` carrying
 assignments, `409` when the record exists but is not held, `409` on `import` or
 `reverify` for a location hold, and `409` on `reverify` when its files are gone
 or when a check it failed needs ffprobe and ffprobe is off or missing, or
-cannot read the file a `tier` or `bitrate` reason names. Every
-boot of a new version also re-verifies the holds an earlier version made, the
-same way, skipping location and `always_ask` holds. A held record also answers `409` to the queue verbs
-(pause, resume, `DELETE /activity/queue/{id}`) — its download is finished, so
-resolving is the only action it accepts.
+cannot read the file a `tier` or `bitrate` reason names. Every boot of a new
+version also re-verifies the holds an earlier version made, the same way, in
+the background, skipping location and `always_ask` holds and a replacing grab
+whose title holds a file now. A held record also answers `409` to the queue
+verbs (pause, resume, `DELETE /activity/queue/{id}`) — its download is
+finished, so resolving is the only action it accepts.
 
 ### Driving a bulk import from the API
 

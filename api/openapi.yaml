@@ -6211,8 +6211,11 @@ paths:
         ffprobe (`corrupt`, `resolution`, `duration`, `codec`, `tier`,
         `bitrate`) while ffprobe is off or missing, since each would pass
         unchecked, and when ffprobe cannot read a file a `tier` or `bitrate`
-        reason names, since both checks pass such a file. Every boot of a new build re-verifies the holds an earlier
-        build made in the same way, leaving `location` and `always_ask` holds.
+        reason names, since both checks pass such a file. A save path that is
+        there but holds no media is not refused: the re-run fails the record.
+        Every boot of a new build re-verifies the holds an earlier build made
+        in the same way, in the background, leaving `location` and
+        `always_ask` holds and a replacing grab whose title holds a file now.
       tags: [activity]
       requestBody:
         required: true
