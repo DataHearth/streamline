@@ -17,6 +17,9 @@ func LinkCount(path string) (uint64, error) {
 	return LinksOf(st), nil
 }
 
+// LinksReported is whether LinkCount reads the platform's real link count.
+const LinksReported = true
+
 // LinksOf is LinkCount for a file already stat-ed.
 func LinksOf(st os.FileInfo) uint64 {
 	if sys, ok := st.Sys().(*syscall.Stat_t); ok {
