@@ -122,7 +122,7 @@
 				<span aria-hidden="true" class="text-fg-faint">·</span>
 				<span>
 					{i18n.imports_parsed()} <span class="text-fg-muted">{file.parsed_title}</span
-					>{#if file.parsed_year}<span class="text-fg-muted"> ({file.parsed_year})</span
+					>{#if file.parsed_year}{" "}<span class="text-fg-muted">({file.parsed_year})</span
 						>{/if}
 				</span>
 				{#if file.parsed_quality}
