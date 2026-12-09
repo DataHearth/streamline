@@ -841,6 +841,80 @@ var _ = Describe("Worker", Label("unit", "importer"), func() {
 		},
 	)
 
+	Describe("a file left set aside by an earlier attempt", func() {
+		var (
+			src, srcFile, dest string
+			rec                *ent.DownloadRecord
+		)
+		BeforeEach(func() {
+			src = filepath.Join(tmp, "dl")
+			srcFile = filepath.Join(src, "Flick.2024.1080p.mkv")
+			seedMarked(srcFile, "NEW", newFileSize)
+			rec = fixtureRecord(1, 10, src, 0)
+			rec.ReplaceMode = downloadrecord.ReplaceModeAll
+			rec.DownloadClientName = ""
+			var err error
+			_, dest, err = libSvc.MovieDestination(src, rec.Edges.Movie)
+			Expect(err).NotTo(HaveOccurred())
+		})
+		expectAttempt := func() {
+			storeMk.EXPECT().
+				FindImportingDownloadRecordByID(mock.Anything, uint32(1)).
+				Return(rec, nil).Once()
+			storeMk.EXPECT().ListMediaFilesByMovieID(mock.Anything, uint32(10)).
+				Return([]*ent.MediaFile{{ID: 5, Path: dest}}, nil).Once()
+		}
+
+		It("is taken as set aside when its original path is free", func() {
+			// The import was stopped after setting the original aside and
+			// before the transfer ended.
+			seedMarked(dest+replacedSuffix, "OLD", 3)
+			expectAttempt()
+			storeMk.EXPECT().
+				RecordImportSuccess(mock.Anything, replacingMovieFiles(5)).
+				Return(errors.New("database is locked")).Once()
+
+			Expect(w.runImport(context.Background(), 1)).
+				To(MatchError(ContainSubstring("record import success")))
+			Expect(markOf(dest)).To(Equal("OLD"))
+			Expect(dest + replacedSuffix).NotTo(BeAnExistingFile())
+
+			expectAttempt()
+			storeMk.EXPECT().
+				RecordImportSuccess(mock.Anything, replacingMovieFiles(5)).
+				Return(nil).Once()
+			storeMk.EXPECT().
+				MarkRequestsAvailable(mock.Anything, mock.Anything, mock.Anything).
+				Return(nil).Once()
+			msMk.EXPECT().
+				RefreshAll(mock.Anything, mock.Anything, libDir, mock.Anything).
+				Return(nil).Once()
+
+			Expect(w.runImport(context.Background(), 1)).To(Succeed())
+			Expect(markOf(dest)).To(Equal("NEW"))
+			Expect(dest + replacedSuffix).NotTo(BeAnExistingFile())
+		})
+
+		It(
+			"stops a moved release's next attempt before it looks for the source",
+			func() {
+				setImportMode(libDir, "move")
+				// The import was stopped after the move: the release sits
+				// untracked at the original's path, the original beside it.
+				seedMarked(dest+replacedSuffix, "OLD", 3)
+				Expect(os.Rename(srcFile, dest)).To(Succeed())
+				expectAttempt()
+
+				err := w.runImport(context.Background(), 1)
+				Expect(err).To(MatchError(ErrAsideExists))
+				Expect(err).To(MatchError(ContainSubstring(dest + replacedSuffix)))
+				Expect(classify(err)).To(Equal(terminal))
+				Expect(markOf(dest)).To(Equal("NEW"))
+				Expect(markOf(dest + replacedSuffix)).To(Equal("OLD"))
+			},
+		)
+	})
+
 	It("records a finished transfer when shutdown cancels the import", func() {
 		src := filepath.Join(tmp, "dl")
 		Expect(os.MkdirAll(src, 0o755)).To(Succeed())
@@ -1421,12 +1495,17 @@ var _ = Describe("Worker", Label("unit", "importer"), func() {
 		storeMk.EXPECT().FindMediaFileByEpisodeID(mock.Anything, mock.Anything).
 			Return(nil, &ent.NotFoundError{}).Twice()
 		recorded := map[uint32]bool{}
+		// Each file is recorded with the record left importing, and the
+		// record completes once, after the last file.
 		storeMk.EXPECT().
 			RecordEpisodeImportSuccess(mock.Anything, mock.MatchedBy(func(p db.RecordEpisodeImportSuccessParams) bool {
 				recorded[p.EpisodeID] = true
-				return p.RecordID == 2 && !p.QueueTranscode
+				return p.RecordID == 2 && !p.QueueTranscode && p.KeepRecordImporting
 			})).
 			Return(nil).Twice()
+		storeMk.EXPECT().
+			CompletePackRecord(mock.Anything, uint32(2), []uint32(nil)).
+			Return(nil).Once()
 		storeMk.EXPECT().
 			MarkRequestsAvailable(mock.Anything, mock.Anything, mock.Anything).
 			Return(nil).Once()
@@ -1438,6 +1517,136 @@ var _ = Describe("Worker", Label("unit", "importer"), func() {
 		Expect(w.runImport(context.Background(), 2)).To(Succeed())
 		Expect(recorded).To(HaveKey(eps[0].ID))
 		Expect(recorded).To(HaveKey(eps[1].ID))
+	})
+
+	Describe("a season pack that cannot finish", func() {
+		var (
+			season           *ent.Season
+			eps              []*ent.Episode
+			rec              *ent.DownloadRecord
+			srcE01, srcE02   string
+			destE01, destE02 string
+		)
+		BeforeEach(func() {
+			season, eps = buildShow()
+			show := season.Edges.TvShow
+			src := filepath.Join(tmp, "pack")
+			srcE01 = filepath.Join(src, "Show.S01E01.1080p.mkv")
+			srcE02 = filepath.Join(src, "Show.S01E02.1080p.mkv")
+			seedMarked(srcE01, "NEW1", newFileSize)
+			seedMarked(srcE02, "NEW2", newFileSize)
+			var err error
+			_, destE01, err = libSvc.EpisodeDestination(srcE01, show, 1, eps[0])
+			Expect(err).NotTo(HaveOccurred())
+			_, destE02, err = libSvc.EpisodeDestination(srcE02, show, 1, eps[1])
+			Expect(err).NotTo(HaveOccurred())
+			rec = episodeRecord(2, src, season, eps[0])
+			rec.ReplaceMode = downloadrecord.ReplaceModeAll
+			rec.DownloadClientName = ""
+			storeMk.EXPECT().
+				FindImportingDownloadRecordByID(mock.Anything, uint32(2)).
+				Return(rec, nil).Once()
+		})
+		// blocked seeds an episode file whose original an earlier attempt
+		// left set aside beside it.
+		blocked := func(dest, mark string) {
+			seedMarked(dest, mark, 4)
+			seedMarked(dest+replacedSuffix, "OLD", 3)
+		}
+		// expectFailureRecorded expects handleOutcome to fail the record
+		// terminally with a reason naming want.
+		expectFailureRecorded := func(want string) {
+			storeMk.EXPECT().
+				FindImportingDownloadRecordByID(mock.Anything, uint32(2)).
+				Return(rec, nil).Once()
+			storeMk.EXPECT().RecordImportFailure(mock.Anything, mock.MatchedBy(
+				func(p db.RecordImportFailureParams) bool {
+					return p.RecordID == 2 && p.Terminal &&
+						strings.Contains(p.Reason, want)
+				})).Return(nil).Once()
+		}
+
+		It("names every set-aside file in the way when no episode imports", func() {
+			blocked(destE01, "UNT1")
+			blocked(destE02, "UNT2")
+			storeMk.EXPECT().FindMediaFileByEpisodeID(mock.Anything, eps[0].ID).
+				Return(&ent.MediaFile{ID: 8, Path: destE01}, nil).Once()
+			storeMk.EXPECT().FindMediaFileByEpisodeID(mock.Anything, eps[1].ID).
+				Return(&ent.MediaFile{ID: 9, Path: destE02}, nil).Once()
+
+			err := w.runImport(context.Background(), 2)
+			Expect(err).To(MatchError(ErrAsideExists))
+			Expect(err).To(MatchError(ContainSubstring(destE01 + replacedSuffix)))
+			Expect(err).To(MatchError(ContainSubstring(destE02 + replacedSuffix)))
+			Expect(classify(err)).To(Equal(terminal))
+			Expect(markOf(destE01)).To(Equal("UNT1"))
+			Expect(markOf(destE02 + replacedSuffix)).To(Equal("OLD"))
+		})
+
+		It(
+			"imports the other episodes and fails the record naming the one in the way",
+			func() {
+				blocked(destE02, "UNT2")
+				storeMk.EXPECT().FindMediaFileByEpisodeID(mock.Anything, eps[0].ID).
+					Return(nil, &ent.NotFoundError{}).Once()
+				storeMk.EXPECT().FindMediaFileByEpisodeID(mock.Anything, eps[1].ID).
+					Return(&ent.MediaFile{ID: 9, Path: destE02}, nil).Once()
+				storeMk.EXPECT().
+					RecordEpisodeImportSuccess(mock.Anything, mock.MatchedBy(
+						func(p db.RecordEpisodeImportSuccessParams) bool {
+							return p.EpisodeID == eps[0].ID && p.KeepRecordImporting
+						})).
+					Return(nil).Once()
+				storeMk.EXPECT().
+					MarkRequestsAvailable(mock.Anything, mock.Anything, mock.Anything).
+					Return(nil).Once()
+				msMk.EXPECT().
+					RefreshAll(mock.Anything, mock.Anything, libDir, mock.Anything).
+					Return(nil).Once()
+
+				err := w.runImport(context.Background(), 2)
+				Expect(err).To(MatchError(ErrAsideExists))
+				Expect(markOf(destE01)).To(Equal("NEW1"))
+				Expect(markOf(destE02)).To(Equal("UNT2"))
+				Expect(markOf(destE02 + replacedSuffix)).To(Equal("OLD"))
+
+				expectFailureRecorded(destE02 + replacedSuffix)
+				w.handleOutcome(context.Background(), 2, err)
+			},
+		)
+
+		It(
+			"fails the record on a refused undo after an earlier episode was recorded",
+			func() {
+				seedMarked(destE02, "OLD2", 4)
+				storeMk.EXPECT().FindMediaFileByEpisodeID(mock.Anything, eps[0].ID).
+					Return(nil, &ent.NotFoundError{}).Once()
+				storeMk.EXPECT().FindMediaFileByEpisodeID(mock.Anything, eps[1].ID).
+					Return(&ent.MediaFile{ID: 9, Path: destE02}, nil).Once()
+				storeMk.EXPECT().
+					RecordEpisodeImportSuccess(mock.Anything, mock.MatchedBy(
+						func(p db.RecordEpisodeImportSuccessParams) bool {
+							return p.EpisodeID == eps[0].ID && p.KeepRecordImporting
+						})).
+					Return(nil).Once()
+				storeMk.EXPECT().
+					RecordEpisodeImportSuccess(mock.Anything, recordingEpisode(eps[1].ID, 9)).
+					RunAndReturn(func(context.Context, db.RecordEpisodeImportSuccessParams) error {
+						// The source changes size under the import.
+						Expect(os.Truncate(srcE02, newFileSize+1)).To(Succeed())
+						return errors.New("database is locked")
+					}).
+					Once()
+
+				err := w.runImport(context.Background(), 2)
+				Expect(err).To(MatchError(ErrReplaceNotUndone))
+				Expect(markOf(destE02)).To(Equal("NEW2"))
+				Expect(markOf(destE02 + replacedSuffix)).To(Equal("OLD2"))
+
+				expectFailureRecorded(destE02 + replacedSuffix)
+				w.handleOutcome(context.Background(), 2, err)
+			},
+		)
 	})
 
 	It(
@@ -1530,6 +1739,8 @@ var _ = Describe("Worker", Label("unit", "importer"), func() {
 			Return(nil).
 			Once()
 
+		storeMk.EXPECT().CompletePackRecord(mock.Anything, uint32(5), []uint32(nil)).
+			Return(nil).Once()
 		Expect(w.runImport(context.Background(), 5)).To(Succeed())
 		Expect(recorded).To(HaveKey(eps[0].ID))
 		Expect(recorded).To(HaveKey(s3e1.ID))
@@ -1569,6 +1780,8 @@ var _ = Describe("Worker", Label("unit", "importer"), func() {
 			RefreshAll(mock.Anything, mock.Anything, libDir, mock.Anything).
 			Return(nil).Once()
 
+		storeMk.EXPECT().CompletePackRecord(mock.Anything, uint32(2), []uint32(nil)).
+			Return(nil).Once()
 		Expect(w.runImport(ctx, 2)).To(Succeed())
 
 		evs := entClient.MediaEvent.Query().
@@ -1642,6 +1855,10 @@ var _ = Describe("Worker", Label("unit", "importer"), func() {
 				Return(nil).
 				Once()
 
+			storeMk.EXPECT().
+				CompletePackRecord(mock.Anything, uint32(2), []uint32(nil)).
+				Return(nil).
+				Once()
 			Expect(w.runImport(context.Background(), 2)).To(Succeed())
 		},
 	)
@@ -1673,6 +1890,8 @@ var _ = Describe("Worker", Label("unit", "importer"), func() {
 			Return(nil).
 			Once()
 
+		storeMk.EXPECT().CompletePackRecord(mock.Anything, uint32(2), []uint32(nil)).
+			Return(nil).Once()
 		Expect(w.runImport(context.Background(), 2)).To(Succeed())
 	})
 
@@ -1707,6 +1926,8 @@ var _ = Describe("Worker", Label("unit", "importer"), func() {
 			Return(nil).
 			Once()
 
+		storeMk.EXPECT().CompletePackRecord(mock.Anything, uint32(2), []uint32(nil)).
+			Return(nil).Once()
 		Expect(w.runImport(context.Background(), 2)).To(Succeed())
 	})
 
@@ -2120,6 +2341,10 @@ var _ = Describe("Worker", Label("unit", "importer"), func() {
 				Return(nil).
 				Once()
 
+			storeMk.EXPECT().
+				CompletePackRecord(mock.Anything, uint32(2), []uint32(nil)).
+				Return(nil).
+				Once()
 			Expect(w.runImport(context.Background(), 2)).To(Succeed())
 		})
 
@@ -2165,6 +2390,10 @@ var _ = Describe("Worker", Label("unit", "importer"), func() {
 					Return(nil).
 					Once()
 
+				storeMk.EXPECT().
+					CompletePackRecord(mock.Anything, uint32(2), []uint32(nil)).
+					Return(nil).
+					Once()
 				Expect(w.runImport(context.Background(), 2)).To(Succeed())
 				Expect(recorded).To(HaveKeyWithValue(eps[0].ID, []uint32{8}))
 				Expect(recorded).To(HaveKeyWithValue(eps[1].ID, []uint32{9}))
@@ -2206,6 +2435,10 @@ var _ = Describe("Worker", Label("unit", "importer"), func() {
 				Once()
 
 			// No HoldDownloadRecord expectation: the mock fails the spec if it fires.
+			storeMk.EXPECT().
+				CompletePackRecord(mock.Anything, uint32(2), []uint32(nil)).
+				Return(nil).
+				Once()
 			Expect(wp.runImport(context.Background(), 2)).To(Succeed())
 		})
 
@@ -2339,6 +2572,10 @@ var _ = Describe("Worker", Label("unit", "importer"), func() {
 					Once()
 
 				// E01's row is named for no replacement: its file stays.
+				storeMk.EXPECT().
+					CompletePackRecord(mock.Anything, uint32(2), []uint32(nil)).
+					Return(nil).
+					Once()
 				Expect(wp.runImport(context.Background(), 2)).To(Succeed())
 			},
 		)
@@ -2478,6 +2715,58 @@ var _ = Describe("undoReplace", Label("unit", "importer"), func() {
 			Expect(os.ReadFile(src)).To(BeEquivalentTo("changed"))
 		},
 	)
+
+	It(
+		"leads its reason with the set-aside path, within the stored 256 bytes",
+		func() {
+			dir := filepath.Join(dir, "data", "media", "movies",
+				"Mission Impossible Dead Reckoning Part One (2023) {tmdb-575264}")
+			placed := filepath.Join(
+				dir,
+				"Mission Impossible Dead Reckoning Part One (2023) [Bluray-2160p].mkv",
+			)
+			old := filepath.Join(
+				dir,
+				"Mission Impossible Dead Reckoning Part One (2023) [WEBDL-1080p].mkv",
+			)
+			src := filepath.Join(
+				dir,
+				"..",
+				"..",
+				"..",
+				"torrents",
+				"Mission.Impossible.Dead.Reckoning.Part.One.2023.2160p.UHD.BluRay.x265-GRP.mkv",
+			)
+			seedMarked(placed, "NEW", 10)
+			seedMarked(old+replacedSuffix, "OLD", 3)
+			seedMarked(old, "SQUAT", 5)
+			seedMarked(src, "OTHER", 10)
+
+			err := undoReplace(context.Background(), src,
+				library.ImportedFile{Path: placed, Transfer: "move"}, []string{old})
+
+			Expect(err).To(MatchError(ErrReplaceNotUndone))
+			reason := err.Error()[:256]
+			Expect(reason).To(ContainSubstring(old + replacedSuffix))
+		},
+	)
+
+	It("removes a hardlink where the platform reports no link count", func() {
+		DeferCleanup(func(count func(os.FileInfo) uint64, reported bool) {
+			linkCount, linksReported = count, reported
+		}, linkCount, linksReported)
+		linkCount = func(os.FileInfo) uint64 { return 1 }
+		linksReported = false
+		Expect(os.Link(placed, src)).To(Succeed())
+		Expect(os.Remove(placed + replacedSuffix)).To(Succeed())
+
+		err := undoReplace(context.Background(), src,
+			library.ImportedFile{Path: placed, Transfer: "hardlink"}, nil)
+
+		Expect(err).NotTo(HaveOccurred())
+		Expect(placed).NotTo(BeAnExistingFile())
+		Expect(os.ReadFile(src)).To(BeEquivalentTo("new"))
+	})
 
 	It(
 		"takes nothing out when nothing was transferred, and puts nothing over it",

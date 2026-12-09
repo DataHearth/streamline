@@ -1126,13 +1126,17 @@ type RecordEpisodeImportSuccessParams struct {
 	// ReplacedFileIDs are the episode's prior MediaFile rows, deleted in the
 	// same tx that records their replacement.
 	ReplacedFileIDs []uint32
+	// KeepRecordImporting leaves the DownloadRecord importing: a season pack
+	// records each file on its own and completes the record once, after its
+	// last file (CompletePackRecord).
+	KeepRecordImporting bool
 }
 
 // RecordEpisodeImportSuccess mirrors RecordImportSuccess for the TV path:
 // deletes the replaced rows, writes the MediaFile (owned by the episode),
-// flips the DownloadRecord to completed, and marks the Episode available — all
-// in one tx. Used per-file so a season pack records each matched episode
-// independently.
+// flips the DownloadRecord to completed unless KeepRecordImporting, and marks
+// the Episode available — all in one tx. Used per-file so a season pack
+// records each matched episode independently.
 func (db *DB) RecordEpisodeImportSuccess(
 	ctx context.Context,
 	p RecordEpisodeImportSuccessParams,
@@ -1168,13 +1172,15 @@ func (db *DB) RecordEpisodeImportSuccess(
 			return fmt.Errorf("queue transcode job: %w", err)
 		}
 	}
-	if err := tx.DownloadRecord.UpdateOneID(p.RecordID).
-		SetStatus(downloadrecord.StatusCompleted).
-		SetImportedAt(time.Now()).
-		SetFailureReason("").
-		Exec(ctx); err != nil {
-		tx.Rollback()
-		return fmt.Errorf("update download record: %w", err)
+	if !p.KeepRecordImporting {
+		if err := tx.DownloadRecord.UpdateOneID(p.RecordID).
+			SetStatus(downloadrecord.StatusCompleted).
+			SetImportedAt(time.Now()).
+			SetFailureReason("").
+			Exec(ctx); err != nil {
+			tx.Rollback()
+			return fmt.Errorf("update download record: %w", err)
+		}
 	}
 	if err := tx.Episode.UpdateOneID(p.EpisodeID).
 		SetStatus(episode.StatusAvailable).
@@ -1281,10 +1287,11 @@ func (db *DB) RecordAlbumImportSuccess(
 	return tx.Commit()
 }
 
-// CompletePackRecord completes a discography pack's record and returns the
-// albums the pack was linked to that it did not fill, from downloading back to
-// wanted: they stay searchable, with no grab_failures strike, since the pack
-// simply did not name them.
+// CompletePackRecord completes a pack's record once its files are recorded.
+// For a discography pack it also returns the albums the pack was linked to
+// that it did not fill, from downloading back to wanted: they stay
+// searchable, with no grab_failures strike, since the pack simply did not
+// name them. A season pack passes none.
 func (db *DB) CompletePackRecord(
 	ctx context.Context,
 	recordID uint32,

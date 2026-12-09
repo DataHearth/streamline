@@ -840,8 +840,9 @@ type Store interface {
 		ctx context.Context,
 		p RecordAlbumImportSuccessParams,
 	) error
-	// CompletePackRecord completes a discography pack's record and returns
-	// the linked albums it did not fill to wanted.
+	// CompletePackRecord completes a pack's record once its files are
+	// recorded, and returns a discography pack's linked albums it did not
+	// fill to wanted.
 	CompletePackRecord(
 		ctx context.Context,
 		recordID uint32,
