@@ -865,86 +865,67 @@ var _ = Describe("Worker", Label("unit", "importer"), func() {
 				Return([]*ent.MediaFile{{ID: 5, Path: dest}}, nil).Once()
 		}
 
-		It("is taken as set aside when its original path is free", func() {
+		It("stops before the transfer when the original's path is free", func() {
 			// The import was stopped after setting the original aside and
 			// before the transfer ended.
 			seedMarked(dest+replacedSuffix, "OLD", 3)
 			expectAttempt()
-			storeMk.EXPECT().
-				RecordImportSuccess(mock.Anything, replacingMovieFiles(5)).
-				Return(errors.New("database is locked")).Once()
 
-			Expect(w.runImport(context.Background(), 1)).
-				To(MatchError(ContainSubstring("record import success")))
-			Expect(markOf(dest)).To(Equal("OLD"))
-			Expect(dest + replacedSuffix).NotTo(BeAnExistingFile())
+			err := w.runImport(context.Background(), 1)
+			Expect(markOf(dest + replacedSuffix)).To(Equal("OLD"))
+			Expect(dest).NotTo(BeAnExistingFile())
+			Expect(markOf(srcFile)).To(Equal("NEW"))
+			expectLeftoverNamed(
+				err,
+				dest+replacedSuffix,
+				"its original path is free",
+			)
+		})
 
-			expectAttempt()
+		It("stops a plain grab over a row marked missing", func() {
+			rec.ReplaceMode = downloadrecord.ReplaceModeNone
+			old := filepath.Join(libDir, "Flick (2024)", "Flick.2160p.REMUX.mkv")
+			seedMarked(old+replacedSuffix, "ORIG", 4)
+			since := time.Now()
 			storeMk.EXPECT().
-				RecordImportSuccess(mock.Anything, replacingMovieFiles(5)).
-				Return(nil).Once()
-			storeMk.EXPECT().
-				MarkRequestsAvailable(mock.Anything, mock.Anything, mock.Anything).
-				Return(nil).Once()
-			msMk.EXPECT().
-				RefreshAll(mock.Anything, mock.Anything, libDir, mock.Anything).
-				Return(nil).Once()
+				FindImportingDownloadRecordByID(mock.Anything, uint32(1)).
+				Return(rec, nil).Once()
+			storeMk.EXPECT().ListMediaFilesByMovieID(mock.Anything, uint32(10)).
+				Return([]*ent.MediaFile{{ID: 5, Path: old, MissingSince: &since}}, nil).
+				Once()
 
-			Expect(w.runImport(context.Background(), 1)).To(Succeed())
-			Expect(markOf(dest)).To(Equal("NEW"))
-			Expect(dest + replacedSuffix).NotTo(BeAnExistingFile())
+			err := w.runImport(context.Background(), 1)
+			Expect(markOf(old + replacedSuffix)).To(Equal("ORIG"))
+			Expect(old).NotTo(BeAnExistingFile())
+			Expect(dest).NotTo(BeAnExistingFile())
+			expectLeftoverNamed(err, old+replacedSuffix, "its original path is free")
+		})
+
+		It("stops a plain episode grab over a row marked missing", func() {
+			season, eps := buildShow()
+			epSrc := filepath.Join(tmp, "ep", "Show.S01E01.1080p.mkv")
+			seedMarked(epSrc, "NEW", newFileSize)
+			old := filepath.Join(libDir, "Show", "Show S1E1.REMUX.mkv")
+			seedMarked(old+replacedSuffix, "ORIG", 4)
+			since := time.Now()
+			epRec := episodeRecord(3, epSrc, season, eps[0])
+			epRec.DownloadClientName = ""
+			storeMk.EXPECT().
+				FindImportingDownloadRecordByID(mock.Anything, uint32(3)).
+				Return(epRec, nil).Once()
+			storeMk.EXPECT().FindMediaFileByEpisodeID(mock.Anything, eps[0].ID).
+				Return(&ent.MediaFile{ID: 8, Path: old, MissingSince: &since}, nil).
+				Once()
+
+			err := w.runImport(context.Background(), 3)
+			Expect(markOf(old + replacedSuffix)).To(Equal("ORIG"))
+			Expect(old).NotTo(BeAnExistingFile())
+			Expect(markOf(epSrc)).To(Equal("NEW"))
+			expectLeftoverNamed(err, old+replacedSuffix, "its original path is free")
 		})
 
 		It(
-			"counts a leftover put back as the movie's file when replace is not requested",
-			func() {
-				rec.ReplaceMode = downloadrecord.ReplaceModeNone
-				old := filepath.Join(libDir, "Flick (2024)", "Flick.2160p.REMUX.mkv")
-				seedMarked(old+replacedSuffix, "ORIG", 4)
-				since := time.Now()
-				storeMk.EXPECT().
-					FindImportingDownloadRecordByID(mock.Anything, uint32(1)).
-					Return(rec, nil).Once()
-				storeMk.EXPECT().ListMediaFilesByMovieID(mock.Anything, uint32(10)).
-					Return([]*ent.MediaFile{{ID: 5, Path: old, MissingSince: &since}}, nil).
-					Once()
-
-				err := w.runImport(context.Background(), 1)
-				Expect(markOf(old)).To(Equal("ORIG"))
-				Expect(old + replacedSuffix).NotTo(BeAnExistingFile())
-				Expect(dest).NotTo(BeAnExistingFile())
-				Expect(err).To(MatchError(ErrMovieHasFile))
-			},
-		)
-
-		It(
-			"counts a leftover put back as the episode's file when replace is not requested",
-			func() {
-				season, eps := buildShow()
-				epSrc := filepath.Join(tmp, "ep", "Show.S01E01.1080p.mkv")
-				seedMarked(epSrc, "NEW", newFileSize)
-				old := filepath.Join(libDir, "Show", "Show S1E1.REMUX.mkv")
-				seedMarked(old+replacedSuffix, "ORIG", 4)
-				since := time.Now()
-				epRec := episodeRecord(3, epSrc, season, eps[0])
-				epRec.DownloadClientName = ""
-				storeMk.EXPECT().
-					FindImportingDownloadRecordByID(mock.Anything, uint32(3)).
-					Return(epRec, nil).Once()
-				storeMk.EXPECT().FindMediaFileByEpisodeID(mock.Anything, eps[0].ID).
-					Return(&ent.MediaFile{ID: 8, Path: old, MissingSince: &since}, nil).
-					Once()
-
-				err := w.runImport(context.Background(), 3)
-				Expect(markOf(old)).To(Equal("ORIG"))
-				Expect(old + replacedSuffix).NotTo(BeAnExistingFile())
-				Expect(markOf(epSrc)).To(Equal("NEW"))
-				Expect(err).To(MatchError(ErrEpisodeHasFile))
-			},
-		)
-
-		It(
-			"puts a leftover back at its free path before it looks for the source",
+			"names a moved release's leftover at another path rather than missing media",
 			func() {
 				setImportMode(libDir, "move")
 				// The import was stopped after the move: the release sits
@@ -960,10 +941,14 @@ var _ = Describe("Worker", Label("unit", "importer"), func() {
 					Return([]*ent.MediaFile{{ID: 5, Path: old}}, nil).Once()
 
 				err := w.runImport(context.Background(), 1)
-				Expect(markOf(old)).To(Equal("OLD"))
-				Expect(old + replacedSuffix).NotTo(BeAnExistingFile())
+				Expect(markOf(old + replacedSuffix)).To(Equal("OLD"))
+				Expect(old).NotTo(BeAnExistingFile())
 				Expect(markOf(dest)).To(Equal("NEW"))
-				Expect(err).To(MatchError(library.ErrNoMedia))
+				expectLeftoverNamed(
+					err,
+					old+replacedSuffix,
+					"its original path is free",
+				)
 			},
 		)
 
@@ -978,11 +963,10 @@ var _ = Describe("Worker", Label("unit", "importer"), func() {
 				expectAttempt()
 
 				err := w.runImport(context.Background(), 1)
-				Expect(err).To(MatchError(ErrAsideExists))
-				Expect(err).To(MatchError(ContainSubstring(dest + replacedSuffix)))
-				Expect(classify(err)).To(Equal(terminal))
 				Expect(markOf(dest)).To(Equal("NEW"))
 				Expect(markOf(dest + replacedSuffix)).To(Equal("OLD"))
+				expectLeftoverNamed(
+					err, dest+replacedSuffix, "its original path holds another file")
 			},
 		)
 	})
@@ -1663,29 +1647,32 @@ var _ = Describe("Worker", Label("unit", "importer"), func() {
 		},
 	)
 
-	It(
-		"season pack leaves an episode whose leftover it put back when replace is not requested",
-		func() {
-			season, eps := buildShow()
-			src := filepath.Join(tmp, "pack")
-			srcE01 := filepath.Join(src, "Show.S01E01.1080p.mkv")
-			srcE02 := filepath.Join(src, "Show.S01E02.1080p.mkv")
+	Describe("a season pack beside a leftover set-aside file", func() {
+		var (
+			season              *ent.Season
+			eps                 []*ent.Episode
+			rec                 *ent.DownloadRecord
+			src, srcE01, srcE02 string
+			old1                string
+		)
+		BeforeEach(func() {
+			season, eps = buildShow()
+			src = filepath.Join(tmp, "pack")
+			srcE01 = filepath.Join(src, "Show.S01E01.1080p.mkv")
+			srcE02 = filepath.Join(src, "Show.S01E02.1080p.mkv")
 			seedMarked(srcE01, "NEW1", newFileSize)
 			seedMarked(srcE02, "NEW2", newFileSize)
-			old1 := filepath.Join(libDir, "Show", "Show S1E1.REMUX.mkv")
+			old1 = filepath.Join(libDir, "Show", "Show S1E1.REMUX.mkv")
 			seedMarked(old1+replacedSuffix, "ORIG", 4)
-			since := time.Now()
-			rec := episodeRecord(2, src, season, eps[0])
+			rec = episodeRecord(2, src, season, eps[0])
 			rec.DownloadClientName = ""
 			storeMk.EXPECT().
 				FindImportingDownloadRecordByID(mock.Anything, uint32(2)).
 				Return(rec, nil).
 				Once()
-			storeMk.EXPECT().FindMediaFileByEpisodeID(mock.Anything, eps[0].ID).
-				Return(&ent.MediaFile{ID: 8, Path: old1, MissingSince: &since}, nil).
-				Once()
 			storeMk.EXPECT().FindMediaFileByEpisodeID(mock.Anything, eps[1].ID).
 				Return(nil, &ent.NotFoundError{}).Once()
+			// E02 has no file and imports; E01's leftover stops E01 alone.
 			storeMk.EXPECT().
 				RecordEpisodeImportSuccess(mock.Anything, recordingEpisode(eps[1].ID)).
 				Return(nil).Once()
@@ -1695,14 +1682,52 @@ var _ = Describe("Worker", Label("unit", "importer"), func() {
 			msMk.EXPECT().
 				RefreshAll(mock.Anything, mock.Anything, libDir, mock.Anything).
 				Return(nil).Once()
+		})
 
-			err := w.runImport(context.Background(), 2)
-			Expect(markOf(old1)).To(Equal("ORIG"))
-			Expect(old1 + replacedSuffix).NotTo(BeAnExistingFile())
-			Expect(markOf(srcE01)).To(Equal("NEW1"))
-			Expect(err).NotTo(HaveOccurred())
-		},
-	)
+		It(
+			"leaves an episode whose row is marked missing, naming its leftover",
+			func() {
+				since := time.Now()
+				storeMk.EXPECT().FindMediaFileByEpisodeID(mock.Anything, eps[0].ID).
+					Return(&ent.MediaFile{ID: 8, Path: old1, MissingSince: &since}, nil).
+					Once()
+
+				err := w.runImport(context.Background(), 2)
+				Expect(markOf(old1 + replacedSuffix)).To(Equal("ORIG"))
+				Expect(old1).NotTo(BeAnExistingFile())
+				Expect(markOf(srcE01)).To(Equal("NEW1"))
+				expectLeftoverNamed(
+					err,
+					old1+replacedSuffix,
+					"its original path is free",
+				)
+			},
+		)
+
+		It(
+			"leaves an episode two of its files would take, naming its leftover once each",
+			func() {
+				srcE01b := filepath.Join(src, "alt", "Show.S01E01.720p.mkv")
+				seedMarked(srcE01b, "NEW1B", newFileSize)
+				since := time.Now()
+				// The row is read once per pack file; it stays marked missing.
+				storeMk.EXPECT().FindMediaFileByEpisodeID(mock.Anything, eps[0].ID).
+					Return(&ent.MediaFile{ID: 8, Path: old1, MissingSince: &since}, nil).
+					Twice()
+
+				err := w.runImport(context.Background(), 2)
+				Expect(markOf(old1 + replacedSuffix)).To(Equal("ORIG"))
+				Expect(old1).NotTo(BeAnExistingFile())
+				Expect(markOf(srcE01)).To(Equal("NEW1"))
+				Expect(markOf(srcE01b)).To(Equal("NEW1B"))
+				expectLeftoverNamed(
+					err,
+					old1+replacedSuffix,
+					"its original path is free",
+				)
+			},
+		)
+	})
 
 	Describe("a season pack that cannot finish", func() {
 		var (
@@ -2776,6 +2801,15 @@ func (s failingEpisodeWrite) RecordEpisodeImportSuccess(
 		return errors.New("database is locked")
 	}
 	return s.Store.RecordEpisodeImportSuccess(ctx, p)
+}
+
+// expectLeftoverNamed expects err to be the terminal ErrAsideExists naming
+// the leftover aside and the state of its original path.
+func expectLeftoverNamed(err error, aside, pathState string) {
+	GinkgoHelper()
+	Expect(err).To(MatchError(ErrAsideExists))
+	Expect(err).To(MatchError(ContainSubstring(aside + ", " + pathState)))
+	Expect(classify(err)).To(Equal(terminal))
 }
 
 // newFileSize is the size seedMediaFile gives a release's file.
