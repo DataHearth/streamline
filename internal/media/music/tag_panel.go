@@ -114,14 +114,13 @@ func (s *Service) ApplyAlbumTags(ctx context.Context, albumID uint32) (int, erro
 
 // tagAlbumInBackground writes the album's waiting files off the request.
 func (s *Service) tagAlbumInBackground(ctx context.Context, albumID uint32) {
-	bg := context.WithoutCancel(ctx)
-	go func() {
+	s.background.start(context.WithoutCancel(ctx), func(bg context.Context) {
 		defer observability.RecoverPanic(bg, "music.tag_album", nil)
 		if _, err := s.TagAlbum(bg, albumID); err != nil {
 			slog.WarnContext(bg, "writing an album's tags failed, the job retries",
 				"album.id", albumID, "error", err)
 		}
-	}()
+	})
 }
 
 // AlbumTagSettings is a patch of the album's own tag settings; a nil field

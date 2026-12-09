@@ -5,9 +5,12 @@ import (
 	"sync"
 )
 
-// background runs the service's goroutines that outlive their caller (the
-// hydration worker, cover resolution, artist details) so that stop can
-// cancel them and wait for them.
+// background runs every goroutine the Service starts that outlives its
+// caller (the hydration worker, cover resolution, the artist overview and
+// photo step, the album tag write, search now) so that stop can cancel them
+// and wait for them. A media server refresh (mediaserver.RefreshInBackground)
+// is not one of them: it calls only the Refresher, and the Service starts it
+// only when it was given one.
 type background struct {
 	mu      sync.Mutex
 	stopped context.Context
@@ -49,10 +52,10 @@ func (b *background) stop() {
 	b.running.Wait()
 }
 
-// StopBackground stops the work the service runs off its callers'
-// goroutines and waits for it to return, so none of it lands after the
-// caller's own teardown. The server never calls it: that work lives as long
-// as the process.
+// StopBackground stops the goroutines background runs (every one but a
+// media server refresh) and waits for them to return, so none of them lands
+// after the caller's own teardown. The server never calls it: that work
+// lives as long as the process.
 func (s *Service) StopBackground() {
 	s.background.stop()
 }

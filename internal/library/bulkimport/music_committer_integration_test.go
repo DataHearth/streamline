@@ -32,12 +32,13 @@ var _ = Describe(
 	Label("integration", "bulkimport"),
 	func() {
 		var (
-			ctx    context.Context
-			root   string
-			client *ent.Client
-			store  db.Store
-			mb     *metamocks.MockMusicProvider
-			svc    *Service
+			ctx      context.Context
+			root     string
+			client   *ent.Client
+			store    db.Store
+			mb       *metamocks.MockMusicProvider
+			musicSvc *music.Service
+			svc      *Service
 			// writeTags is the import review's choice the commits run with.
 			writeTags bool
 		)
@@ -63,7 +64,7 @@ var _ = Describe(
 			covers.EXPECT().
 				Fetch(mock.Anything, "albums", mock.Anything, mock.Anything).
 				Return(nil).Maybe()
-			musicSvc := music.NewService(
+			musicSvc = music.NewService(
 				store,
 				mb,
 				covers,
@@ -76,10 +77,6 @@ var _ = Describe(
 				nil,
 				nil,
 			)
-			// Runs before client.Close: the hydration worker and the cover and
-			// artist details work the adds and commits start must not reach
-			// the mocks or the database after the spec.
-			DeferCleanup(musicSvc.StopBackground)
 			svc = NewService(
 				store,
 				nil,
@@ -93,6 +90,13 @@ var _ = Describe(
 				nil,
 				nil,
 			)
+		})
+
+		// Every AfterEach runs before every DeferCleanup: the background work
+		// the adds and commits start stops while the spec's database, config
+		// and directories still stand.
+		AfterEach(func() {
+			musicSvc.StopBackground()
 		})
 
 		// expectReleaseGroup answers the release group, and the edition it

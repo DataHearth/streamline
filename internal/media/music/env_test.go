@@ -43,6 +43,18 @@ type env struct {
 	cacheArt func(id uint32)
 }
 
+// built is every env the running spec built.
+var built []*env
+
+// Every AfterEach runs before every DeferCleanup, so the service's background
+// work stops while the spec's database, config and directories still stand.
+var _ = AfterEach(func() {
+	for _, e := range built {
+		e.svc.StopBackground()
+	}
+	built = nil
+})
+
 // newEnv builds the harness; withEnrichment wires the Wikipedia and Deezer
 // photo steps, which stay off otherwise.
 func newEnv(withEnrichment bool) *env {
@@ -97,8 +109,7 @@ func newEnv(withEnrichment bool) *env {
 		nil,
 		nil,
 	)
-	// Runs before the client closes: no background call lands after the spec.
-	DeferCleanup(e.svc.StopBackground)
+	built = append(built, e)
 	e.setConfig(map[string]any{})
 	return e
 }
