@@ -26,7 +26,10 @@ import (
 	"github.com/datahearth/streamline/internal/download"
 	"github.com/datahearth/streamline/internal/testutil/configtest"
 	"github.com/datahearth/streamline/internal/testutil/dbtest"
+	"github.com/datahearth/streamline/internal/testutil/imagetest"
 )
+
+const qbtImage = "linuxserver/qbittorrent:4.6.7"
 
 var _ = Describe(
 	"Download Client Integration (testcontainers)",
@@ -50,8 +53,9 @@ var _ = Describe(
 
 			By("Starting qBittorrent container")
 			ctx := context.Background()
+			Expect(imagetest.Pull(ctx, qbtImage)).To(Succeed())
 			req := testcontainers.ContainerRequest{
-				Image:        "linuxserver/qbittorrent:4.6.7",
+				Image:        qbtImage,
 				ExposedPorts: []string{"8080/tcp"},
 				Env: map[string]string{
 					"PUID":       "1000",
