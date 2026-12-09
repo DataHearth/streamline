@@ -313,10 +313,12 @@ func (s *Service) SendSeries(
 		attribute.Int("send.skipped", len(plan.Skipped)),
 	)
 
-	bg := context.WithoutCancel(ctx)
-	go func() {
+	s.background.Start(context.WithoutCancel(ctx), func(bg context.Context) {
 		defer observability.RecoverPanic(bg, "book.send_series", func() {})
 		for _, email := range emails {
+			if bg.Err() != nil {
+				return
+			}
 			titles := make([]string, len(email))
 			for i, it := range email {
 				titles[i] = it.title
@@ -330,6 +332,6 @@ func (s *Service) SendSeries(
 					"titles", titles, "error", err)
 			}
 		}
-	}()
+	})
 	return plan, nil
 }

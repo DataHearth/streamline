@@ -26,6 +26,8 @@ type fakePosters struct {
 	mu      sync.Mutex
 	fetched []fetch
 	removed []fetch
+	// hold, when set, answers every Fetch.
+	hold func(ctx context.Context) error
 }
 
 type fetch struct {
@@ -35,14 +37,18 @@ type fetch struct {
 }
 
 func (p *fakePosters) Fetch(
-	_ context.Context,
+	ctx context.Context,
 	kind string,
 	id uint32,
 	src string,
 ) error {
 	p.mu.Lock()
-	defer p.mu.Unlock()
 	p.fetched = append(p.fetched, fetch{kind, id, src})
+	hold := p.hold
+	p.mu.Unlock()
+	if hold != nil {
+		return hold(ctx)
+	}
 	return nil
 }
 
@@ -100,6 +106,25 @@ type budgetedProvider struct {
 
 func (b *budgetedProvider) Remaining() int   { return b.remaining }
 func (b *budgetedProvider) ScanReserve() int { return b.reserve }
+
+// built is every Service the running spec built.
+var built []*Service
+
+// Every AfterEach runs before every DeferCleanup, so a service's background
+// work stops while the spec's database, config, directories and mocks still
+// stand.
+var _ = AfterEach(func() {
+	for _, s := range built {
+		s.StopBackground()
+	}
+	built = nil
+})
+
+// stopAfterSpec stops the service's background work when the spec ends.
+func stopAfterSpec(s *Service) *Service {
+	built = append(built, s)
+	return s
+}
 
 type fixture struct {
 	ctx     context.Context
@@ -186,7 +211,9 @@ func newFixture() *fixture {
 		Run(func(_ context.Context, refs []db.TorrentRef) {
 			f.torrents = append(f.torrents, refs...)
 		}).Return().Maybe()
-	f.svc = NewService(f.store, f.meta, f.posters, f.idx, f.dl, nil, nil)
+	f.svc = stopAfterSpec(
+		NewService(f.store, f.meta, f.posters, f.idx, f.dl, nil, nil),
+	)
 	return f
 }
 
