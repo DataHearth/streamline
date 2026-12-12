@@ -1098,6 +1098,8 @@ var _ = Describe("Handler: Series", Label("unit", "server", "series"), func() {
 
 		It("searches a special by its title as well", func() {
 			withTree := *show
+			withTree.Title = "Quiet Hours"
+			withTree.OriginalTitle = "Quiet Hours (US)"
 			withTree.Edges.Seasons = []*ent.Season{
 				{
 					ID:     9,
@@ -1105,7 +1107,7 @@ var _ = Describe("Handler: Series", Label("unit", "server", "series"), func() {
 					Edges: ent.SeasonEdges{
 						Episodes: []*ent.Episode{
 							{ID: 89, Number: 2, Title: "Gag Reel"},
-							{ID: 90, Number: 3, Title: "No Half Measures"},
+							{ID: 90, Number: 3, Title: "Another Night"},
 						},
 					},
 				},
@@ -1113,9 +1115,9 @@ var _ = Describe("Handler: Series", Label("unit", "server", "series"), func() {
 			app.tvshows.EXPECT().Get(mock.Anything, uint32(3)).
 				Return(&withTree, nil).Once()
 			app.indexers.EXPECT().
-				SearchEpisode(mock.Anything, []string{"Breaking Bad", "Breaking Bad (US)"}, mock.Anything,
+				SearchEpisode(mock.Anything, []string{"Quiet Hours", "Quiet Hours (US)"}, mock.Anything,
 					uint32(81189), "", uint16(0), uint16(3),
-					[]string{"No Half Measures", "Gag Reel"}).
+					[]string{"Another Night", "Gag Reel"}).
 				Return(nil, 0, nil).Once()
 
 			resp := app.do(app.req(http.MethodPost,
@@ -1130,7 +1132,7 @@ var _ = Describe("Handler: Series", Label("unit", "server", "series"), func() {
 				ID:     9,
 				Number: 0,
 				Edges: ent.SeasonEdges{Episodes: []*ent.Episode{
-					{ID: 90, Number: 3, Title: "No Half Measures"},
+					{ID: 90, Number: 3, Title: "Another Night"},
 				}},
 			}}
 			app.tvshows.EXPECT().Get(mock.Anything, uint32(3)).

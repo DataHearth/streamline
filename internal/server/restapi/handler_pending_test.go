@@ -323,6 +323,7 @@ var _ = Describe("Handler: Pending", Label("unit", "server", "activity"), func()
 
 		It("links a special named by title to that special alone", func() {
 			show := goodOmens()
+			show.Title = "Quiet Hours"
 			show.Edges.Seasons = append(show.Edges.Seasons, &ent.Season{
 				Number: 0,
 				Edges: ent.SeasonEdges{Episodes: []*ent.Episode{
@@ -334,7 +335,7 @@ var _ = Describe("Handler: Pending", Label("unit", "server", "activity"), func()
 				FindPendingDownloadRecordByID(mock.Anything, uint32(1)).
 				Return(&ent.DownloadRecord{
 					ID:    1,
-					Title: "Good.Omens.S03.Special.The.Lost.Scene.1080p.WEB-FW",
+					Title: "Quiet.Hours.S03.Special.The.Lost.Scene.1080p.WEB-FW",
 				}, nil).Once()
 			app.store.EXPECT().
 				FindTVShowByTVDBID(mock.Anything, uint32(359569)).
@@ -353,17 +354,19 @@ var _ = Describe("Handler: Pending", Label("unit", "server", "activity"), func()
 		})
 
 		It("422s naming the specials for a special the series cannot place", func() {
+			show := goodOmens()
+			show.Title = "Quiet Hours"
 			app.store.EXPECT().
 				FindPendingDownloadRecordByID(mock.Anything, uint32(1)).
 				Return(&ent.DownloadRecord{
 					ID:    1,
-					Title: "Good.Omens.S05.Special.The.Lost.Scene.1080p.WEB-FW",
+					Title: "Quiet.Hours.S05.Special.The.Lost.Scene.1080p.WEB-FW",
 				}, nil).Once()
 			app.store.EXPECT().
 				FindTVShowByTVDBID(mock.Anything, uint32(359569)).
 				Return(&ent.TVShow{ID: 40}, nil).Once()
 			app.tvshows.EXPECT().
-				Get(mock.Anything, uint32(40)).Return(goodOmens(), nil).Once()
+				Get(mock.Anything, uint32(40)).Return(show, nil).Once()
 
 			resp := identify(`{"kind":"series","provider_id":359569}`)
 			defer resp.Body.Close()
@@ -372,22 +375,24 @@ var _ = Describe("Handler: Pending", Label("unit", "server", "activity"), func()
 			var body Error
 			Expect(json.NewDecoder(resp.Body).Decode(&body)).To(Succeed())
 			Expect(body.Message).To(Equal(
-				"Good Omens has no specials and no season 5 to file this release against",
+				"Quiet Hours has no specials and no season 5 to file this release against",
 			))
 		})
 
 		It("422s naming the specials alone for a special under S00", func() {
+			show := goodOmens()
+			show.Title = "Quiet Hours"
 			app.store.EXPECT().
 				FindPendingDownloadRecordByID(mock.Anything, uint32(1)).
 				Return(&ent.DownloadRecord{
 					ID:    1,
-					Title: "Good.Omens.S00.Special.The.Lost.Scene.1080p.WEB-FW",
+					Title: "Quiet.Hours.S00.Special.The.Lost.Scene.1080p.WEB-FW",
 				}, nil).Once()
 			app.store.EXPECT().
 				FindTVShowByTVDBID(mock.Anything, uint32(359569)).
 				Return(&ent.TVShow{ID: 40}, nil).Once()
 			app.tvshows.EXPECT().
-				Get(mock.Anything, uint32(40)).Return(goodOmens(), nil).Once()
+				Get(mock.Anything, uint32(40)).Return(show, nil).Once()
 
 			resp := identify(`{"kind":"series","provider_id":359569}`)
 			defer resp.Body.Close()
@@ -396,7 +401,7 @@ var _ = Describe("Handler: Pending", Label("unit", "server", "activity"), func()
 			var body Error
 			Expect(json.NewDecoder(resp.Body).Decode(&body)).To(Succeed())
 			Expect(body.Message).To(Equal(
-				"Good Omens has no specials to file this release against",
+				"Quiet Hours has no specials to file this release against",
 			))
 		})
 
@@ -470,6 +475,7 @@ var _ = Describe("Handler: Pending", Label("unit", "server", "activity"), func()
 
 		It("counts a file naming the proposal's special by title", func() {
 			s := show()
+			s.Title = "The Kettle"
 			special := &ent.Episode{ID: 90, Number: 4, Title: "Behind the Line"}
 			s.Edges.Seasons = append(s.Edges.Seasons, &ent.Season{
 				Edges: ent.SeasonEdges{Episodes: []*ent.Episode{special}},
@@ -490,7 +496,7 @@ var _ = Describe("Handler: Pending", Label("unit", "server", "activity"), func()
 				ListTorrentFiles(mock.Anything, "qbit", "abc").
 				Return([]download.TorrentFile{
 					{
-						Path: "Bear/The.Bear.Behind.the.Line.1080p.mkv",
+						Path: "Kettle/The.Kettle.Behind.the.Line.1080p.mkv",
 						Size: 900 << 20,
 					},
 				}, nil).Once()
@@ -513,6 +519,7 @@ var _ = Describe("Handler: Pending", Label("unit", "server", "activity"), func()
 			"counts a pack of specials by number, whatever title a file carries",
 			func() {
 				s := show()
+				s.Title = "The Kettle"
 				specials := []*ent.Episode{
 					{ID: 90, Number: 1, Title: "Christmas Special"},
 					{ID: 97, Number: 7, Title: "Christmas Special 2012"},
@@ -537,11 +544,11 @@ var _ = Describe("Handler: Pending", Label("unit", "server", "activity"), func()
 					ListTorrentFiles(mock.Anything, "qbit", "abc").
 					Return([]download.TorrentFile{
 						{
-							Path: "Bear/The.Bear.S00E07.Christmas.Special.2012.1080p.mkv",
+							Path: "Kettle/The.Kettle.S00E07.Christmas.Special.2012.1080p.mkv",
 							Size: 900 << 20,
 						},
 						{
-							Path: "Bear/The.Bear.S00E09.Christmas.Special.1080p.mkv",
+							Path: "Kettle/The.Kettle.S00E09.Christmas.Special.1080p.mkv",
 							Size: 900 << 20,
 						},
 					}, nil).Once()

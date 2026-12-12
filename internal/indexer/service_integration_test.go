@@ -473,7 +473,7 @@ var _ = Describe("Service", Label("integration", "indexers"), func() {
 				{"title":"Show.S02E01.1080p.WEB-GRP","downloadUrl":"http://x/b.torrent",
 				 "protocol":"torrent","seeders":50}
 			]`, `[
-				{"title":"Show.The.Christmas.Invasion.1080p.WEB-GRP",
+				{"title":"Show.The.Winter.Visitors.1080p.WEB-GRP",
 				 "downloadUrl":"http://x/c.torrent","protocol":"torrent","seeders":20},
 				{"title":"Show.Christmas.Recap.1080p.WEB-GRP",
 				 "downloadUrl":"http://x/d.torrent","protocol":"torrent","seeders":90}
@@ -483,7 +483,7 @@ var _ = Describe("Service", Label("integration", "indexers"), func() {
 
 			results, hidden, err := New(nil).SearchEpisode(
 				context.Background(), []string{"Show"}, nil, 111, "",
-				0, 1, []string{"The Christmas Invasion"},
+				0, 1, []string{"The Winter Visitors"},
 			)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(hidden).To(BeZero())
@@ -493,14 +493,14 @@ var _ = Describe("Service", Label("integration", "indexers"), func() {
 			}
 			// Best seeded first across both queries.
 			Expect(titles).To(Equal([]string{
-				"Show.The.Christmas.Invasion.1080p.WEB-GRP",
+				"Show.The.Winter.Visitors.1080p.WEB-GRP",
 				"Show.S00E01.1080p.WEB-GRP",
 			}))
 
 			queries := rec.Queries()
 			Expect(queries).To(HaveLen(2))
 			Expect(queries[0].Get("query")).To(Equal("Show"))
-			Expect(queries[1].Get("query")).To(Equal("Show The Christmas Invasion"))
+			Expect(queries[1].Get("query")).To(Equal("Show The Winter Visitors"))
 			Expect(queries[1].Get("type")).To(Equal("tvsearch"))
 		})
 
@@ -514,7 +514,7 @@ var _ = Describe("Service", Label("integration", "indexers"), func() {
 
 			results, _, err := New(nil).SearchEpisode(
 				context.Background(), []string{"Show"}, nil, 111, "",
-				0, 1, []string{"The Christmas Invasion"},
+				0, 1, []string{"The Winter Visitors"},
 			)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(results).To(HaveLen(1))
@@ -532,7 +532,7 @@ var _ = Describe("Service", Label("integration", "indexers"), func() {
 
 			results, _, err := New(nil).SearchEpisode(
 				context.Background(), []string{"Show"}, nil, 111, "",
-				0, 1, []string{"The Christmas Invasion"},
+				0, 1, []string{"The Winter Visitors"},
 			)
 			Expect(Unavailable(err)).To(BeTrue())
 			Expect(results).To(BeEmpty())
@@ -550,14 +550,14 @@ var _ = Describe("Service", Label("integration", "indexers"), func() {
 
 			_, _, err := New(nil).SearchEpisode(
 				context.Background(), []string{"Show"}, nil, 111, "",
-				0, 1, []string{"The Christmas Invasion"},
+				0, 1, []string{"The Winter Visitors"},
 			)
 			Expect(Unavailable(err)).To(BeTrue())
 		})
 
 		It("asks one title question per queried title and none per alias", func() {
 			rec := newProwlarrRecorder(`[]`, `[]`, `[
-				{"title":"Das.Show.The.Christmas.Invasion.1080p.WEB-GRP",
+				{"title":"Das.Show.The.Winter.Visitors.1080p.WEB-GRP",
 				 "downloadUrl":"http://x/c.torrent","protocol":"torrent","seeders":20}
 			]`)
 			DeferCleanup(rec.Close)
@@ -566,7 +566,7 @@ var _ = Describe("Service", Label("integration", "indexers"), func() {
 			results, _, err := New(nil).SearchEpisode(
 				context.Background(), []string{"Show", "Le Show"},
 				[]string{"Das Show"}, 111, "",
-				0, 1, []string{"The Christmas Invasion"},
+				0, 1, []string{"The Winter Visitors"},
 			)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(results).To(HaveLen(1), "named under an alias")
@@ -578,7 +578,7 @@ var _ = Describe("Service", Label("integration", "indexers"), func() {
 			}
 			Expect(asked).To(Equal([]string{
 				"Show", "Le Show",
-				"Show The Christmas Invasion", "Le Show The Christmas Invasion",
+				"Show The Winter Visitors", "Le Show The Winter Visitors",
 			}))
 		})
 
@@ -607,7 +607,7 @@ var _ = Describe("Service", Label("integration", "indexers"), func() {
 			configtest.Setup(prowlarrEntries([]string{"Prowlarr"}, srv.URL))
 
 			_, _, err := New(nil).SearchEpisode(
-				ctx, []string{"Show"}, nil, 111, "", 0, 1, []string{"The Christmas Invasion"},
+				ctx, []string{"Show"}, nil, 111, "", 0, 1, []string{"The Winter Visitors"},
 			)
 			Expect(err).To(MatchError(context.Canceled))
 			Expect(Unavailable(err)).To(BeFalse())
@@ -632,13 +632,13 @@ var _ = Describe("Service", Label("integration", "indexers"), func() {
 				Expect(results).To(HaveLen(1))
 				Expect(rec.Queries()).To(HaveLen(1))
 			},
-			Entry("for a regular episode", uint16(2), "The Christmas Invasion"),
+			Entry("for a regular episode", uint16(2), "The Winter Visitors"),
 			Entry("for a special with a generic title", uint16(0), "Episode 1"),
 			Entry("for a special with a short title", uint16(0), "Pie"),
 			Entry("for a special with no title", uint16(0), ""),
 			Entry("for a special with no titles at all", uint16(0)),
 			Entry("for a sibling's title",
-				uint16(0), "Episode 1", "The Christmas Invasion"),
+				uint16(0), "Episode 1", "The Winter Visitors"),
 		)
 
 		It("asks for a special's title with no id and checks the ids after", func() {
@@ -670,17 +670,17 @@ var _ = Describe("Service", Label("integration", "indexers"), func() {
 					if q.Get("tvdbid") == "" {
 						items = []testRSSItem{
 							item(
-								"Show.The.Christmas.Invasion.1080p.WEB-GRP",
+								"Show.The.Winter.Visitors.1080p.WEB-GRP",
 								"tvdbid",
 								"111",
 							),
 							item(
-								"Show.The.Christmas.Invasion.720p.HDTV-GRP",
+								"Show.The.Winter.Visitors.720p.HDTV-GRP",
 								"tvdbid",
 								"999",
 							),
 							item(
-								"Show.The.Christmas.Invasion.480p.HDTV-GRP",
+								"Show.The.Winter.Visitors.480p.HDTV-GRP",
 								"imdbid",
 								"tt0000001",
 							),
@@ -700,7 +700,7 @@ var _ = Describe("Service", Label("integration", "indexers"), func() {
 
 			results, _, err := New(nil).SearchEpisode(
 				context.Background(), []string{"Show (2010)"}, nil, 111, "tt0436992",
-				0, 1, []string{"The Christmas Invasion! (2005)"},
+				0, 1, []string{"The Winter Visitors! (2005)"},
 			)
 			Expect(err).NotTo(HaveOccurred())
 			titles := make([]string, 0, len(results))
@@ -709,14 +709,14 @@ var _ = Describe("Service", Label("integration", "indexers"), func() {
 			}
 			Expect(titles).To(ConsistOf(
 				"Show.S00E01.1080p.WEB-GRP",
-				"Show.The.Christmas.Invasion.1080p.WEB-GRP",
+				"Show.The.Winter.Visitors.1080p.WEB-GRP",
 			))
 
 			mu.Lock()
 			defer mu.Unlock()
 			Expect(requests).To(HaveLen(2), "one request per query, no fallback")
 			titled := requests[1]
-			Expect(titled.Get("q")).To(Equal("Show The Christmas Invasion"))
+			Expect(titled.Get("q")).To(Equal("Show The Winter Visitors"))
 			for _, param := range []string{"tvdbid", "imdbid", "season", "ep"} {
 				Expect(titled.Has(param)).To(BeFalse(), param)
 			}

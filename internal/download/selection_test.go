@@ -273,21 +273,21 @@ var _ = Describe(
 	func() {
 		const dayID, regularID = uint32(900), uint32(11)
 
-		doctorWho := func() *ent.TVShow {
+		harborWatch := func() *ent.TVShow {
 			return &ent.TVShow{
-				Title:   "Doctor Who (2005)",
-				Aliases: []string{"Doctor Who"},
+				Title:   "Harbor Watch (2005)",
+				Aliases: []string{"Harbor Watch"},
 				Type:    tvshow.TypeStandard,
 				Edges: ent.TVShowEdges{Seasons: []*ent.Season{
 					{Number: 0, Edges: ent.SeasonEdges{Episodes: []*ent.Episode{
-						{ID: dayID, Number: 5, Title: "The Day of the Doctor"},
-						{ID: 901, Number: 77, Title: "The Time of the Doctor"},
+						{ID: dayID, Number: 5, Title: "The Day of the Storm"},
+						{ID: 901, Number: 77, Title: "The Time of the Storm"},
 					}}},
 					{Number: 7, Edges: ent.SeasonEdges{Episodes: []*ent.Episode{
 						{
 							ID:     regularID,
 							Number: 5,
-							Title:  "The Angels Take Manhattan",
+							Title:  "The Last Ferry",
 						},
 					}}},
 				}},
@@ -299,10 +299,10 @@ var _ = Describe(
 
 		It("keeps the file naming the special by its title", func() {
 			keep, keptBytes, matched := computeKeepSet([]metaFile{
-				video(0, "Doctor.Who.The.Day.of.the.Doctor.1080p.BluRay.mkv"),
-				video(1, "Doctor.Who.The.Day.of.the.Doctor.Deleted.Scenes.mkv"),
+				video(0, "Harbor.Watch.The.Day.of.the.Storm.1080p.BluRay.mkv"),
+				video(1, "Harbor.Watch.The.Day.of.the.Storm.Deleted.Scenes.mkv"),
 				{Index: 2, Path: "Release/release.nfo", Size: 512},
-			}, doctorWho(), []uint32{dayID})
+			}, harborWatch(), []uint32{dayID})
 
 			Expect(matched).To(Equal(1))
 			Expect(keep).To(Equal([]int{0, 2}))
@@ -312,8 +312,8 @@ var _ = Describe(
 		It("reads a title before the number a tracker gave the special", func() {
 			// S00E77 is another special in the library; the title says which.
 			keep, _, matched := computeKeepSet([]metaFile{
-				video(0, "Doctor.Who.S00E77.The.Day.of.the.Doctor.1080p.mkv"),
-			}, doctorWho(), []uint32{dayID})
+				video(0, "Harbor.Watch.S00E77.The.Day.of.the.Storm.1080p.mkv"),
+			}, harborWatch(), []uint32{dayID})
 
 			Expect(matched).To(Equal(1))
 			Expect(keep).To(Equal([]int{0}))
@@ -329,7 +329,7 @@ var _ = Describe(
 					Path:  "Release/Sample/sample.mkv",
 					Size:  library.MinEpisodeSize - 1,
 				},
-			}, doctorWho(), []uint32{dayID})
+			}, harborWatch(), []uint32{dayID})
 
 			Expect(matched).To(Equal(1))
 			Expect(keep).To(Equal([]int{0, 1}))
@@ -342,20 +342,20 @@ var _ = Describe(
 			"keeps a lone video that is no other episode",
 			func(name string) {
 				keep, _, matched := computeKeepSet(
-					[]metaFile{video(0, name)}, doctorWho(), []uint32{dayID},
+					[]metaFile{video(0, name)}, harborWatch(), []uint32{dayID},
 				)
 				Expect(matched).To(Equal(1))
 				Expect(keep).To(Equal([]int{0}))
 			},
-			Entry("an episode 0 of a season", "grp-dw.s07e00.1080p.mkv"),
+			Entry("an episode 0 of a season", "grp-hw.s07e00.1080p.mkv"),
 			Entry("a special number the library lacks", "Show.S00E99.mkv"),
 			Entry(
 				"a regular episode the library lacks",
-				"Doctor.Who.S09E01.1080p.mkv",
+				"Harbor.Watch.S09E01.1080p.mkv",
 			),
 			Entry("the specials season alone", "Show.S00.1080p.mkv"),
-			Entry("an absolute number", "Doctor Who - 05.mkv"),
-			Entry("a date", "Doctor.Who.2013.11.23.1080p.mkv"),
+			Entry("an absolute number", "Harbor Watch - 05.mkv"),
+			Entry("a date", "Harbor.Watch.2013.11.23.1080p.mkv"),
 		)
 
 		DescribeTable("still matches nothing",
@@ -364,25 +364,25 @@ var _ = Describe(
 				for i, name := range names {
 					files = append(files, video(i, name))
 				}
-				keep, _, matched := computeKeepSet(files, doctorWho(), wanted)
+				keep, _, matched := computeKeepSet(files, harborWatch(), wanted)
 				Expect(matched).To(BeZero())
 				Expect(keep).To(BeEmpty())
 			},
 			Entry("a lone video of a regular episode",
-				[]uint32{dayID}, "Doctor.Who.S07E05.1080p.mkv"),
+				[]uint32{dayID}, "Harbor.Watch.S07E05.1080p.mkv"),
 			Entry("a lone video numbered as another special",
-				[]uint32{dayID}, "Doctor.Who.S00E77.1080p.mkv"),
+				[]uint32{dayID}, "Harbor.Watch.S00E77.1080p.mkv"),
 			Entry("a lone video titled as another special",
-				[]uint32{dayID}, "Doctor.Who.The.Time.of.the.Doctor.1080p.mkv"),
+				[]uint32{dayID}, "Harbor.Watch.The.Time.of.the.Storm.1080p.mkv"),
 			Entry("another special's file beside an unnamed one",
 				[]uint32{dayID},
-				"Doctor.Who.The.Time.of.the.Doctor.1080p.mkv", "feature.mkv"),
+				"Harbor.Watch.The.Time.of.the.Storm.1080p.mkv", "feature.mkv"),
 			Entry("two videos naming nothing",
 				[]uint32{dayID}, "feature.mkv", "extras.mkv"),
 			Entry("a lone unnamed video for a regular episode",
 				[]uint32{regularID}, "feature.mkv"),
 			Entry("a title-named file when more than the special is wanted",
-				[]uint32{dayID, regularID}, "Doctor.Who.The.Day.of.the.Doctor.mkv"),
+				[]uint32{dayID, regularID}, "Harbor.Watch.The.Day.of.the.Storm.mkv"),
 		)
 	},
 )

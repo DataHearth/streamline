@@ -254,7 +254,7 @@ var (
 	squareTagRe = regexp.MustCompile(`\[[^\]]*\]`)
 	yearWordRe  = regexp.MustCompile(`^(?:19|20)\d{2}$`)
 	digitsRe    = regexp.MustCompile(`^\d+$`)
-	// wordGlue closes an apostrophe up, as release names do ("Chesters"), and
+	// wordGlue closes an apostrophe up, as release names do ("Bakers"), and
 	// spells the ampersand out.
 	wordGlue = strings.NewReplacer("'", "", "’", "", "&", " and ")
 
@@ -302,7 +302,7 @@ func titleWords(s string) []string {
 	return out
 }
 
-// sansArticle drops a leading article, a whole word: "Abba" keeps its A.
+// sansArticle drops a leading article, a whole word: "Avra" keeps its A.
 func sansArticle(words []string) []string {
 	if len(words) > 1 &&
 		(words[0] == "the" || words[0] == "a" || words[0] == "an") {
@@ -354,7 +354,7 @@ func showWords(show string) []string {
 }
 
 // specialWords is a special's title as a release spells it: less a repeat of
-// the show's name ("Top Gear: Polar Special") and a leading article. nil for
+// the show's name ("Car Club: Polar Special") and a leading article. nil for
 // a title that names nothing: the show's own name, or a titleCore under
 // minSpecialTitleChars or made of generic words, numbers and release tags
 // only, in one word ("Extended") or two ("Blu-ray").
@@ -422,7 +422,7 @@ func releaseWords(release string) []string {
 }
 
 // NamesSpecial returns which of titles, the titles of a show's specials, a
-// release names: "Doctor.Who.2005.The.Day.of.the.Doctor.1080p", the way most
+// release names: "Harbor.Watch.2005.The.Day.of.the.Storm.1080p", the way most
 // specials are released. -1 when it names none, or no single one. Unattended
 // grabs trust the answer, so titles are compared word for word, never by
 // prefix or substring.

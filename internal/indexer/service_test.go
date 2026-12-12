@@ -516,29 +516,29 @@ var _ = Describe("Service", Label("unit", "indexers"), func() {
 	})
 
 	Describe("namedSpecials", func() {
-		specials := []string{"The Day of the Doctor", "The Time of the Doctor"}
+		specials := []string{"The Day of the Storm", "The Time of the Storm"}
 
 		It("keeps the releases naming the special by title, unflagged", func() {
 			in := []SearchResult{
-				{Title: "Doctor.Who.2005.The.Day.of.the.Doctor.1080p.BluRay-GRP"},
+				{Title: "Harbor.Watch.2005.The.Day.of.the.Storm.1080p.BluRay-GRP"},
 				{
-					Title:         "Doctor.Who.The.Day.of.the.Doctor.720p.HDTV-GRP",
+					Title:         "Harbor.Watch.The.Day.of.the.Storm.720p.HDTV-GRP",
 					TitleMismatch: true,
 				},
 				// A special numbered as the tracker numbers it.
-				{Title: "Doctor.Who.S00E77.The.Day.of.the.Doctor.1080p-GRP"},
+				{Title: "Harbor.Watch.S00E77.The.Day.of.the.Storm.1080p-GRP"},
 				// A regular episode and packs, whatever else they name.
-				{Title: "Doctor.Who.S07E05.The.Day.of.the.Doctor.1080p-GRP"},
-				{Title: "Doctor.Who.S07.The.Day.of.the.Doctor.1080p-GRP"},
-				{Title: "Doctor.Who.COMPLETE.The.Day.of.the.Doctor.1080p-GRP"},
+				{Title: "Harbor.Watch.S07E05.The.Day.of.the.Storm.1080p-GRP"},
+				{Title: "Harbor.Watch.S07.The.Day.of.the.Storm.1080p-GRP"},
+				{Title: "Harbor.Watch.COMPLETE.The.Day.of.the.Storm.1080p-GRP"},
 				// Another special, another work, another show.
-				{Title: "Doctor.Who.The.Time.of.the.Doctor.1080p-GRP"},
-				{Title: "Doctor.Who.Confidential.The.Day.of.the.Doctor.1080p-GRP"},
-				{Title: "Torchwood.The.Day.of.the.Doctor.1080p-GRP"},
+				{Title: "Harbor.Watch.The.Time.of.the.Storm.1080p-GRP"},
+				{Title: "Harbor.Watch.Confidential.The.Day.of.the.Storm.1080p-GRP"},
+				{Title: "Lighthouse.The.Day.of.the.Storm.1080p-GRP"},
 			}
-			out := namedSpecials(in, []string{"Doctor Who (2005)"}, specials)
+			out := namedSpecials(in, []string{"Harbor Watch (2005)"}, specials)
 			Expect(out).To(HaveLen(3))
-			Expect(out[0].Title).To(HavePrefix("Doctor.Who.2005"))
+			Expect(out[0].Title).To(HavePrefix("Harbor.Watch.2005"))
 			Expect(out[1].Title).To(HaveSuffix("HDTV-GRP"))
 			Expect(out[1].TitleMismatch).To(BeFalse(),
 				"the show was confirmed, so the automatic searches may grab it")
@@ -567,11 +567,11 @@ var _ = Describe("Service", Label("unit", "indexers"), func() {
 	Describe("flagSiblings", func() {
 		It("flags a numbered release titled as another special", func() {
 			out := flagSiblings([]SearchResult{
-				{Title: "Doctor.Who.S00E05.The.Time.of.the.Doctor.1080p-GRP"},
-				{Title: "Doctor.Who.S00E05.The.Day.of.the.Doctor.1080p-GRP"},
-				{Title: "Doctor.Who.S00E05.1080p-GRP"},
-			}, []string{"Doctor Who"},
-				[]string{"The Day of the Doctor", "The Time of the Doctor"})
+				{Title: "Harbor.Watch.S00E05.The.Time.of.the.Storm.1080p-GRP"},
+				{Title: "Harbor.Watch.S00E05.The.Day.of.the.Storm.1080p-GRP"},
+				{Title: "Harbor.Watch.S00E05.1080p-GRP"},
+			}, []string{"Harbor Watch"},
+				[]string{"The Day of the Storm", "The Time of the Storm"})
 			Expect(out).To(HaveLen(3), "still there to browse")
 			Expect(out[0].TitleMismatch).To(BeTrue())
 			Expect(out[1].TitleMismatch).To(BeFalse())
@@ -601,7 +601,7 @@ var _ = Describe("Service", Label("unit", "indexers"), func() {
 	Describe("mergeNamed", func() {
 		It("lists a release both named and numbered once, unflagged", func() {
 			r := SearchResult{
-				Title: "1.Piece.S00E01.The.Title.Here.720p-GRP",
+				Title: "1.Stone.S00E01.The.Title.Here.720p-GRP",
 				Size:  9,
 			}
 			flagged := r

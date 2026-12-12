@@ -473,7 +473,7 @@ var _ = Describe("Filename Parser", Label("unit", "library"), func() {
 				"Show.S05.Special.The.Title.1080p.WEB-GRP",
 			),
 			Entry("title joined by a dash",
-				"Show.S02.Special-Inside.Chesters.Mill.HDTV.x264-BAJSKORV"),
+				"Show.S02.Special-Inside.Bakers.Lane.HDTV.x264-GRP"),
 			Entry(
 				"title before the word",
 				"Show.S05.Christmas.Special.720p.HDTV-GRP",
@@ -546,7 +546,7 @@ var _ = Describe("Filename Parser", Label("unit", "library"), func() {
 			Entry("a fansub pack with its special",
 				"[Group] Show S02 + Special [BD 1080p]", uint16(2)),
 			Entry("a plus and a named special",
-				"Top.Gear.S22.+.Patagonia.Special.720p.HDTV-GRP", uint16(22)),
+				"Car.Club.S22.+.Patagonia.Special.720p.HDTV-GRP", uint16(22)),
 			Entry(
 				"special features",
 				"Show.S01.Special.Features.1080p-GRP",
@@ -582,7 +582,7 @@ var _ = Describe("Filename Parser", Label("unit", "library"), func() {
 				"Show.S01.Christmas.Special.E1-12.1080p-GRP", uint16(1)),
 			Entry("a bracket", "Show S01 (BD Special Box) 1080p", uint16(1)),
 			Entry("the specials pack",
-				"The.Big.Bang.Theory.S00.Specials.1080p.WEB-GRP", uint16(0)),
+				"The.Long.Road.Home.S00.Specials.1080p.WEB-GRP", uint16(0)),
 			Entry("the word before the season",
 				"Big.Special.Show.S05.1080p.HDTV.x264-GRP", uint16(5)),
 		)

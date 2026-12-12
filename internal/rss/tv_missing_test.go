@@ -213,6 +213,7 @@ var _ = Describe("EpisodeMissingSearcher.Run", Label("unit", "rss"), func() {
 		It("searches it by its title too and grabs it", func() {
 			sp := &ent.Episode{ID: 21, Number: 2, Title: "The Lost Night"}
 			show := showWith(sp)
+			show.Title, show.OriginalTitle = "The Grey Coast", "Gri Sahil"
 			show.Edges.Seasons[0].Number = 0
 			expectEligible([]*ent.TVShow{show}, nil)
 			// The eligible tree holds the wanted special alone; its siblings
@@ -226,9 +227,9 @@ var _ = Describe("EpisodeMissingSearcher.Run", Label("unit", "rss"), func() {
 					}},
 				}}}}, nil).Once()
 
-			const named = "The.Black.Sea.The.Lost.Night.1080p.WEB-DL.x265-GRP"
+			const named = "The.Grey.Coast.The.Lost.Night.1080p.WEB-DL.x265-GRP"
 			indexerM.EXPECT().
-				SearchEpisode(mock.Anything, []string{"The Black Sea", "Karadeniz"},
+				SearchEpisode(mock.Anything, []string{"The Grey Coast", "Gri Sahil"},
 					mock.Anything, uint32(9001), "", uint16(0), uint16(2),
 					[]string{"The Lost Night", "Gag Reel"}).
 				Return([]indexer.SearchResult{{Title: named, Seeders: 10}}, 0, nil).

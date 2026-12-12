@@ -385,10 +385,17 @@ var _ = Describe("Adoption", Label("unit", "downloads"), func() {
 		})
 
 		Describe("a special named under a season token", func() {
-			const name = "The.Bear.S01.Special.Behind.The.Line.1080p.WEB-X"
+			const name = "The.Kettle.S01.Special.Behind.The.Line.1080p.WEB-X"
+
+			// kettle is buildShow under the name these releases carry.
+			kettle := func(anime bool) *ent.TVShow {
+				show := buildShow(anime, false)
+				show.Title = "The Kettle"
+				return show
+			}
 
 			withSpecials := func(specials ...*ent.Episode) *ent.TVShow {
-				show := buildShow(false, false)
+				show := kettle(false)
 				show.Edges.Seasons = append(
 					[]*ent.Season{{
 						Number: 0,
@@ -429,7 +436,7 @@ var _ = Describe("Adoption", Label("unit", "downloads"), func() {
 				Expect(dec.episodeID).To(Equal(uint32(900)))
 				Expect(dec.episodeIDs).To(Equal([]uint32{900}))
 				Expect(dec.reason).To(Equal(
-					"special named by title, but no single special of The Bear " +
+					"special named by title, but no single special of The Kettle " +
 						"carries that title: review manually",
 				))
 			})
@@ -446,7 +453,7 @@ var _ = Describe("Adoption", Label("unit", "downloads"), func() {
 			})
 
 			It("anchors the special carrying the release's year", func() {
-				const dated = "The.Bear.S00.Christmas.Special.2012.1080p.WEB-X"
+				const dated = "The.Kettle.S00.Christmas.Special.2012.1080p.WEB-X"
 				show := withSpecials(
 					&ent.Episode{ID: 900, Number: 1, Title: "Christmas Special"},
 					&ent.Episode{
@@ -464,9 +471,9 @@ var _ = Describe("Adoption", Label("unit", "downloads"), func() {
 			})
 
 			It("says season pack for a name that also spans seasons", func() {
-				const ranged = "The.Bear.S01.Special.Behind.The.Line.1080p.S01-S02.WEB-X"
+				const ranged = "The.Kettle.S01.Special.Behind.The.Line.1080p.S01-S02.WEB-X"
 				dec, ok := classifyEpisodeAdoption(
-					ranged, 0, []*ent.TVShow{buildShow(false, false)},
+					ranged, 0, []*ent.TVShow{kettle(false)},
 				)
 				Expect(ok).To(BeTrue())
 				Expect(dec.reason).To(Equal("season pack, review manually"))
@@ -480,7 +487,7 @@ var _ = Describe("Adoption", Label("unit", "downloads"), func() {
 					&ent.Episode{ID: 901, Number: 2, Title: "Behind the Line"},
 				)
 				dec, ok := classifyEpisodeAdoption(
-					"The.Bear.S00E01.Behind.The.Line.1080p.WEB-X", 0,
+					"The.Kettle.S00E01.Behind.The.Line.1080p.WEB-X", 0,
 					[]*ent.TVShow{show},
 				)
 				Expect(ok).To(BeTrue())
@@ -491,7 +498,7 @@ var _ = Describe("Adoption", Label("unit", "downloads"), func() {
 				))
 
 				dec, ok = classifyEpisodeAdoption(
-					"The.Bear.S00E02.Behind.The.Line.1080p.WEB-X", 0,
+					"The.Kettle.S00E02.Behind.The.Line.1080p.WEB-X", 0,
 					[]*ent.TVShow{show},
 				)
 				Expect(ok).To(BeTrue())
@@ -503,7 +510,7 @@ var _ = Describe("Adoption", Label("unit", "downloads"), func() {
 				"is filed under the named season when the show has no specials",
 				func() {
 					for _, show := range []*ent.TVShow{
-						buildShow(false, false), withSpecials(),
+						kettle(false), withSpecials(),
 					} {
 						dec, ok := classifyEpisodeAdoption(
 							name, 0, []*ent.TVShow{show},
@@ -518,7 +525,7 @@ var _ = Describe("Adoption", Label("unit", "downloads"), func() {
 			)
 
 			It("reads a range past the special's title before the special", func() {
-				const ranged = "The.Bear.S01.Special.Behind.The.Line.1080p.S01-S02.WEB-X"
+				const ranged = "The.Kettle.S01.Special.Behind.The.Line.1080p.S01-S02.WEB-X"
 				show := withSpecials(
 					&ent.Episode{ID: 901, Number: 2, Title: "Behind the Line"},
 				)
@@ -529,8 +536,8 @@ var _ = Describe("Adoption", Label("unit", "downloads"), func() {
 			It(
 				"never auto-imports a numbered special as an absolute episode",
 				func() {
-					const numbered = "The Bear S00 Christmas Special 02 [1080p]"
-					show := buildShow(true, false)
+					const numbered = "The Kettle S00 Christmas Special 02 [1080p]"
+					show := kettle(true)
 					show.Edges.Seasons = append(show.Edges.Seasons, &ent.Season{
 						Number: 0,
 						Edges: ent.SeasonEdges{Episodes: []*ent.Episode{
@@ -931,7 +938,7 @@ var _ = Describe("Adoption", Label("unit", "downloads"), func() {
 		)
 
 		It("proposes a titled special against the special it names", func() {
-			const name = "The.Bear.S01.Special.Behind.The.Line.1080p.WEB-X"
+			const name = "The.Kettle.S01.Special.Behind.The.Line.1080p.WEB-X"
 			root := adoptRoot(name)
 			configtest.Setup(map[string]any{
 				"library": map[string]any{"download_path": root},
@@ -957,7 +964,7 @@ var _ = Describe("Adoption", Label("unit", "downloads"), func() {
 				Return(nil, nil).Once()
 			store.EXPECT().ListTvShowsForAdoption(mock.Anything).
 				Return([]*ent.TVShow{{
-					ID: 1, Title: "The Bear",
+					ID: 1, Title: "The Kettle",
 					Edges: ent.TVShowEdges{Seasons: []*ent.Season{{
 						Number: 0,
 						Edges: ent.SeasonEdges{Episodes: []*ent.Episode{
