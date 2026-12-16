@@ -43,32 +43,39 @@ func (s *Service) budgetLow() bool {
 // volume stubs, twenty per Hardcover request, unless one is already running. A
 // stub is never searched, grabbed or imported before it is hydrated, and a
 // restart loses nothing: the metadata refresh job selects stubs first and
-// calls this again.
+// calls this again. A service whose background work was stopped starts none
+// and is not left marked as hydrating.
 func (s *Service) HydrateSeriesInBackground(ctx context.Context) {
 	if s.metadata == nil || !s.hydrating.CompareAndSwap(false, true) {
 		return
 	}
-	s.background.Start(context.WithoutCancel(ctx), func(bg context.Context) {
-		running := true
-		defer func() {
-			if running {
+	started := s.background.Start(
+		context.WithoutCancel(ctx),
+		func(bg context.Context) {
+			running := true
+			defer func() {
+				if running {
+					s.hydrating.Store(false)
+				}
+			}()
+			defer observability.RecoverPanic(bg, "book.hydrate_series", nil)
+			for s.hydrateAll(bg) {
 				s.hydrating.Store(false)
+				running = false
+				// A series added between the last empty listing and the flag
+				// clearing found the flag set and started no worker of its own.
+				left, err := s.db.ListHydrationStubs(bg, 1)
+				if err != nil || len(left) == 0 ||
+					!s.hydrating.CompareAndSwap(false, true) {
+					return
+				}
+				running = true
 			}
-		}()
-		defer observability.RecoverPanic(bg, "book.hydrate_series", nil)
-		for s.hydrateAll(bg) {
-			s.hydrating.Store(false)
-			running = false
-			// A series added between the last empty listing and the flag
-			// clearing found the flag set and started no worker of its own.
-			left, err := s.db.ListHydrationStubs(bg, 1)
-			if err != nil || len(left) == 0 ||
-				!s.hydrating.CompareAndSwap(false, true) {
-				return
-			}
-			running = true
-		}
-	})
+		},
+	)
+	if !started {
+		s.hydrating.Store(false)
+	}
 }
 
 // hydrateAll drains the stubs and reports whether it ended because none were

@@ -98,18 +98,39 @@ func (s *Service) StartScan(
 	}
 	span.SetAttributes(attribute.Int64("scan.id", int64(scan.ID)))
 
-	s.background.Start(context.WithoutCancel(ctx), func(bg context.Context) {
-		switch p.Kind {
-		case entimportscan.KindSeries:
-			s.runScanSeries(bg, scan)
-		case entimportscan.KindMusic:
-			s.runScanMusic(bg, scan)
-		case entimportscan.KindBook:
-			s.runScanBooks(bg, scan)
-		default:
-			s.runScan(bg, scan)
+	started := s.background.Start(
+		context.WithoutCancel(ctx),
+		func(bg context.Context) {
+			switch p.Kind {
+			case entimportscan.KindSeries:
+				s.runScanSeries(bg, scan)
+			case entimportscan.KindMusic:
+				s.runScanMusic(bg, scan)
+			case entimportscan.KindBook:
+				s.runScanBooks(bg, scan)
+			default:
+				s.runScan(bg, scan)
+			}
+		},
+	)
+	if !started {
+		// Nothing will run the scan: an active row would refuse every later
+		// one (ErrScanRunning) until AbortInflight at the next boot.
+		reason := failureMessageStopped
+		now := time.Now()
+		if err := s.store.UpdateImportScanStatus(
+			ctx,
+			scan.ID,
+			entimportscan.StatusFailed,
+			db.UpdateScanStatusOpts{FailureReason: &reason, ScannedAt: &now},
+		); err != nil {
+			return nil, otelx.RecordSpanError(
+				span,
+				fmt.Errorf("fail unstarted import scan: %w", err),
+			)
 		}
-	})
+		return nil, otelx.RecordSpanError(span, ErrStopped)
+	}
 	slog.InfoContext(ctx, "bulk import scan started",
 		"scan.id", scan.ID, "scan.kind", scan.Kind,
 		"scan.mode", scan.Mode, "scan.source_path", resolved)

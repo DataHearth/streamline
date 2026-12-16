@@ -83,7 +83,23 @@ var _ = Describe("StopBackground", Label("unit", "integration", "music"), func()
 		e.svc.enqueueHydration(a.ID, hydrateItem{albumID: albums[0].ID})
 
 		stopsIt()
+		Expect(e.idle()).To(BeTrue())
 	})
+
+	It(
+		"marks no hydration worker running when one is asked for after the stop",
+		func() {
+			a, albums := e.seedArtist(
+				"Nirvana",
+				albumSeed{mbid: "rg-1", title: "Nevermind"},
+			)
+			e.svc.StopBackground()
+
+			e.svc.enqueueHydration(a.ID, hydrateItem{albumID: albums[0].ID})
+
+			Expect(e.idle()).To(BeTrue())
+		},
+	)
 
 	DescribeTable("stops the cover resolution",
 		func(resolve func(ctx context.Context, albumIDs ...uint32)) {

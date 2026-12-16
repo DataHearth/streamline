@@ -20,13 +20,14 @@ type Group struct {
 }
 
 // Start runs fn on its own goroutine with a context derived from ctx that
-// Stop cancels. After Stop it runs nothing. fn recovers its own panics, with
-// the policy of its caller.
-func (g *Group) Start(ctx context.Context, fn func(context.Context)) {
+// Stop cancels, and reports whether it did: after Stop it runs nothing and
+// returns false, so a caller that marked itself busy for fn clears the mark.
+// fn recovers its own panics, with the policy of its caller.
+func (g *Group) Start(ctx context.Context, fn func(context.Context)) bool {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if g.closed {
-		return
+		return false
 	}
 	if g.stopped == nil {
 		g.stopped, g.cancel = context.WithCancel(context.Background())
@@ -38,6 +39,7 @@ func (g *Group) Start(ctx context.Context, fn func(context.Context)) {
 		defer unhook()
 		fn(ctx)
 	})
+	return true
 }
 
 // Stop cancels every goroutine Start ran and waits for them to return. No

@@ -40,9 +40,24 @@ var _ = Describe("Group", Label("unit"), func() {
 		var g Group
 		g.Stop()
 		var ran atomic.Bool
-		g.Start(context.Background(), func(context.Context) { ran.Store(true) })
+		started := g.Start(
+			context.Background(),
+			func(context.Context) { ran.Store(true) },
+		)
 		g.Stop()
+		Expect(started).To(BeFalse())
 		Expect(ran.Load()).To(BeFalse())
+	})
+
+	It("reports the work it started", func() {
+		var g Group
+		DeferCleanup(g.Stop)
+		ran := make(chan struct{})
+		Expect(g.Start(
+			context.Background(),
+			func(context.Context) { close(ran) },
+		)).To(BeTrue())
+		Eventually(ran).Should(BeClosed())
 	})
 
 	It("waits for work started from work it runs", func() {

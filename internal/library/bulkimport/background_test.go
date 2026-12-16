@@ -150,4 +150,46 @@ var _ = Describe("StopBackground", Label("unit", "bulkimport"), func() {
 
 		stopsIt()
 	})
+
+	It("fails a scan asked for after the stop", func() {
+		root := GinkgoT().TempDir()
+		configtest.Setup(map[string]any{"library": map[string]any{
+			"movie_path": root,
+		}})
+		store.EXPECT().CountActiveImportScans(mock.Anything).Return(0, nil).Once()
+		store.EXPECT().CreateImportScan(mock.Anything, mock.Anything).
+			Return(&ent.ImportScan{
+				ID: 1, SourcePath: root, Mode: entimportscan.ModeInPlace,
+				Status: entimportscan.StatusRunning,
+			}, nil).Once()
+		store.EXPECT().
+			UpdateImportScanStatus(mock.Anything, uint32(1), entimportscan.StatusFailed, mock.Anything).
+			Return(nil).Once()
+		svc.StopBackground()
+
+		_, err := svc.StartScan(
+			ctx,
+			StartScanParams{SourcePath: root, Mode: entimportscan.ModeInPlace},
+		)
+
+		Expect(err).To(MatchError(ErrStopped))
+	})
+
+	It("fails a commit asked for after the stop", func() {
+		store.EXPECT().FindImportScan(mock.Anything, uint32(3)).
+			Return(&ent.ImportScan{
+				ID: 3, Kind: entimportscan.KindMovie,
+				Status: entimportscan.StatusAwaitingReview,
+				Mode:   entimportscan.ModeInPlace,
+			}, nil).Once()
+		store.EXPECT().
+			UpdateImportScanStatus(mock.Anything, uint32(3), entimportscan.StatusCommitting, mock.Anything).
+			Return(nil).Once()
+		store.EXPECT().
+			UpdateImportScanStatus(mock.Anything, uint32(3), entimportscan.StatusFailed, mock.Anything).
+			Return(nil).Once()
+		svc.StopBackground()
+
+		Expect(svc.Commit(ctx, 3)).To(MatchError(ErrStopped))
+	})
 })

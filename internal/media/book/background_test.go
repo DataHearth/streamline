@@ -92,6 +92,17 @@ var _ = Describe("StopBackground", Label("unit", "integration", "books"), func()
 		f.svc.HydrateSeriesInBackground(f.ctx)
 
 		stopsIt()
+		Expect(f.svc.hydrating.Load()).To(BeFalse())
+	})
+
+	It("is not left hydrating when hydration is asked for after the stop", func() {
+		_, _, err := f.store.CreateSeries(f.ctx, dbSeriesWithStubs())
+		Expect(err).NotTo(HaveOccurred())
+		f.svc.StopBackground()
+
+		f.svc.HydrateSeriesInBackground(f.ctx)
+
+		Expect(f.svc.hydrating.Load()).To(BeFalse())
 	})
 
 	It("stops search now of a book", func() {

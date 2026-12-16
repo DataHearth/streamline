@@ -163,9 +163,10 @@ func NewService(
 
 // StopBackground cancels the scans and commits the service runs off its
 // callers' goroutines (StartScan, Commit) and waits for them to return, so
-// none of them lands after the caller's own teardown. The server never calls
-// it: a scan or a commit lives as long as the process, and one a restart cuts
-// short is failed by AbortInflight at the next boot.
+// none of them lands after the caller's own teardown. After it, StartScan and
+// Commit fail the scan they were asked for and return ErrStopped. The server
+// never calls it: a scan or a commit lives as long as the process, and one a
+// restart cuts short is failed by AbortInflight at the next boot.
 func (s *Service) StopBackground() {
 	s.background.Stop()
 }
