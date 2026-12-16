@@ -318,9 +318,11 @@ func sameHold(a, b []schema.HoldReason) bool {
 // fixed check releases what it wrongly held without a person resolving each
 // one. Holds a re-run cannot change are left: a location hold is the download
 // monitor's, and an always_ask hold asks again. So is a record Reverify
-// refuses, and a replacing record whose title holds a file now: the person
-// chose to replace what the title held then, so the re-run waits for them to
-// check it again. An empty build re-runs nothing. It stops when ctx ends.
+// refuses, and a record whose title holds a file now: a replacing one because
+// the person chose to replace what the title held then, so the re-run waits
+// for them to check it again, and a movie or single-episode one that replaces
+// nothing because its import could only end failed. An empty build re-runs
+// nothing. It stops when ctx ends.
 func (w *Worker) ReverifyAfterUpgrade(ctx context.Context, build string) error {
 	if build == "" {
 		return nil
@@ -351,6 +353,17 @@ func (w *Worker) ReverifyAfterUpgrade(ctx context.Context, build string) error {
 					"reason", "it replaces a file the title holds")
 				continue
 			}
+		} else {
+			full, err := w.slotTaken(ctx, r)
+			if err != nil {
+				return err
+			}
+			if full {
+				slog.InfoContext(ctx, "held import left held after upgrade",
+					"download_record.id", r.ID,
+					"reason", "its title holds a file it does not replace")
+				continue
+			}
 		}
 		// Waits for room in the queue: a pass over more holds than it takes
 		// would otherwise drop the rest until the next import scan.
@@ -376,6 +389,62 @@ func (w *Worker) ReverifyAfterUpgrade(ctx context.Context, build string) error {
 			"count", n, "build", build)
 	}
 	return nil
+}
+
+// slotTaken reports whether rec imports into the one file slot of a movie or
+// of a single episode and that slot holds a present file, which fails an
+// import that replaces nothing. A season pack fills the episodes that hold no
+// file beside those that do, so it never reports one.
+func (w *Worker) slotTaken(
+	ctx context.Context,
+	rec *ent.DownloadRecord,
+) (bool, error) {
+	switch {
+	case rec.Edges.Movie != nil:
+		files, err := w.db.ListMediaFilesByMovieID(ctx, rec.Edges.Movie.ID)
+		if err != nil {
+			return false, fmt.Errorf("list movie files: %w", err)
+		}
+		return len(db.PresentFiles(files)) > 0, nil
+	case rec.Edges.AnchorEpisode != nil:
+		// A payload that cannot be read is Reverify's to refuse.
+		files, _, err := w.episodeFiles(ctx, rec)
+		if err != nil || len(files) > 1 {
+			return false, nil
+		}
+		mf, err := w.db.FindMediaFileByEpisodeID(ctx, rec.Edges.AnchorEpisode.ID)
+		if ent.IsNotFound(err) {
+			return false, nil
+		}
+		if err != nil {
+			return false, fmt.Errorf("find episode file: %w", err)
+		}
+		return mf.MissingSince == nil, nil
+	}
+	return false, nil
+}
+
+// episodeFiles lists the video files of rec's own torrent under its save
+// path, with the filter that kept them. More than one is a season pack; one or
+// none, or a save path that is a file (which lists nothing), is a single
+// episode.
+func (w *Worker) episodeFiles(
+	ctx context.Context,
+	rec *ent.DownloadRecord,
+) ([]string, library.SourceFilter, error) {
+	info, err := os.Stat(rec.SavePath)
+	if err != nil {
+		return nil, nil, fmt.Errorf("stat save path: %w", err)
+	}
+	if !info.IsDir() {
+		return nil, nil, nil
+	}
+	keep := w.sourceFilter(ctx, rec)
+	files, err := library.ListVideoFilesRecursive(rec.SavePath)
+	if err != nil {
+		return nil, nil, fmt.Errorf("list pack files: %w", err)
+	}
+	return keep.Filter(files), keep, nil
 }
 
 // reverifiable reports whether running the checks again can change a hold.
@@ -898,30 +967,12 @@ func (w *Worker) importEpisodeRecord(
 	// alongside a single-episode record aimed at one of its files.
 	defer w.lockEntity(fmt.Sprintf("tvshow:%d", show.ID))()
 
-	info, err := os.Stat(rec.SavePath)
-	if err != nil {
-		return otelx.RecordSpanError(
-			span,
-			fmt.Errorf("stat save path: %w", err),
-		)
-	}
-
 	// Single file (or a dir resolving to exactly one file) → import directly to
 	// the record's own episode. Otherwise treat it as a season pack.
-	if !info.IsDir() {
-		return w.importSingleEpisode(
-			ctx, span, rec, show, season.Number, ep, nil, libCfg,
-		)
-	}
-	keep := w.sourceFilter(ctx, rec)
-	files, err := library.ListVideoFilesRecursive(rec.SavePath)
+	files, keep, err := w.episodeFiles(ctx, rec)
 	if err != nil {
-		return otelx.RecordSpanError(
-			span,
-			fmt.Errorf("list pack files: %w", err),
-		)
+		return otelx.RecordSpanError(span, err)
 	}
-	files = keep.Filter(files)
 	if len(files) <= 1 {
 		return w.importSingleEpisode(
 			ctx, span, rec, show, season.Number, ep, keep, libCfg,

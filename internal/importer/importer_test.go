@@ -462,6 +462,117 @@ var _ = Describe("Worker", Label("unit", "importer"), func() {
 				},
 			)
 
+			Context("for a record that replaces nothing", func() {
+				present := []*ent.MediaFile{{ID: 1, Path: "/library/have.mkv"}}
+				missing := time.Now()
+
+				It(
+					"leaves a movie that holds a file: the import would fail",
+					func() {
+						filled := heldFor(1, "resolution")
+						filled.Edges.Movie = &ent.Movie{ID: 10}
+						gone := heldFor(2, "resolution")
+						gone.Edges.Movie = &ent.Movie{ID: 11}
+						withProbe()
+						storeMk.EXPECT().
+							ListHeldRecordsFromOtherBuilds(mock.Anything, "1.2.0+abc").
+							Return([]*ent.DownloadRecord{filled, gone}, nil).
+							Once()
+						storeMk.EXPECT().
+							ListMediaFilesByMovieID(mock.Anything, uint32(10)).
+							Return(present, nil).Once()
+						By("not counting a file missing from disk")
+						storeMk.EXPECT().
+							ListMediaFilesByMovieID(mock.Anything, uint32(11)).
+							Return([]*ent.MediaFile{{ID: 2, MissingSince: &missing}}, nil).
+							Once()
+						storeMk.EXPECT().
+							ReverifyHeldDownloadRecord(mock.Anything, uint32(2), mock.Anything, mock.Anything).
+							Return(true, nil).
+							Once()
+
+						Expect(
+							w.ReverifyAfterUpgrade(
+								context.Background(),
+								"1.2.0+abc",
+							),
+						).
+							To(Succeed())
+						Expect(queued()).To(ConsistOf(uint32(2)))
+					},
+				)
+
+				It("leaves a single episode that holds a file", func() {
+					seedMediaFile(payload, "Show.S01E01.1080p.mkv")
+					filled := heldFor(1, "resolution")
+					filled.Edges.AnchorEpisode = &ent.Episode{ID: 20}
+					file := heldFor(2, "resolution")
+					file.SavePath = filepath.Join(payload, "Show.S01E01.1080p.mkv")
+					file.Edges.AnchorEpisode = &ent.Episode{ID: 21}
+					empty := heldFor(3, "resolution")
+					empty.Edges.AnchorEpisode = &ent.Episode{ID: 22}
+					gone := heldFor(4, "resolution")
+					gone.Edges.AnchorEpisode = &ent.Episode{ID: 23}
+					withProbe()
+					storeMk.EXPECT().
+						ListHeldRecordsFromOtherBuilds(mock.Anything, "1.2.0+abc").
+						Return([]*ent.DownloadRecord{filled, file, empty, gone}, nil).
+						Once()
+					for _, id := range []uint32{20, 21} {
+						storeMk.EXPECT().
+							FindMediaFileByEpisodeID(mock.Anything, id).
+							Return(present[0], nil).Once()
+					}
+					storeMk.EXPECT().
+						FindMediaFileByEpisodeID(mock.Anything, uint32(22)).
+						Return(nil, &ent.NotFoundError{}).Once()
+					By("not counting a file missing from disk")
+					storeMk.EXPECT().
+						FindMediaFileByEpisodeID(mock.Anything, uint32(23)).
+						Return(&ent.MediaFile{ID: 2, MissingSince: &missing}, nil).
+						Once()
+					for _, id := range []uint32{3, 4} {
+						storeMk.EXPECT().
+							ReverifyHeldDownloadRecord(mock.Anything, id, mock.Anything, mock.Anything).
+							Return(true, nil).
+							Once()
+					}
+
+					Expect(
+						w.ReverifyAfterUpgrade(context.Background(), "1.2.0+abc"),
+					).
+						To(Succeed())
+					Expect(queued()).To(ConsistOf(uint32(3), uint32(4)))
+				})
+
+				It(
+					"re-runs a season pack beside the files its episodes hold",
+					func() {
+						seedMediaFile(payload, "Show.S01E01.1080p.mkv")
+						seedMediaFile(payload, "Show.S01E02.1080p.mkv")
+						pack := heldFor(1, "resolution")
+						pack.Edges.AnchorEpisode = &ent.Episode{ID: 20}
+						withProbe()
+						storeMk.EXPECT().
+							ListHeldRecordsFromOtherBuilds(mock.Anything, "1.2.0+abc").
+							Return([]*ent.DownloadRecord{pack}, nil).
+							Once()
+						storeMk.EXPECT().
+							ReverifyHeldDownloadRecord(mock.Anything, uint32(1), mock.Anything, mock.Anything).
+							Return(true, nil).
+							Once()
+
+						Expect(
+							w.ReverifyAfterUpgrade(
+								context.Background(),
+								"1.2.0+abc",
+							),
+						).To(Succeed())
+						Expect(queued()).To(ConsistOf(uint32(1)))
+					},
+				)
+			})
+
 			It("stops when the server shuts down", func() {
 				storeMk.EXPECT().
 					ListHeldRecordsFromOtherBuilds(mock.Anything, "1.2.0+abc").

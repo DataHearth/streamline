@@ -755,7 +755,8 @@ func (db *DB) HoldDownloadRecord(
 }
 
 // ListHeldRecordsFromOtherBuilds returns the held records no importer of build
-// held: held by another build, or before holds were stamped.
+// held: held by another build, or before holds were stamped. Each carries its
+// movie and anchor episode.
 func (db *DB) ListHeldRecordsFromOtherBuilds(
 	ctx context.Context,
 	build string,
@@ -768,6 +769,8 @@ func (db *DB) ListHeldRecordsFromOtherBuilds(
 				downloadrecord.HeldBuildNEQ(build),
 			),
 		).
+		WithMovie().
+		WithAnchorEpisode().
 		All(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("list held records from other builds: %w", err)

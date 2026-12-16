@@ -6216,7 +6216,9 @@ paths:
         there but holds no media is not refused: the re-run fails the record.
         Every boot of a new build re-verifies the holds an earlier build made
         in the same way, in the background, leaving `location` and
-        `always_ask` holds and a replacing grab whose title holds a file now.
+        `always_ask` holds, a replacing grab whose title holds a file now, and
+        a movie or single-episode grab that replaces nothing while its movie
+        or episode holds a file, which could only fail.
       tags: [activity]
       requestBody:
         required: true

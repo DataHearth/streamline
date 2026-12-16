@@ -2766,6 +2766,10 @@ var _ = Describe("Download record store", Label("integration", "db"), func() {
 			ids := make([]uint32, 0, len(recs))
 			for _, r := range recs {
 				ids = append(ids, r.ID)
+				if r.ID == old.ID {
+					Expect(r.Edges.Movie).NotTo(BeNil(), "the movie rides along")
+					Expect(r.Edges.Movie.ID).To(Equal(movieID))
+				}
 			}
 			Expect(ids).To(ContainElements(old.ID, unstamped.ID))
 			Expect(ids).NotTo(ContainElement(current.ID))
