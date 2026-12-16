@@ -272,6 +272,28 @@ var _ = Describe("RegisterOnce", Label("integration", "scheduled_job"), func() {
 		Expect(sched.jobs).To(Equal([]registeredOnce{{"20261201-repair", 0, true}}))
 	})
 
+	It("records the run of a job registered after Seed", func() {
+		Expect(Seed(ctx, client, nil)).To(Succeed())
+		Expect(RegisterOnce(ctx, sched, client, "20261201-repair", noop)).
+			To(Succeed())
+		hook.OnEnd(ctx, "20261201-repair", time.Now(), "success", nil, time.Second)
+
+		Expect(Succeeded(ctx, client, "20261201-repair")).To(BeTrue())
+		next := &fakeRegistrar{}
+		Expect(RegisterOnce(ctx, next, client, "20261201-repair", noop)).
+			To(Succeed())
+		Expect(next.jobs).To(BeEmpty())
+	})
+
+	It("leaves the row Seed wrote as it is", func() {
+		seedRow(ctx, client, "20261201-repair")
+		Expect(RegisterOnce(ctx, sched, client, "20261201-repair", noop)).
+			To(Succeed())
+		Expect(client.ScheduledJob.Query().
+			Where(scheduledjob.Name("20261201-repair")).
+			Count(ctx)).To(Equal(1))
+	})
+
 	It("registers again one whose last run failed", func() {
 		seedRow(ctx, client, "20261201-repair")
 		hook.OnEnd(ctx, "20261201-repair", time.Now(), "error",

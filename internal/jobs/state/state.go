@@ -82,20 +82,28 @@ func (h *Hook) OnEnd(
 // Existing rows are left untouched. Idempotent across boots.
 func Seed(ctx context.Context, client *ent.Client, jobs []scheduler.JobInfo) error {
 	for _, j := range jobs {
-		exists, err := client.ScheduledJob.Query().
-			Where(scheduledjob.Name(j.Name)).
-			Exist(ctx)
-		if err != nil {
-			return fmt.Errorf("scheduled_job: query %q: %w", j.Name, err)
+		if err := ensureRow(ctx, client, j.Name); err != nil {
+			return err
 		}
-		if exists {
-			continue
-		}
-		if _, err := client.ScheduledJob.Create().
-			SetName(j.Name).
-			Save(ctx); err != nil {
-			return fmt.Errorf("scheduled_job: insert %q: %w", j.Name, err)
-		}
+	}
+	return nil
+}
+
+// ensureRow inserts the job's default row unless it has one.
+func ensureRow(ctx context.Context, client *ent.Client, name string) error {
+	exists, err := client.ScheduledJob.Query().
+		Where(scheduledjob.Name(name)).
+		Exist(ctx)
+	if err != nil {
+		return fmt.Errorf("scheduled_job: query %q: %w", name, err)
+	}
+	if exists {
+		return nil
+	}
+	if _, err := client.ScheduledJob.Create().
+		SetName(name).
+		Save(ctx); err != nil {
+		return fmt.Errorf("scheduled_job: insert %q: %w", name, err)
 	}
 	return nil
 }
@@ -114,9 +122,9 @@ type OnceRegistrar interface {
 // succeeded. The state is kept by name, so a once job's name is never reused:
 // each is a package internal/jobs/once_<id>_<what> and is named <id>-<what>.
 //
-// Call it before Seed: Seed writes the row of every job registered by then,
-// and the hook only updates an existing row, so a once job registered after
-// Seed never records a run and runs again at every boot.
+// A job it registers has its row from this call, whether Seed has run or
+// not: the hook only updates an existing row, and a once job without one
+// would never record its success and would run again at every boot.
 //
 // fn must be idempotent and safe to run alongside the other jobs, as
 // scheduler.WithOnce says.
@@ -131,9 +139,13 @@ func RegisterOnce(
 	if err != nil {
 		return err
 	}
-	if !done {
-		sched.Register(name, 0, fn, scheduler.WithOnce())
+	if done {
+		return nil
 	}
+	if err := ensureRow(ctx, client, name); err != nil {
+		return err
+	}
+	sched.Register(name, 0, fn, scheduler.WithOnce())
 	return nil
 }
 
