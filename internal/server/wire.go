@@ -327,21 +327,13 @@ func NewFromConfig(ctx context.Context) (*App, error) {
 		prober,
 		libraryScanner{client: dbClient, jobs: sched},
 	)
-	registerLibraryHooks(dbClient, extMgr.LibraryChanged)
 	authMW := middleware.NewAuth(
 		authSvc,
 		apiFailureLimiter(),
 		authExcludePaths,
 		extMgr.SelfAuthenticated,
 	)
-	go func() {
-		defer observability.RecoverPanic(ctx, "extension reconcile", func() {
-			slog.ErrorContext(ctx, "extensions stay off after a panic at boot")
-		})
-		if err := extMgr.Reconcile(ctx); err != nil {
-			slog.ErrorContext(ctx, "could not start extensions", "error", err)
-		}
-	}()
+	startExtensions(ctx, dbClient, extMgr)
 
 	missingSearcher := rss.NewMissingSearcher(store, indexerSvc, dlManager)
 	feedScanner := rss.NewFeedScanner(
