@@ -41,7 +41,7 @@ https://github.com/user-attachments/assets/f08f3d32-3172-4de7-afeb-163a484403ce
 - OpenTelemetry traces, metrics, logs
 - GitOps-friendly: `read_only` config mode rejects runtime config writes
 - CGO-free SQLite — single binary, no database server, no runtime, nothing to install alongside it
-- Optional `ffprobe` and `ffmpeg`, each on its own: `ffprobe` unlocks media info and import verification, `ffmpeg` transcoding; without them Streamline runs exactly as before, just without those ([details](#optional-ffmpeg-and-ffprobe))
+- Optional `ffprobe` and `ffmpeg`: `ffprobe` alone unlocks media info and import verification, both together transcoding; without them Streamline runs exactly as before, just without those ([details](#optional-ffmpeg-and-ffprobe))
 
 ## Quick start (Docker Compose)
 
@@ -241,13 +241,14 @@ when that is empty, and uses whichever it finds:
     transcode) and an audiobook's real bit rate, checked against the profile
 - **`ffmpeg`** writes files:
   - **Transcoding**: re-encoding imported files to a quality profile's rules (`transcoding.enabled`,
-    off by default), including VAAPI hardware encoding
+    off by default), including VAAPI hardware encoding. It needs `ffprobe` too, which reads every
+    source and checks every output
   - **WAV albums**: converting a WAV release to FLAC at import (`library.convert_wav`, on by default),
     which needs `ffprobe` too
 
 Without `ffprobe`, imports fall back to the release name, exactly as before the feature existed, and
 `GET /api/v1/system/info` reports `ffmpeg_warn` so you know why media info is missing. Without
-`ffmpeg`, the transcode worker stays idle (logged at boot). Without either one, WAV releases are
+`ffmpeg` or without `ffprobe`, the transcode worker stays idle (logged at boot), WAV releases are
 refused and an extension granted `ffmpeg` is told the missing binary is unavailable; nothing else
 errors or is blocked.
 `ffmpeg.enabled: false` switches off everything in both lists.
