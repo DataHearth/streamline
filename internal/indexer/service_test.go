@@ -518,6 +518,34 @@ var _ = Describe("Service", Label("unit", "indexers"), func() {
 		})
 	})
 
+	Describe("refusedByAll", func() {
+		refused := IndexerFailure{
+			Indexer: "a", Outcome: "bad_request",
+			Err: fmt.Errorf("%w: 400 (%w)", ErrUnexpectedStatus, ErrBadRequest),
+		}
+		down := IndexerFailure{
+			Indexer: "b", Outcome: "unreachable", Err: ErrUnreachable,
+		}
+
+		It("is a search every indexer refused", func() {
+			Expect(refusedByAll(&UnavailableError{
+				Failures: []IndexerFailure{refused, refused},
+			})).To(BeTrue())
+		})
+
+		It("is not one an indexer failed another way", func() {
+			Expect(refusedByAll(&UnavailableError{
+				Failures: []IndexerFailure{refused, down},
+			})).To(BeFalse())
+		})
+
+		It("is no other error", func() {
+			Expect(refusedByAll(nil)).To(BeFalse())
+			Expect(refusedByAll(ErrBadRequest)).To(BeFalse())
+			Expect(refusedByAll(&UnavailableError{})).To(BeFalse())
+		})
+	})
+
 	Describe("namedSpecials", func() {
 		specials := specialSet("The Day of the Storm", "The Time of the Storm")
 

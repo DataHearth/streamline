@@ -817,7 +817,8 @@ func (i *indexer) SearchSeries(
 // own way. A title query that failed fails the search unless an unflagged
 // result is left: the automatic searches drop the flagged ones, and an empty
 // answer would read as "no release exists" for a question no indexer
-// answered.
+// answered. A title query every indexer refused is not a failure
+// (searchSpecialTitle).
 func (i *indexer) SearchEpisode(
 	ctx context.Context,
 	titles, aliases []string,
@@ -925,6 +926,13 @@ func (i *indexer) SearchEpisode(
 // narrows to it. That also makes it one request per query per indexer, no
 // fallback rung being wider than it. The ids are checked on what comes back
 // instead (filterProviderIDs).
+//
+// A query every indexer refused (ErrBadRequest) is answered with nothing, the
+// way searchWithFallbacks reads a refused bare-title rung: the indexers are
+// there and will refuse it again, and the numbered search before it reached
+// them. Reported as unanswered, it stops the missing pass at this special on
+// every tick, with no cooldown stamped, and no show after it is searched. A
+// timeout or any other failure among them stays an error.
 func (i *indexer) searchSpecialTitle(
 	ctx context.Context,
 	queries []string,
@@ -936,12 +944,31 @@ func (i *indexer) searchSpecialTitle(
 	)
 	defer span.End()
 	res, err := i.searchAll(ctx, span, queries, SearchParams{Kind: KindTV})
+	if refusedByAll(err) {
+		span.SetAttributes(attribute.Bool("queries.refused", true))
+		slog.InfoContext(ctx,
+			"every indexer refused the special title query, read as no result",
+			"series.tvdb_id", tvdbID, "error", err)
+		return nil, nil
+	}
 	if err != nil {
 		return nil, otelx.RecordSpanError(span, err)
 	}
 	kept := filterProviderIDs(res, SearchParams{TVDBID: tvdbID, IMDbID: imdbID})
 	span.SetAttributes(attribute.Int("results.id_mismatch", len(res)-len(kept)))
 	return kept, nil
+}
+
+// refusedByAll reports whether err is a search no indexer answered because
+// each one refused the query itself (ErrBadRequest).
+func refusedByAll(err error) bool {
+	var unavailable *UnavailableError
+	if !errors.As(err, &unavailable) || len(unavailable.Failures) == 0 {
+		return false
+	}
+	return !slices.ContainsFunc(unavailable.Failures, func(f IndexerFailure) bool {
+		return !errors.Is(f.Err, ErrBadRequest)
+	})
 }
 
 // namedSpecials keeps the releases that name the special by its title:

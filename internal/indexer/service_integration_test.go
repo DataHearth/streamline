@@ -556,6 +556,70 @@ var _ = Describe("Service", Label("integration", "indexers"), func() {
 			Expect(Unavailable(err)).To(BeTrue())
 		})
 
+		// refusing answers the numbered search with body and refuses the
+		// title query the way status says.
+		refusing := func(body string, status int) *httptest.Server {
+			var (
+				mu    sync.Mutex
+				calls int
+			)
+			srv := httptest.NewServer(http.HandlerFunc(
+				func(w http.ResponseWriter, _ *http.Request) {
+					mu.Lock()
+					calls++
+					first := calls == 1
+					mu.Unlock()
+					if !first {
+						w.WriteHeader(status)
+						return
+					}
+					_, _ = w.Write([]byte(body))
+				}))
+			DeferCleanup(srv.Close)
+			return srv
+		}
+
+		It("reads a refused title query as answered with nothing", func() {
+			// The automatic search stamps its cooldown on this answer and
+			// moves on to the next show.
+			srv := refusing(`[
+				{"title":"Other.Thing.S00E01.1080p.WEB-GRP",
+				 "downloadUrl":"http://x/b.torrent","protocol":"torrent","seeders":50}
+			]`, http.StatusBadRequest)
+			configtest.Setup(prowlarrEntries([]string{"Prowlarr"}, srv.URL))
+
+			results, _, err := New(nil).SearchEpisode(
+				context.Background(), []string{"Show"}, nil, 111, "",
+				0, 1, specialSet("The Winter Visitors"),
+			)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(results).To(HaveLen(1))
+			Expect(results[0].TitleMismatch).To(BeTrue())
+		})
+
+		It("reads a title query refused with no numbered result as empty", func() {
+			srv := refusing(`[]`, http.StatusBadRequest)
+			configtest.Setup(prowlarrEntries([]string{"Prowlarr"}, srv.URL))
+
+			results, _, err := New(nil).SearchEpisode(
+				context.Background(), []string{"Show"}, nil, 111, "",
+				0, 1, specialSet("The Winter Visitors"),
+			)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(results).To(BeEmpty())
+		})
+
+		It("fails a special's search whose title query hit a server error", func() {
+			srv := refusing(`[]`, http.StatusInternalServerError)
+			configtest.Setup(prowlarrEntries([]string{"Prowlarr"}, srv.URL))
+
+			_, _, err := New(nil).SearchEpisode(
+				context.Background(), []string{"Show"}, nil, 111, "",
+				0, 1, specialSet("The Winter Visitors"),
+			)
+			Expect(Unavailable(err)).To(BeTrue())
+		})
+
 		It("asks one title question per queried title and none per alias", func() {
 			rec := newProwlarrRecorder(`[]`, `[]`, `[
 				{"title":"Das.Show.The.Winter.Visitors.1080p.WEB-GRP",
