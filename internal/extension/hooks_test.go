@@ -56,48 +56,58 @@ var _ = Describe(
 		BeforeEach(func() {
 			cfg := configtest.Setup()
 			mgr = NewManager(cfg.DataDir, "", nil, nil)
+			mgr.library.window = time.Hour
 			DeferCleanup(func() { mgr.FlushLibraryChanges(ctx) })
 		})
 
-		It("holds them until it returns, then sends them", func() {
-			mgr.library.window = 0
+		It("keeps them through a flush, with no window open", func() {
 			mgr.LibraryChanged(LibraryChange{Movies: []uint32{12}})
 			mgr.LibraryChanged(LibraryChange{Series: []uint32{3}})
+			mgr.FlushLibraryChanges(ctx)
 			held, armed := pending()
 			Expect(held).To(Equal(LibraryChange{
 				Movies: []uint32{12}, Series: []uint32{3},
 			}))
 			Expect(armed).To(BeFalse())
-
-			Expect(mgr.Reconcile(ctx)).To(Succeed())
-			held, _ = pending()
-			Expect(held.empty()).To(BeTrue())
 		})
 
 		It("opens the window for them once it returns", func() {
-			mgr.library.window = time.Hour
 			mgr.LibraryChanged(LibraryChange{Movies: []uint32{12}})
-			_, armed := pending()
-			Expect(armed).To(BeFalse())
 
 			Expect(mgr.Reconcile(ctx)).To(Succeed())
 			held, armed := pending()
 			Expect(held).To(Equal(LibraryChange{Movies: []uint32{12}}))
 			Expect(armed).To(BeTrue())
+
+			mgr.FlushLibraryChanges(ctx)
+			held, armed = pending()
+			Expect(held.empty()).To(BeTrue())
+			Expect(armed).To(BeFalse())
 		})
 
-		It(
-			"sends a change reported after it at once, as later reconciles leave it",
-			func() {
-				mgr.library.window = 0
-				Expect(mgr.Reconcile(ctx)).To(Succeed())
-				Expect(mgr.Reconcile(ctx)).To(Succeed())
-				mgr.LibraryChanged(LibraryChange{Movies: []uint32{12}})
-				held, armed := pending()
-				Expect(held.empty()).To(BeTrue())
-				Expect(armed).To(BeFalse())
-			},
-		)
+		It("opens no window when nothing was reported before it", func() {
+			Expect(mgr.Reconcile(ctx)).To(Succeed())
+			_, armed := pending()
+			Expect(armed).To(BeFalse())
+		})
+
+		It("opens one window for the changes reported after it", func() {
+			Expect(mgr.Reconcile(ctx)).To(Succeed())
+			Expect(mgr.Reconcile(ctx)).To(Succeed())
+			mgr.LibraryChanged(LibraryChange{Movies: []uint32{12}})
+			mgr.library.mu.Lock()
+			first := mgr.library.timer
+			mgr.library.mu.Unlock()
+			Expect(first).NotTo(BeNil())
+
+			mgr.LibraryChanged(LibraryChange{Series: []uint32{3}})
+			mgr.library.mu.Lock()
+			defer mgr.library.mu.Unlock()
+			Expect(mgr.library.timer).To(BeIdenticalTo(first))
+			Expect(mgr.library.pending).To(Equal(LibraryChange{
+				Movies: []uint32{12}, Series: []uint32{3},
+			}))
+		})
 	},
 )
 
@@ -144,7 +154,7 @@ var _ = Describe("library hook", Label("integration"), func() {
 		Expect(err).NotTo(HaveOccurred())
 		DeferCleanup(func() { client.Close() })
 		mgr = NewManager(cfg.DataDir, corePath, nil, &fakeScanner{})
-		mgr.library.window = 0
+		mgr.library.window = time.Hour
 		DeferCleanup(func() { Expect(mgr.Close(ctx)).To(Succeed()) })
 	})
 
@@ -152,18 +162,23 @@ var _ = Describe("library hook", Label("integration"), func() {
 		start("echo-full.wasm", "serve_file", "ffmpeg", "library_scan")
 		mgr.LibraryChanged(LibraryChange{Movies: []uint32{12}})
 		mgr.LibraryChanged(LibraryChange{})
+		mgr.FlushLibraryChanges(ctx)
 		Expect(hooked()).To(Equal(`[["{\"movies\":[12]}"]]`))
 	})
 
 	It("reaches a module with what changed before it first ran", func() {
 		mgr.LibraryChanged(LibraryChange{Movies: []uint32{12}})
+		mgr.FlushLibraryChanges(ctx)
 		start("echo-full.wasm", "serve_file", "ffmpeg", "library_scan")
+		Expect(hooked()).To(Equal("null"), "nothing is sent before the window")
+		mgr.FlushLibraryChanges(ctx)
 		Expect(hooked()).To(Equal(`[["{\"movies\":[12]}"]]`))
 	})
 
 	It("is not sent to a module that does not list it", func() {
 		start("echo.wasm", "serve_file")
 		mgr.LibraryChanged(LibraryChange{Movies: []uint32{12}})
+		mgr.FlushLibraryChanges(ctx)
 		Expect(hooked()).To(Equal("null"), "the table the hook creates is not there")
 	})
 

@@ -83,32 +83,30 @@ func (m *Manager) libraryReady() {
 	m.scheduleLibraryChange()
 }
 
-// scheduleLibraryChange sends what is pending now or arms the window. The
-// caller holds m.library.mu.
+// scheduleLibraryChange arms the window when something is pending and the
+// first Reconcile has returned. The caller holds m.library.mu.
 func (m *Manager) scheduleLibraryChange() {
 	h := &m.library
-	if !h.ready || h.pending.empty() {
+	if !h.ready || h.pending.empty() || h.timer != nil {
 		return
 	}
-	if h.window <= 0 {
-		pending := h.pending
-		h.pending = LibraryChange{}
-		m.sendLibraryChange(context.Background(), pending)
-		return
-	}
-	if h.timer == nil {
-		h.timer = time.AfterFunc(h.window, func() {
-			ctx := context.Background()
-			defer observability.RecoverPanic(ctx, "extension.library_hook", nil)
-			m.FlushLibraryChanges(ctx)
-		})
-	}
+	h.timer = time.AfterFunc(h.window, func() {
+		ctx := context.Background()
+		defer observability.RecoverPanic(ctx, "extension.library_hook", nil)
+		m.FlushLibraryChanges(ctx)
+	})
 }
 
-// FlushLibraryChanges sends what is collected now.
+// FlushLibraryChanges sends what is collected now, without holding
+// m.library.mu over the calls. Until the first Reconcile has returned it
+// sends nothing and keeps what is collected.
 func (m *Manager) FlushLibraryChanges(ctx context.Context) {
 	h := &m.library
 	h.mu.Lock()
+	if !h.ready {
+		h.mu.Unlock()
+		return
+	}
 	if h.timer != nil {
 		h.timer.Stop()
 		h.timer = nil
