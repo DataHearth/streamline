@@ -41,7 +41,7 @@ https://github.com/user-attachments/assets/f08f3d32-3172-4de7-afeb-163a484403ce
 - OpenTelemetry traces, metrics, logs
 - GitOps-friendly: `read_only` config mode rejects runtime config writes
 - CGO-free SQLite — single binary, no database server, no runtime, nothing to install alongside it
-- Optional `ffprobe` and `ffmpeg`, each on its own: `ffprobe` unlocks media info and import verification, `ffmpeg` transcoding; without them Streamline runs exactly as before, just without those ([details](#optional-ffmpeg-and-ffprobe))
+- Optional `ffprobe` and `ffmpeg`: `ffprobe` alone unlocks media info and import verification, both together transcoding; without them Streamline runs exactly as before, just without those ([details](#optional-ffmpeg-and-ffprobe))
 
 ## Quick start (Docker Compose)
 
@@ -94,7 +94,7 @@ kubectl -n streamline logs deploy/streamline-streamline | grep 'default admin'  
 
 Copy it right then and change it from your account page. It is never written to your config file and never passed to the log pipeline, and `auth.seed_admin` is applied against an empty database and ignored afterwards. If you lose it, stop the server and set a new one with `streamline --config <path> auth set-password --generate admin@streamline.local` (in Compose, `docker compose run --rm streamline --config /etc/streamline/config.yaml auth set-password --generate admin@streamline.local`), which prints it once, signs that account out everywhere and deletes its API keys. Anything scraping container stdout captured it too, so treat it as compromised until you rotate it.
 
-Streamline does not read or rewrite `auth.seed_admin.password` once the admin exists. If your file still holds a password there, it's your file: delete the leftover plaintext yourself.
+Streamline does not read or rewrite `auth.seed_admin.password` once the admin exists. If your file still holds a password there, delete it yourself; releases before 2.0.0 wrote one ([Upgrading](https://github.com/DataHearth/streamline/wiki/Upgrading#the-generated-seed-admin-password-is-no-longer-written-to-your-config)).
 
 ## Install
 
@@ -241,13 +241,14 @@ when that is empty, and uses whichever it finds:
     transcode) and an audiobook's real bit rate, checked against the profile
 - **`ffmpeg`** writes files:
   - **Transcoding**: re-encoding imported files to a quality profile's rules (`transcoding.enabled`,
-    off by default), including VAAPI hardware encoding
+    off by default), including VAAPI hardware encoding. It needs `ffprobe` too, which reads every
+    source and checks every output
   - **WAV albums**: converting a WAV release to FLAC at import (`library.convert_wav`, on by default),
     which needs `ffprobe` too
 
 Without `ffprobe`, imports fall back to the release name, exactly as before the feature existed, and
 `GET /api/v1/system/info` reports `ffmpeg_warn` so you know why media info is missing. Without
-`ffmpeg`, the transcode worker stays idle (logged at boot). Without either one, WAV releases are
+`ffmpeg` or without `ffprobe`, the transcode worker stays idle (logged at boot), WAV releases are
 refused and an extension granted `ffmpeg` is told the missing binary is unavailable; nothing else
 errors or is blocked.
 `ffmpeg.enabled: false` switches off everything in both lists.
@@ -381,36 +382,10 @@ to admin the moment the operator set that provider back to `disabled`. Kept
 apart, each axis is monotone: no move on one can add capability on the other.
 
 > [!IMPORTANT]
-> **Upgrade impact.** Both keys default closed, which an install already
-> signing users in through SSO has to account for.
->
-> *Adoption.* `email_linking` defaults to `disabled`, so a user whose SSO login
-> reaches their local account only by a matching email — rather than by an
-> identity already linked from a previous SSO login — fails at the login screen
-> with *"An account already uses this email address…"* (`oidc_link_not_allowed`),
-> and the log says `oidc login refused: unlinked identity matched an existing
-> account by email`. To bind those identities, open the provider up for one pass and close it again:
->
-> 1. set `email_linking: non_admin` on the provider and restart;
-> 2. have each affected user sign in through SSO once — that login links the
->    identity permanently;
-> 3. set `email_linking: disabled` again and restart.
->
-> Admin accounts are not covered by `non_admin`. Either move them during a
-> maintenance window with `email_linking: all`, or leave them on password login.
-> The pass does not touch roles: an adoption never writes one, `allow_admin`
-> alone decides how high a role can go, and none of the three steps changes it.
->
-> *Roles.* `allow_admin` defaults to `false`, so a provider whose `role_mapping`
-> grants `admin` does not grant it until you set it. An existing admin whose claims
-> map only to `admin` keeps the role — the barred mapping is dropped, not
-> downgraded, so nothing is written. One whose claims *also* map to a lower role
-> is demoted to it on the next login, that being the highest role the provider
-> may confer. Set `allow_admin: true` on the providers you want in charge of
-> admin.
->
-> Users who already signed in through SSO, and password-only installs, need
-> nothing else.
+> Upgrading from before 2.0.0? Both keys default closed, and earlier releases
+> adopted matching accounts unconditionally, so SSO users who were reached that
+> way start failing at the login screen. The one-pass migration is in
+> [Upgrading](https://github.com/DataHearth/streamline/wiki/Upgrading#oidc-account-linking-and-admin-grants-are-closed-by-default).
 
 ### Running behind a reverse proxy
 
@@ -441,9 +416,8 @@ the client, and is warned about at most once a minute.
 > and be handed the `auth.trusted_role` identity without authenticating. One
 > forged entry is enough — there is no hop count or padding to get past.
 
-**Upgrade impact.** With `server.trusted_proxies` empty, as it is by default,
-an install behind a reverse proxy attributes every request to the proxy's own
-address:
+With `server.trusted_proxies` empty, as it is by default, an install behind a
+reverse proxy attributes every request to the proxy's own address:
 
 - access logs and the IP shown on each session record read as the proxy;
 - the login rate limit keys on the proxy, so **all** users behind it share one
@@ -451,8 +425,9 @@ address:
 - `auth.mode: trusted-network` does not recognise LAN clients, because the
   address compared against `auth.trusted_networks` is the proxy's.
 
-Set `server.trusted_proxies` if a proxy sits in front.
-Direct-to-binary installs need no change.
+Set it if a proxy sits in front. Direct-to-binary installs need no change.
+Upgrading from before 2.0.0? See
+[Upgrading](https://github.com/DataHearth/streamline/wiki/Upgrading#x-forwarded-for-is-believed-only-from-servertrusted_proxies).
 
 ## Supported integrations
 
@@ -514,6 +489,7 @@ Found a vulnerability? Don't open an issue — see [SECURITY.md](SECURITY.md).
 - Issues: https://github.com/datahearth/streamline/issues
 - Releases: https://github.com/datahearth/streamline/releases
 - Changelog: [CHANGELOG.md](CHANGELOG.md)
+- Upgrading (what each release needs from you): [docs/wiki/Upgrading.md](docs/wiki/Upgrading.md)
 - Roadmap: [docs/wiki/Roadmap.md](docs/wiki/Roadmap.md)
 
 ## Screenshots

@@ -2,7 +2,7 @@
 
 Streamline is a single binary with no external dependencies — no database server, no runtime, no CGO. Pick whichever install method matches how you already run things.
 
-A few features are gated behind two binaries from the FFmpeg suite, `ffprobe` and `ffmpeg`. Each is an opt-in extra on its own and never a requirement. Without `ffprobe`, Streamline runs the same but has no media info and no import verification. Without `ffmpeg`, it has no transcoding. See [Optional: ffmpeg and ffprobe](#optional-ffmpeg-and-ffprobe).
+A few features are gated behind two binaries from the FFmpeg suite, `ffprobe` and `ffmpeg`. Each is an opt-in extra on its own and never a requirement. Without `ffprobe`, Streamline runs the same but has no media info, no import verification and no transcoding. Without `ffmpeg`, it has no transcoding. See [Optional: ffmpeg and ffprobe](#optional-ffmpeg-and-ffprobe).
 
 ## Which install method?
 
@@ -317,7 +317,7 @@ helm install streamline oci://ghcr.io/datahearth/charts/streamline \
 
 Pin a chart version with `--version X.Y.Z`.
 
-**`image.tag` is required** (chart 2.0.0+): the chart never picks a Streamline version for you — you choose the app release to deploy and bump it yourself to upgrade. Installing without it fails with `image.tag is required`. App releases are tagged `vX.Y.Z` (the image tag is `X.Y.Z`), chart releases `chart-vX.Y.Z`.
+**`image.tag` is required** (chart 2.0.0+, see [Upgrading](Upgrading#helm-chart-200)): the chart never picks a Streamline version for you — you choose the app release to deploy and bump it yourself to upgrade. Installing without it fails with `image.tag is required`. App releases are tagged `vX.Y.Z` (the image tag is `X.Y.Z`), chart releases `chart-vX.Y.Z`.
 
 The chart is versioned **independently** of Streamline itself: a chart fix ships without an app release and vice versa. `--version` selects the chart; `image.tag` selects the app.
 
@@ -340,7 +340,7 @@ These features are gated behind them, and only these:
 | **Import verification** | `ffprobe` | Downloads are imported on the strength of the release name alone. With ffprobe, a file whose real resolution, duration or codec contradicts the claim is *held* for you to resolve instead of landing in your library |
 | **Scoring a file you already have** | `ffprobe` | The `audio_tracks`, `audio_language` and `subtitle_language` conditions are answerable only from a probe. Without one they are unanswerable for a file on disk, so automatic upgrades compare the two sides on the parsed release name alone — see [What a file can be scored on](Quality-Profiles-and-Custom-Formats#what-a-file-can-be-scored-on) |
 | **Measured music and audiobook quality** | `ffprobe` | An imported album's real tier (a "FLAC" that is a 128k transcode) and an audiobook's real bit rate are checked against the profile only when they can be measured; the import review shows a file's extension instead of `FLAC 24/96` |
-| **[Transcoding](Quality-Profiles-and-Custom-Formats#transcoding-a-profiles-files)** | `ffmpeg` | `ffprobe` alone is not enough. Without `ffmpeg` the transcode worker stays idle and **Scan library** refuses |
+| **[Transcoding](Quality-Profiles-and-Custom-Formats#transcoding-a-profiles-files)** | `ffmpeg` + `ffprobe` | Every job reads its source and checks its output with `ffprobe`. With either one missing the transcode worker stays idle and **Scan library** refuses |
 | **WAV music releases** | `ffmpeg` + `ffprobe` | A WAV release is rejected at search and a WAV upload is refused. With both, its files are [converted to FLAC](Music-and-Books#wav-releases) as they are imported |
 
 Everything else — searching, grabbing, importing, renaming, requests, notifications — works
@@ -373,9 +373,10 @@ That's the signal that `path` is wrong or the binaries aren't installed. With `e
 key is absent: you opted out, so it isn't a warning.
 
 A missing `ffmpeg` with `ffprobe` present raises no such warning, since everything on the read side
-works. It shows up in three places instead: the boot log line `transcoding worker idle: ffmpeg binary
-not found`, the missing `version` on Settings → Media probe (`GET /api/v1/config/ffmpeg`), and
-**Scan library** on the Transcoding page answering `409`.
+works. It shows up in three places instead: the boot log line `transcoding worker idle: needs both
+ffmpeg and ffprobe` (its `ffmpeg.found` and `ffprobe.found` name the missing one), the missing
+`version` on Settings → Media probe (`GET /api/v1/config/ffmpeg`), and **Scan library** on the
+Transcoding page answering `409`.
 
 ---
 
@@ -385,7 +386,7 @@ Install the new version and start it: it updates the database on its own at boot
 
 The update only goes forward. An older version will not start on a database a newer one has updated (it logs `no migration found for version …`); nothing is changed, but to go back you stop Streamline, restore the backup taken before the update with the older version (`streamline restore <file>`, see [Backups](GitOps-and-Kubernetes#backups)), and lose whatever happened since.
 
-**From 3.x to 4.x:** OPDS and Subsonic are [extensions](Extensions), served under `/extensions/opds` and `/extensions/subsonic`. Add them under **Settings → Extensions** after the update, then give each reader or music app the new address and a credential made on its card on the account page.
+Some releases need a step from you, such as a renamed key or a default that changed. [Upgrading](Upgrading) lists them by version: read every section between the one you run and the one you install.
 
 ---
 

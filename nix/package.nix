@@ -94,7 +94,7 @@ let
       inherit (finalAttrs) version src;
       inherit pnpm;
       fetcherVersion = 4;
-      hash = "sha256-KwiD5RxpbpgZhr+Xmtko2RCPGUH/OlDonEVgwQC7Y+Q=";
+      hash = "sha256-v1kesV3MqLKmlTFl9+Xh1ysadX7KbHixQYl9ptYSwVQ=";
     };
 
     # nixpkgs' pnpmConfigHook rebuilds the store's index.db from a `.dump`,
@@ -147,7 +147,7 @@ in
   pname = "streamline";
   inherit version src;
 
-  vendorHash = "sha256-ewDI9533xXwMnNEjLjAgRzwb/sgVxPTJsg+1QimOpoI=";
+  vendorHash = "sha256-AyhTGGKvQetxsUZsIF5p59Pr6d51KaAPVt5i4Pd5Kt8=";
   # Named by what decides the vendored set rather than by the app version, for
   # the reason inputsId gives. Fixed rather than derived from pname, so the lint
   # check's overrideAttrs shares this fetch instead of repeating it.

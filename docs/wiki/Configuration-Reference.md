@@ -405,7 +405,7 @@ A rejected encode lands on the queue as `rejected` with both sizes and the check
 
 None of these keys is read at boot, so a change needs no restart: `enabled` and `max_concurrent` are read at every worker tick, and `max_failures` when a job fails. Turning `enabled` off does not interrupt an encode already running; it stops the next one from starting. `hw_accel` and `hw_device` are probed the first time a job needs them and the result is kept until either key changes, so a fixed device passthrough takes effect on the next job with no restart — except under `hw_accel: vaapi`, where a job held back for the missing hardware also drops that result, so a device that comes back is picked up on the next job. The view reports `hw_status` (`off`, `ready` or `unavailable`) and, when unavailable, `hw_reason` with the probe's error.
 
-The worker needs `ffmpeg` itself, not just `ffprobe`. With `ffmpeg.enabled: false`, or with the binary missing, the worker stays idle and **Scan library** refuses with a `409` rather than queueing rows nothing would ever drain. The official Docker image ships both binaries.
+The worker needs both binaries: `ffprobe` reads every source and checks every output, `ffmpeg` encodes. With `ffmpeg.enabled: false`, or with either one missing, the worker stays idle and **Scan library** refuses with a `409` rather than queueing rows nothing would ever drain. The official Docker image ships both binaries.
 
 ### log
 
