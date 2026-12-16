@@ -269,12 +269,24 @@ var (
 		"special": true, "ova": true, "oav": true, "oad": true,
 	}
 	// genericSpecialWords name no special in particular: a title made of
-	// them, numbers and release tags ("Episode 3", "Pilot", "Extras") is
-	// carried by too many releases to match on.
+	// them, numbers and release tags ("Episode 3", "Pilot", "Extras",
+	// "Recap", "Behind the Scenes") is carried by too many releases to match
+	// on. They name a kind of special, and a show's releases of that kind
+	// are many: a recap of every season, a trailer of every film.
+	//
+	// A title is generic when every word of it is, so a phrase is listed
+	// word by word, its joining words included ("making", "of"; "behind",
+	// "the", "scenes"), and a title needs one word outside the list to be
+	// matched ("Behind the Line", "The Making of Harbor Watch").
 	genericSpecialWords = map[string]bool{
 		"episode": true, "part": true, "chapter": true, "ova": true,
 		"oav": true, "oad": true, "pilot": true, "extra": true,
-		"extras": true, "bonus": true, "trailer": true,
+		"extras": true, "bonus": true, "trailer": true, "trailers": true,
+		"teaser": true, "teasers": true, "promo": true, "promos": true,
+		"preview": true, "previews": true, "recap": true, "recaps": true,
+		"interview": true, "interviews": true, "featurette": true,
+		"featurettes": true, "deleted": true, "scenes": true,
+		"making": true, "behind": true, "of": true, "the": true,
 	}
 )
 
@@ -358,7 +370,8 @@ func showWords(show string) []string {
 // the show's name ("Car Club: Polar Special") and a leading article. nil for
 // a title that names nothing: the show's own name, or a titleCore under
 // minSpecialTitleChars or made of generic words, numbers and release tags
-// only, in one word ("Extended") or two ("Blu-ray").
+// only, in one word ("Extended", "Recap"), in two written as one
+// ("Blu-ray") or in several ("Behind the Scenes").
 func specialWords(special string, show []string) []string {
 	w := sansArticle(titleWords(special))
 	if rest, ok := cutWords(w, show); ok {

@@ -1166,7 +1166,8 @@ paths:
         no provider id, and only releases naming that title and no other
         special's are kept; one dated another year than the special aired is
         not. No such query is sent for a title that names
-        nothing (`Episode 3`, `Pilot`, fewer than four characters). A release
+        nothing (`Episode 3`, `Pilot`, `Recap`, `Behind the Scenes`, fewer
+        than four characters). A release
         numbered as this special and titled as another one is still listed;
         only the automatic search leaves it out.
         Answers 502 with `code: indexers_unavailable` when no enabled indexer
