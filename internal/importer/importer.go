@@ -271,7 +271,8 @@ func (w *Worker) enqueueWait(ctx context.Context, recordID uint32) error {
 
 // probeAudioHolds probes each file a tier or bitrate hold names. Both checks
 // pass a file the probe fails on, so a re-run would import what the hold was
-// about unchecked: such a hold stays until the file reads again.
+// about unchecked: such a hold stays until the file reads again. A file that
+// is not there is a payload that is gone, not one ffprobe cannot read.
 func (w *Worker) probeAudioHolds(
 	ctx context.Context,
 	reasons []schema.HoldReason,
@@ -279,6 +280,9 @@ func (w *Worker) probeAudioHolds(
 	for _, r := range reasons {
 		if (r.Check != "tier" && r.Check != "bitrate") || r.File == "" {
 			continue
+		}
+		if _, err := os.Stat(r.File); errors.Is(err, fs.ErrNotExist) {
+			return ErrPayloadGone
 		}
 		if _, err := w.probe.ProbeAudio(ctx, r.File); err != nil {
 			return fmt.Errorf(

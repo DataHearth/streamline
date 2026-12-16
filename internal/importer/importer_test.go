@@ -191,12 +191,31 @@ var _ = Describe("Worker", Label("unit", "importer"), func() {
 				"refuses a tier or bitrate hold whose file ffprobe cannot read",
 				func() {
 					prober := withProbe()
-					prober.EXPECT().ProbeAudio(mock.Anything, "f").
+					track := filepath.Join(payload, "01.flac")
+					Expect(os.WriteFile(track, []byte("x"), 0o644)).To(Succeed())
+					prober.EXPECT().ProbeAudio(mock.Anything, track).
 						Return(nil, errors.New("invalid data")).Twice()
 
 					for _, check := range []string{"tier", "bitrate"} {
-						Expect(w.Reverify(context.Background(), heldFor(1, check))).
+						rec := heldFor(1, check)
+						rec.HoldReasons[0].File = track
+						Expect(w.Reverify(context.Background(), rec)).
 							To(MatchError(ErrProbeFailed), check)
+					}
+					Expect(queued()).To(BeEmpty())
+				},
+			)
+
+			It(
+				"refuses a tier or bitrate hold whose file is gone as a payload that is gone",
+				func() {
+					withProbe()
+					for _, check := range []string{"tier", "bitrate"} {
+						rec := heldFor(1, check)
+						rec.HoldReasons[0].File = filepath.Join(payload, "01.flac")
+						err := w.Reverify(context.Background(), rec)
+						Expect(err).To(MatchError(ErrPayloadGone), check)
+						Expect(err).NotTo(MatchError(ErrProbeFailed), check)
 					}
 					Expect(queued()).To(BeEmpty())
 				},
@@ -204,15 +223,18 @@ var _ = Describe("Worker", Label("unit", "importer"), func() {
 
 			It("re-runs a tier hold whose file ffprobe reads", func() {
 				prober := withProbe()
-				prober.EXPECT().ProbeAudio(mock.Anything, "f").
+				track := filepath.Join(payload, "01.flac")
+				Expect(os.WriteFile(track, []byte("x"), 0o644)).To(Succeed())
+				prober.EXPECT().ProbeAudio(mock.Anything, track).
 					Return(&ffmpeg.AudioInfo{Codec: "flac"}, nil).Once()
 				storeMk.EXPECT().
 					ReverifyHeldDownloadRecord(mock.Anything, uint32(1), mock.Anything, mock.Anything).
 					Return(true, nil).
 					Once()
 
-				Expect(w.Reverify(context.Background(), heldFor(1, "tier"))).
-					To(Succeed())
+				rec := heldFor(1, "tier")
+				rec.HoldReasons[0].File = track
+				Expect(w.Reverify(context.Background(), rec)).To(Succeed())
 				Expect(queued()).To(ConsistOf(uint32(1)))
 			})
 

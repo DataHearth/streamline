@@ -6207,7 +6207,8 @@ paths:
         record held only for its payload's location (check `location`): there
         are no files to check, and the download monitor releases it on its own
         once they are found. `reverify` is also a 409 when the files are no
-        longer at the record's save path, and when a check it failed needs
+        longer at the record's save path (a file a `tier` or `bitrate` reason
+        names included), and when a check it failed needs
         ffprobe (`corrupt`, `resolution`, `duration`, `codec`, `tier`,
         `bitrate`) while ffprobe is off or missing, since each would pass
         unchecked, and when ffprobe cannot read a file a `tier` or `bitrate`
