@@ -1046,8 +1046,12 @@ func (w *Worker) importEpisodeRecord(
 
 	matched, skippedExisting := 0, 0
 	// An episode whose existing file could not be set aside is skipped while
-	// the others import, then fails the import, so the error names it and the
-	// torrent stays with that episode's file.
+	// the others import, then fails the import, so the error names it and
+	// this import does not remove the torrent. The first episode recorded
+	// completes the record all the same, and a completed record lets the
+	// builtin engine remove the torrent with its files once it is
+	// seed-complete, rotated out or trimmed: the skipped episode's source
+	// lasts until then.
 	var asideErrs []error
 	touched := map[uint16]struct{}{}
 	var changed []string
