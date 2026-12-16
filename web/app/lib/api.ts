@@ -89,6 +89,10 @@ const BY_CODE: Record<string, () => string> = {
 	// The built-in indexer catalog is read from GitHub: the fix is this server
 	// reaching it, not anything in the form.
 	catalog_unavailable: i18n.err_catalog_unavailable,
+	// A run the scheduler refuses whatever the job: the once jobs are still
+	// running at startup, or the server is shutting down.
+	scheduler_starting: i18n.err_scheduler_starting,
+	scheduler_stopping: i18n.err_scheduler_stopping,
 };
 
 function byStatus(status: number): string {

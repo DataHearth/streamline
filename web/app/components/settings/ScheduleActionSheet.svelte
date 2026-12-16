@@ -13,10 +13,13 @@
 	// is a full row instead of a 28px square with 4px of air around it.
 	let {
 		job,
+		runBlocked,
 		onClose,
 		onEditInterval,
 	}: {
 		job: Schedule | null;
+		// A once job is running: Run is disabled on every job. See the page.
+		runBlocked: boolean;
 		onClose: () => void;
 		onEditInterval: (s: Schedule) => void;
 	} = $props();
@@ -88,14 +91,21 @@
 
 		<button
 			type="button"
-			disabled={job.running || busy}
+			disabled={job.running || runBlocked || busy}
 			onclick={runNow}
 			class={item}
 		>
 			<Zap size={18} class="shrink-0 text-accent-text" aria-hidden="true" />
-			<span class="text-[15px] font-medium text-fg"
-				>{i18n.schedule_run_now()}</span
-			>
+			<span class="min-w-0">
+				<span class="block text-[15px] font-medium text-fg"
+					>{i18n.schedule_run_now()}</span
+				>
+				{#if runBlocked && !job.running}
+					<span class="mt-0.5 block text-[12px] text-fg-subtle">
+						{i18n.schedule_run_waits_once()}
+					</span>
+				{/if}
+			</span>
 		</button>
 
 		{#if !job.once}

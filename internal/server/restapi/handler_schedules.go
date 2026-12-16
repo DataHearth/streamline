@@ -250,13 +250,17 @@ func (s *Server) RunSchedule(
 		}, nil
 	case errors.Is(err, scheduler.ErrStarting):
 		return RunSchedule409JSONResponse{
-			ConflictJSONResponse: errConflict(
+			ConflictJSONResponse: errSchedulerRefused(
+				codeSchedulerStarting,
 				"jobs that run once are still running at startup",
 			),
 		}, nil
 	case errors.Is(err, context.Canceled):
 		return RunSchedule409JSONResponse{
-			ConflictJSONResponse: errConflict("streamline is shutting down"),
+			ConflictJSONResponse: errSchedulerRefused(
+				codeSchedulerStopping,
+				"streamline is shutting down",
+			),
 		}, nil
 	default:
 		return nil, err

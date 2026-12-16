@@ -127,6 +127,11 @@
 	let items = $derived(list.data?.items ?? []);
 	let userItems = $derived(items.filter((s) => !s.system));
 	let systemItems = $derived(items.filter((s) => s.system));
+	// At startup the server refuses a run of any job until the once jobs have
+	// ended (409 scheduler_starting), so every Run control is disabled, not
+	// only the running job's. The list carries no startup flag: a once job
+	// seen running stands for it, which also covers one run again by hand.
+	let runBlocked = $derived(items.some((s) => s.once && s.running));
 
 	// The jobs sorted by name interleave the libraries — movie-rss-sync
 	// sits between movie-orphan-scan and tv-metadata-refresh, so reading "what
@@ -235,6 +240,7 @@
 							<ScheduleRow
 								row={s}
 								description={JOB_DESCRIPTIONS[s.name]}
+								{runBlocked}
 								onEdit={openEdit}
 							/>
 						{/each}
@@ -282,6 +288,7 @@
 							<ScheduleRow
 								row={s}
 								description={JOB_DESCRIPTIONS[s.name]}
+								{runBlocked}
 								onEdit={openEdit}
 							/>
 						{/each}
@@ -308,6 +315,7 @@
 
 <ScheduleActionSheet
 	job={menuJob}
+	{runBlocked}
 	onClose={() => (menuJob = null)}
 	onEditInterval={openEdit}
 />

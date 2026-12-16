@@ -133,10 +133,12 @@ var _ = Describe(
 					RunScheduleRequestObject{Name: name},
 				)
 				Expect(err).NotTo(HaveOccurred())
-				// The message tells the startup gate from ErrJobBusy, which
-				// the running once job would also answer.
+				// The code tells the startup gate from ErrJobBusy, which the
+				// running once job would also answer, and is what the SPA
+				// words the refusal from.
 				Expect(resp).To(Equal(RunSchedule409JSONResponse{
-					ConflictJSONResponse: errConflict(
+					ConflictJSONResponse: errSchedulerRefused(
+						"scheduler_starting",
 						"jobs that run once are still running at startup",
 					),
 				}), "run %s", name)
@@ -203,7 +205,10 @@ var _ = Describe("Run on a once job", Label("integration", "restapi"), func() {
 		resp, err := srv.RunSchedule(ctx, RunScheduleRequestObject{Name: "feed"})
 		Expect(err).NotTo(HaveOccurred())
 		Expect(resp).To(Equal(RunSchedule409JSONResponse{
-			ConflictJSONResponse: errConflict("streamline is shutting down"),
+			ConflictJSONResponse: errSchedulerRefused(
+				"scheduler_stopping",
+				"streamline is shutting down",
+			),
 		}))
 	})
 })

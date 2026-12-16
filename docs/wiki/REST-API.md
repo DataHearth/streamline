@@ -481,7 +481,7 @@ An extension serves its own routes beside these: `/api/v1/extensions/{name}/card
 | `GET` | `/schedules` · `/schedules/{name}` | List / fetch a schedule | 🔒 Admin |
 | `GET` | `/schedules/events` | Server-sent events: the full list on connect and on every change (see [Scheduled Jobs](Scheduled-Jobs#live-updates)) | 🔒 Admin |
 | `PATCH` | `/schedules/{name}` | Set a schedule's interval; `404` for a job whose interval is set in the config file only (see [Scheduled Jobs](Scheduled-Jobs)), `403` for a system job, `422` under `10s` | 🔒 Admin |
-| `POST` | `/schedules/{name}/pause` · `/resume` · `/run` | Pause, resume, or run a schedule now; `409` when it is already paused, not paused or already running, `403` for a system job | 🔒 Admin |
+| `POST` | `/schedules/{name}/pause` · `/resume` · `/run` | Pause, resume, or run a schedule now; `409` when it is already paused, not paused or already running; run also answers `409` with `code: scheduler_starting` on every job while the [jobs that run once](Scheduled-Jobs#jobs-that-run-once) are still running at startup, and with `code: scheduler_stopping` once Streamline is shutting down; `403` for a system job | 🔒 Admin |
 | `GET` | `/system/info` | Server info | 🔒 Admin |
 | `GET` | `/stats` | The stats page: what the library holds, how the pipeline filled it, who asked for what, over `range=7d`, `30d` or `90d` | 🔒 Admin |
 
