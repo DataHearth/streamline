@@ -8,6 +8,7 @@ Migrations only run forward: an older release does not start on a database a new
 
 | Release | What needs your attention |
 | --- | --- |
+| [Unreleased](#unreleased) | Held downloads are checked again on the first start, and those that now pass are imported |
 | [4.0.0](#400) | OPDS and Subsonic are extensions to add back at new addresses, music and book roots default to `/media`, an empty or short session secret stops the start |
 | [3.1.0](#310) | `log.app.enabled: false` no longer stops traces and metrics |
 | [3.0.0](#300) | `auth.oidc_default_role` renamed, imports verified against the release, score-ranked selection with a hard resolution ceiling, `imdb_id` gone from the API |
@@ -16,6 +17,18 @@ Migrations only run forward: an older release does not start on a database a new
 | [Helm chart 2.0.0](#helm-chart-200) | `image.tag` is required |
 
 The Helm chart is versioned separately from Streamline; its own changes are [at the end](#helm-chart). The full list of changes for each release is in the [changelog](https://github.com/datahearth/streamline/blob/main/CHANGELOG.md).
+
+---
+
+## Unreleased
+
+### Held downloads are checked again on the first start
+
+Streamline now checks held downloads again by itself after an upgrade, so that a check fixed in the new version releases what the old one wrongly held. No held download says which version held it yet, so the first start after this upgrade checks **all** of them, in the background.
+
+Expect some entries to leave the Held tab of Activity → Queue without you resolving them: a download that passes today's checks is imported into your library, and shows as imported in History. One that still fails stays held, with no new line in History when the reasons are the same. One whose folder is still there but no longer holds any media file ends as failed.
+
+If you left a download held because you did not want it in your library, delete it before you upgrade. Streamline leaves alone the entries held only for their location or by **always ask**, a download that would replace a file its title has received since, a movie or single-episode download whose movie or episode has received one, and those whose files are gone or that it cannot check without ffprobe. See [Activity and Calendar](Activity-and-Calendar).
 
 ---
 
