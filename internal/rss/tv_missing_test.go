@@ -268,6 +268,74 @@ var _ = Describe("EpisodeMissingSearcher.Run", Label("unit", "rss"), func() {
 		})
 	})
 
+	When("several specials are wanted", func() {
+		specials := func() (*ent.TVShow, *ent.Episode, *ent.Episode) {
+			a := &ent.Episode{ID: 21, Number: 1, Title: "The Lost Night"}
+			b := &ent.Episode{ID: 22, Number: 2, Title: "The Long Road"}
+			show := showWith(a, b)
+			show.Edges.Seasons[0].Number = 0
+			expectEligible([]*ent.TVShow{show}, nil)
+			indexerM.EXPECT().
+				SearchSeason(mock.Anything, mock.Anything, mock.Anything,
+					uint32(9001), "", uint16(0)).
+				Return(nil, nil).Once()
+			for _, id := range []uint32{21, 22} {
+				store.EXPECT().
+					SetEpisodeLastSearchAt(mock.Anything, id,
+						mock.AnythingOfType("time.Time")).
+					Return(nil).Once()
+			}
+			return show, a, b
+		}
+
+		It("reads the show whole once for the season", func() {
+			show, a, b := specials()
+			store.EXPECT().TVShowForEpisode(mock.Anything, uint32(21)).
+				Return(&ent.TVShow{Edges: ent.TVShowEdges{Seasons: []*ent.Season{{
+					Number: 0,
+					Edges: ent.SeasonEdges{Episodes: []*ent.Episode{
+						a, b, {ID: 23, Number: 3, Title: "Gag Reel"},
+					}},
+				}}}}, nil).Once()
+			Expect(show.Edges.Seasons[0].Edges.Episodes).To(HaveLen(2))
+
+			indexerM.EXPECT().
+				SearchEpisode(mock.Anything, mock.Anything, mock.Anything,
+					uint32(9001), "", uint16(0), uint16(1),
+					library.SpecialSet{Specials: []library.Special{
+						{Title: "The Lost Night"},
+						{Title: "The Long Road"},
+						{Title: "Gag Reel"},
+					}}).
+				Return(nil, 0, nil).Once()
+			indexerM.EXPECT().
+				SearchEpisode(mock.Anything, mock.Anything, mock.Anything,
+					uint32(9001), "", uint16(0), uint16(2),
+					library.SpecialSet{Specials: []library.Special{
+						{Title: "The Long Road"},
+						{Title: "The Lost Night"},
+						{Title: "Gag Reel"},
+					}}).
+				Return(nil, 0, nil).Once()
+
+			Expect(searcher.Run(ctx)).To(Succeed())
+		})
+
+		It("searches them by number alone when the show cannot be read", func() {
+			specials()
+			store.EXPECT().TVShowForEpisode(mock.Anything, uint32(21)).
+				Return(nil, errors.New("database is locked")).Once()
+			for _, n := range []uint16{1, 2} {
+				indexerM.EXPECT().
+					SearchEpisode(mock.Anything, mock.Anything, mock.Anything,
+						uint32(9001), "", uint16(0), n, library.SpecialSet{}).
+					Return(nil, 0, nil).Once()
+			}
+
+			Expect(searcher.Run(ctx)).To(Succeed())
+		})
+	})
+
 	When("the single-episode grab fails because the client is unreachable", func() {
 		// A timeout says nothing about the release. Counted, three unlucky
 		// ticks reach max_grab_failures and the eligibility query then stops
