@@ -59,9 +59,9 @@ func FailOnLeaks() {
 // it within the grace FailOnLeaks gives.
 //
 // The check runs in two steps. The first does not wait: a goroutine still in
-// a call of its own fails the spec at once. The leaked work of these suites
-// ran 1 to 57 ms past its spec, so a grace would let most of it finish
-// unseen. A goroutine with no call under way is left to the second step,
+// a call of its own fails the spec at once. A grace would hide what this step looks
+// for: work left running mostly ends with the call it is in, milliseconds
+// later. A goroutine with no call under way is left to the second step,
 // which gives it stopGrace to be gone: Stop returns once the work it waits
 // for has returned, while the goroutine that ran it may still be exiting.
 //
