@@ -104,6 +104,15 @@ func WithSystem() Option {
 // ErrJobOnce, RunNow runs it again. Register it through
 // jobsstate.RegisterOnce, which skips one that already succeeded.
 //
+// The order holds inside the scheduler only: a once job ends before the first
+// tick of any scheduled job, and nothing else waits for it. Whatever the
+// process starts outside Start runs before or alongside it: the HTTP server
+// answers requests, the import and transcoding workers take work, the
+// extensions reconcile, and the passes NewFromConfig runs itself (the upload
+// staging sweep) are over before Start is called. A once job that repairs
+// rows must therefore be safe against those readers and writers, and cannot
+// assume any of them sees its result.
+//
 // The job must be idempotent: a manual run that fails, or a success that
 // shutdown kept from being saved, makes it run again at the next boot, and
 // two manual runs at once leave the second one's "skipped" as its last
