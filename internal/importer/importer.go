@@ -454,13 +454,18 @@ func (w *Worker) importMovieRecord(
 	}
 	// Before the source: a move stopped after its transfer has no source
 	// left, and its leftover is what the operator needs named.
-	if err := asidesInTheWay(existing); err != nil {
+	restorable, err := asidesInTheWay(
+		existing, rec.ReplaceMode != downloadrecord.ReplaceModeNone)
+	if err != nil {
 		return otelx.RecordSpanError(span, err)
 	}
 
 	var probeInfo *ffmpeg.Info
 	var probeErr error
 	src, srcErr := library.ResolveMediaFile(rec.SavePath, w.sourceFilter(ctx, rec))
+	if err := restoreAsides(ctx, restorable, srcErr == nil); err != nil {
+		return otelx.RecordSpanError(span, err)
+	}
 	if srcErr == nil {
 		probeInfo, probeErr = w.probeSource(ctx, src)
 	}
@@ -568,10 +573,10 @@ const replacedSuffix = ".streamline-replaced"
 // files are left for the operator, and the reason names where they are.
 var ErrReplaceNotUndone = errors.New("replace not undone")
 
-// ErrAsideExists is a replace that found a file already set aside at the path
-// it would set the existing one aside to, as an attempt stopped before its
-// record leaves it. Terminal: only the operator can tell whether it is the
-// original to rename back.
+// ErrAsideExists is an import that found a file already set aside beside a
+// tracked path, as an attempt stopped before its record leaves it, and could
+// not prove it the tracked original (tracksLeftover). Terminal: only the
+// operator can tell whether it is the original to rename back.
 var ErrAsideExists = errors.New(
 	"a file set aside by an earlier replace is in the way",
 )
@@ -608,9 +613,8 @@ func setAside(ctx context.Context, files []*ent.MediaFile) ([]string, error) {
 
 // leftoverAside reports, as ErrAsideExists, a file already at path's
 // set-aside name: an earlier attempt that stopped before its record left it
-// there. It is never renamed, moved or deleted here: whether it is the
-// original to rename back, or a superseded one beside the recorded current
-// file, only a comparison with the tracked file tells.
+// there. It is the original to rename back, or a superseded one beside the
+// recorded current file, and nothing here moves or deletes it.
 func leftoverAside(path string) error {
 	aside := path + replacedSuffix
 	if _, err := os.Lstat(aside); errors.Is(err, fs.ErrNotExist) {
@@ -629,13 +633,79 @@ func leftoverAside(path string) error {
 		ErrAsideExists, aside, state)
 }
 
-// asidesInTheWay is leftoverAside for each of files.
-func asidesInTheWay(files []*ent.MediaFile) error {
+// asidesInTheWay is leftoverAside for each of files, a movie's or a single
+// episode's rows read under the entity lock. With replaces, the record
+// replacing whatever file the title holds, a leftover that is provably the
+// file its row tracks (tracksLeftover) is no error: its row is returned for
+// restoreAsides. A record that replaces nothing gets every leftover as an
+// error, since a file put back under it would be present beside a row the
+// drift check may have marked missing, and the import would then take it for
+// a gap to fill and delete it.
+func asidesInTheWay(
+	files []*ent.MediaFile,
+	replaces bool,
+) ([]*ent.MediaFile, error) {
+	var restorable []*ent.MediaFile
 	var errs []error
 	for _, mf := range files {
-		if err := leftoverAside(mf.Path); err != nil {
+		err := leftoverAside(mf.Path)
+		switch {
+		case err == nil:
+		case replaces && errors.Is(err, ErrAsideExists) && tracksLeftover(mf):
+			restorable = append(restorable, mf)
+		default:
 			errs = append(errs, err)
 		}
+	}
+	return restorable, errors.Join(errs...)
+}
+
+// tracksLeftover reports whether the file at mf's set-aside name is the one
+// mf tracks, renamed there by a replace that stopped before its transfer or
+// its record ended: a regular file of the size the row records, with nothing
+// at the row's own path. A path that holds a file says nothing either way,
+// even one of the row's size: a recorded replacement beside a superseded
+// original looks the same as an untracked newcomer of the original's size
+// beside the tracked original, which a refused undo leaves.
+func tracksLeftover(mf *ent.MediaFile) bool {
+	aside, err := os.Lstat(mf.Path + replacedSuffix)
+	if err != nil || !aside.Mode().IsRegular() ||
+		mf.Size <= 0 || aside.Size() != mf.Size {
+		return false
+	}
+	_, err = os.Lstat(mf.Path)
+	return errors.Is(err, fs.ErrNotExist)
+}
+
+// restoreAsides renames each of files' leftovers back to the path its row
+// tracks, so the replace starts from the library as the stopped attempt found
+// it: a hold or a failed transfer then leaves the original in place, and a
+// success sets it aside again and drops it. Only with a source to import
+// (sourceFound): without one the stopped attempt may have moved the release
+// into the library already, and the leftover is reported instead. A leftover
+// that stopped matching since asidesInTheWay is reported too, and nothing is
+// ever renamed over a file.
+func restoreAsides(
+	ctx context.Context,
+	files []*ent.MediaFile,
+	sourceFound bool,
+) error {
+	var errs []error
+	for _, mf := range files {
+		if !sourceFound || !tracksLeftover(mf) {
+			if err := leftoverAside(mf.Path); err != nil {
+				errs = append(errs, err)
+			}
+			continue
+		}
+		if err := os.Rename(mf.Path+replacedSuffix, mf.Path); err != nil {
+			errs = append(errs, fmt.Errorf("put back %s: %w", mf.Path, err))
+			continue
+		}
+		slog.WarnContext(ctx,
+			"replace: put back the original an earlier attempt left set aside",
+			"path", mf.Path, "set_aside_as", mf.Path+replacedSuffix,
+			"media_file.id", mf.ID)
 	}
 	return errors.Join(errs...)
 }
@@ -1126,8 +1196,13 @@ func (w *Worker) importSingleEpisode(
 		rec.ReplaceMode == downloadrecord.ReplaceModeNone {
 		return otelx.RecordSpanError(span, ErrEpisodeHasFile)
 	}
+	var restorable []*ent.MediaFile
 	if mf != nil {
-		if err := asidesInTheWay([]*ent.MediaFile{mf}); err != nil {
+		restorable, err = asidesInTheWay(
+			[]*ent.MediaFile{mf},
+			rec.ReplaceMode != downloadrecord.ReplaceModeNone,
+		)
+		if err != nil {
 			return otelx.RecordSpanError(span, err)
 		}
 	}
@@ -1135,6 +1210,9 @@ func (w *Worker) importSingleEpisode(
 	var probeInfo *ffmpeg.Info
 	var probeErr error
 	src, srcErr := library.ResolveEpisodeFile(rec.SavePath, keep)
+	if err := restoreAsides(ctx, restorable, srcErr == nil); err != nil {
+		return otelx.RecordSpanError(span, err)
+	}
 	if srcErr == nil {
 		probeInfo, probeErr = w.probeSource(ctx, src)
 	}

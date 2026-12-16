@@ -857,19 +857,74 @@ var _ = Describe("Worker", Label("unit", "importer"), func() {
 			_, dest, err = libSvc.MovieDestination(src, rec.Edges.Movie)
 			Expect(err).NotTo(HaveOccurred())
 		})
-		expectAttempt := func() {
+		// expectAttempt has the movie's row track a file of size at dest.
+		expectAttempt := func(size int64) {
 			storeMk.EXPECT().
 				FindImportingDownloadRecordByID(mock.Anything, uint32(1)).
 				Return(rec, nil).Once()
 			storeMk.EXPECT().ListMediaFilesByMovieID(mock.Anything, uint32(10)).
-				Return([]*ent.MediaFile{{ID: 5, Path: dest}}, nil).Once()
+				Return([]*ent.MediaFile{{ID: 5, Path: dest, Size: size}}, nil).Once()
 		}
 
-		It("stops before the transfer when the original's path is free", func() {
+		It("puts the tracked original back and replaces it", func() {
 			// The import was stopped after setting the original aside and
 			// before the transfer ended.
 			seedMarked(dest+replacedSuffix, "OLD", 3)
-			expectAttempt()
+			expectAttempt(3)
+			storeMk.EXPECT().
+				RecordImportSuccess(mock.Anything, replacingMovieFiles(5)).
+				Return(nil).Once()
+			storeMk.EXPECT().
+				MarkRequestsAvailable(mock.Anything, mock.Anything, mock.Anything).
+				Return(nil).Once()
+			msMk.EXPECT().
+				RefreshAll(mock.Anything, mock.Anything, libDir, mock.Anything).
+				Return(nil).Once()
+
+			Expect(w.runImport(context.Background(), 1)).To(Succeed())
+			Expect(markOf(dest)).To(Equal("NEW"))
+			Expect(dest + replacedSuffix).NotTo(BeAnExistingFile())
+		})
+
+		It("leaves the original at its path when the replace fails again", func() {
+			seedMarked(dest+replacedSuffix, "OLD", 3)
+			expectAttempt(3)
+			storeMk.EXPECT().
+				RecordImportSuccess(mock.Anything, replacingMovieFiles(5)).
+				Return(errors.New("database is locked")).Once()
+
+			Expect(w.runImport(context.Background(), 1)).
+				To(MatchError(ContainSubstring("record import success")))
+			Expect(markOf(dest)).To(Equal("OLD"))
+			Expect(dest + replacedSuffix).NotTo(BeAnExistingFile())
+			Expect(markOf(srcFile)).To(Equal("NEW"))
+		})
+
+		It("puts the tracked original back before a hold", func() {
+			seedMarked(dest+replacedSuffix, "OLD", 3)
+			expectAttempt(3)
+			prober := mockffmpeg.NewMockProber(GinkgoT())
+			prober.EXPECT().Available().Return(true)
+			prober.EXPECT().Probe(mock.Anything, mock.Anything).Return(&ffmpeg.Info{
+				VideoCodec: "h264", Width: 720, Height: 800,
+				DurationSec: 5400, Container: "matroska",
+			}, nil)
+			wp := NewWorker(Deps{
+				DB: storeMk, Library: libSvc, MediaServer: msMk, Prober: prober,
+			})
+			storeMk.EXPECT().
+				HoldDownloadRecord(mock.Anything, uint32(1), mock.Anything).
+				Return(nil).Once()
+
+			Expect(wp.runImport(context.Background(), 1)).To(MatchError(errHeld))
+			Expect(markOf(dest)).To(Equal("OLD"))
+			Expect(dest + replacedSuffix).NotTo(BeAnExistingFile())
+			Expect(markOf(srcFile)).To(Equal("NEW"))
+		})
+
+		It("stops when the leftover's size is not the tracked file's", func() {
+			seedMarked(dest+replacedSuffix, "OLD", 3)
+			expectAttempt(4)
 
 			err := w.runImport(context.Background(), 1)
 			Expect(markOf(dest + replacedSuffix)).To(Equal("OLD"))
@@ -891,7 +946,9 @@ var _ = Describe("Worker", Label("unit", "importer"), func() {
 				FindImportingDownloadRecordByID(mock.Anything, uint32(1)).
 				Return(rec, nil).Once()
 			storeMk.EXPECT().ListMediaFilesByMovieID(mock.Anything, uint32(10)).
-				Return([]*ent.MediaFile{{ID: 5, Path: old, MissingSince: &since}}, nil).
+				Return([]*ent.MediaFile{
+					{ID: 5, Path: old, Size: 4, MissingSince: &since},
+				}, nil).
 				Once()
 
 			err := w.runImport(context.Background(), 1)
@@ -914,7 +971,7 @@ var _ = Describe("Worker", Label("unit", "importer"), func() {
 				FindImportingDownloadRecordByID(mock.Anything, uint32(3)).
 				Return(epRec, nil).Once()
 			storeMk.EXPECT().FindMediaFileByEpisodeID(mock.Anything, eps[0].ID).
-				Return(&ent.MediaFile{ID: 8, Path: old, MissingSince: &since}, nil).
+				Return(&ent.MediaFile{ID: 8, Path: old, Size: 4, MissingSince: &since}, nil).
 				Once()
 
 			err := w.runImport(context.Background(), 3)
@@ -922,6 +979,46 @@ var _ = Describe("Worker", Label("unit", "importer"), func() {
 			Expect(old).NotTo(BeAnExistingFile())
 			Expect(markOf(epSrc)).To(Equal("NEW"))
 			expectLeftoverNamed(err, old+replacedSuffix, "its original path is free")
+		})
+
+		It("puts a single episode's tracked original back and replaces it", func() {
+			season, eps := buildShow()
+			epSrc := filepath.Join(tmp, "ep", "Show.S01E01.1080p.mkv")
+			seedMarked(epSrc, "NEW", newFileSize)
+			old := filepath.Join(libDir, "Show", "Show S1E1.REMUX.mkv")
+			seedMarked(old+replacedSuffix, "ORIG", 4)
+			epRec := episodeRecord(3, epSrc, season, eps[0])
+			epRec.ReplaceMode = downloadrecord.ReplaceModeUpgrades
+			epRec.DownloadClientName = ""
+			_, epDest, err := libSvc.EpisodeDestination(
+				epSrc, season.Edges.TvShow, 1, eps[0])
+			Expect(err).NotTo(HaveOccurred())
+			storeMk.EXPECT().
+				FindImportingDownloadRecordByID(mock.Anything, uint32(3)).
+				Return(epRec, nil).Once()
+			storeMk.EXPECT().FindMediaFileByEpisodeID(mock.Anything, eps[0].ID).
+				Return(&ent.MediaFile{ID: 8, Path: old, Size: 4}, nil).Once()
+			// By the write the original is set aside again and the release
+			// placed, as in a replace that found the original at its path.
+			storeMk.EXPECT().
+				RecordEpisodeImportSuccess(mock.Anything, replacingEpisodeFiles(8)).
+				RunAndReturn(func(context.Context, db.RecordEpisodeImportSuccessParams) error {
+					Expect(markOf(old + replacedSuffix)).To(Equal("ORIG"))
+					Expect(markOf(epDest)).To(Equal("NEW"))
+					return nil
+				}).
+				Once()
+			storeMk.EXPECT().
+				MarkRequestsAvailable(mock.Anything, mock.Anything, mock.Anything).
+				Return(nil).Once()
+			msMk.EXPECT().
+				RefreshAll(mock.Anything, mock.Anything, libDir, mock.Anything).
+				Return(nil).Once()
+
+			Expect(w.runImport(context.Background(), 3)).To(Succeed())
+			Expect(markOf(epDest)).To(Equal("NEW"))
+			Expect(old).NotTo(BeAnExistingFile())
+			Expect(old + replacedSuffix).NotTo(BeAnExistingFile())
 		})
 
 		It(
@@ -938,7 +1035,7 @@ var _ = Describe("Worker", Label("unit", "importer"), func() {
 					FindImportingDownloadRecordByID(mock.Anything, uint32(1)).
 					Return(rec, nil).Once()
 				storeMk.EXPECT().ListMediaFilesByMovieID(mock.Anything, uint32(10)).
-					Return([]*ent.MediaFile{{ID: 5, Path: old}}, nil).Once()
+					Return([]*ent.MediaFile{{ID: 5, Path: old, Size: 3}}, nil).Once()
 
 				err := w.runImport(context.Background(), 1)
 				Expect(markOf(old + replacedSuffix)).To(Equal("OLD"))
@@ -960,7 +1057,7 @@ var _ = Describe("Worker", Label("unit", "importer"), func() {
 				// untracked at the original's path, the original beside it.
 				seedMarked(dest+replacedSuffix, "OLD", 3)
 				Expect(os.Rename(srcFile, dest)).To(Succeed())
-				expectAttempt()
+				expectAttempt(3)
 
 				err := w.runImport(context.Background(), 1)
 				Expect(markOf(dest)).To(Equal("NEW"))
@@ -1689,7 +1786,7 @@ var _ = Describe("Worker", Label("unit", "importer"), func() {
 			func() {
 				since := time.Now()
 				storeMk.EXPECT().FindMediaFileByEpisodeID(mock.Anything, eps[0].ID).
-					Return(&ent.MediaFile{ID: 8, Path: old1, MissingSince: &since}, nil).
+					Return(&ent.MediaFile{ID: 8, Path: old1, Size: 4, MissingSince: &since}, nil).
 					Once()
 
 				err := w.runImport(context.Background(), 2)
@@ -1712,7 +1809,7 @@ var _ = Describe("Worker", Label("unit", "importer"), func() {
 				since := time.Now()
 				// The row is read once per pack file; it stays marked missing.
 				storeMk.EXPECT().FindMediaFileByEpisodeID(mock.Anything, eps[0].ID).
-					Return(&ent.MediaFile{ID: 8, Path: old1, MissingSince: &since}, nil).
+					Return(&ent.MediaFile{ID: 8, Path: old1, Size: 4, MissingSince: &since}, nil).
 					Twice()
 
 				err := w.runImport(context.Background(), 2)
