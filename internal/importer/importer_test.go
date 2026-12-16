@@ -1790,6 +1790,30 @@ var _ = Describe("Worker", Label("unit", "importer"), func() {
 		})
 
 		It(
+			"keeps retrying when another episode's file failed to move aside",
+			func() {
+				blocked(destE01, "UNT1")
+				// E02's row names a path under a regular file, which no rename
+				// can reach.
+				under := filepath.Join(destE01, "Show S1E2.mkv")
+				storeMk.EXPECT().FindMediaFileByEpisodeID(mock.Anything, eps[0].ID).
+					Return(&ent.MediaFile{ID: 8, Path: destE01}, nil).Once()
+				storeMk.EXPECT().FindMediaFileByEpisodeID(mock.Anything, eps[1].ID).
+					Return(&ent.MediaFile{ID: 9, Path: under}, nil).Once()
+
+				err := w.runImport(context.Background(), 2)
+				Expect(
+					err,
+				).To(MatchError(ContainSubstring(destE01 + replacedSuffix)))
+				Expect(err).To(MatchError(ContainSubstring(under)))
+				Expect(classify(err)).To(Equal(retryable))
+				Expect(markOf(destE01)).To(Equal("UNT1"))
+				Expect(markOf(destE01 + replacedSuffix)).To(Equal("OLD"))
+				Expect(markOf(srcE02)).To(Equal("NEW2"))
+			},
+		)
+
+		It(
 			"imports the other episodes and returns an error naming the one in the way",
 			func() {
 				blocked(destE02, "UNT2")

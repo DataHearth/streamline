@@ -778,6 +778,26 @@ func dropAside(ctx context.Context, moved []string) {
 	}
 }
 
+// joinAsideErrs joins a season pack's set-aside errors for classify. A
+// leftover in the way is terminal, but beside a failure a retry may get past
+// (a rename refused for another episode) it is carried as text only: the
+// record keeps retrying, and its reason still names the leftover.
+func joinAsideErrs(errs []error) error {
+	var blocked, passing []error
+	for _, err := range errs {
+		if errors.Is(err, ErrAsideExists) {
+			blocked = append(blocked, err)
+		} else {
+			passing = append(passing, err)
+		}
+	}
+	if len(blocked) == 0 || len(passing) == 0 {
+		return errors.Join(errs...)
+	}
+	return fmt.Errorf("%w; %s",
+		errors.Join(passing...), errors.Join(blocked...).Error())
+}
+
 // packFile is one pack member resolved against the library: which episode it
 // belongs to, what is already there, and whether this import will take it.
 type packFile struct {
@@ -1036,7 +1056,7 @@ func (w *Worker) importEpisodeRecord(
 		changed = append(changed, mediaFilePaths(replaced)...)
 		matched++
 	}
-	inTheWay := errors.Join(asideErrs...)
+	inTheWay := joinAsideErrs(asideErrs)
 	if matched == 0 {
 		if inTheWay != nil {
 			return otelx.RecordSpanError(
