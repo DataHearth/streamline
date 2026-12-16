@@ -1,6 +1,6 @@
 # Media lifecycle & library queries
 
-> **Read before touching** episode/movie status transitions, `internal/events/`, `internal/db` list queries, the `media-probe` job, or the re-identify handlers.
+> **Read before touching** episode/movie status transitions, `internal/events/`, `internal/db` list queries, the `media-probe` job, the re-identify handlers, or `internal/media/background/` and the goroutines the media and bulk import services start through it.
 >
 > **Covers** — ffprobe columns and what `probed_at` guarantees, the `MediaEvent` table and its hooks, cast ingest and person enrichment, re-identifying a row in place, every path that marks an episode in-flight, the SQL push-down behind the series list, and how the media services' background goroutines are stopped.
 >
