@@ -3,6 +3,7 @@ package library
 import (
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -421,48 +422,79 @@ func releaseWords(release string) []string {
 	return titleWords(release)
 }
 
-// NamesSpecial returns which of titles, the titles of a show's specials, a
-// release names: "Harbor.Watch.2005.The.Day.of.the.Storm.1080p", the way most
-// specials are released. -1 when it names none, or no single one. Unattended
-// grabs trust the answer, so titles are compared word for word, never by
-// prefix or substring.
+// Special is one of a show's specials as a release is matched against it:
+// its title and the year it aired, 0 for a special with no air date.
+type Special struct {
+	Title string
+	Year  uint16
+}
+
+// SpecialSet is the specials NamesSpecial picks among, with the year the
+// show premiered (0 when unknown), which a release may carry after the
+// show's name whatever year the special aired.
+type SpecialSet struct {
+	ShowYear uint16
+	Specials []Special
+}
+
+// NamesSpecial returns which of set's specials a release names by its title:
+// "Harbor.Watch.2005.The.Day.of.the.Storm.1080p", the way most specials are
+// released. -1 when it names none, or no single one. Unattended grabs trust
+// the answer, so titles are compared word for word, never by prefix or
+// substring.
 //
 // The name must open with one of shows (the library's titles and aliases),
 // then may carry a year, a season token and specialMarkers. The year must be
 // one a name states as its "(year)" suffix, when any does: another show of
-// the same name is not this one's. A release that
-// numbers a regular episode or reads as a pack never passes, so the season
-// token left is a special's: S00Exx under whatever number the tracker gave
-// it, SxxE00, or the season a titled special is filed under. What follows, up
-// to the first technical tag, is the title (pickTitle): a word after it
-// ("Trailer", "Part 2") or before it ("Confidential") is another release.
-func NamesSpecial(release string, shows, titles []string) int {
+// the same name is not this one's. With none stated it is the show's when it
+// is the set's ShowYear, and otherwise dates the special, so it must be the
+// year the special aired (yearsAgree). A release that numbers a regular
+// episode or reads as a pack never passes, so the season token left is a
+// special's: S00Exx under whatever number the tracker gave it, SxxE00, or the
+// season a titled special is filed under. What follows, up to the first
+// technical tag, is the title (pickTitle): a word after it ("Trailer", "Part
+// 2") or before it ("Confidential") is another release.
+func NamesSpecial(release string, shows []string, set SpecialSet) int {
 	if p := Parse(release); (p.Season > 0 && p.Episode > 0) ||
 		ParseSeasonSpan(release) != (SeasonSpan{}) {
 		return -1
 	}
 	words := sansArticle(releaseWords(release))
-	years := statedYears(shows)
+	stated := statedYears(shows)
 	for _, show := range shows {
 		sw := showWords(show)
 		tail, ok := cutWords(words, sw)
 		if len(sw) == 0 || !ok {
 			continue
 		}
+		lead := ""
 		if len(tail) > 0 && yearWordRe.MatchString(tail[0]) {
-			if len(years) > 0 && !slices.Contains(years, tail[0]) {
-				continue
+			switch {
+			case len(stated) > 0:
+				if !slices.Contains(stated, tail[0]) {
+					continue
+				}
+			case tail[0] != yearWord(set.ShowYear):
+				lead = tail[0]
 			}
 			tail = tail[1:]
 		}
 		if len(tail) > 0 && tail[0] == seasonMark {
 			tail = tail[1:]
 		}
-		if i := pastMarkers(tail, titles, sw); i >= 0 {
+		if i := pastMarkers(tail, set.Specials, sw, lead); i >= 0 {
 			return i
 		}
 	}
 	return -1
+}
+
+// yearWord is a year as releaseWords spells it, empty for 0.
+func yearWord(year uint16) string {
+	if year == 0 {
+		return ""
+	}
+	return strconv.Itoa(int(year))
 }
 
 // statedYears is every year shows state as a "(year)" suffix.
@@ -476,12 +508,12 @@ func statedYears(shows []string) []string {
 	return years
 }
 
-// pastMarkers picks the title tail spells (pickTitle), as it stands or past
+// pastMarkers picks the special tail spells (pickTitle), as it stands or past
 // leading specialMarkers: a title is free to open with one itself ("Special
 // Delivery"), so the tail is tried before each is dropped.
-func pastMarkers(tail, titles, show []string) int {
+func pastMarkers(tail []string, specials []Special, show []string, lead string) int {
 	for marker := false; ; tail = tail[1:] {
-		if i, found := pickTitle(sansArticle(tail), titles, show); found {
+		if i, found := pickTitle(sansArticle(tail), specials, show, lead); found {
 			return i
 		}
 		switch {
@@ -495,20 +527,23 @@ func pastMarkers(tail, titles, show []string) int {
 	}
 }
 
-// pickTitle picks the title that words spell. Titles sharing words' titleCore
-// are the candidates, and the season's other specials decide between them:
-// the one equal to words word for word wins ("Christmas Special 2012" over
-// "Christmas Special"), else a candidate standing alone and dated no other year.
-// Two exact titles, or several candidates and none exact
-// ("…Christmas.Special.2011" against those two), name no single special: found
-// with -1, so no shorter reading is tried.
-func pickTitle(words, titles, show []string) (index int, found bool) {
+// pickTitle picks the special whose title words spell. Titles sharing words'
+// titleCore are the candidates, and the season's other specials decide
+// between them: the one equal to words word for word wins ("Christmas Special
+// 2012" over "Christmas Special"), else a candidate standing alone and dated
+// no other year. Two exact titles, or several candidates and none exact
+// ("…Christmas.Special.2011" against those two), name no single special:
+// found with -1, so no shorter reading is tried. So does a pick the release
+// dates another year than it aired (yearsAgree).
+func pickTitle(
+	words []string, specials []Special, show []string, lead string,
+) (index int, found bool) {
 	core := titleCore(words)
 	year := trailingYear(words)
 	var exact, candidates []int
 	otherYear := false
-	for i, t := range titles {
-		tw := specialWords(t, show)
+	for i, sp := range specials {
+		tw := specialWords(sp.Title, show)
 		if tw == nil || !slices.Equal(titleCore(tw), core) {
 			continue
 		}
@@ -520,15 +555,45 @@ func pickTitle(words, titles, show []string) (index int, found bool) {
 			exact = append(exact, i)
 		}
 	}
+	pick := -1
 	switch {
 	case len(candidates) == 0:
 		return -1, false
 	case len(exact) == 1:
-		return exact[0], true
+		pick = exact[0]
 	case len(exact) == 0 && len(candidates) == 1 && !otherYear:
-		return candidates[0], true
+		pick = candidates[0]
 	}
-	return -1, true
+	if pick >= 0 {
+		titled := trailingYear(specialWords(specials[pick].Title, show))
+		if !yearsAgree(yearWord(specials[pick].Year), titled, year, lead) {
+			pick = -1
+		}
+	}
+	return pick, true
+}
+
+// yearsAgree reports whether the years a release carries fit the special
+// picked for it. Yearly specials share a title ("Christmas Special"), and the
+// library often holds one of them under it while the others have titles of
+// their own, so a release dated another year is another special. aired is the
+// special's air year and titled the year its own title ends with, each empty
+// without one; trailing is the year after the release's title and lead a
+// year before it that is not the show's, each empty without one.
+//
+// A year must be the special's exactly, not one either way: a special has one
+// air date, and the neighbouring year is where the next yearly one sits. A
+// year the title itself carries is the title's word, compared to the
+// release's alone ("Live 2012" aired in 2013). A special with no air date
+// has no year to refuse a release by.
+func yearsAgree(aired, titled, trailing, lead string) bool {
+	if aired == "" {
+		return true
+	}
+	if trailing != "" && titled == "" && trailing != aired {
+		return false
+	}
+	return lead == "" || lead == aired || lead == titled
 }
 
 // SpecialQuery is the text asked of an indexer for a special by its title:
@@ -579,33 +644,50 @@ func SpecialOf(show *ent.TVShow, id uint32) *ent.Episode {
 	return nil
 }
 
+// SpecialsOf is the show's specials as NamesSpecial reads them, in the order
+// Specials lists them.
+func SpecialsOf(show *ent.TVShow) SpecialSet {
+	set := SpecialSet{ShowYear: show.Year}
+	for _, e := range Specials(show) {
+		set.Specials = append(set.Specials, specialOf(e))
+	}
+	return set
+}
+
+// specialOf is an episode's title and the year it aired, 0 with no air date.
+func specialOf(e *ent.Episode) Special {
+	sp := Special{Title: e.Title}
+	if !e.AirDate.IsZero() {
+		sp.Year = uint16(e.AirDate.UTC().Year()) //nolint:gosec // a calendar year
+	}
+	return sp
+}
+
 // SpecialTitles is what a search for the show's episode id hands
-// NamesSpecial: that special's title first, then the titles of the show's
-// other specials. nil when id is not one of its specials.
-func SpecialTitles(show *ent.TVShow, id uint32) []string {
+// NamesSpecial: that special first, then the show's other specials. The zero
+// set when id is not one of its specials.
+func SpecialTitles(show *ent.TVShow, id uint32) SpecialSet {
 	special := SpecialOf(show, id)
 	if special == nil {
-		return nil
+		return SpecialSet{}
 	}
-	titles := []string{special.Title}
+	set := SpecialSet{
+		ShowYear: show.Year,
+		Specials: []Special{specialOf(special)},
+	}
 	for _, other := range Specials(show) {
 		if other.ID != id {
-			titles = append(titles, other.Title)
+			set.Specials = append(set.Specials, specialOf(other))
 		}
 	}
-	return titles
+	return set
 }
 
 // NamedSpecial is the special of the show a release names by its title
-// (NamesSpecial against every special's title), nil for none.
+// (NamesSpecial against every special), nil for none.
 func NamedSpecial(release string, show *ent.TVShow) *ent.Episode {
-	specials := Specials(show)
-	titles := make([]string, len(specials))
-	for i, e := range specials {
-		titles[i] = e.Title
-	}
-	if i := NamesSpecial(release, ShowNames(show), titles); i >= 0 {
-		return specials[i]
+	if i := NamesSpecial(release, ShowNames(show), SpecialsOf(show)); i >= 0 {
+		return Specials(show)[i]
 	}
 	return nil
 }

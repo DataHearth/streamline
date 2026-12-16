@@ -20,6 +20,7 @@ import (
 	dbmocks "github.com/datahearth/streamline/internal/db/mocks"
 	"github.com/datahearth/streamline/internal/download"
 	"github.com/datahearth/streamline/internal/indexer"
+	"github.com/datahearth/streamline/internal/library"
 	"github.com/datahearth/streamline/internal/rss/mocks"
 	"github.com/datahearth/streamline/internal/testutil/configtest"
 	"github.com/datahearth/streamline/internal/testutil/roottest"
@@ -219,19 +220,31 @@ var _ = Describe("EpisodeMissingSearcher.Run", Label("unit", "rss"), func() {
 			// The eligible tree holds the wanted special alone; its siblings
 			// come from the show read whole.
 			store.EXPECT().TVShowForEpisode(mock.Anything, uint32(21)).
-				Return(&ent.TVShow{Edges: ent.TVShowEdges{Seasons: []*ent.Season{{
-					Number: 0,
-					Edges: ent.SeasonEdges{Episodes: []*ent.Episode{
-						{ID: 20, Number: 1, Title: "Gag Reel"},
-						sp,
-					}},
-				}}}}, nil).Once()
+				Return(&ent.TVShow{
+					Year: 2019,
+					Edges: ent.TVShowEdges{Seasons: []*ent.Season{{
+						Number: 0,
+						Edges: ent.SeasonEdges{Episodes: []*ent.Episode{
+							{
+								ID: 20, Number: 1, Title: "Gag Reel",
+								AirDate: time.Date(2021, 6, 1, 0, 0, 0, 0, time.UTC),
+							},
+							sp,
+						}},
+					}}},
+				}, nil).Once()
 
 			const named = "The.Grey.Coast.The.Lost.Night.1080p.WEB-DL.x265-GRP"
 			indexerM.EXPECT().
 				SearchEpisode(mock.Anything, []string{"The Grey Coast", "Gri Sahil"},
 					mock.Anything, uint32(9001), "", uint16(0), uint16(2),
-					[]string{"The Lost Night", "Gag Reel"}).
+					library.SpecialSet{
+						ShowYear: 2019,
+						Specials: []library.Special{
+							{Title: "The Lost Night"},
+							{Title: "Gag Reel", Year: 2021},
+						},
+					}).
 				Return([]indexer.SearchResult{{Title: named, Seeders: 10}}, 0, nil).
 				Once()
 			dlM.EXPECT().
@@ -535,7 +548,7 @@ var _ = Describe("EpisodeMissingSearcher.Run", Label("unit", "rss"), func() {
 			searchErr := make(chan error, 1)
 			indexerM.EXPECT().
 				SearchEpisode(mock.Anything, mock.Anything, mock.Anything, uint32(9001), "", uint16(3), uint16(1), mock.Anything).
-				Run(func(c context.Context, _, _ []string, _ uint32, _ string, _, _ uint16, _ []string) {
+				Run(func(c context.Context, _, _ []string, _ uint32, _ string, _, _ uint16, _ library.SpecialSet) {
 					<-release
 					searchErr <- c.Err()
 				}).

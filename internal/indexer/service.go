@@ -197,7 +197,7 @@ type Manager interface {
 		tvdbID uint32,
 		imdbID string,
 		season, episode uint16,
-		specials []string,
+		specials library.SpecialSet,
 	) ([]SearchResult, int, error)
 	// SearchAlbum queries every enabled indexer for an album release. The
 	// music newznab root is 3000 (Audio); q is "<artist> <album>", then
@@ -805,8 +805,9 @@ func (i *indexer) SearchSeries(
 // keyed by tvdbid + season + episode). Results are aggregated, deduped, and
 // sorted exactly like SearchMovie.
 //
-// specials is read for a special (season 0) only: its title first, then the
-// titles of the season's other specials (library.SpecialTitles). Most
+// specials is read for a special (season 0) only: the special first, then
+// the season's other specials, each with its title and air year
+// (library.SpecialTitles). Most
 // specials are released under their title and no number
 // ("Show.The.Special.Title.1080p"), which the episode filter drops as naming
 // nothing, so the search also asks every indexer for the show followed by
@@ -823,18 +824,18 @@ func (i *indexer) SearchEpisode(
 	tvdbID uint32,
 	imdbID string,
 	season, episode uint16,
-	specials []string,
+	specials library.SpecialSet,
 ) ([]SearchResult, int, error) {
 	titles = dedupTitles(titles)
 	match := matchTitles(titles, aliases)
 	if season != 0 {
-		specials = nil
+		specials = library.SpecialSet{}
 	}
 	var titleQueries []string
-	if len(specials) > 0 {
+	if len(specials.Specials) > 0 {
 		for _, t := range titles {
 			titleQueries = append(
-				titleQueries, library.SpecialQuery(t, specials[0]),
+				titleQueries, library.SpecialQuery(t, specials.Specials[0].Title),
 			)
 		}
 		titleQueries = dedupTitles(titleQueries)
@@ -893,7 +894,7 @@ func (i *indexer) SearchEpisode(
 	}
 	filtered, hiddenPacks := filterToEpisode(results, season, episode)
 	filtered = preferTitleMatches(filtered, match)
-	if len(specials) > 0 {
+	if len(specials.Specials) > 0 {
 		named := namedSpecials(results, match, specials)
 		span.SetAttributes(attribute.Int("results.named_specials", len(named)))
 		filtered = mergeNamed(named, flagSiblings(filtered, match, specials))
@@ -944,11 +945,13 @@ func (i *indexer) searchSpecialTitle(
 }
 
 // namedSpecials keeps the releases that name the special by its title:
-// library.NamesSpecial picking specials' first title, the special searched
+// library.NamesSpecial picking specials' first entry, the special searched
 // for, over the others. It refuses packs and regular episodes. The show is
 // confirmed by that match, so they are kept unflagged however
 // preferTitleMatches read the rest.
-func namedSpecials(results []SearchResult, shows, specials []string) []SearchResult {
+func namedSpecials(
+	results []SearchResult, shows []string, specials library.SpecialSet,
+) []SearchResult {
 	var out []SearchResult
 	for _, r := range results {
 		if library.NamesSpecial(r.Title, shows, specials) == 0 {
@@ -962,7 +965,9 @@ func namedSpecials(results []SearchResult, shows, specials []string) []SearchRes
 // flagSiblings stamps TitleMismatch on the releases titled as another of the
 // season's specials: kept by their number, which a tracker assigns its own
 // way, they stay there to browse and are not grabbed unattended.
-func flagSiblings(results []SearchResult, shows, specials []string) []SearchResult {
+func flagSiblings(
+	results []SearchResult, shows []string, specials library.SpecialSet,
+) []SearchResult {
 	for i, r := range results {
 		if library.NamesSpecial(r.Title, shows, specials) > 0 {
 			results[i].TitleMismatch = true

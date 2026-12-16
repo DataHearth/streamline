@@ -1164,7 +1164,8 @@ paths:
         released under it and no number: one more query per queried title per
         indexer for the show's name followed by the special's title, sent with
         no provider id, and only releases naming that title and no other
-        special's are kept. No such query is sent for a title that names
+        special's are kept; one dated another year than the special aired is
+        not. No such query is sent for a title that names
         nothing (`Episode 3`, `Pilot`, fewer than four characters). A release
         numbered as this special and titled as another one is still listed;
         only the automatic search leaves it out.

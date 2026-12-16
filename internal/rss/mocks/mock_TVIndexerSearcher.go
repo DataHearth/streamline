@@ -8,6 +8,7 @@ import (
 	"context"
 
 	"github.com/datahearth/streamline/internal/indexer"
+	"github.com/datahearth/streamline/internal/library"
 	mock "github.com/stretchr/testify/mock"
 )
 
@@ -48,7 +49,7 @@ func (_m *MockTVIndexerSearcher) EXPECT() *MockTVIndexerSearcher_Expecter {
 }
 
 // SearchEpisode provides a mock function for the type MockTVIndexerSearcher
-func (_mock *MockTVIndexerSearcher) SearchEpisode(ctx context.Context, titles []string, aliases []string, tvdbID uint32, imdbID string, season uint16, episode uint16, specials []string) ([]indexer.SearchResult, int, error) {
+func (_mock *MockTVIndexerSearcher) SearchEpisode(ctx context.Context, titles []string, aliases []string, tvdbID uint32, imdbID string, season uint16, episode uint16, specials library.SpecialSet) ([]indexer.SearchResult, int, error) {
 	ret := _mock.Called(ctx, titles, aliases, tvdbID, imdbID, season, episode, specials)
 
 	if len(ret) == 0 {
@@ -58,22 +59,22 @@ func (_mock *MockTVIndexerSearcher) SearchEpisode(ctx context.Context, titles []
 	var r0 []indexer.SearchResult
 	var r1 int
 	var r2 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, []string, []string, uint32, string, uint16, uint16, []string) ([]indexer.SearchResult, int, error)); ok {
+	if returnFunc, ok := ret.Get(0).(func(context.Context, []string, []string, uint32, string, uint16, uint16, library.SpecialSet) ([]indexer.SearchResult, int, error)); ok {
 		return returnFunc(ctx, titles, aliases, tvdbID, imdbID, season, episode, specials)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, []string, []string, uint32, string, uint16, uint16, []string) []indexer.SearchResult); ok {
+	if returnFunc, ok := ret.Get(0).(func(context.Context, []string, []string, uint32, string, uint16, uint16, library.SpecialSet) []indexer.SearchResult); ok {
 		r0 = returnFunc(ctx, titles, aliases, tvdbID, imdbID, season, episode, specials)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).([]indexer.SearchResult)
 		}
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, []string, []string, uint32, string, uint16, uint16, []string) int); ok {
+	if returnFunc, ok := ret.Get(1).(func(context.Context, []string, []string, uint32, string, uint16, uint16, library.SpecialSet) int); ok {
 		r1 = returnFunc(ctx, titles, aliases, tvdbID, imdbID, season, episode, specials)
 	} else {
 		r1 = ret.Get(1).(int)
 	}
-	if returnFunc, ok := ret.Get(2).(func(context.Context, []string, []string, uint32, string, uint16, uint16, []string) error); ok {
+	if returnFunc, ok := ret.Get(2).(func(context.Context, []string, []string, uint32, string, uint16, uint16, library.SpecialSet) error); ok {
 		r2 = returnFunc(ctx, titles, aliases, tvdbID, imdbID, season, episode, specials)
 	} else {
 		r2 = ret.Error(2)
@@ -94,12 +95,12 @@ type MockTVIndexerSearcher_SearchEpisode_Call struct {
 //   - imdbID string
 //   - season uint16
 //   - episode uint16
-//   - specials []string
+//   - specials library.SpecialSet
 func (_e *MockTVIndexerSearcher_Expecter) SearchEpisode(ctx any, titles any, aliases any, tvdbID any, imdbID any, season any, episode any, specials any) *MockTVIndexerSearcher_SearchEpisode_Call {
 	return &MockTVIndexerSearcher_SearchEpisode_Call{Call: _e.mock.On("SearchEpisode", ctx, titles, aliases, tvdbID, imdbID, season, episode, specials)}
 }
 
-func (_c *MockTVIndexerSearcher_SearchEpisode_Call) Run(run func(ctx context.Context, titles []string, aliases []string, tvdbID uint32, imdbID string, season uint16, episode uint16, specials []string)) *MockTVIndexerSearcher_SearchEpisode_Call {
+func (_c *MockTVIndexerSearcher_SearchEpisode_Call) Run(run func(ctx context.Context, titles []string, aliases []string, tvdbID uint32, imdbID string, season uint16, episode uint16, specials library.SpecialSet)) *MockTVIndexerSearcher_SearchEpisode_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -129,9 +130,9 @@ func (_c *MockTVIndexerSearcher_SearchEpisode_Call) Run(run func(ctx context.Con
 		if args[6] != nil {
 			arg6 = args[6].(uint16)
 		}
-		var arg7 []string
+		var arg7 library.SpecialSet
 		if args[7] != nil {
-			arg7 = args[7].([]string)
+			arg7 = args[7].(library.SpecialSet)
 		}
 		run(
 			arg0,
@@ -152,7 +153,7 @@ func (_c *MockTVIndexerSearcher_SearchEpisode_Call) Return(searchResults []index
 	return _c
 }
 
-func (_c *MockTVIndexerSearcher_SearchEpisode_Call) RunAndReturn(run func(ctx context.Context, titles []string, aliases []string, tvdbID uint32, imdbID string, season uint16, episode uint16, specials []string) ([]indexer.SearchResult, int, error)) *MockTVIndexerSearcher_SearchEpisode_Call {
+func (_c *MockTVIndexerSearcher_SearchEpisode_Call) RunAndReturn(run func(ctx context.Context, titles []string, aliases []string, tvdbID uint32, imdbID string, season uint16, episode uint16, specials library.SpecialSet) ([]indexer.SearchResult, int, error)) *MockTVIndexerSearcher_SearchEpisode_Call {
 	_c.Call.Return(run)
 	return _c
 }

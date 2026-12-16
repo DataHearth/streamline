@@ -15,6 +15,7 @@ import (
 	. "github.com/onsi/gomega"
 
 	"github.com/datahearth/streamline/ent/mediafile"
+	"github.com/datahearth/streamline/internal/library"
 	"github.com/datahearth/streamline/internal/otelx"
 	"github.com/datahearth/streamline/internal/testutil/configtest"
 )
@@ -445,7 +446,7 @@ var _ = Describe("Service", Label("integration", "indexers"), func() {
 
 			results, _, err := New(nil).
 				SearchEpisode(context.Background(), []string{"Show"},
-					nil, 111, "", 2, 3, nil)
+					nil, 111, "", 2, 3, library.SpecialSet{})
 			Expect(err).NotTo(HaveOccurred())
 			Expect(results).To(HaveLen(1))
 
@@ -483,7 +484,7 @@ var _ = Describe("Service", Label("integration", "indexers"), func() {
 
 			results, hidden, err := New(nil).SearchEpisode(
 				context.Background(), []string{"Show"}, nil, 111, "",
-				0, 1, []string{"The Winter Visitors"},
+				0, 1, specialSet("The Winter Visitors"),
 			)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(hidden).To(BeZero())
@@ -514,7 +515,7 @@ var _ = Describe("Service", Label("integration", "indexers"), func() {
 
 			results, _, err := New(nil).SearchEpisode(
 				context.Background(), []string{"Show"}, nil, 111, "",
-				0, 1, []string{"The Winter Visitors"},
+				0, 1, specialSet("The Winter Visitors"),
 			)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(results).To(HaveLen(1))
@@ -532,7 +533,7 @@ var _ = Describe("Service", Label("integration", "indexers"), func() {
 
 			results, _, err := New(nil).SearchEpisode(
 				context.Background(), []string{"Show"}, nil, 111, "",
-				0, 1, []string{"The Winter Visitors"},
+				0, 1, specialSet("The Winter Visitors"),
 			)
 			Expect(Unavailable(err)).To(BeTrue())
 			Expect(results).To(BeEmpty())
@@ -550,7 +551,7 @@ var _ = Describe("Service", Label("integration", "indexers"), func() {
 
 			_, _, err := New(nil).SearchEpisode(
 				context.Background(), []string{"Show"}, nil, 111, "",
-				0, 1, []string{"The Winter Visitors"},
+				0, 1, specialSet("The Winter Visitors"),
 			)
 			Expect(Unavailable(err)).To(BeTrue())
 		})
@@ -566,7 +567,7 @@ var _ = Describe("Service", Label("integration", "indexers"), func() {
 			results, _, err := New(nil).SearchEpisode(
 				context.Background(), []string{"Show", "Le Show"},
 				[]string{"Das Show"}, 111, "",
-				0, 1, []string{"The Winter Visitors"},
+				0, 1, specialSet("The Winter Visitors"),
 			)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(results).To(HaveLen(1), "named under an alias")
@@ -607,7 +608,7 @@ var _ = Describe("Service", Label("integration", "indexers"), func() {
 			configtest.Setup(prowlarrEntries([]string{"Prowlarr"}, srv.URL))
 
 			_, _, err := New(nil).SearchEpisode(
-				ctx, []string{"Show"}, nil, 111, "", 0, 1, []string{"The Winter Visitors"},
+				ctx, []string{"Show"}, nil, 111, "", 0, 1, specialSet("The Winter Visitors"),
 			)
 			Expect(err).To(MatchError(context.Canceled))
 			Expect(Unavailable(err)).To(BeFalse())
@@ -626,7 +627,7 @@ var _ = Describe("Service", Label("integration", "indexers"), func() {
 
 				results, _, err := New(nil).SearchEpisode(
 					context.Background(), []string{"Show"}, nil, 111, "",
-					season, 1, specials,
+					season, 1, specialSet(specials...),
 				)
 				Expect(err).NotTo(HaveOccurred())
 				Expect(results).To(HaveLen(1))
@@ -700,7 +701,7 @@ var _ = Describe("Service", Label("integration", "indexers"), func() {
 
 			results, _, err := New(nil).SearchEpisode(
 				context.Background(), []string{"Show (2010)"}, nil, 111, "tt0436992",
-				0, 1, []string{"The Winter Visitors! (2005)"},
+				0, 1, specialSet("The Winter Visitors! (2005)"),
 			)
 			Expect(err).NotTo(HaveOccurred())
 			titles := make([]string, 0, len(results))
@@ -767,7 +768,7 @@ var _ = Describe("Service", Label("integration", "indexers"), func() {
 
 			results, _, err := New(nil).
 				SearchEpisode(context.Background(), []string{"Show"},
-					nil, 111, "", 2, 3, nil)
+					nil, 111, "", 2, 3, library.SpecialSet{})
 			Expect(err).NotTo(HaveOccurred())
 			Expect(results).To(HaveLen(1))
 			// The wrong show has 900 seeders and would win on score.
@@ -1067,7 +1068,7 @@ var _ = Describe("a search no indexer answers", Label("integration", "indexers")
 			configtest.Setup(prowlarrEntries([]string{"Prowlarr"}, srv.URL))
 
 			_, _, err := New(nil).SearchEpisode(context.Background(),
-				[]string{"Show"}, nil, 111, "", 2, 3, nil)
+				[]string{"Show"}, nil, 111, "", 2, 3, library.SpecialSet{})
 			Expect(Unavailable(err)).To(BeTrue())
 			mu.Lock()
 			defer mu.Unlock()

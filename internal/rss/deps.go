@@ -9,6 +9,7 @@ import (
 	"github.com/datahearth/streamline/ent/episode"
 	"github.com/datahearth/streamline/internal/db"
 	"github.com/datahearth/streamline/internal/indexer"
+	"github.com/datahearth/streamline/internal/library"
 	"github.com/datahearth/streamline/internal/media/book"
 )
 
@@ -55,7 +56,7 @@ type TVIndexerSearcher interface {
 		tvdbID uint32,
 		imdbID string,
 		season, episode uint16,
-		specials []string,
+		specials library.SpecialSet,
 	) ([]indexer.SearchResult, int, error)
 }
 

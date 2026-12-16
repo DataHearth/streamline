@@ -1,6 +1,8 @@
 package library
 
 import (
+	"time"
+
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
@@ -163,6 +165,16 @@ var _ = Describe("a title with an ampersand", Label("unit", "library"), func() {
 	)
 })
 
+// undated is a set of specials known by title alone: no air date, and a
+// show whose premiere year is unknown.
+func undated(titles ...string) SpecialSet {
+	var set SpecialSet
+	for _, t := range titles {
+		set.Specials = append(set.Specials, Special{Title: t})
+	}
+	return set
+}
+
 var _ = Describe("NamesSpecial", Label("unit", "library"), func() {
 	who := []string{"Harbor Watch (2005)", "Harbor Watch"}
 	gear := []string{"Car Club"}
@@ -170,7 +182,7 @@ var _ = Describe("NamesSpecial", Label("unit", "library"), func() {
 
 	DescribeTable("names the special by its own title",
 		func(release string, shows []string, special string) {
-			Expect(NamesSpecial(release, shows, []string{special})).To(BeZero())
+			Expect(NamesSpecial(release, shows, undated(special))).To(BeZero())
 		},
 		Entry("title right after the show",
 			"Harbor.Watch.The.Day.of.the.Storm", who, "The Day of the Storm"),
@@ -241,7 +253,7 @@ var _ = Describe("NamesSpecial", Label("unit", "library"), func() {
 	DescribeTable(
 		"names the special in more spellings",
 		func(release string, shows []string, special string) {
-			Expect(NamesSpecial(release, shows, []string{special})).To(BeZero())
+			Expect(NamesSpecial(release, shows, undated(special))).To(BeZero())
 		},
 		Entry(
 			"cut at a source tag",
@@ -303,7 +315,7 @@ var _ = Describe("NamesSpecial", Label("unit", "library"), func() {
 			p := Parse(release)
 			Expect(p.Season).To(BeZero())
 			Expect(p.Episode).To(Equal(uint16(5)))
-			Expect(NamesSpecial(release, shows, []string{special})).To(BeZero())
+			Expect(NamesSpecial(release, shows, undated(special))).To(BeZero())
 		},
 		Entry("a dot", "Show.S00.E05.Other.One.720p.HDTV-GRP", show, "Other One"),
 		Entry("a space", "Show S00 E05 Other One 720p", show, "Other One"),
@@ -325,7 +337,7 @@ var _ = Describe("NamesSpecial", Label("unit", "library"), func() {
 	// The season's other titles decide a match that is not word for word.
 	DescribeTable("picks among the season's specials",
 		func(release string, titles []string, want int) {
-			Expect(NamesSpecial(release, show, titles)).To(Equal(want))
+			Expect(NamesSpecial(release, show, undated(titles...))).To(Equal(want))
 		},
 		Entry("a year no sibling carries",
 			"Show.Christmas.Special.2011.720p.HDTV-GRP",
@@ -371,9 +383,106 @@ var _ = Describe("NamesSpecial", Label("unit", "library"), func() {
 			"Show.The.Title.Here.720p.HDTV-GRP", []string{"", "The Title Here"}, 1),
 	)
 
+	// The library holds one yearly special under the shared title; the other
+	// years' have titles of their own.
+	DescribeTable("compares a year to the one the special aired",
+		func(release string, shows []string, set SpecialSet, want int) {
+			Expect(NamesSpecial(release, shows, set)).To(Equal(want))
+		},
+		Entry("the air year after the title",
+			"Show.Christmas.Special.2012.1080p.WEB-GRP", show,
+			SpecialSet{Specials: []Special{{"Christmas Special", 2012}}}, 0),
+		Entry("another year after the title",
+			"Show.Christmas.Special.2016.1080p.WEB-GRP", show,
+			SpecialSet{Specials: []Special{{"Christmas Special", 2012}}}, -1),
+		Entry("the next year after the title",
+			"Show.Christmas.Special.2013.1080p.WEB-GRP", show,
+			SpecialSet{Specials: []Special{{"Christmas Special", 2012}}}, -1),
+		Entry("the year before, a special aired on New Year's Day",
+			"Show.New.Year.Special.2012.1080p.WEB-GRP", show,
+			SpecialSet{Specials: []Special{{"New Year Special", 2013}}}, -1),
+		Entry("another year before the title",
+			"Show.2016.Christmas.Special.1080p.WEB-GRP", show,
+			SpecialSet{
+				ShowYear: 2005,
+				Specials: []Special{{"Christmas Special", 2012}},
+			}, -1),
+		Entry("another year before the title, the premiere year unknown",
+			"Show.2016.Christmas.Special.1080p.WEB-GRP", show,
+			SpecialSet{Specials: []Special{{"Christmas Special", 2012}}}, -1),
+		Entry("the air year before the title",
+			"Show.2012.Christmas.Special.1080p.WEB-GRP", show,
+			SpecialSet{
+				ShowYear: 2005,
+				Specials: []Special{{"Christmas Special", 2012}},
+			}, 0),
+		Entry("the show's premiere year before the title",
+			"Show.2016.Christmas.Special.1080p.WEB-GRP", show,
+			SpecialSet{
+				ShowYear: 2016,
+				Specials: []Special{{"Christmas Special", 2018}},
+			}, 0),
+		Entry("the premiere year before the title, another year after it",
+			"Show.2016.Christmas.Special.2017.1080p.WEB-GRP", show,
+			SpecialSet{
+				ShowYear: 2016,
+				Specials: []Special{{"Christmas Special", 2018}},
+			}, -1),
+		Entry("the year a name states, whatever year the special aired",
+			"Harbor.Watch.2005.The.Day.of.the.Storm.1080p.BluRay-GRP", who,
+			SpecialSet{Specials: []Special{{"The Day of the Storm", 2013}}}, 0),
+		Entry("the air year, for a show whose name states another",
+			"Harbor.Watch.2013.The.Day.of.the.Storm.1080p.BluRay-GRP", who,
+			SpecialSet{Specials: []Special{{"The Day of the Storm", 2013}}}, -1),
+		Entry("neither the stated year nor the air year",
+			"Harbor.Watch.1963.The.Day.of.the.Storm.1080p.BluRay-GRP", who,
+			SpecialSet{Specials: []Special{{"The Day of the Storm", 2013}}}, -1),
+		Entry("a year the name does not state, the special never aired",
+			"Harbor.Watch.1963.The.Day.of.the.Storm.1080p.BluRay-GRP", who,
+			SpecialSet{Specials: []Special{{Title: "The Day of the Storm"}}}, -1),
+		Entry("any year after the title, the special never aired",
+			"Show.Christmas.Special.2016.1080p.WEB-GRP", show,
+			SpecialSet{Specials: []Special{{Title: "Christmas Special"}}}, 0),
+		Entry("any year before the title, the special never aired",
+			"Show.2016.Christmas.Special.1080p.WEB-GRP", show,
+			SpecialSet{
+				ShowYear: 2005,
+				Specials: []Special{{Title: "Christmas Special"}},
+			}, 0),
+		Entry("a year the title carries, aired the year after",
+			"Show.Live.2012.1080p.WEB-GRP", show,
+			SpecialSet{Specials: []Special{{"Live 2012", 2013}}}, 0),
+		Entry("the title's year before the title",
+			"Show.2013.New.Year.Special.1080p.WEB-GRP", show,
+			SpecialSet{
+				ShowYear: 2005,
+				Specials: []Special{{"New Year Special 2013", 2012}},
+			}, 0),
+		Entry("the title's year dropped, another year before the title",
+			"Show.2016.Christmas.Special.1080p.WEB-GRP", show,
+			SpecialSet{
+				ShowYear: 2005,
+				Specials: []Special{{"Christmas Special 2012", 2012}},
+			}, -1),
+		Entry("the exact sibling, dated another year than the release",
+			"Show.Christmas.Special.2016.1080p.WEB-GRP", show,
+			SpecialSet{Specials: []Special{
+				{"Christmas Special", 2012}, {"Christmas Special 2016", 2016},
+			}}, 1),
+		Entry("the year behind a special marker and a season token",
+			"Show.2016.S00E09.Special.Christmas.Special.1080p.WEB-GRP", show,
+			SpecialSet{
+				ShowYear: 2005,
+				Specials: []Special{{"Christmas Special", 2012}},
+			}, -1),
+		Entry("a file named by the title and another year",
+			"Show - Christmas Special (2016).mkv", show,
+			SpecialSet{Specials: []Special{{"Christmas Special", 2012}}}, -1),
+	)
+
 	DescribeTable("refuses",
 		func(release string, shows []string, special string) {
-			Expect(NamesSpecial(release, shows, []string{special})).To(Equal(-1))
+			Expect(NamesSpecial(release, shows, undated(special))).To(Equal(-1))
 		},
 		Entry("a later part",
 			"Car.Club.Africa.Special.Part.10.720p.HDTV-GRP", gear,
@@ -504,19 +613,68 @@ var _ = Describe("SpecialTitles", Label("unit", "library"), func() {
 		}}},
 		{Number: 0, Edges: ent.SeasonEdges{Episodes: []*ent.Episode{
 			{ID: 1, Title: "Gag Reel"},
-			{ID: 2, Title: "The Lost Night"},
-			{ID: 3, Title: "Recap"},
+			{
+				ID: 2, Title: "The Lost Night",
+				AirDate: time.Date(2013, 12, 25, 0, 0, 0, 0, time.UTC),
+			},
+			{ID: 3, Title: "The Long Road"},
 		}}},
 	}}}
+	show.Year = 2005
 
-	It("lists a special's title first, then its siblings'", func() {
-		Expect(SpecialTitles(show, 2)).To(Equal(
-			[]string{"The Lost Night", "Gag Reel", "Recap"},
-		))
+	It("lists a special first, then its siblings, with the years", func() {
+		Expect(SpecialTitles(show, 2)).To(Equal(SpecialSet{
+			ShowYear: 2005,
+			Specials: []Special{
+				{Title: "The Lost Night", Year: 2013},
+				{Title: "Gag Reel"},
+				{Title: "The Long Road"},
+			},
+		}))
 	})
 
 	It("lists nothing for a regular episode", func() {
-		Expect(SpecialTitles(show, 11)).To(BeNil())
+		Expect(SpecialTitles(show, 11)).To(Equal(SpecialSet{}))
+	})
+
+	It("lists every special in the season's order", func() {
+		Expect(SpecialsOf(show)).To(Equal(SpecialSet{
+			ShowYear: 2005,
+			Specials: []Special{
+				{Title: "Gag Reel"},
+				{Title: "The Lost Night", Year: 2013},
+				{Title: "The Long Road"},
+			},
+		}))
+	})
+})
+
+var _ = Describe("NamedSpecial", Label("unit", "library"), func() {
+	show := &ent.TVShow{
+		Title: "Show", Year: 2005,
+		Edges: ent.TVShowEdges{Seasons: []*ent.Season{
+			{Number: 0, Edges: ent.SeasonEdges{Episodes: []*ent.Episode{
+				{
+					ID: 1, Title: "Christmas Special",
+					AirDate: time.Date(2012, 12, 25, 0, 0, 0, 0, time.UTC),
+				},
+				{ID: 2, Title: "The Lost Night"},
+			}}},
+		}},
+	}
+
+	It("reads the air year off the episode", func() {
+		Expect(NamedSpecial("Show.Christmas.Special.2012.1080p.WEB", show)).
+			To(HaveField("ID", uint32(1)))
+		Expect(NamedSpecial("Show.Christmas.Special.2016.1080p.WEB", show)).
+			To(BeNil())
+	})
+
+	It("reads the premiere year off the show", func() {
+		Expect(NamedSpecial("Show.2005.Christmas.Special.1080p.WEB", show)).
+			To(HaveField("ID", uint32(1)))
+		Expect(NamedSpecial("Show.2016.Christmas.Special.1080p.WEB", show)).
+			To(BeNil())
 	})
 })
 

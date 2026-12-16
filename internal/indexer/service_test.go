@@ -9,6 +9,7 @@ import (
 
 	"github.com/datahearth/streamline/ent/mediafile"
 	"github.com/datahearth/streamline/internal/config"
+	"github.com/datahearth/streamline/internal/library"
 	"github.com/datahearth/streamline/internal/testutil/configtest"
 )
 
@@ -166,7 +167,7 @@ var _ = Describe("Service", Label("unit", "indexers"), func() {
 						"",
 						3,
 						5,
-						nil,
+						library.SpecialSet{},
 					)
 					Expect(err).NotTo(HaveOccurred())
 					Expect(results).To(BeEmpty())
@@ -186,7 +187,7 @@ var _ = Describe("Service", Label("unit", "indexers"), func() {
 					"",
 					0,
 					0,
-					nil,
+					library.SpecialSet{},
 				)
 				Expect(err).NotTo(HaveOccurred())
 				Expect(results).To(BeNil())
@@ -510,13 +511,15 @@ var _ = Describe("Service", Label("unit", "indexers"), func() {
 				{Title: named},
 				{Title: "Show.S11E00.The.Lost.Night.720p.HDTV-GRP"},
 			}
-			Expect(namedSpecials(in, []string{"Show"}, []string{"The Lost Night"})).
+			Expect(
+				namedSpecials(in, []string{"Show"}, specialSet("The Lost Night")),
+			).
 				To(HaveLen(2))
 		})
 	})
 
 	Describe("namedSpecials", func() {
-		specials := []string{"The Day of the Storm", "The Time of the Storm"}
+		specials := specialSet("The Day of the Storm", "The Time of the Storm")
 
 		It("keeps the releases naming the special by title, unflagged", func() {
 			in := []SearchResult{
@@ -552,13 +555,28 @@ var _ = Describe("Service", Label("unit", "indexers"), func() {
 			Expect(namedSpecials(
 				in,
 				[]string{"Show"},
-				[]string{
-					"Christmas Special",
-					"Christmas Special 2012",
-				},
+				specialSet("Christmas Special", "Christmas Special 2012"),
 			)).To(BeEmpty())
 			Expect(namedSpecials(in, []string{"Show"},
-				[]string{"Christmas Special"})).To(HaveLen(1))
+				specialSet("Christmas Special"))).To(HaveLen(1))
+		})
+
+		It("keeps nothing dated another year than the special aired", func() {
+			in := []SearchResult{
+				{Title: "Show.Christmas.Special.2016.1080p.WEB-GRP"},
+				{Title: "Show.2016.Christmas.Special.1080p.WEB-GRP"},
+				{Title: "Show.Christmas.Special.2012.1080p.WEB-GRP"},
+				{Title: "Show.2005.Christmas.Special.1080p.WEB-GRP"},
+			}
+			out := namedSpecials(in, []string{"Show"}, library.SpecialSet{
+				ShowYear: 2005,
+				Specials: []library.Special{
+					{Title: "Christmas Special", Year: 2012},
+				},
+			})
+			Expect(out).To(HaveLen(2))
+			Expect(out[0].Title).To(ContainSubstring("Special.2012"))
+			Expect(out[1].Title).To(HavePrefix("Show.2005"))
 		})
 	})
 
@@ -571,7 +589,7 @@ var _ = Describe("Service", Label("unit", "indexers"), func() {
 				{Title: "Harbor.Watch.S00E05.The.Day.of.the.Storm.1080p-GRP"},
 				{Title: "Harbor.Watch.S00E05.1080p-GRP"},
 			}, []string{"Harbor Watch"},
-				[]string{"The Day of the Storm", "The Time of the Storm"})
+				specialSet("The Day of the Storm", "The Time of the Storm"))
 			Expect(out).To(HaveLen(3), "still there to browse")
 			Expect(out[0].TitleMismatch).To(BeTrue())
 			Expect(out[1].TitleMismatch).To(BeFalse())
@@ -582,7 +600,7 @@ var _ = Describe("Service", Label("unit", "indexers"), func() {
 			"flags a sibling whatever its season token's spelling",
 			func(sibling string) {
 				out := flagSiblings([]SearchResult{{Title: sibling}},
-					[]string{"Show"}, []string{"Searched One", "Other One"})
+					[]string{"Show"}, specialSet("Searched One", "Other One"))
 				Expect(out[0].TitleMismatch).To(BeTrue())
 			},
 			Entry("glued", "Show.S00E05.Other.One.720p.HDTV-GRP"),

@@ -451,21 +451,21 @@ func (s *EpisodeMissingSearcher) grabSeasonPack(
 	return false, nil
 }
 
-// specialTitles is what the search matches a special's title against: its
-// own, then its siblings'. The eligible tree holds only the episodes a pass
+// specialTitles is what the search matches a special against: the special,
+// then its siblings, each with its title and air year. The eligible tree holds only the episodes a pass
 // may act on, so the show's full specials season is read. A special whose
 // siblings cannot be read is searched by number alone.
 func (s *EpisodeMissingSearcher) specialTitles(
 	ctx context.Context, se *ent.Season, e *ent.Episode,
-) []string {
+) library.SpecialSet {
 	if se.Number != 0 {
-		return nil
+		return library.SpecialSet{}
 	}
 	show, err := s.store.TVShowForEpisode(ctx, e.ID)
 	if err != nil {
 		slog.WarnContext(ctx, "tv missing-search: specials not read",
 			"episode.id", e.ID, "error", err)
-		return nil
+		return library.SpecialSet{}
 	}
 	return library.SpecialTitles(show, e.ID)
 }

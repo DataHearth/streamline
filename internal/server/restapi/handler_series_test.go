@@ -1107,7 +1107,10 @@ var _ = Describe("Handler: Series", Label("unit", "server", "series"), func() {
 					Edges: ent.SeasonEdges{
 						Episodes: []*ent.Episode{
 							{ID: 89, Number: 2, Title: "Gag Reel"},
-							{ID: 90, Number: 3, Title: "Another Night"},
+							{
+								ID: 90, Number: 3, Title: "Another Night",
+								AirDate: time.Date(2014, 3, 9, 0, 0, 0, 0, time.UTC),
+							},
 						},
 					},
 				},
@@ -1117,7 +1120,13 @@ var _ = Describe("Handler: Series", Label("unit", "server", "series"), func() {
 			app.indexers.EXPECT().
 				SearchEpisode(mock.Anything, []string{"Quiet Hours", "Quiet Hours (US)"}, mock.Anything,
 					uint32(81189), "", uint16(0), uint16(3),
-					[]string{"Another Night", "Gag Reel"}).
+					library.SpecialSet{
+						ShowYear: withTree.Year,
+						Specials: []library.Special{
+							{Title: "Another Night", Year: 2014},
+							{Title: "Gag Reel"},
+						},
+					}).
 				Return(nil, 0, nil).Once()
 
 			resp := app.do(app.req(http.MethodPost,
