@@ -17403,6 +17403,14 @@ components:
           type: integer
           x-go-type: uint32
           description: Set where the row links back to the series page.
+        seasons:
+          type: array
+          items: { type: integer, x-go-type: uint16 }
+          description: |
+            Every season, ascending, that the episodes the record is for span,
+            0 for the specials. Set only when they span more than one: a
+            whole-series pack, titled by this range rather than its anchor's
+            season.
 
     QueueEntry:
       type: object

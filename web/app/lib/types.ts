@@ -732,6 +732,9 @@ export type EpisodeRef = {
 	season: number;
 	episode: number;
 	series_id?: number;
+	// Every season the record's episodes span, ascending, 0 for the specials;
+	// only when they span more than one.
+	seasons?: number[];
 };
 
 export type HoldCheck =

@@ -6019,6 +6019,12 @@ type EpisodeRef struct {
 	Episode uint16 `json:"episode"`
 	Season  uint16 `json:"season"`
 
+	// Seasons Every season, ascending, that the episodes the record is for span,
+	// 0 for the specials. Set only when they span more than one: a
+	// whole-series pack, titled by this range rather than its anchor's
+	// season.
+	Seasons *[]uint16 `json:"seasons,omitempty"`
+
 	// SeriesId Set where the row links back to the series page.
 	SeriesId  *uint32 `json:"series_id,omitempty"`
 	ShowTitle string  `json:"show_title"`

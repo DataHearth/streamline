@@ -26,7 +26,8 @@ const pct = (v: number | undefined | null) =>
 
 // Episode records carry no movie; a season pack names no specific episode, so
 // its linked episode is just the season's first — label it as the season rather
-// than a misleading SxxE01.
+// than a misleading SxxE01, and a pack spanning seasons by their range, the
+// specials left out of it as they are out of every show-level number.
 export function entryHeading(item: QueueEntry | HistoryEntry): string {
 	// A single-track upload names its track; entryRelease puts the album under it.
 	if (item.album) return joinDot([item.album.artist_name, item.track?.title ?? item.album.title]);
@@ -48,8 +49,16 @@ export function entryHeading(item: QueueEntry | HistoryEntry): string {
 	if (episodeTokenRe.test(item.title)) {
 		return `${ep.show_title} · S${pad2(ep.season)}E${pad2(ep.episode)}`;
 	}
-	const season = ep.season === 0 ? i18n.series_specials() : i18n.season_number({ number: pad2(ep.season) });
-	return `${ep.show_title} · ${season}`;
+	return `${ep.show_title} · ${packSeasonLabel(ep.season, ep.seasons)}`;
+}
+
+function packSeasonLabel(anchor: number, spanned: number[] | undefined): string {
+	const regular = (spanned ?? []).filter((n) => n > 0);
+	if (regular.length > 1) {
+		return i18n.season_range({ first: pad2(regular[0]), last: pad2(regular[regular.length - 1]) });
+	}
+	const season = regular[0] ?? anchor;
+	return season === 0 ? i18n.series_specials() : i18n.season_number({ number: pad2(season) });
 }
 
 // The line under the heading: the release name. An upload has none — its title

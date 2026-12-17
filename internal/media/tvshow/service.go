@@ -873,8 +873,8 @@ func (s *Service) GrabSeasonRelease(
 }
 
 // GrabSeriesRelease dispatches a chosen whole-series (integral / multi-season)
-// release against the first wanted episode of the series and flips every wanted, aired
-// episode across all seasons to "downloading".
+// release against the first wanted episode of the series, specials last, and
+// flips every wanted, aired episode across all seasons to "downloading".
 func (s *Service) GrabSeriesRelease(
 	ctx context.Context,
 	seriesID uint32,
@@ -892,10 +892,18 @@ func (s *Service) GrabSeriesRelease(
 	if err != nil {
 		return otelx.RecordSpanError(span, err)
 	}
-	var eps []*ent.Episode
+	// Specials go last: the record is anchored on the first wanted episode,
+	// and the queue titles a pack by its anchor's season, so seasons in number
+	// order filed a whole-series pack as season 0.
+	var eps, specials []*ent.Episode
 	for _, se := range show.Edges.Seasons {
+		if se.Number == 0 {
+			specials = append(specials, se.Edges.Episodes...)
+			continue
+		}
 		eps = append(eps, se.Edges.Episodes...)
 	}
+	eps = append(eps, specials...)
 	if len(eps) == 0 {
 		return otelx.RecordSpanError(span,
 			fmt.Errorf("series %d has no episodes", seriesID))

@@ -503,7 +503,11 @@ type QueueEntry struct {
 	PackAlbumTitles []string
 	// Episode is set for TV download records (with season + show eager-loaded);
 	// nil for movie records. Drives the "<show> · SxxExx" row title.
-	Episode        *ent.Episode
+	Episode *ent.Episode
+	// Seasons is every season the record's episodes span, ascending, when
+	// they span more than one (db.RecordSeasons); a whole-series pack is
+	// titled by it.
+	Seasons        []uint16
 	Indexer        string
 	DownloadClient string
 	// TorrentHash is the record's info hash in DownloadClient, empty when it
@@ -654,6 +658,7 @@ func baseQueueEntry(rec *ent.DownloadRecord) QueueEntry {
 		BookKind:       string(rec.BookKind),
 		Uploaded:       rec.Uploaded,
 		Episode:        rec.Edges.AnchorEpisode,
+		Seasons:        db.RecordSeasons(rec.Edges.Episodes),
 		Size:           rec.Size,
 		FailureReason:  rec.FailureReason,
 		CreatedAt:      rec.CreateTime,

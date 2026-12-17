@@ -39,6 +39,31 @@ func withEpisodeContext(q *ent.EpisodeQuery) {
 	})
 }
 
+// withRecordSeason loads the season number of each episode a record links,
+// which is what RecordSeasons reads.
+func withRecordSeason(q *ent.EpisodeQuery) {
+	q.Select(episode.FieldID).
+		WithSeason(func(sq *ent.SeasonQuery) { sq.Select(season.FieldID, season.FieldNumber) })
+}
+
+// RecordSeasons is the season numbers, ascending, that the episodes a record
+// links span, or nil when they sit in one season: a season pack is titled by
+// its anchor's season, a multi-season pack by this range. Expects the episodes
+// loaded with their season (withRecordSeason).
+func RecordSeasons(eps []*ent.Episode) []uint16 {
+	var out []uint16
+	for _, e := range eps {
+		if se := e.Edges.Season; se != nil && !slices.Contains(out, se.Number) {
+			out = append(out, se.Number)
+		}
+	}
+	if len(out) < 2 {
+		return nil
+	}
+	slices.Sort(out)
+	return out
+}
+
 // withBookContext gives the importer what it names and places a book by: the
 // makers, the slot editions and the series.
 func withBookContext(q *ent.BookQuery) {
@@ -1696,6 +1721,7 @@ func (db *DB) ListActiveDownloadRecords(
 		WithAnchorEpisode(func(q *ent.EpisodeQuery) {
 			q.WithSeason(func(sq *ent.SeasonQuery) { sq.WithTvShow() })
 		}).
+		WithEpisodes(withRecordSeason).
 		WithAlbum(func(q *ent.AlbumQuery) { q.WithArtist() }).
 		WithTrack().
 		WithArtist().
@@ -2008,6 +2034,7 @@ func (db *DB) ListDownloadHistory(
 		WithAnchorEpisode(func(q *ent.EpisodeQuery) {
 			q.WithSeason(func(sq *ent.SeasonQuery) { sq.WithTvShow() })
 		}).
+		WithEpisodes(withRecordSeason).
 		WithAlbum(func(q *ent.AlbumQuery) { q.WithArtist() }).
 		WithTrack().
 		WithArtist().

@@ -1879,6 +1879,7 @@
 	"searching_tmdb": "Recherche sur TMDB",
 	"searching_tvdb": "Recherche sur TVDB",
 	"season_number": "Saison {number}",
+	"season_range": "Saisons {first}–{last}",
 	"series_absolute_num": "N° absolu",
 	"series_actions": "Actions de la série",
 	"series_air_date": "Date de diffusion",
