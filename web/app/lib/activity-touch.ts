@@ -54,10 +54,12 @@ export function entryHeading(item: QueueEntry | HistoryEntry): string {
 
 function packSeasonLabel(anchor: number, spanned: number[] | undefined): string {
 	const regular = (spanned ?? []).filter((n) => n > 0);
-	if (regular.length > 1) {
-		return i18n.season_range({ first: pad2(regular[0]), last: pad2(regular[regular.length - 1]) });
+	const first = regular[0];
+	const last = regular.at(-1);
+	if (first !== undefined && last !== undefined && first !== last) {
+		return i18n.season_range({ first: pad2(first), last: pad2(last) });
 	}
-	const season = regular[0] ?? anchor;
+	const season = first ?? anchor;
 	return season === 0 ? i18n.series_specials() : i18n.season_number({ number: pad2(season) });
 }
 
