@@ -892,18 +892,13 @@ func (s *Service) GrabSeriesRelease(
 	if err != nil {
 		return otelx.RecordSpanError(span, err)
 	}
-	// Specials go last: the record is anchored on the first wanted episode,
-	// and the queue titles a pack by its anchor's season, so seasons in number
-	// order filed a whole-series pack as season 0.
-	var eps, specials []*ent.Episode
-	for _, se := range show.Edges.Seasons {
-		if se.Number == 0 {
-			specials = append(specials, se.Edges.Episodes...)
-			continue
-		}
+	// Specials go last, as for an adopted pack: the record is anchored on the
+	// first wanted episode, and seasons in number order would file a
+	// whole-series pack under season 0.
+	var eps []*ent.Episode
+	for _, se := range download.NumberedSeasonsFirst(show) {
 		eps = append(eps, se.Edges.Episodes...)
 	}
-	eps = append(eps, specials...)
 	if len(eps) == 0 {
 		return otelx.RecordSpanError(span,
 			fmt.Errorf("series %d has no episodes", seriesID))

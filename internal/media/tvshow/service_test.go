@@ -1145,33 +1145,65 @@ var _ = Describe("TVShow service", Label("unit", "series"), func() {
 			},
 		)
 
-		It("anchors on a regular season, the wanted specials linked after it", func() {
-			past := time.Now().Add(-24 * time.Hour)
-			wanted := func(id uint32) *ent.Episode {
-				return &ent.Episode{ID: id, Number: 1, Status: episode.StatusWanted, AirDate: past}
-			}
-			// FindTVShowByID orders seasons by number, so season 0 comes first.
-			show := &ent.TVShow{ID: 3, Edges: ent.TVShowEdges{
-				Seasons: []*ent.Season{
-					{Number: 0, Edges: ent.SeasonEdges{Episodes: []*ent.Episode{wanted(5)}}},
-					{Number: 1, Edges: ent.SeasonEdges{Episodes: []*ent.Episode{wanted(10)}}},
-					{Number: 2, Edges: ent.SeasonEdges{Episodes: []*ent.Episode{wanted(20)}}},
-				},
-			}}
-			storeMk.FindTVShowByID(mock.Anything, uint32(3)).Return(show, nil).Once()
-			dlMk.GrabEpisode(mock.Anything,
-				mock.AnythingOfType("indexer.SearchResult"), uint32(10),
-				[]uint32{10, 20, 5}).
-				Return(&ent.DownloadRecord{ID: 1}, nil).Once()
-			for _, id := range []uint32{5, 10, 20} {
-				storeMk.SetEpisodeStatus(mock.Anything, id, episode.StatusDownloading).
-					Return(nil).Once()
-			}
+		It(
+			"anchors on a regular season, the wanted specials linked after it",
+			func() {
+				past := time.Now().Add(-24 * time.Hour)
+				wanted := func(id uint32) *ent.Episode {
+					return &ent.Episode{
+						ID:      id,
+						Number:  1,
+						Status:  episode.StatusWanted,
+						AirDate: past,
+					}
+				}
+				// FindTVShowByID orders seasons by number, so season 0 comes first.
+				show := &ent.TVShow{ID: 3, Edges: ent.TVShowEdges{
+					Seasons: []*ent.Season{
+						{
+							Number: 0,
+							Edges: ent.SeasonEdges{
+								Episodes: []*ent.Episode{wanted(5)},
+							},
+						},
+						{
+							Number: 1,
+							Edges: ent.SeasonEdges{
+								Episodes: []*ent.Episode{wanted(10)},
+							},
+						},
+						{
+							Number: 2,
+							Edges: ent.SeasonEdges{
+								Episodes: []*ent.Episode{wanted(20)},
+							},
+						},
+					},
+				}}
+				storeMk.FindTVShowByID(mock.Anything, uint32(3)).
+					Return(show, nil).
+					Once()
+				dlMk.GrabEpisode(mock.Anything,
+					mock.AnythingOfType("indexer.SearchResult"), uint32(10),
+					[]uint32{10, 20, 5}).
+					Return(&ent.DownloadRecord{ID: 1}, nil).Once()
+				for _, id := range []uint32{5, 10, 20} {
+					storeMk.SetEpisodeStatus(mock.Anything, id, episode.StatusDownloading).
+						Return(nil).
+						Once()
+				}
 
-			Expect(svc.GrabSeriesRelease(ctx, 3,
-				indexer.SearchResult{Title: "Pioneer.One.INTEGRALE.MULTi.1080p", Download: "magnet:y"},
-				false)).To(Succeed())
-		})
+				Expect(svc.GrabSeriesRelease(
+					ctx,
+					3,
+					indexer.SearchResult{
+						Title:    "Pioneer.One.INTEGRALE.MULTi.1080p",
+						Download: "magnet:y",
+					},
+					false,
+				)).To(Succeed())
+			},
+		)
 	})
 
 	Describe("Reidentify", func() {

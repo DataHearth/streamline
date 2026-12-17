@@ -1733,18 +1733,26 @@ var _ = Describe("Download record store", Label("integration", "db"), func() {
 			show, err := store.CreateTVShow(ctx, CreateTVShowParams{
 				Title: "Pioneer One", Year: 2010, TvdbID: 9070,
 				Seasons: []SeasonSeed{
-					{Number: 0, Episodes: []EpisodeSeed{{Number: 1, Title: "Special"}}},
+					{
+						Number:   0,
+						Episodes: []EpisodeSeed{{Number: 1, Title: "Special"}},
+					},
 					{Number: 1, Episodes: []EpisodeSeed{{Number: 1, Title: "One"}}},
-					{Number: 8, Episodes: []EpisodeSeed{{Number: 1, Title: "Eight"}}},
+					{
+						Number:   8,
+						Episodes: []EpisodeSeed{{Number: 1, Title: "Eight"}},
+					},
 				},
 			})
 			Expect(err).NotTo(HaveOccurred())
-			var ids []uint32
+			ids := make([]uint32, 0, len(show.Edges.Seasons))
 			for _, se := range show.Edges.Seasons {
 				ids = append(ids, se.Edges.Episodes[0].ID)
 			}
 			_, err = store.CreateDownloadRecord(ctx, CreateDownloadRecordParams{
-				Title: "Pioneer.One.INTEGRALE.MULTi.1080p", Size: 1, TorrentHash: "pack",
+				Title:              "Pioneer.One.INTEGRALE.MULTi.1080p",
+				Size:               1,
+				TorrentHash:        "pack",
 				Status:             downloadrecord.StatusDownloading,
 				EpisodeID:          ids[1],
 				EpisodeIDs:         ids,
@@ -1755,7 +1763,9 @@ var _ = Describe("Download record store", Label("integration", "db"), func() {
 			recs, err := store.ListActiveDownloadRecords(ctx)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(recs).To(HaveLen(1))
-			Expect(RecordSeasons(recs[0].Edges.Episodes)).To(Equal([]uint16{0, 1, 8}))
+			Expect(
+				RecordSeasons(recs[0].Edges.Episodes),
+			).To(Equal([]uint16{0, 1, 8}))
 		})
 	})
 

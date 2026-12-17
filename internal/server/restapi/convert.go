@@ -1015,7 +1015,10 @@ func toHistoryEntry(r *ent.DownloadRecord) HistoryEntry {
 	if r.Edges.Movie != nil {
 		out.Movie = movieToAPI(r.Edges.Movie)
 	}
-	out.Episode = episodeRef(r.Edges.AnchorEpisode, db.RecordSeasons(r.Edges.Episodes))
+	out.Episode = episodeRef(
+		r.Edges.AnchorEpisode,
+		db.RecordSeasons(r.Edges.Episodes),
+	)
 	out.Album = activityAlbumRef(r.Edges.Album)
 	out.Track = activityTrackRef(r.Edges.Track)
 	out.Artist = activityArtistRef(
