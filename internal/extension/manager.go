@@ -61,6 +61,8 @@ const (
 	serviceFFmpeg      = "ffmpeg"
 	serviceLibraryScan = "library_scan"
 	serviceHTTP        = "http"
+
+	serviceMusicRequests = "music_requests"
 )
 
 var (
@@ -74,6 +76,7 @@ var (
 		serviceFFmpeg,
 		serviceLibraryScan,
 		serviceHTTP,
+		serviceMusicRequests,
 	}
 )
 
@@ -96,6 +99,7 @@ type Running struct {
 
 	retiring    chan struct{}
 	ffmpegSlots chan struct{}
+	musicSlots  chan struct{}
 }
 
 func newRunning(
@@ -117,6 +121,7 @@ func newRunning(
 
 		retiring:    make(chan struct{}),
 		ffmpegSlots: make(chan struct{}, MaxFFmpegProcs),
+		musicSlots:  make(chan struct{}, MaxMusicSearches),
 	}
 }
 
@@ -184,6 +189,7 @@ type Manager struct {
 	coreDBPath string
 	tools      Tools
 	scanner    Scanner
+	music      MusicRequests
 
 	reconcile sync.Mutex
 	running   map[string]*Running
@@ -200,12 +206,14 @@ func NewManager(
 	dataDir, coreDBPath string,
 	tools Tools,
 	scanner Scanner,
+	music MusicRequests,
 ) *Manager {
 	m := &Manager{
 		dataDir:    dataDir,
 		coreDBPath: coreDBPath,
 		tools:      tools,
 		scanner:    scanner,
+		music:      music,
 		running:    map[string]*Running{},
 		paths:      map[string]string{},
 		library:    libraryHooks{window: libraryWindow},

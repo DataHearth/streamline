@@ -8,7 +8,7 @@ Migrations only run forward: an older release does not start on a database a new
 
 | Release | What needs your attention |
 | --- | --- |
-| [Unreleased](#unreleased) | Stalled downloads can be replaced on their own, off until you turn it on. Held downloads are checked again on the first start, and those that now pass are imported; `skipped` is gone from the API's `EpisodeStatus` |
+| [Unreleased](#unreleased) | Stalled downloads can be replaced on their own, off until you turn it on. Held downloads are checked again on the first start, and those that now pass are imported; `skipped` is gone from the API's `EpisodeStatus`; grant `music_requests` to the Subsonic extension before updating it |
 | [4.0.0](#400) | OPDS and Subsonic are extensions to add back at new addresses, music and book roots default to `/media`, an empty or short session secret stops the start |
 | [3.1.0](#310) | `log.app.enabled: false` no longer stops traces and metrics |
 | [3.0.0](#300) | `auth.oidc_default_role` renamed, imports verified against the release, score-ranked selection with a hard resolution ceiling, `imdb_id` gone from the API |
@@ -49,6 +49,20 @@ Releases you rejected before the upgrade now show in the new **Blocked** tab of 
 
 An episode's `status` in the REST API is one of `wanted`, `downloading`, `importing`, `paused`, `available` and `unaired`. No release ever set an episode to `skipped`, so no answer changes: a missing episode nobody wants is `wanted` with `monitored: false`. If you generate a client from the OpenAPI document, regenerate it and drop any branch on an episode's `skipped`. The `skipped` status of albums and books stays.
 
+### Grant `music_requests` before updating the Subsonic extension
+
+The Subsonic extension's next version asks for the new **Add music** service (`music_requests`), so that apps can search MusicBrainz and add music. Streamline does not run an extension until its grants cover everything it asks for: update it first and every Subsonic app is cut off until an admin approves it.
+
+To avoid the gap, add `music_requests` to the entry's `grants.services` in the config file **before** you update the extension, leaving the rest of its grants as they are:
+
+```yaml
+extensions:
+  - name: subsonic
+    grants:
+      services: [ffmpeg, library_scan, music_requests]
+```
+
+Or update it and approve it right away under **Settings → Extensions**. The service lets the extension add music in the name of any account, see [Extensions](Extensions).
 ---
 
 ## 4.0.0

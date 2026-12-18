@@ -82,6 +82,12 @@ type PosterServer interface {
 	Serve(w http.ResponseWriter, r *http.Request, kind string, id uint32)
 }
 
+// LookupArtServer serves the art of a title that may not be in the library,
+// by MusicBrainz id: Streamline's /posters/lookup.
+type LookupArtServer interface {
+	Serve(w http.ResponseWriter, r *http.Request, kind, key string)
+}
+
 // target is where in an extension a request lands: rel is the path below
 // the mount, which is the manifest mount (empty on the /api and /cards
 // subtrees) under the extension's base path.
@@ -236,8 +242,9 @@ func (m *Manager) SelfAuthenticated(path string) bool {
 func (m *Manager) Middleware(
 	files FileOpener,
 	posters PosterServer,
+	art LookupArtServer,
 ) func(http.Handler) http.Handler {
-	d := &dispatcher{files: files, posters: posters}
+	d := &dispatcher{files: files, posters: posters, art: art}
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			run, t, handled := m.route(r.URL.Path)
@@ -256,6 +263,7 @@ func (m *Manager) Middleware(
 type dispatcher struct {
 	files   FileOpener
 	posters PosterServer
+	art     LookupArtServer
 }
 
 func (d *dispatcher) serve(
@@ -332,6 +340,8 @@ func (d *dispatcher) handle(
 		return d.serveFile(ctx, w, r, run, resp.ServeFile)
 	case resp.ServePoster != nil:
 		return d.servePoster(ctx, w, r, run, resp.ServePoster)
+	case resp.ServeLookupArt != nil:
+		return d.serveLookupArt(ctx, w, r, run, resp.ServeLookupArt)
 	case resp.SendFile != nil:
 		return d.sendFile(ctx, w, r, run, res.folders, resp.SendFile)
 	case resp.StreamFFmpeg != nil:
@@ -650,6 +660,26 @@ func (d *dispatcher) servePoster(
 		return "not_found"
 	}
 	d.posters.Serve(w, r, sp.Kind, sp.ID)
+	return "ok"
+}
+
+// serveLookupArt is the art of an artist or an album the extension found
+// through music_search, served like /posters/lookup: no art is a bare 404.
+func (d *dispatcher) serveLookupArt(
+	ctx context.Context,
+	w http.ResponseWriter,
+	r *http.Request,
+	run *Running,
+	sl *ServeLookupArt,
+) string {
+	if !slices.Contains(run.grants.Services, serviceMusicRequests) ||
+		(sl.Kind != "artists" && sl.Kind != "albums") {
+		slog.WarnContext(ctx, "Extension asked for lookup art it was not granted",
+			"extension", run.name, "art.kind", sl.Kind)
+		http.NotFound(w, r)
+		return "not_found"
+	}
+	d.art.Serve(w, r, sl.Kind, sl.MBID)
 	return "ok"
 }
 

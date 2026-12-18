@@ -42,7 +42,7 @@ var _ = Describe("Manager", Label("integration"), func() {
 		Expect(err).NotTo(HaveOccurred())
 		DeferCleanup(func() { client.Close() })
 
-		mgr = NewManager(dir, corePath, nil, nil)
+		mgr = NewManager(dir, corePath, nil, nil, nil)
 		DeferCleanup(func() { Expect(mgr.Close(ctx)).To(Succeed()) })
 
 		echoWas, err = filepath.Abs("testdata/echo/echo.wasm")
@@ -124,7 +124,7 @@ var _ = Describe("Manager", Label("integration"), func() {
 	)
 
 	It("fails when the core database is in memory", func() {
-		mem := NewManager(GinkgoT().TempDir(), ":memory:", nil, nil)
+		mem := NewManager(GinkgoT().TempDir(), ":memory:", nil, nil, nil)
 		DeferCleanup(func() { Expect(mem.Close(ctx)).To(Succeed()) })
 		Expect(mem.Reconcile(ctx)).To(Succeed())
 		st := mem.Statuses()[0]
@@ -169,7 +169,12 @@ var _ = Describe("Manager", Label("integration"), func() {
 			Expect(err).NotTo(HaveOccurred())
 			full = echo
 			full.Source = wasm
-			full.Grants.Services = []string{"serve_file", "ffmpeg", "library_scan"}
+			full.Grants.Services = []string{
+				"serve_file",
+				"ffmpeg",
+				"library_scan",
+				"music_requests",
+			}
 			full.Grants.Folders = []string{"music", "artwork", "cache"}
 		})
 

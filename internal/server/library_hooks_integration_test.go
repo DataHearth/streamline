@@ -25,17 +25,19 @@ var _ = Describe("startExtensions", Label("integration"), func() {
 		cfg.Extensions = []config.ExtensionEntry{{
 			Name: "echo", Source: src, Enabled: true,
 			Grants: config.ExtensionGrants{
-				Mounts:   []string{"/", "/inner"},
-				Views:    []string{"books"},
-				Services: []string{"serve_file", "ffmpeg", "library_scan"},
-				Folders:  []string{"music", "artwork", "cache"},
+				Mounts: []string{"/", "/inner"},
+				Views:  []string{"books"},
+				Services: []string{
+					"serve_file", "ffmpeg", "library_scan", "music_requests",
+				},
+				Folders: []string{"music", "artwork", "cache"},
 			},
 		}}
 		corePath := filepath.Join(cfg.DataDir, "core.db")
 		client, err := db.Open(ctx, corePath)
 		Expect(err).NotTo(HaveOccurred())
 		DeferCleanup(client.Close)
-		mgr := extension.NewManager(cfg.DataDir, corePath, nil, nil)
+		mgr := extension.NewManager(cfg.DataDir, corePath, nil, nil, nil)
 		DeferCleanup(func() { Expect(mgr.Close(ctx)).To(Succeed()) })
 
 		startExtensions(ctx, client, mgr)

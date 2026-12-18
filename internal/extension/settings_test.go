@@ -66,7 +66,7 @@ var _ = Describe("settings from the config file", Label("integration"), func() {
 		client, err := db.Open(ctx, corePath)
 		Expect(err).NotTo(HaveOccurred())
 		DeferCleanup(func() { client.Close() })
-		mgr = NewManager(cfg.DataDir, corePath, nil, &fakeScanner{})
+		mgr = NewManager(cfg.DataDir, corePath, nil, &fakeScanner{}, nil)
 		DeferCleanup(func() { Expect(mgr.Close(ctx)).To(Succeed()) })
 		secret = filepath.Join(GinkgoT().TempDir(), "engine-secret")
 		Expect(os.WriteFile(secret, []byte("s3cret\n"), 0o600)).To(Succeed())
@@ -149,7 +149,7 @@ var _ = Describe("settings from the config file", Label("integration"), func() {
 
 func servicesFor(wasm string) []string {
 	if wasm == "echo-full.wasm" {
-		return []string{"serve_file", "ffmpeg", "library_scan"}
+		return []string{"serve_file", "ffmpeg", "library_scan", "music_requests"}
 	}
 	return []string{"serve_file"}
 }

@@ -3323,6 +3323,8 @@
 	"extensions_service_http_help": "uniquement ceux listés sous hosts dans le fichier de configuration",
 	"extensions_service_library_scan": "Analyse de la bibliothèque",
 	"extensions_service_library_scan_help": "lancer une analyse et lire sa progression",
+	"extensions_service_music_requests": "Ajouter de la musique",
+	"extensions_service_music_requests_help": "chercher sur MusicBrainz et ajouter ou demander de la musique au nom de n'importe quel compte",
 	"extensions_serving": "Répond sur",
 	"extensions_sha256_help": "Requise pour une source https://, dans les mêmes notes de version.",
 	"extensions_sha256_invalid": "Une empreinte SHA-256 compte 64 caractères hexadécimaux.",

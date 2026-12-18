@@ -72,13 +72,19 @@ var _ = Describe("library scan service", Label("integration"), func() {
 		client, err := db.Open(ctx, corePath)
 		Expect(err).NotTo(HaveOccurred())
 		DeferCleanup(func() { client.Close() })
-		mgr = NewManager(cfg.DataDir, corePath, nil, scanner)
+		mgr = NewManager(cfg.DataDir, corePath, nil, scanner, nil)
 		DeferCleanup(func() { Expect(mgr.Close(ctx)).To(Succeed()) })
 	})
 
 	Context("with the grant", func() {
 		BeforeEach(func() {
-			start("echo-full.wasm", "serve_file", "ffmpeg", "library_scan")
+			start(
+				"echo-full.wasm",
+				"serve_file",
+				"ffmpeg",
+				"library_scan",
+				"music_requests",
+			)
 		})
 
 		It("reports the scan status to the guest", func() {

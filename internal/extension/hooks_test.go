@@ -55,7 +55,7 @@ var _ = Describe(
 
 		BeforeEach(func() {
 			cfg := configtest.Setup()
-			mgr = NewManager(cfg.DataDir, "", nil, nil)
+			mgr = NewManager(cfg.DataDir, "", nil, nil, nil)
 			mgr.library.window = time.Hour
 			DeferCleanup(func() { mgr.FlushLibraryChanges(ctx) })
 		})
@@ -153,13 +153,19 @@ var _ = Describe("library hook", Label("integration"), func() {
 		client, err := db.Open(ctx, corePath)
 		Expect(err).NotTo(HaveOccurred())
 		DeferCleanup(func() { client.Close() })
-		mgr = NewManager(cfg.DataDir, corePath, nil, &fakeScanner{})
+		mgr = NewManager(cfg.DataDir, corePath, nil, &fakeScanner{}, nil)
 		mgr.library.window = time.Hour
 		DeferCleanup(func() { Expect(mgr.Close(ctx)).To(Succeed()) })
 	})
 
 	It("reaches a module that lists it, with what changed", func() {
-		start("echo-full.wasm", "serve_file", "ffmpeg", "library_scan")
+		start(
+			"echo-full.wasm",
+			"serve_file",
+			"ffmpeg",
+			"library_scan",
+			"music_requests",
+		)
 		mgr.LibraryChanged(LibraryChange{Movies: []uint32{12}})
 		mgr.LibraryChanged(LibraryChange{})
 		mgr.FlushLibraryChanges(ctx)
@@ -169,7 +175,13 @@ var _ = Describe("library hook", Label("integration"), func() {
 	It("reaches a module with what changed before it first ran", func() {
 		mgr.LibraryChanged(LibraryChange{Movies: []uint32{12}})
 		mgr.FlushLibraryChanges(ctx)
-		start("echo-full.wasm", "serve_file", "ffmpeg", "library_scan")
+		start(
+			"echo-full.wasm",
+			"serve_file",
+			"ffmpeg",
+			"library_scan",
+			"music_requests",
+		)
 		Expect(hooked()).To(Equal("null"), "nothing is sent before the window")
 		mgr.FlushLibraryChanges(ctx)
 		Expect(hooked()).To(Equal(`[["{\"movies\":[12]}"]]`))
@@ -183,7 +195,13 @@ var _ = Describe("library hook", Label("integration"), func() {
 	})
 
 	It("cannot be reached by a client", func() {
-		start("echo-full.wasm", "serve_file", "ffmpeg", "library_scan")
+		start(
+			"echo-full.wasm",
+			"serve_file",
+			"ffmpeg",
+			"library_scan",
+			"music_requests",
+		)
 		run, tgt, ok := mgr.route("/extensions/echo/hooks/library")
 		Expect(ok).To(BeTrue())
 		DeferCleanup(run.Release)

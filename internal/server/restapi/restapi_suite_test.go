@@ -152,6 +152,7 @@ func newAPIKeyApp() *apiKeyApp {
 			filepath.Join(extDir, "core.db"),
 			nil,
 			nil,
+			nil,
 		),
 		auth:           authmocks.NewMockManager(t),
 		movies:         moviemocks.NewMockManager(t),

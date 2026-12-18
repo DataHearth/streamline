@@ -176,7 +176,7 @@ func (m *Module) Handle(
 		)
 	}
 	if resp.ServeFile == nil && resp.ServePoster == nil && resp.SendFile == nil &&
-		len(resp.Body) > MaxResponseBody {
+		resp.ServeLookupArt == nil && len(resp.Body) > MaxResponseBody {
 		return Response{}, fmt.Errorf(
 			"%w: response body is %d bytes, the limit is %d",
 			ErrGuestFailed,
@@ -237,6 +237,8 @@ func hostFunctions() []extism.HostFunction {
 		extism.NewHostFunctionWithStack("scan_status", scanStatusHost, i64, i64),
 		extism.NewHostFunctionWithStack("scan_start", scanStartHost, i64, i64),
 		extism.NewHostFunctionWithStack("http_request", fetchHost, i64, i64),
+		extism.NewHostFunctionWithStack("music_search", musicSearchHost, i64, i64),
+		extism.NewHostFunctionWithStack("music_add", musicAddHost, i64, i64),
 	}
 }
 

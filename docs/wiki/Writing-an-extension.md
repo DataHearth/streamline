@@ -50,7 +50,7 @@ A fresh instance of the module handles **every** request, so nothing in memory s
 | `mounts[]` | `{prefix, auth}`, each relative to `/extensions/<name>`: `prefix` is `/` (all of it) or one plain path segment (`/rest`: lowercase letters, digits, `.`, `_` and `-`), each declared once; a request goes to the longest that holds it, and one no mount holds is a `404`. `auth` is `session` (Streamline signs the user in first and tells you who) or `self` (you check credentials, e.g. HTTP Basic) |
 | `views[]` | Names from [the table below](#views) |
 | `folders[]` | `music`, `movies`, `series`, `artwork`, `cache`, `store`, see [Folders](#folders) |
-| `services[]` | `serve_file`, `serve_poster`, `ffmpeg`, `library_scan`, `http` |
+| `services[]` | `serve_file`, `serve_poster`, `ffmpeg`, `library_scan`, `http`, `music_requests` |
 | `hooks[]` | `library`, see [Library changes](#library-changes); `settings`, see [Settings and secrets from the config file](#settings-and-secrets-from-the-config-file). Not a grant: nothing to approve |
 | `account_cards[]` | `{id, kind, title, mount, username, fields}`. `kind: credential` is a credential the account page manages (`mount`, `username`, see [Credential cards](#credential-cards)). `username` is what the app signs in with: `email` (the account's email, shown on the card) or `none`. `mount` is the address the account page shows, the one a user pastes into their app, relative to your path like a mount (`/` is `/extensions/<name>` itself): name what the app expects to be given, never a path the app adds by itself. A Subsonic app appends `/rest` to its server address, so the Subsonic card is `/`; `/rest` there would send the app to `/rest/rest`; `kind: settings` is a set of per-user controls an admin edits (`fields`, see [Settings cards](#settings-cards)). Streamline calls your module at `/cards/<id>` for both |
 
@@ -74,6 +74,7 @@ A response may name one thing for Streamline to send instead of a body. Each run
 | `ServePoster` | `Kind` (`books` or `authors`), `ID` | the `serve_poster` service and the view of that kind (`books` or `authors`) |
 | `SendFile` | `Path`, `Filename`, `ContentType` | a granted folder holding `Path`, see [Sending a file](#sending-a-file) |
 | `StreamFFmpeg` | `Args`, `ContentType`, `Headers`, `Fallback` | the `ffmpeg` service, see [ffmpeg](#ffmpeg) |
+| `ServeLookupArt` | `Kind` (`artists` or `albums`), `MBID` | the `music_requests` service, see [Adding music](#adding-music). No picture is a bare 404 |
 
 A `ServeFile`, `SendFile` or `StreamFFmpeg` answer lives as long as the client keeps reading; a client that stops for 2 minutes is cut.
 
@@ -187,6 +188,22 @@ err = sdk.StartScan()       // returns once it is started; one already running i
 ```
 
 `Count` is the number of tracks holding a file on disk. Without the grant both return an error. While Streamline runs its one-time startup jobs, `StartScan` returns an error for a short while: show it or try again later.
+
+## Adding music
+
+The `music_requests` service searches MusicBrainz and asks Streamline for music in the name of an account you name. Streamline takes your word for who is asking, so check the person yourself first.
+
+```go
+res, err := sdk.MusicSearch(userID, "badbadnotgood") // res.Artists, res.Albums, res.Tracks, res.Failed
+out, err := sdk.MusicAdd(sdk.MusicAddCall{
+	UserID: userID, Kind: "album", MBID: releaseGroup, Title: "IV",
+	ArtistMBID: artist, ArtistName: "BADBADNOTGOOD",
+})                                                   // out.Outcome: "added" or "requested"
+```
+
+Every hit has a `State`: `none`, `requested` or `library`; only `none` can be asked for. "Various Artists" is never offered. An admin's or a member's ask is added at once, a request-only account's waits for an admin; something already asked for answers what it is now rather than an error. A refusal is an `*sdk.MusicError` whose `Code` says why (`errors.As`): `denied`, `unavailable`, `invalid`, `unsupported` (a track, for now), `unknown_user`, `locked`, `failed`, and `busy` when two of your searches are already running, in which case try again shortly. A search can take several seconds: MusicBrainz is asked one request a second.
+
+For a cover, answer `sdk.Response{ServeLookupArt: &sdk.ServeLookupArt{Kind: "albums", MBID: releaseGroup}}` (`"artists"` with an artist id); Streamline serves the picture once you have returned, or a bare 404 when it has none. An artist's picture is known only after a search listed that artist.
 
 ## Library changes
 
@@ -304,6 +321,7 @@ The API groups views in bundles for the admin (`music`, `books`, `video`); your 
 | Module size | 32 MiB |
 | Cache folder | 1 GiB, oldest files deleted past it (hourly) |
 | ffmpeg runs at once | 8 per extension |
+| `sdk.MusicSearch` calls at once | 2 per extension |
 | `sdk.FFmpeg` output | 16 MiB of stdout, the last 64 KiB of stderr |
 
 ## What a guest cannot do

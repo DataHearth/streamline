@@ -180,6 +180,17 @@ type Response struct {
 	ServePoster  *ServePoster        `json:"serve_poster,omitempty"`
 	SendFile     *SendFile           `json:"send_file,omitempty"`
 	StreamFFmpeg *StreamFFmpeg       `json:"stream_ffmpeg,omitempty"`
+	// ServeLookupArt needs the music_requests service.
+	ServeLookupArt *ServeLookupArt `json:"serve_lookup_art,omitempty"`
+}
+
+// ServeLookupArt asks the host to serve the art of a title that may not be in
+// the library, after the guest has returned: Streamline's lookup art. Kind is
+// "artists" (an artist MBID) or "albums" (a release-group MBID). No art is a
+// bare 404.
+type ServeLookupArt struct {
+	Kind string `json:"kind"`
+	MBID string `json:"mbid"`
 }
 
 // SendFile asks the host to stream a file from a granted folder after the
@@ -424,4 +435,167 @@ func Fetch(req FetchRequest) (FetchResponse, error) {
 		return FetchResponse{}, errors.New(res.Error)
 	}
 	return res, nil
+}
+
+// The codes a MusicError carries.
+const (
+	// MusicCodeDenied: the extension does not hold the music_requests service.
+	MusicCodeDenied = "denied"
+	// MusicCodeUnavailable: the host has no music service.
+	MusicCodeUnavailable = "unavailable"
+	// MusicCodeInvalid: a bad query length, kind, MBID or field, or "Various
+	// Artists".
+	MusicCodeInvalid = "invalid"
+	// MusicCodeUnsupported: a kind the host cannot take yet (track).
+	MusicCodeUnsupported = "unsupported"
+	MusicCodeUnknownUser = "unknown_user"
+	MusicCodeLocked      = "locked"
+	// MusicCodeBusy: MusicSearch only, two searches of this extension are
+	// already running.
+	MusicCodeBusy = "busy"
+	// MusicCodeFailed: every search failed, or the request could not be made.
+	MusicCodeFailed = "failed"
+)
+
+// A title's state for the library. Anything but none cannot be asked for.
+const (
+	MusicStateNone      = "none"
+	MusicStateRequested = "requested"
+	MusicStateLibrary   = "library"
+)
+
+// The outcomes of a MusicAdd.
+const (
+	MusicOutcomeAdded     = "added"
+	MusicOutcomeRequested = "requested"
+)
+
+// MusicError is a music call the host refused or could not answer; test its
+// Code with errors.As.
+type MusicError struct {
+	Code    string
+	Message string
+}
+
+func (e *MusicError) Error() string { return e.Message }
+
+type MusicSearchCall struct {
+	UserID uint32 `json:"user_id"`
+	Query  string `json:"query"`
+}
+
+type MusicArtistRef struct {
+	MBID  string `json:"mbid"`
+	Name  string `json:"name"`
+	State string `json:"state"`
+}
+
+type MusicAlbumRef struct {
+	MBID  string `json:"mbid"`
+	Title string `json:"title"`
+	// Type is album, ep, single, compilation, live or other.
+	Type string `json:"type"`
+	// Year is the first release year, 0 when unknown.
+	Year  uint16 `json:"year,omitempty"`
+	State string `json:"state"`
+}
+
+type MusicArtistHit struct {
+	MBID           string `json:"mbid"`
+	Name           string `json:"name"`
+	Disambiguation string `json:"disambiguation,omitempty"`
+	State          string `json:"state"`
+}
+
+type MusicAlbumHit struct {
+	MusicAlbumRef
+	Artist MusicArtistRef `json:"artist"`
+}
+
+// MusicTrackHit is a recording, with the one release group picked for it.
+type MusicTrackHit struct {
+	MBID     string         `json:"mbid"`
+	Title    string         `json:"title"`
+	Duration uint32         `json:"duration,omitempty"` // seconds
+	State    string         `json:"state"`
+	Album    MusicAlbumRef  `json:"album"`
+	Artist   MusicArtistRef `json:"artist"`
+}
+
+// MusicSearchResult answers MusicSearch. The three lists are always arrays.
+// Failed names the searches that failed ("artists", "albums", "tracks").
+type MusicSearchResult struct {
+	Artists []MusicArtistHit `json:"artists"`
+	Albums  []MusicAlbumHit  `json:"albums"`
+	Tracks  []MusicTrackHit  `json:"tracks"`
+	Failed  []string         `json:"failed,omitempty"`
+	Error   string           `json:"error,omitempty"`
+	Code    string           `json:"code,omitempty"`
+}
+
+// MusicAddCall asks for an artist (MBID and Title, its name), an album (a
+// release-group MBID, Title, ArtistMBID and ArtistName) or a track (a
+// recording MBID, Title, AlbumMBID, ArtistMBID and ArtistName).
+type MusicAddCall struct {
+	UserID     uint32 `json:"user_id"`
+	Kind       string `json:"kind"`
+	MBID       string `json:"mbid"`
+	AlbumMBID  string `json:"album_mbid,omitempty"`
+	ArtistMBID string `json:"artist_mbid,omitempty"`
+	ArtistName string `json:"artist_name,omitempty"`
+	Title      string `json:"title"`
+}
+
+type MusicAddResult struct {
+	Outcome string `json:"outcome,omitempty"`
+	Error   string `json:"error,omitempty"`
+	Code    string `json:"code,omitempty"`
+}
+
+// MusicSearch searches MusicBrainz for artists, albums and tracks in the name
+// of userID, each with its state for the library. The host runs at most two
+// at once per extension: a third is a MusicError with MusicCodeBusy. It
+// needs the music_requests service.
+func MusicSearch(userID uint32, query string) (MusicSearchResult, error) {
+	var res MusicSearchResult
+	if err := musicCall(
+		hostMusicSearch, MusicSearchCall{UserID: userID, Query: query}, &res,
+	); err != nil {
+		return MusicSearchResult{}, err
+	}
+	if res.Code != "" {
+		return MusicSearchResult{}, &MusicError{Code: res.Code, Message: res.Error}
+	}
+	return res, nil
+}
+
+// MusicAdd asks for the music in the name of c.UserID. An admin's or a
+// member's ask is added at once (MusicOutcomeAdded); a request-only account's
+// waits for approval (MusicOutcomeRequested), and so does anything already
+// requested. It needs the music_requests service.
+func MusicAdd(c MusicAddCall) (MusicAddResult, error) {
+	var res MusicAddResult
+	if err := musicCall(hostMusicAdd, c, &res); err != nil {
+		return MusicAddResult{}, err
+	}
+	if res.Code != "" {
+		return MusicAddResult{}, &MusicError{Code: res.Code, Message: res.Error}
+	}
+	return res, nil
+}
+
+func musicCall(fn func(uint64) uint64, in, out any) error {
+	b, err := json.Marshal(in)
+	if err != nil {
+		return err
+	}
+	mem := pdk.AllocateBytes(b)
+	defer mem.Free()
+	off := fn(mem.Offset())
+	if off == 0 {
+		return fmt.Errorf("sdk: host call failed")
+	}
+	res := pdk.FindMemory(off)
+	defer res.Free()
+	return json.Unmarshal(res.ReadBytes(), out)
 }

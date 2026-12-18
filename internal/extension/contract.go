@@ -17,6 +17,9 @@ const (
 	CacheBytes      = 1 << 30
 	MaxFFmpegProcs  = 8
 	MaxFFmpegStderr = 64 << 10
+	// MaxMusicSearches is how many music_search calls one extension runs at
+	// once: each holds a store connection for as long as MusicBrainz takes.
+	MaxMusicSearches = 2
 )
 
 type Manifest struct {
@@ -134,6 +137,16 @@ type Response struct {
 	ServePoster  *ServePoster        `json:"serve_poster,omitempty"`
 	SendFile     *SendFile           `json:"send_file,omitempty"`
 	StreamFFmpeg *StreamFFmpeg       `json:"stream_ffmpeg,omitempty"`
+	// ServeLookupArt needs the music_requests service.
+	ServeLookupArt *ServeLookupArt `json:"serve_lookup_art,omitempty"`
+}
+
+// ServeLookupArt asks the host to serve the art of a title that may not be in
+// the library, after the guest has returned: Streamline's lookup art. Kind is
+// "artists" (an artist MBID) or "albums" (a release-group MBID).
+type ServeLookupArt struct {
+	Kind string `json:"kind"`
+	MBID string `json:"mbid"`
 }
 
 // SendFile asks the host to stream a file from a granted folder after the
@@ -232,4 +245,125 @@ type ScanStatus struct {
 type ScanResult struct {
 	ScanStatus
 	Error string `json:"error,omitempty"`
+}
+
+// MusicRequests is Streamline's music search and request flow, reached
+// through the music_requests grant. UserID is the extension's word: the host
+// cannot tell who is really asking. An error of type *MusicError carries its
+// Code onto the answer; any other error is MusicCodeFailed.
+type MusicRequests interface {
+	Search(
+		ctx context.Context,
+		userID uint32,
+		query string,
+	) (MusicSearchResult, error)
+	Add(ctx context.Context, call MusicAddCall) (MusicAddResult, error)
+}
+
+// The codes a music_search or music_add answer carries.
+const (
+	MusicCodeDenied      = "denied"
+	MusicCodeUnavailable = "unavailable"
+	MusicCodeInvalid     = "invalid"
+	MusicCodeUnsupported = "unsupported"
+	MusicCodeUnknownUser = "unknown_user"
+	MusicCodeLocked      = "locked"
+	MusicCodeBusy        = "busy"
+	MusicCodeFailed      = "failed"
+)
+
+// A title's state for the library, computed on every call and global: a
+// request made by anyone counts.
+const (
+	MusicStateNone      = "none"
+	MusicStateRequested = "requested"
+	MusicStateLibrary   = "library"
+)
+
+// The outcomes of a music_add.
+const (
+	MusicOutcomeAdded     = "added"
+	MusicOutcomeRequested = "requested"
+)
+
+type MusicError struct {
+	Code    string
+	Message string
+}
+
+func (e *MusicError) Error() string { return e.Message }
+
+type MusicSearchCall struct {
+	UserID uint32 `json:"user_id"`
+	Query  string `json:"query"`
+}
+
+type MusicArtistRef struct {
+	MBID  string `json:"mbid"`
+	Name  string `json:"name"`
+	State string `json:"state"`
+}
+
+type MusicAlbumRef struct {
+	MBID  string `json:"mbid"`
+	Title string `json:"title"`
+	// Type is album, ep, single, compilation, live or other.
+	Type string `json:"type"`
+	// Year is the first release year, 0 when unknown.
+	Year  uint16 `json:"year,omitempty"`
+	State string `json:"state"`
+}
+
+type MusicArtistHit struct {
+	MBID           string `json:"mbid"`
+	Name           string `json:"name"`
+	Disambiguation string `json:"disambiguation,omitempty"`
+	State          string `json:"state"`
+}
+
+type MusicAlbumHit struct {
+	MusicAlbumRef
+	Artist MusicArtistRef `json:"artist"`
+}
+
+// MusicTrackHit is a recording, with the one release group picked for it.
+type MusicTrackHit struct {
+	MBID     string         `json:"mbid"`
+	Title    string         `json:"title"`
+	Duration uint32         `json:"duration,omitempty"` // seconds
+	State    string         `json:"state"`
+	Album    MusicAlbumRef  `json:"album"`
+	Artist   MusicArtistRef `json:"artist"`
+}
+
+// MusicSearchResult answers music_search. The three lists are always arrays.
+// Failed names the searches that failed ("artists", "albums", "tracks").
+// Error and Code are set, and the lists empty, when the host answered nothing.
+type MusicSearchResult struct {
+	Artists []MusicArtistHit `json:"artists"`
+	Albums  []MusicAlbumHit  `json:"albums"`
+	Tracks  []MusicTrackHit  `json:"tracks"`
+	Failed  []string         `json:"failed,omitempty"`
+	Error   string           `json:"error,omitempty"`
+	Code    string           `json:"code,omitempty"`
+}
+
+// MusicAddCall asks for an artist, an album (a release group) or a track (a
+// recording) in the name of UserID. The fields a kind does not use are
+// ignored.
+type MusicAddCall struct {
+	UserID     uint32 `json:"user_id"`
+	Kind       string `json:"kind"`
+	MBID       string `json:"mbid"`
+	AlbumMBID  string `json:"album_mbid,omitempty"`
+	ArtistMBID string `json:"artist_mbid,omitempty"`
+	ArtistName string `json:"artist_name,omitempty"`
+	Title      string `json:"title"`
+}
+
+// MusicAddResult answers music_add: Outcome, or Error and Code.
+type MusicAddResult struct {
+	Outcome string `json:"outcome,omitempty"`
+	Error   string `json:"error,omitempty"`
+	Code    string `json:"code,omitempty"`
 }

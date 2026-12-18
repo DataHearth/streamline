@@ -162,11 +162,11 @@ var _ = Describe("ffmpeg service", Ordered, Label("integration"), func() {
 		Expect(err).NotTo(HaveOccurred())
 		DeferCleanup(func() { client.Close() })
 
-		mgr = NewManager(cfg.DataDir, corePath, tools, nil)
+		mgr = NewManager(cfg.DataDir, corePath, tools, nil, nil)
 		DeferCleanup(func() { Expect(mgr.Close(ctx)).To(Succeed()) })
 		cacheAt = filepath.Join(cfg.DataDir, "extensions", "echo", "cache")
 
-		h = mgr.Middleware(fakeFiles{client: client}, &fakePosters{})(
+		h = mgr.Middleware(fakeFiles{client: client}, &fakePosters{}, &fakeArt{})(
 			http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				w.WriteHeader(http.StatusTeapot)
 			}),
@@ -174,7 +174,9 @@ var _ = Describe("ffmpeg service", Ordered, Label("integration"), func() {
 	})
 
 	Context("run to completion", func() {
-		BeforeEach(func() { start("echo-full.wasm", "ffmpeg", "library_scan") })
+		BeforeEach(
+			func() { start("echo-full.wasm", "ffmpeg", "library_scan", "music_requests") },
+		)
 
 		It("returns stdout, stderr and the exit code of a run", func() {
 			res := run("echo", "hello")
@@ -236,7 +238,7 @@ var _ = Describe("ffmpeg service", Ordered, Label("integration"), func() {
 	})
 
 	It("marks the span of a refused or failed run as an error", func() {
-		start("echo-full.wasm", "ffmpeg", "library_scan")
+		start("echo-full.wasm", "ffmpeg", "library_scan", "music_requests")
 		before := len(ffmpegSpans.Ended())
 
 		running().runFFmpeg(ctx, FFmpegCall{Tool: "sh"})
@@ -259,7 +261,9 @@ var _ = Describe("ffmpeg service", Ordered, Label("integration"), func() {
 	})
 
 	Context("streaming", func() {
-		BeforeEach(func() { start("echo-full.wasm", "ffmpeg", "library_scan") })
+		BeforeEach(
+			func() { start("echo-full.wasm", "ffmpeg", "library_scan", "music_requests") },
+		)
 
 		fallbackPath := func() string { return filepath.Join(music, "a.txt") }
 
@@ -339,7 +343,7 @@ var _ = Describe("ffmpeg service", Ordered, Label("integration"), func() {
 
 	It("keeps the extension running when ffmpeg is missing", func() {
 		tools.ffmpeg, tools.ffprobe = "", ""
-		start("echo-full.wasm", "ffmpeg", "library_scan")
+		start("echo-full.wasm", "ffmpeg", "library_scan", "music_requests")
 
 		Expect(mgr.Statuses()[0].State).To(Equal(StateRunning))
 	})

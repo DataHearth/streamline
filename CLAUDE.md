@@ -51,7 +51,7 @@ WebAssembly modules (Extism on wazero) loaded from `extensions[]` in the config:
 
 The SPA manages them at Settings → Extensions and draws each running extension's credential card on the account page through `/account/extensions[/{name}/credential]`. A `settings` card is read and written for another user by an admin through `/users/{uid}/extensions[/{name}/cards/{card}]`, the host checking the values against the declared fields first; `Request.TargetUser` is set there only, and the signed-in `/api/v1/extensions/{name}/cards/{id}` subtree answers `404` for a settings card.
 
-**The connection setup order, the result caps, the `count(*)` rule, grants, folders, the ffmpeg and library scan services, hooks, settings from the config file, mounts, account and settings cards, backups and the view/migration contract: [`docs/agents/extensions.md`](docs/agents/extensions.md) — read it before touching `internal/extension/`, `internal/db/extension_views.go`, `extensions/**` or the `/extensions` handlers.**
+**The connection setup order, the result caps, the `count(*)` rule, grants, folders, the ffmpeg, library scan and music requests services, hooks, settings from the config file, mounts, account and settings cards, backups and the view/migration contract: [`docs/agents/extensions.md`](docs/agents/extensions.md) — read it before touching `internal/extension/`, `internal/db/extension_views.go`, `extensions/**` or the `/extensions` handlers.**
 
 ## Stats
 

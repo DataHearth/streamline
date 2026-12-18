@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"net/url"
 	"os"
 	"strconv"
@@ -43,7 +44,7 @@ func manifest() int32 {
 	}
 	if extra != "" {
 		mf.Folders = []string{"music", "artwork", "cache"}
-		mf.Services = append(mf.Services, "ffmpeg", "library_scan")
+		mf.Services = append(mf.Services, "ffmpeg", "library_scan", "music_requests")
 		mf.Hooks = []string{sdk.HookLibrary, sdk.HookSettings}
 	}
 	return sdk.WriteManifest(mf)
@@ -199,6 +200,28 @@ func handle() int32 {
 				return sdk.Response{Status: 502, Body: []byte(err.Error())}
 			}
 			return sdk.Response{Status: 204}
+		case "/music/search":
+			var call sdk.MusicSearchCall
+			if err := json.Unmarshal(r.Body, &call); err != nil {
+				return sdk.Response{Status: 400, Body: []byte(err.Error())}
+			}
+			res, err := sdk.MusicSearch(call.UserID, call.Query)
+			if err != nil {
+				return musicFailure(err)
+			}
+			b, _ := json.Marshal(res)
+			return sdk.Response{Status: 200, Body: b}
+		case "/music/add":
+			var call sdk.MusicAddCall
+			if err := json.Unmarshal(r.Body, &call); err != nil {
+				return sdk.Response{Status: 400, Body: []byte(err.Error())}
+			}
+			res, err := sdk.MusicAdd(call)
+			if err != nil {
+				return musicFailure(err)
+			}
+			b, _ := json.Marshal(res)
+			return sdk.Response{Status: 200, Body: b}
 		case "/fetch":
 			q, _ := url.ParseQuery(r.Query)
 			res, err := sdk.Fetch(sdk.FetchRequest{
@@ -249,12 +272,32 @@ func handle() int32 {
 				ServePoster: &sdk.ServePoster{Kind: kind, ID: uint32(n)},
 			}
 		}
+		if rest, ok := strings.CutPrefix(r.Path, "/lookup-art/"); ok {
+			kind, mbid, _ := strings.Cut(rest, "/")
+			return sdk.Response{
+				Status: 200,
+				Headers: map[string][]string{
+					"Cache-Control": {"private, max-age=86400"},
+				},
+				ServeLookupArt: &sdk.ServeLookupArt{Kind: kind, MBID: mbid},
+			}
+		}
 		if strings.HasPrefix(r.Path, "/api/") {
 			b, _ := json.Marshal(r.Caller)
 			return sdk.Response{Status: 200, Body: b}
 		}
 		return sdk.Response{Status: 200, Body: []byte(r.Path)}
 	})
+}
+
+// musicFailure answers a refused music call with its code, and a failed host
+// call with a 502.
+func musicFailure(err error) sdk.Response {
+	var me *sdk.MusicError
+	if errors.As(err, &me) {
+		return sdk.Response{Status: 422, Body: []byte(me.Code + ": " + me.Message)}
+	}
+	return sdk.Response{Status: 502, Body: []byte(err.Error())}
 }
 
 // card is a credential card in the shape core's account endpoints read.

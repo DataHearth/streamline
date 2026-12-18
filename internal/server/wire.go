@@ -351,11 +351,21 @@ func NewFromConfig(ctx context.Context) (*App, error) {
 	// The scheduler is built ahead of the extension manager, whose library
 	// scan service runs the drift-check job through it.
 	sched := scheduler.New(scheduler.WithStateHook(jobsstate.NewHook(dbClient)))
+	reqSvc := request.NewService(
+		store,
+		movieSvc,
+		tvSvc,
+		artistRequestAdder{svc: musicSvc, store: store},
+		albumRequestMonitor{svc: musicSvc, store: store},
+		bookRequestAdder{svc: bookSvc, client: dbClient},
+		mb,
+	)
 	extMgr := extension.NewManager(
 		cfg.DataDir,
 		cfg.DatabasePath(),
 		prober,
 		libraryScanner{client: dbClient, jobs: sched},
+		musicRequests{client: dbClient, music: musicSvc, requests: reqSvc},
 	)
 	authMW := middleware.NewAuth(
 		authSvc,
@@ -386,15 +396,6 @@ func NewFromConfig(ctx context.Context) (*App, error) {
 		prober,
 	)
 
-	reqSvc := request.NewService(
-		store,
-		movieSvc,
-		tvSvc,
-		artistRequestAdder{svc: musicSvc, store: store},
-		albumRequestMonitor{svc: musicSvc, store: store},
-		bookRequestAdder{svc: bookSvc, client: dbClient},
-		mb,
-	)
 	tvMissing := rss.NewEpisodeMissingSearcher(store, indexerSvc, dlManager)
 	tvFeedScanner := rss.NewTVFeedScanner(store, indexerSvc, dlManager)
 
@@ -698,8 +699,12 @@ func NewFromConfig(ctx context.Context) (*App, error) {
 		MetadataMusic:   mb,
 		Hardcover:       hardcoverHealth,
 		AuthMiddleware:  authMW,
-		Extensions:      extMgr.Middleware(bookFiles{client: dbClient}, postersSvc),
-		HTTPLog:         httpLogger.Middleware(httpAccessSkip),
+		Extensions: extMgr.Middleware(
+			bookFiles{client: dbClient},
+			postersSvc,
+			lookupArt,
+		),
+		HTTPLog: httpLogger.Middleware(httpAccessSkip),
 	})
 
 	return &App{

@@ -56,6 +56,13 @@ func (p *fakePosters) Serve(
 	_, _ = w.Write([]byte("poster"))
 }
 
+type fakeArt struct{ kind, key string }
+
+func (a *fakeArt) Serve(w http.ResponseWriter, _ *http.Request, kind, key string) {
+	a.kind, a.key = kind, key
+	_, _ = w.Write([]byte("art"))
+}
+
 var _ = Describe("Manager.Middleware", Label("integration"), func() {
 	var (
 		ctx     = context.Background()
@@ -64,6 +71,7 @@ var _ = Describe("Manager.Middleware", Label("integration"), func() {
 		mgr     *Manager
 		entry   config.ExtensionEntry
 		posters *fakePosters
+		art     *fakeArt
 		h       http.Handler
 	)
 
@@ -112,7 +120,7 @@ var _ = Describe("Manager.Middleware", Label("integration"), func() {
 		Expect(err).NotTo(HaveOccurred())
 		DeferCleanup(func() { client.Close() })
 
-		mgr = NewManager(dir, corePath, nil, nil)
+		mgr = NewManager(dir, corePath, nil, nil, nil)
 		DeferCleanup(func() { Expect(mgr.Close(ctx)).To(Succeed()) })
 
 		wasm, err := filepath.Abs("testdata/echo/echo.wasm")
@@ -131,10 +139,11 @@ var _ = Describe("Manager.Middleware", Label("integration"), func() {
 		Expect(mgr.Reconcile(ctx)).To(Succeed())
 
 		posters = &fakePosters{}
+		art = &fakeArt{}
 		next := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			w.WriteHeader(http.StatusTeapot)
 		})
-		h = mgr.Middleware(fakeFiles{client: client}, posters)(next)
+		h = mgr.Middleware(fakeFiles{client: client}, posters, art)(next)
 	})
 
 	DescribeTable(
@@ -460,6 +469,57 @@ var _ = Describe("Manager.Middleware", Label("integration"), func() {
 				To(Equal(http.StatusNotFound))
 		})
 	})
+
+	Context("serve_lookup_art", func() {
+		const mbid = "00000000-0000-4000-8000-000000000002"
+
+		grant := func() {
+			entry.Grants.Services = append(entry.Grants.Services, "music_requests")
+			cfg.Extensions = []config.ExtensionEntry{entry}
+			Expect(mgr.Reconcile(ctx)).To(Succeed())
+		}
+
+		It(
+			"hands an artist or album to the lookup art with the guest's cache policy",
+			func() {
+				grant()
+
+				rr := do(http.MethodGet, "/extensions/echo/lookup-art/albums/"+mbid)
+
+				Expect(rr.Code).To(Equal(http.StatusOK))
+				Expect(rr.Body.String()).To(Equal("art"))
+				Expect(
+					rr.Header().Get("Cache-Control"),
+				).To(Equal("private, max-age=86400"))
+				Expect(art.kind).To(Equal("albums"))
+				Expect(art.key).To(Equal(mbid))
+
+				Expect(
+					do(
+						http.MethodGet,
+						"/extensions/echo/lookup-art/artists/"+mbid,
+					).Code,
+				).
+					To(Equal(http.StatusOK))
+				Expect(art.kind).To(Equal("artists"))
+			},
+		)
+
+		It("answers 404 without the music_requests service", func() {
+			Expect(
+				do(http.MethodGet, "/extensions/echo/lookup-art/albums/"+mbid).Code,
+			).
+				To(Equal(http.StatusNotFound))
+			Expect(art.kind).To(BeEmpty())
+		})
+
+		It("answers 404 for a kind other than artists or albums", func() {
+			grant()
+			Expect(do(http.MethodGet, "/extensions/echo/lookup-art/books/12").Code).
+				To(Equal(http.StatusNotFound))
+			Expect(art.kind).To(BeEmpty())
+		})
+	})
 })
 
 var _ = DescribeTable("attachmentName", Label("unit"),
@@ -525,7 +585,7 @@ var _ = Describe("send_file", Label("integration"), func() {
 		Expect(err).NotTo(HaveOccurred())
 		DeferCleanup(func() { client.Close() })
 
-		mgr = NewManager(dir, corePath, nil, nil)
+		mgr = NewManager(dir, corePath, nil, nil, nil)
 		DeferCleanup(func() { Expect(mgr.Close(ctx)).To(Succeed()) })
 
 		wasm, err := filepath.Abs("testdata/echo/echo.wasm")
@@ -540,7 +600,7 @@ var _ = Describe("send_file", Label("integration"), func() {
 			},
 		}}
 		Expect(mgr.Reconcile(ctx)).To(Succeed())
-		h = mgr.Middleware(fakeFiles{client: client}, &fakePosters{})(
+		h = mgr.Middleware(fakeFiles{client: client}, &fakePosters{}, &fakeArt{})(
 			http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				w.WriteHeader(http.StatusTeapot)
 			}),

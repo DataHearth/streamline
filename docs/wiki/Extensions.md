@@ -56,6 +56,7 @@ A module declares, in its manifest, what it needs:
   - `serve_file`: send a book file to a client, for downloads.
   - `serve_poster`: send a book or author picture to a client.
   - `library_scan`: see whether the library scan (the `drift-check` job) is running, when it last finished and how many tracks have a file, and start one.
+  - `music_requests` (**Add music**): search MusicBrainz and add or request music in the name of any account. Streamline cannot check who the extension says is asking, so grant it only to an extension that checks the person itself, as the Subsonic one does with its own credential. An admin's or a member's ask is added at once, a request-only account's waits for approval as usual.
   - `http`: call other servers, but only the ones you list yourself under the entry's `hosts` in the config file (see below). With no host listed it can call nothing.
   - `ffmpeg`: run Streamline's ffmpeg and ffprobe with whatever options the extension chooses. Read the warning below before granting it.
 

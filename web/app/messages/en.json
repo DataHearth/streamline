@@ -3323,6 +3323,8 @@
 	"extensions_service_http_help": "only the ones listed under hosts in the config file",
 	"extensions_service_library_scan": "Library scan",
 	"extensions_service_library_scan_help": "Start a scan and read its progress",
+	"extensions_service_music_requests": "Add music",
+	"extensions_service_music_requests_help": "Search MusicBrainz and add or request music in the name of any account",
 	"extensions_serving": "Answers at",
 	"extensions_sha256_help": "Required for an https:// source, from the same release notes.",
 	"extensions_sha256_invalid": "A SHA-256 is 64 hexadecimal characters.",

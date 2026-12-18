@@ -63,7 +63,7 @@ var _ = Describe("http service", Label("integration"), func() {
 		client, err := db.Open(ctx, corePath)
 		Expect(err).NotTo(HaveOccurred())
 		DeferCleanup(func() { client.Close() })
-		mgr = NewManager(cfg.DataDir, corePath, nil, nil)
+		mgr = NewManager(cfg.DataDir, corePath, nil, nil, nil)
 		DeferCleanup(func() { Expect(mgr.Close(ctx)).To(Succeed()) })
 
 		hits = 0

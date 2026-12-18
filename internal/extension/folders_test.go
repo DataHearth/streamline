@@ -49,7 +49,7 @@ var _ = Describe("Folders", Label("integration"), func() {
 		}
 		if wasm == "echo-full.wasm" {
 			entry.Grants.Services = append(
-				entry.Grants.Services, "ffmpeg", "library_scan",
+				entry.Grants.Services, "ffmpeg", "library_scan", "music_requests",
 			)
 		}
 		cfg.Extensions = []config.ExtensionEntry{entry}
@@ -90,7 +90,7 @@ var _ = Describe("Folders", Label("integration"), func() {
 		Expect(err).NotTo(HaveOccurred())
 		DeferCleanup(func() { client.Close() })
 
-		mgr = NewManager(dataDir, corePath, nil, nil)
+		mgr = NewManager(dataDir, corePath, nil, nil, nil)
 		DeferCleanup(func() { Expect(mgr.Close(ctx)).To(Succeed()) })
 	})
 
