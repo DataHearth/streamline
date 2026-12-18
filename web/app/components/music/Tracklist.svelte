@@ -1,7 +1,8 @@
 <script lang="ts">
-	import { Info, Search, Trash2, Upload } from "@lucide/svelte";
+	import { Bookmark, BookmarkX, Info, Search, Trash2, Upload } from "@lucide/svelte";
 	import { twMerge } from "tailwind-merge";
 	import LabelPill from "@components/shared/LabelPill.svelte";
+	import MonitorToggle from "@components/shared/MonitorToggle.svelte";
 	import KebabMenu, { type KebabItem } from "@components/shared/KebabMenu.svelte";
 	import TrackDetailModal from "./TrackDetailModal.svelte";
 	import { otherTrackArtists, peopleList, trackTime, type Release, type Track } from "@lib/music-books";
@@ -9,9 +10,9 @@
 
 	// A plain numbered tracklist. Quality is stated once in the header rather
 	// than on every row; a track carries a mark only when it is missing. Each row
-	// has the episode table's actions — details, search, delete file — inline
-	// from lg, folded into one kebab below it, where three 44px targets would
-	// squeeze the title out. The title itself opens the details.
+	// has the episode table's actions — monitor, details, search, delete file —
+	// inline from lg, folded into one kebab below it, where those 44px targets
+	// would squeeze the title out. The title itself opens the details.
 	let {
 		tracks,
 		release,
@@ -23,6 +24,8 @@
 		onManualSearch,
 		onUpload,
 		onDeleteFile,
+		onMonitor,
+		monitorPendingId = null,
 	}: {
 		tracks: Track[];
 		release?: Release;
@@ -36,6 +39,9 @@
 		onDeleteFile?: (t: Track) => void;
 		// A file picked for the track, or dropped on its row.
 		onUpload?: (t: Track, file?: File) => void;
+		onMonitor?: (t: Track) => void;
+		// The track whose monitor write is in flight.
+		monitorPendingId?: number | null;
 	} = $props();
 
 	let detailId = $state<number | null>(null);
@@ -43,6 +49,9 @@
 	let multiDisc = $derived(new Set(tracks.map((t) => t.disc)).size > 1);
 	let canSearch = $derived(canEdit && !!onManualSearch);
 	let canUpload = $derived(canEdit && !!onUpload);
+	let canMonitor = $derived(canEdit && !!onMonitor);
+	// A track cut from a monitored album is not owed a file.
+	const missing = (t: Track) => markMissing && !t.has_file && (t.monitored || !release?.monitored);
 	let dropOver = $state(-1);
 	function dropFile(e: DragEvent, t: Track) {
 		dropOver = -1;
@@ -54,6 +63,17 @@
 	const canDelete = (t: Track) => canEdit && !!onDeleteFile && t.has_file;
 	const items = (t: Track): KebabItem[] => [
 		{ key: "info", label: i18n.common_details(), icon: Info, onSelect: () => (detailId = t.id) },
+		...(canMonitor
+			? [
+					{
+						key: "monitor",
+						label: t.monitored ? i18n.action_stop_monitoring_track() : i18n.action_monitor_track(),
+						icon: t.monitored ? BookmarkX : Bookmark,
+						disabled: monitorPendingId === t.id,
+						onSelect: () => onMonitor?.(t),
+					} satisfies KebabItem,
+				]
+			: []),
 		...(canSearch ? [{ key: "search", label: i18n.action_manual_search_ellipsis(), icon: Search, onSelect: () => onManualSearch?.(t) } satisfies KebabItem] : []),
 		...(canUpload ? [{ key: "upload", label: i18n.upload_button(), icon: Upload, onSelect: () => onUpload?.(t) } satisfies KebabItem] : []),
 		...(canDelete(t)
@@ -89,9 +109,22 @@
 				class={twMerge(
 					"flex min-h-11 items-center border-b border-border/60 last:border-b-0",
 					compact ? "gap-3 pl-3 pr-0.5" : "gap-4 pl-4 pr-1 lg:min-h-10 lg:pr-3",
+					canMonitor && "lg:pl-2",
 					dropOver === t.id && "bg-accent/10",
 				)}
 			>
+				{#if canMonitor}
+					<MonitorToggle
+						monitored={t.monitored}
+						onToggle={() => onMonitor?.(t)}
+						pending={monitorPendingId === t.id}
+						variant="ghost"
+						size="xs"
+						startLabel={i18n.action_monitor_track()}
+						stopLabel={i18n.action_stop_monitoring_track()}
+						class="hidden lg:grid"
+					/>
+				{/if}
 				<span
 					class={twMerge(
 						"shrink-0 text-right font-mono text-fg-subtle",
@@ -107,7 +140,7 @@
 					class={twMerge(
 						"min-w-0 flex-1 truncate py-2.5 text-left transition hover:text-accent-text",
 						compact ? "text-[13.5px]" : "text-[14px]",
-						markMissing && !t.has_file ? "text-fg-muted" : "text-fg",
+						missing(t) ? "text-fg-muted" : "text-fg",
 					)}
 					title={t.title}
 				>
@@ -118,7 +151,7 @@
 						{i18n.music_bonus()}
 					</span>
 				{/if}
-				{#if markMissing && !t.has_file}
+				{#if missing(t)}
 					<LabelPill token="wanted" label={i18n.music_track_missing()} variant="translucent" />
 				{/if}
 				{#if t.missing_from_disk}
