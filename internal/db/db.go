@@ -1055,7 +1055,8 @@ type Store interface {
 	// artist that remains.
 	RepointArtist(ctx context.Context, id uint32, mbid string) (uint32, error)
 	// DeleteAlbumTracks deletes these tracks of the album; their files stay
-	// on disk, untracked.
+	// on disk, untracked. An album left with no monitored track goes
+	// unmonitored with every track monitored, as a re-hydration does.
 	DeleteAlbumTracks(ctx context.Context, albumID uint32, ids []uint32) error
 	// DeleteStalePendingAdoptions prunes pending proposals for a client whose
 	// torrent_hash is absent from its current managed torrents (liveHashes).
@@ -1205,12 +1206,17 @@ type Store interface {
 		ctx context.Context,
 		mediaFileID, movieID uint32,
 	) error
-	// DeleteMediaFileAndRevertAlbum removes a track's MediaFile row and moves
-	// its album from available to wanted, atomically.
+	// DeleteMediaFileAndRevertAlbum removes a track's MediaFile row and, once
+	// a monitored track holds no file, moves its album from available to
+	// wanted, atomically.
 	DeleteMediaFileAndRevertAlbum(
 		ctx context.Context,
 		mediaFileID, albumID uint32,
 	) error
+	// RevertIncompleteAlbum moves the album from available to wanted once one
+	// of its monitored tracks holds no file. Call it after the file rows are
+	// deleted.
+	RevertIncompleteAlbum(ctx context.Context, id uint32) error
 	// DeleteMediaFileAndRevertBookSlot removes a book's MediaFile row and, once
 	// the slot holds no file, moves it from available to wanted, atomically.
 	DeleteMediaFileAndRevertBookSlot(

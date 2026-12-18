@@ -1564,9 +1564,11 @@ func (db *DB) DeleteAlbum(ctx context.Context, id uint32) error {
 // lists is deleted unless it holds a file), the featuring credits of every
 // track and, when CreditsComplete, the album's credits and performers, the
 // tracks' writers and the studio. It stamps metadata_fetched_at, and
-// credits_fetched_at when the credits landed. It never touches monitored, and
-// touches status only to settle an album the new track list completes (see
-// settleCompletedAlbum).
+// credits_fetched_at when the credits landed. A track it creates is monitored
+// unless the album was picked by a track (tracks_picked); an album left with no
+// monitored track goes unmonitored with every track monitored. It touches
+// status only to settle the album against its new track list (see
+// settleAlbumStatus).
 func (db *DB) SetAlbumHydration(
 	ctx context.Context,
 	albumID uint32,
@@ -1601,7 +1603,8 @@ func (db *DB) SetAlbumHydration(
 		u = u.SetStudio(p.Studio).SetCreditsFetchedAt(at).
 			SetCreditsVersion(library.MusicCreditsVersion)
 	}
-	if err := u.Exec(ctx); err != nil {
+	al, err := u.Save(ctx)
+	if err != nil {
 		tx.Rollback()
 		return err
 	}
@@ -1644,6 +1647,7 @@ func (db *DB) SetAlbumHydration(
 				SetDuration(t.Duration).
 				SetBonus(t.Bonus).
 				SetArtistCredit(t.ArtistCredit).
+				SetMonitored(!al.TracksPicked).
 				SetAlbumID(albumID).
 				Save(ctx)
 			if err != nil {
@@ -1736,6 +1740,11 @@ func (db *DB) SetAlbumHydration(
 		}
 	}
 
+	if err := unmonitorAllCutAlbum(ctx, c, albumID); err != nil {
+		tx.Rollback()
+		return err
+	}
+
 	if p.CreditsComplete {
 		if _, err := c.MusicCredit.Delete().Where(
 			entsql.FieldEQ(musiccredit.AlbumColumn, albumID),
@@ -1766,11 +1775,45 @@ func (db *DB) SetAlbumHydration(
 			}
 		}
 	}
-	if err := settleCompletedAlbum(ctx, c, albumID); err != nil {
+	if err := settleAlbumStatus(ctx, c, albumID); err != nil {
 		tx.Rollback()
 		return err
 	}
 	return tx.Commit()
+}
+
+// unmonitorAllCutAlbum unmonitors an album left with tracks but none
+// monitored, which would otherwise read as complete, and monitors every track
+// for whoever turns it back on. Its status is settled against those tracks: an
+// available album whose cut tracks held no file goes back to wanted, which
+// nothing searches while it is unmonitored.
+func unmonitorAllCutAlbum(
+	ctx context.Context,
+	c *ent.Client,
+	albumID uint32,
+) error {
+	allCut, err := c.Album.Query().
+		Where(
+			album.ID(albumID),
+			album.HasTracks(),
+			album.Not(album.HasTracksWith(track.Monitored(true))),
+		).
+		Exist(ctx)
+	if err != nil {
+		return fmt.Errorf("look for a monitored track of album %d: %w", albumID, err)
+	}
+	if !allCut {
+		return nil
+	}
+	if err := monitorAllTracks(ctx, c, album.ID(albumID)); err != nil {
+		return err
+	}
+	if err := c.Album.UpdateOneID(albumID).
+		SetMonitored(false).
+		Exec(ctx); err != nil {
+		return fmt.Errorf("unmonitor album %d: %w", albumID, err)
+	}
+	return settleAlbumStatus(ctx, c, albumID)
 }
 
 // settleCompletedAlbum moves a wanted or failed album whose every monitored
@@ -1779,8 +1822,7 @@ func (db *DB) SetAlbumHydration(
 // are of, or a refresh dropping a track nobody holds. Without it the album
 // would keep its old status — a failed one would stay failed with an error
 // about tracks it no longer lacks, and nothing searches a failed album, so it
-// would never move. An album in flight is left to its record, and one this
-// hydration leaves incomplete keeps its status.
+// would never move. An album in flight is left to its record.
 func settleCompletedAlbum(
 	ctx context.Context,
 	c *ent.Client,

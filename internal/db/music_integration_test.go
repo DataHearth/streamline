@@ -636,6 +636,49 @@ var _ = Describe("Music persistence", Label("integration", "db"), func() {
 		})
 	})
 
+	Describe("DeleteAlbumTracks", func() {
+		It(
+			"unmonitors the album, monitors every track and returns it to wanted when the only monitored one goes",
+			func() {
+				_, err := store.CreateArtist(ctx, CreateArtistParams{
+					MBID: "a-1", Name: "X",
+					Albums: []AlbumSeed{{MBID: "rg", Title: "R", Monitored: true}},
+				})
+				Expect(err).NotTo(HaveOccurred())
+				hydrateAlbum(ctx, store, "rg",
+					TrackSeed{MBID: "t-1", Title: "One", Disc: 1, Position: 1},
+					TrackSeed{MBID: "t-2", Title: "Two", Disc: 1, Position: 2},
+					TrackSeed{MBID: "t-3", Title: "Three", Disc: 1, Position: 3},
+				)
+				al := albumByMBID("rg")
+				t2 := client.Track.Query().Where(track.MbidEQ("t-2")).OnlyX(ctx)
+				client.Track.Update().
+					Where(track.HasAlbumWith(album.ID(al.ID)), track.IDNEQ(t2.ID)).
+					SetMonitored(false).
+					ExecX(ctx)
+				client.Album.UpdateOneID(al.ID).
+					SetTracksPicked(true).SetStatus(album.StatusAvailable).
+					ExecX(ctx)
+
+				Expect(
+					store.DeleteAlbumTracks(ctx, al.ID, []uint32{t2.ID}),
+				).To(Succeed())
+
+				got := client.Album.GetX(ctx, al.ID)
+				Expect(got.Monitored).To(BeFalse())
+				Expect(got.TracksPicked).To(BeFalse())
+				Expect(got.Status).To(Equal(album.StatusWanted))
+				left := client.Track.Query().
+					Where(track.HasAlbumWith(album.ID(al.ID))).
+					AllX(ctx)
+				Expect(left).To(HaveLen(2))
+				for _, t := range left {
+					Expect(t.Monitored).To(BeTrue(), t.Title)
+				}
+			},
+		)
+	})
+
 	Describe("RefreshArtist", func() {
 		It("refreshes known albums, creates new ones and returns their ids", func() {
 			a := seed()
@@ -1010,6 +1053,101 @@ var _ = Describe("Music persistence", Label("integration", "db"), func() {
 			},
 		)
 
+		Context("with tracks cut", func() {
+			byMBID := func(mbid string) *ent.Track {
+				GinkgoHelper()
+				return client.Track.Query().Where(
+					track.MbidEQ(mbid),
+					track.HasAlbumWith(album.IDEQ(rg2.ID)),
+				).OnlyX(ctx)
+			}
+			cut := func(mbid string) {
+				GinkgoHelper()
+				client.Track.UpdateOne(byMBID(mbid)).SetMonitored(false).ExecX(ctx)
+			}
+			withBonus := func() HydrationParams {
+				p := heavy()
+				p.Tracks = append(p.Tracks, TrackSeed{
+					MBID: "r-3", Title: "Bonus", Disc: 1, Position: 3,
+				})
+				return p
+			}
+
+			BeforeEach(func() {
+				Expect(
+					store.SetAlbumHydration(ctx, rg2.ID, heavy(), now),
+				).To(Succeed())
+				client.Album.UpdateOneID(rg2.ID).SetMonitored(true).ExecX(ctx)
+			})
+
+			It("keeps a recognized track cut", func() {
+				cut("r-1")
+				p := heavy()
+				p.Tracks[0].Title = "Serve the Servants (2013)"
+
+				Expect(store.SetAlbumHydration(ctx, rg2.ID, p, now)).To(Succeed())
+
+				Expect(byMBID("r-1").Monitored).To(BeFalse())
+				Expect(byMBID("r-2").Monitored).To(BeTrue())
+			})
+
+			It("monitors a new track", func() {
+				cut("r-1")
+
+				Expect(
+					store.SetAlbumHydration(ctx, rg2.ID, withBonus(), now),
+				).To(Succeed())
+
+				Expect(byMBID("r-3").Monitored).To(BeTrue())
+				Expect(byMBID("r-1").Monitored).To(BeFalse())
+			})
+
+			It(
+				"leaves a new track cut when the album was picked by a track",
+				func() {
+					cut("r-1")
+					client.Album.UpdateOneID(rg2.ID).
+						SetTracksPicked(true).
+						ExecX(ctx)
+
+					Expect(
+						store.SetAlbumHydration(ctx, rg2.ID, withBonus(), now),
+					).To(Succeed())
+
+					Expect(byMBID("r-3").Monitored).To(BeFalse())
+					Expect(byMBID("r-2").Monitored).To(BeTrue())
+				},
+			)
+
+			It(
+				"unmonitors the album and monitors every track when an edition drops the only monitored one",
+				func() {
+					cut("r-1")
+					client.Album.UpdateOneID(rg2.ID).SetTracksPicked(true).ExecX(ctx)
+					p := heavy()
+					p.Tracks = []TrackSeed{
+						p.Tracks[0],
+						{MBID: "r-3", Title: "Bonus", Disc: 1, Position: 3},
+					}
+
+					Expect(
+						store.SetAlbumHydration(ctx, rg2.ID, p, now),
+					).To(Succeed())
+
+					got := client.Album.GetX(ctx, rg2.ID)
+					Expect(got.Monitored).To(BeFalse())
+					Expect(got.TracksPicked).To(BeFalse())
+					left := client.Track.Query().
+						Where(track.HasAlbumWith(album.IDEQ(rg2.ID))).
+						AllX(ctx)
+					Expect(left).To(HaveLen(2))
+					for _, t := range left {
+						Expect(t.Monitored).To(BeTrue(), t.Title)
+					}
+				},
+			)
+		})
+
 		Context("when the new track list completes the album", func() {
 			// Two tracks of the heavy listing plus a bonus one: the files are
 			// of the standard edition, so only the first two hold one.
@@ -1101,6 +1239,42 @@ var _ = Describe("Music persistence", Label("integration", "db"), func() {
 				Expect(got.Status).To(Equal(album.StatusFailed))
 				Expect(got.FailureReason).To(Equal("boom"))
 			})
+
+			It("returns an available album to wanted when a track is added", func() {
+				Expect(
+					store.SetAlbumHydration(ctx, rg2.ID, heavy(), now),
+				).To(Succeed())
+				holdListed()
+				client.Album.UpdateOneID(rg2.ID).
+					SetStatus(album.StatusAvailable).ExecX(ctx)
+
+				Expect(
+					store.SetAlbumHydration(ctx, rg2.ID, pressing(), now),
+				).To(Succeed())
+
+				Expect(client.Album.GetX(ctx, rg2.ID).Status).
+					To(Equal(album.StatusWanted))
+			})
+
+			It(
+				"keeps an available album whose added track is not monitored",
+				func() {
+					Expect(
+						store.SetAlbumHydration(ctx, rg2.ID, heavy(), now),
+					).To(Succeed())
+					holdListed()
+					client.Album.UpdateOneID(rg2.ID).
+						SetStatus(album.StatusAvailable).SetTracksPicked(true).
+						ExecX(ctx)
+
+					Expect(
+						store.SetAlbumHydration(ctx, rg2.ID, pressing(), now),
+					).To(Succeed())
+
+					Expect(client.Album.GetX(ctx, rg2.ID).Status).
+						To(Equal(album.StatusAvailable))
+				},
+			)
 		})
 
 		Context("when a re-pick lays the album out differently", func() {
