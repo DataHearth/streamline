@@ -10,6 +10,7 @@ import (
 
 	"github.com/datahearth/streamline/ent"
 	"github.com/datahearth/streamline/ent/album"
+	"github.com/datahearth/streamline/ent/track"
 	"github.com/datahearth/streamline/internal/db"
 	"github.com/datahearth/streamline/internal/download"
 )
@@ -584,6 +585,56 @@ var _ = Describe(
 				Expect(err).To(MatchError(ErrArtistNotFound))
 			})
 		})
+
+		It("counts only the monitored tracks without a file as missing", func() {
+			queue()
+			a, albums := e.seedArtist("Nirvana", albumSeed{
+				mbid: "rg-cut", title: "Bleach", monitored: true,
+				tracks: []string{"Blew", "Floyd", "About a Girl"},
+			})
+			tracks := albums[0].QueryTracks().
+				Order(ent.Asc(track.FieldPosition)).AllX(e.ctx)
+			e.addFile(tracks[0], "/m/blew.flac", "lossless")
+			e.client.Track.UpdateOne(tracks[1]).SetMonitored(false).ExecX(e.ctx)
+
+			page, err := e.svc.List(e.ctx, db.ListArtistsParams{Sort: "name"})
+			Expect(err).NotTo(HaveOccurred())
+			tile := page.Items[0].Albums[0]
+			Expect(tile.Album.ID).To(Equal(albums[0].ID))
+			Expect(tile.TrackCount).To(Equal(uint32(3)))
+			Expect(tile.TracksHave).To(Equal(uint32(1)))
+			Expect(tile.TracksMissing).To(Equal(uint32(1)))
+
+			d, err := e.svc.Detail(e.ctx, a.ID, "en")
+			Expect(err).NotTo(HaveOccurred())
+			full := d.Albums[0]
+			Expect(full.TrackCount).To(Equal(uint32(3)))
+			Expect(full.TracksHave).To(Equal(uint32(1)))
+			Expect(full.TracksMissing).To(Equal(uint32(1)))
+		})
+
+		It(
+			"counts every track without a file of an unmonitored album as missing",
+			func() {
+				queue()
+				a, albums := e.seedArtist("Nirvana", albumSeed{
+					mbid: "rg-cut", title: "Bleach",
+					tracks: []string{"Blew", "Floyd", "About a Girl"},
+				})
+				tracks := albums[0].QueryTracks().
+					Order(ent.Asc(track.FieldPosition)).AllX(e.ctx)
+				e.addFile(tracks[0], "/m/blew.flac", "lossless")
+				e.client.Track.UpdateOne(tracks[1]).SetMonitored(false).ExecX(e.ctx)
+
+				page, err := e.svc.List(e.ctx, db.ListArtistsParams{Sort: "name"})
+				Expect(err).NotTo(HaveOccurred())
+				Expect(page.Items[0].Albums[0].TracksMissing).To(Equal(uint32(2)))
+
+				d, err := e.svc.Detail(e.ctx, a.ID, "en")
+				Expect(err).NotTo(HaveOccurred())
+				Expect(d.Albums[0].TracksMissing).To(Equal(uint32(2)))
+			},
+		)
 
 		Describe("AlbumDetail", func() {
 			It("reads one album with its tracks", func() {

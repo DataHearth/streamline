@@ -83,7 +83,7 @@ var _ = Describe("Handler: Music", Label("unit", "server", "music"), func() {
 	detail := func() *music.ArtistView {
 		tr := &ent.Track{
 			ID: 11, Mbid: "rec-1", Title: "Smells Like Teen Spirit",
-			Disc: 1, Position: 1, Duration: 301, Bonus: true,
+			Disc: 1, Position: 1, Duration: 301, Bonus: true, Monitored: true,
 		}
 		alb := &ent.Album{
 			ID:            5,
@@ -428,6 +428,7 @@ var _ = Describe("Handler: Music", Label("unit", "server", "music"), func() {
 			progress := 42.0
 			v.Albums[0].Progress = &progress
 			v.Albums[0].Tracks, v.Albums[0].Credits, v.Albums[0].Personnel = nil, nil, nil
+			v.Albums[0].TracksMissing = 2
 			app.music.EXPECT().List(mock.Anything, mock.Anything).
 				Return(music.ArtistPage{Items: []music.ArtistView{*v}, Total: 7}, nil).
 				Once()
@@ -452,6 +453,7 @@ var _ = Describe("Handler: Music", Label("unit", "server", "music"), func() {
 			Expect(a.Albums[0].ArtistId).To(Equal(uint32(3)))
 			Expect(a.Albums[0].Progress).To(HaveValue(BeNumerically("~", 42, 0.01)))
 			Expect(a.Albums[0].ReleaseDate).NotTo(BeNil())
+			Expect(a.Albums[0].TracksMissing).To(Equal(uint32(2)))
 		})
 
 		DescribeTable("rejects a bad page or limit with 400",
@@ -927,6 +929,36 @@ var _ = Describe("Handler: Music", Label("unit", "server", "music"), func() {
 				"/api/v1/music/tracks/3",
 				app.requestOnlyKey,
 				`{"tag_overrides":{}}`,
+			)
+			Expect(resp.StatusCode).To(Equal(http.StatusForbidden))
+			resp.Body.Close()
+		})
+
+		It("monitors a single track without touching its tags", func() {
+			app.music.EXPECT().SetTrackMonitored(mock.Anything, uint32(7), false).
+				Return(nil).Once()
+			resp := send(http.MethodPatch, "/api/v1/music/tracks/7", app.memberKey,
+				`{"monitored":false}`)
+			Expect(resp.StatusCode).To(Equal(http.StatusNoContent))
+			resp.Body.Close()
+
+			app.music.EXPECT().SetTrackMonitored(mock.Anything, uint32(8), true).
+				Return(music.ErrTrackNotFound).Once()
+			resp = send(http.MethodPatch, "/api/v1/music/tracks/8", app.memberKey,
+				`{"monitored":true}`)
+			Expect(resp.StatusCode).To(Equal(http.StatusNotFound))
+			resp.Body.Close()
+
+			resp = send(http.MethodPatch, "/api/v1/music/tracks/7", app.memberKey,
+				`{}`)
+			Expect(resp.StatusCode).To(Equal(http.StatusUnprocessableEntity))
+			resp.Body.Close()
+
+			resp = send(
+				http.MethodPatch,
+				"/api/v1/music/tracks/7",
+				app.requestOnlyKey,
+				`{"monitored":false}`,
 			)
 			Expect(resp.StatusCode).To(Equal(http.StatusForbidden))
 			resp.Body.Close()
@@ -1588,6 +1620,7 @@ var _ = Describe("Handler: Music", Label("unit", "server", "music"), func() {
 								Position:  2,
 								Title:     "Two",
 								InRelease: true,
+								Monitored: true,
 							},
 						},
 					}, nil).
@@ -1601,7 +1634,14 @@ var _ = Describe("Handler: Music", Label("unit", "server", "music"), func() {
 				Expect(body.Files[1].TrackId).To(BeNil())
 				Expect(body.Tracks).To(Equal([]ReleaseTrack{
 					{Id: 11, Disc: 1, Number: 1, Title: "One", HasFile: true},
-					{Id: 12, Disc: 1, Number: 2, Title: "Two", InRelease: true},
+					{
+						Id:        12,
+						Disc:      1,
+						Number:    2,
+						Title:     "Two",
+						InRelease: true,
+						Monitored: true,
+					},
 				}))
 			})
 
@@ -1852,6 +1892,32 @@ var _ = Describe("Handler: Music", Label("unit", "server", "music"), func() {
 			Expect(out.Id).To(Equal(uint32(5)))
 			Expect(out.ArtistId).To(Equal(uint32(3)))
 			Expect(out.Tracks).To(HaveLen(1))
+		})
+
+		It("GetMusicAlbum reports a track monitored only with its album", func() {
+			v := detail().Albums[0]
+			v.TracksMissing = 1
+			app.music.EXPECT().
+				AlbumDetail(mock.Anything, uint32(5)).
+				Return(&v, nil).
+				Once()
+			resp := get("/api/v1/music/albums/5")
+			Expect(resp.StatusCode).To(Equal(http.StatusOK))
+			var out MusicAlbum
+			decodeInto(resp, &out)
+			Expect(out.TracksMissing).To(Equal(uint32(1)))
+			Expect(out.Tracks[0].Monitored).To(BeTrue())
+
+			v.Album.Monitored = false
+			app.music.EXPECT().
+				AlbumDetail(mock.Anything, uint32(5)).
+				Return(&v, nil).
+				Once()
+			resp = get("/api/v1/music/albums/5")
+			Expect(resp.StatusCode).To(Equal(http.StatusOK))
+			decodeInto(resp, &out)
+			Expect(v.Tracks[0].Track.Monitored).To(BeTrue())
+			Expect(out.Tracks[0].Monitored).To(BeFalse())
 		})
 
 		It("GetMusicAlbum 404s for an unknown album", func() {

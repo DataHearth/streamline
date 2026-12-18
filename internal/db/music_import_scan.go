@@ -210,7 +210,11 @@ func (db *DB) IsAlbumMonitoredByMBID(
 	ctx context.Context, mbid string,
 ) (bool, error) {
 	return db.client.Album.Query().
-		Where(album.MbidEQ(mbid), album.Monitored(true)).
+		Where(
+			album.MbidEQ(mbid),
+			album.Monitored(true),
+			album.Not(album.HasTracksWith(track.Monitored(false))),
+		).
 		Exist(ctx)
 }
 

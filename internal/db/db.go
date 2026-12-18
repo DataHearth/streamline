@@ -75,8 +75,8 @@ type Store interface {
 	) ([]*ent.Artist, uint32, error)
 	// ArtistCounts is the faceted tally behind the artist list's toolbar.
 	ArtistCounts(ctx context.Context, p ListArtistsParams) (ArtistCounts, error)
-	// AlbumRollups tallies tracks, files, bytes and runtime per album for the
-	// given artists.
+	// AlbumRollups tallies tracks, files, missing tracks, bytes and runtime per
+	// album for the given artists.
 	AlbumRollups(
 		ctx context.Context,
 		artistIDs []uint32,
@@ -1517,7 +1517,7 @@ type Store interface {
 	// AlbumIDsByMBID maps each release-group mbid that is a library album to its id.
 	AlbumIDsByMBID(ctx context.Context, mbids []string) (map[string]uint32, error)
 	// IsAlbumMonitoredByMBID reports whether a library album with this
-	// release-group mbid exists and is monitored.
+	// release-group mbid exists and is monitored with none of its tracks cut.
 	IsAlbumMonitoredByMBID(ctx context.Context, mbid string) (bool, error)
 	// FindAlbumByMBID returns nil, nil on a miss; tracks are eager-loaded
 	// (disc, then position) with their media files.

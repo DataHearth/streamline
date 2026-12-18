@@ -852,15 +852,18 @@ func (db *DB) ArtistCounts(
 // AlbumRollup is what an album tile reports about its tracks without loading
 // them.
 type AlbumRollup struct {
-	TrackCount uint32
-	TracksHave uint32
-	Size       int64
-	Duration   uint32
+	TrackCount    uint32
+	TracksHave    uint32
+	TracksMissing uint32
+	Size          int64
+	Duration      uint32
 }
 
-// AlbumRollups tallies tracks, tracks holding a file, file bytes and runtime
-// per album for the given artists in two grouped queries, so a page of the
-// artist list costs two queries however many albums it shows.
+// AlbumRollups tallies tracks, tracks holding a file, monitored tracks without
+// one, file bytes and runtime per album for the given artists in two grouped
+// queries, so a page of the artist list costs two queries however many albums
+// it shows. The missing count is the monitored tracks less the monitored ones
+// holding a file.
 func (db *DB) AlbumRollups(
 	ctx context.Context,
 	artistIDs []uint32,
@@ -870,9 +873,10 @@ func (db *DB) AlbumRollups(
 		return out, nil
 	}
 	var trackRows []struct {
-		AlbumID  uint32 `sql:"album_id"`
-		N        uint32 `sql:"n"`
-		Duration int64  `sql:"duration"`
+		AlbumID   uint32 `sql:"album_id"`
+		N         uint32 `sql:"n"`
+		Monitored uint32 `sql:"monitored"`
+		Duration  int64  `sql:"duration"`
 	}
 	err := db.client.Track.Query().
 		Where(track.HasAlbumWith(albumOfArtists(artistIDs))).
@@ -880,6 +884,10 @@ func (db *DB) AlbumRollups(
 			s.Select(
 				entsql.As(s.C(track.AlbumColumn), "album_id"),
 				entsql.As("COUNT(*)", "n"),
+				entsql.As(
+					"COALESCE(SUM("+s.C(track.FieldMonitored)+"), 0)",
+					"monitored",
+				),
 				entsql.As(
 					"COALESCE(SUM("+s.C(track.FieldDuration)+"), 0)",
 					"duration",
@@ -892,15 +900,17 @@ func (db *DB) AlbumRollups(
 	}
 	for _, r := range trackRows {
 		out[r.AlbumID] = AlbumRollup{
-			TrackCount: r.N,
-			Duration:   numeric.SaturateU32(int(r.Duration)),
+			TrackCount:    r.N,
+			TracksMissing: r.Monitored,
+			Duration:      numeric.SaturateU32(int(r.Duration)),
 		}
 	}
 
 	var fileRows []struct {
-		AlbumID uint32 `sql:"album_id"`
-		Have    uint32 `sql:"have"`
-		Size    int64  `sql:"size"`
+		AlbumID   uint32 `sql:"album_id"`
+		Have      uint32 `sql:"have"`
+		Monitored uint32 `sql:"monitored"`
+		Size      int64  `sql:"size"`
 	}
 	err = db.client.Track.Query().
 		Where(
@@ -923,6 +933,10 @@ func (db *DB) AlbumRollups(
 			s.Select(
 				entsql.As(s.C(track.AlbumColumn), "album_id"),
 				entsql.As("COUNT(*)", "have"),
+				entsql.As(
+					"COALESCE(SUM("+s.C(track.FieldMonitored)+"), 0)",
+					"monitored",
+				),
 				entsql.As("COALESCE(SUM("+sizes.C("size")+"), 0)", "size"),
 			).GroupBy(s.C(track.AlbumColumn))
 		}).
@@ -933,6 +947,7 @@ func (db *DB) AlbumRollups(
 	for _, r := range fileRows {
 		a := out[r.AlbumID]
 		a.TracksHave, a.Size = r.Have, r.Size
+		a.TracksMissing -= r.Monitored
 		out[r.AlbumID] = a
 	}
 	return out, nil

@@ -2239,7 +2239,8 @@ var _ = Describe("Music persistence", Label("integration", "db"), func() {
 				got, err := store.AlbumRollups(ctx, []uint32{a.ID})
 				Expect(err).NotTo(HaveOccurred())
 				Expect(got[rg1.ID]).To(Equal(AlbumRollup{
-					TrackCount: 2, TracksHave: 1, Size: 1500, Duration: 150,
+					TrackCount: 2, TracksHave: 1, TracksMissing: 1,
+					Size: 1500, Duration: 150,
 				}))
 				Expect(
 					got,
@@ -2247,10 +2248,46 @@ var _ = Describe("Music persistence", Label("integration", "db"), func() {
 			},
 		)
 
+		It("leaves a cut track without a file out of the missing ones", func() {
+			a := seed()
+			rg1 := albumByMBID("rg-1")
+			hydrateAlbum(ctx, store, "rg-1",
+				TrackSeed{MBID: "t-1", Title: "A", Disc: 1, Position: 1},
+				TrackSeed{MBID: "t-2", Title: "B", Disc: 1, Position: 2},
+				TrackSeed{MBID: "t-3", Title: "C", Disc: 1, Position: 3},
+			)
+			one := client.Track.Query().Where(track.MbidEQ("t-1")).OnlyX(ctx)
+			client.MediaFile.Create().SetPath("/m/1.flac").SetSize(1000).
+				SetTrackID(one.ID).ExecX(ctx)
+			client.Track.Update().Where(track.MbidEQ("t-2")).
+				SetMonitored(false).ExecX(ctx)
+
+			got, err := store.AlbumRollups(ctx, []uint32{a.ID})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(got[rg1.ID].TrackCount).To(Equal(uint32(3)))
+			Expect(got[rg1.ID].TracksHave).To(Equal(uint32(1)))
+			Expect(got[rg1.ID].TracksMissing).To(Equal(uint32(1)))
+		})
+
 		It("is empty for no artists", func() {
 			got, err := store.AlbumRollups(ctx, nil)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(got).To(BeEmpty())
+		})
+	})
+
+	Describe("IsAlbumMonitoredByMBID", func() {
+		It("is false for a monitored album with a cut track", func() {
+			seed()
+			ok, err := store.IsAlbumMonitoredByMBID(ctx, "rg-1")
+			Expect(err).NotTo(HaveOccurred())
+			Expect(ok).To(BeTrue())
+
+			client.Track.Update().Where(track.MbidEQ("t-2")).
+				SetMonitored(false).ExecX(ctx)
+			ok, err = store.IsAlbumMonitoredByMBID(ctx, "rg-1")
+			Expect(err).NotTo(HaveOccurred())
+			Expect(ok).To(BeFalse())
 		})
 	})
 
