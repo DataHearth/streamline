@@ -548,6 +548,74 @@ func (m *MusicBrainz) searchReleaseGroups(
 	return results, nil
 }
 
+const recordingSearchLimit = 25
+
+// SearchRecordings matches the text against recording titles and artist
+// credits in one request, for a person typing.
+func (m *MusicBrainz) SearchRecordings(
+	ctx context.Context,
+	query string,
+) ([]RecordingSearchResult, error) {
+	ctx, span := tracer.Start(ctx, "metadata.musicbrainz.search_recordings")
+	defer span.End()
+
+	var payload struct {
+		Recordings []struct {
+			ID           string     `json:"id"`
+			Title        string     `json:"title"`
+			Length       uint32     `json:"length"`
+			ArtistCredit []mbCredit `json:"artist-credit"`
+			Releases     []struct {
+				Title        string         `json:"title"`
+				Status       string         `json:"status"`
+				Date         string         `json:"date"`
+				ArtistCredit []mbCredit     `json:"artist-credit"`
+				ReleaseGroup mbReleaseGroup `json:"release-group"`
+			} `json:"releases"`
+		} `json:"recordings"`
+	}
+	text := luceneEscape(strings.TrimSpace(query))
+	params := url.Values{
+		"query": {"recording:(" + text + ") OR artist:(" + text + ")"},
+		"limit": {strconv.Itoa(recordingSearchLimit)},
+	}
+	if err := m.get(ctx, "/recording", params, &payload); err != nil {
+		return nil, otelx.RecordSpanError(span, err)
+	}
+	results := make([]RecordingSearchResult, 0, len(payload.Recordings))
+	for _, rec := range payload.Recordings {
+		res := RecordingSearchResult{
+			MBID: rec.ID, Title: rec.Title, Duration: rec.Length / 1000,
+		}
+		if len(rec.ArtistCredit) > 0 {
+			res.ArtistMBID = rec.ArtistCredit[0].Artist.ID
+			res.ArtistName = rec.ArtistCredit[0].Artist.Name
+		}
+		for _, rel := range rec.Releases {
+			// A release names its own credit only where it differs from the
+			// recording's, as on a compilation.
+			artist := res.ArtistMBID
+			if len(rel.ArtistCredit) > 0 {
+				artist = rel.ArtistCredit[0].Artist.ID
+			}
+			title := rel.ReleaseGroup.Title
+			if title == "" {
+				title = rel.Title
+			}
+			res.Releases = append(res.Releases, RecordingRelease{
+				GroupMBID:  rel.ReleaseGroup.ID,
+				Title:      title,
+				Type:       mapAlbumType(rel.ReleaseGroup),
+				Date:       rel.Date,
+				Official:   rel.Status == "Official",
+				ArtistMBID: artist,
+			})
+		}
+		results = append(results, res)
+	}
+	return results, nil
+}
+
 func mapAlbumType(rg mbReleaseGroup) AlbumType {
 	for _, s := range rg.SecondaryTypes {
 		switch s {

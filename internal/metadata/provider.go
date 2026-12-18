@@ -257,6 +257,32 @@ type ReleaseGroupSearchResult struct {
 	Score      uint8
 }
 
+// RecordingSearchResult is a MusicBrainz recording search hit: the
+// recording, its first credited artist and the releases it is on.
+type RecordingSearchResult struct {
+	MBID       string
+	Title      string
+	Duration   uint32 // seconds, 0 when unknown
+	ArtistMBID string
+	ArtistName string
+	Releases   []RecordingRelease
+}
+
+// RecordingRelease is one release a recording is on, by its release group.
+type RecordingRelease struct {
+	GroupMBID string
+	// Title is the release group's, or the release's when the search left
+	// the group's out.
+	Title string
+	Type  AlbumType
+	// Date is the release's, as MusicBrainz wrote it; empty when it has none.
+	Date     string
+	Official bool
+	// ArtistMBID is the release's first credited artist, the recording's
+	// when the release names none of its own.
+	ArtistMBID string
+}
+
 // PersonInfo is a credited person, with the MusicBrainz artist id when the
 // relationship names one.
 type PersonInfo struct {
@@ -497,4 +523,10 @@ type MusicProvider interface {
 		ctx context.Context,
 		query string,
 	) ([]ReleaseGroupSearchResult, error)
+	// SearchRecordings is one search over recording titles and artist
+	// credits, for a person typing.
+	SearchRecordings(
+		ctx context.Context,
+		query string,
+	) ([]RecordingSearchResult, error)
 }

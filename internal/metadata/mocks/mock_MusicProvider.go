@@ -531,6 +531,74 @@ func (_c *MockMusicProvider_SearchArtists_Call) RunAndReturn(run func(ctx contex
 	return _c
 }
 
+// SearchRecordings provides a mock function for the type MockMusicProvider
+func (_mock *MockMusicProvider) SearchRecordings(ctx context.Context, query string) ([]metadata.RecordingSearchResult, error) {
+	ret := _mock.Called(ctx, query)
+
+	if len(ret) == 0 {
+		panic("no return value specified for SearchRecordings")
+	}
+
+	var r0 []metadata.RecordingSearchResult
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) ([]metadata.RecordingSearchResult, error)); ok {
+		return returnFunc(ctx, query)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) []metadata.RecordingSearchResult); ok {
+		r0 = returnFunc(ctx, query)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]metadata.RecordingSearchResult)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string) error); ok {
+		r1 = returnFunc(ctx, query)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockMusicProvider_SearchRecordings_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'SearchRecordings'
+type MockMusicProvider_SearchRecordings_Call struct {
+	*mock.Call
+}
+
+// SearchRecordings is a helper method to define mock.On call
+//   - ctx context.Context
+//   - query string
+func (_e *MockMusicProvider_Expecter) SearchRecordings(ctx any, query any) *MockMusicProvider_SearchRecordings_Call {
+	return &MockMusicProvider_SearchRecordings_Call{Call: _e.mock.On("SearchRecordings", ctx, query)}
+}
+
+func (_c *MockMusicProvider_SearchRecordings_Call) Run(run func(ctx context.Context, query string)) *MockMusicProvider_SearchRecordings_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockMusicProvider_SearchRecordings_Call) Return(recordingSearchResults []metadata.RecordingSearchResult, err error) *MockMusicProvider_SearchRecordings_Call {
+	_c.Call.Return(recordingSearchResults, err)
+	return _c
+}
+
+func (_c *MockMusicProvider_SearchRecordings_Call) RunAndReturn(run func(ctx context.Context, query string) ([]metadata.RecordingSearchResult, error)) *MockMusicProvider_SearchRecordings_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // SearchReleaseGroups provides a mock function for the type MockMusicProvider
 func (_mock *MockMusicProvider) SearchReleaseGroups(ctx context.Context, artist string, album string) ([]metadata.ReleaseGroupSearchResult, error) {
 	ret := _mock.Called(ctx, artist, album)

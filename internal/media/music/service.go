@@ -209,12 +209,13 @@ type Service struct {
 	prober    ffmpeg.Prober
 	removals  removal.Starter
 
-	details         *memo[*metadata.ArtistDetails]
-	lookups         *memo[*lookupBody]
-	releaseSearches *memo[[]metadata.ReleaseGroupSearchResult]
-	hydrate         hydrator
-	seeding         seedingCache
-	background      background.Group
+	details           *memo[*metadata.ArtistDetails]
+	lookups           *memo[*lookupBody]
+	releaseSearches   *memo[[]metadata.ReleaseGroupSearchResult]
+	recordingSearches *memo[[]metadata.RecordingSearchResult]
+	hydrate           hydrator
+	seeding           seedingCache
+	background        background.Group
 }
 
 // NewService wires the music service. overviews and photos may be nil, which
@@ -242,6 +243,9 @@ func NewService(
 		details: newMemo[*metadata.ArtistDetails](detailsTTL, detailsCacheLimit),
 		lookups: newMemo[*lookupBody](detailsTTL, detailsCacheLimit),
 		releaseSearches: newMemo[[]metadata.ReleaseGroupSearchResult](
+			detailsTTL, detailsCacheLimit,
+		),
+		recordingSearches: newMemo[[]metadata.RecordingSearchResult](
 			detailsTTL, detailsCacheLimit,
 		),
 	}

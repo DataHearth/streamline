@@ -1917,6 +1917,56 @@ var _ = Describe("MusicBrainz provider", Label("unit", "metadata"), func() {
 		})
 	})
 
+	Describe("SearchRecordings", func() {
+		// The shape of MusicBrainz's recording search: a release carries its own
+		// artist-credit only where it differs from the recording's (a
+		// compilation), and its release-group may leave its title out.
+		const payload = `{"recordings":[{"id":"rec-1","score":100,"title":"Time Moves Slow","length":290123,
+			"artist-credit":[{"name":"BADBADNOTGOOD","artist":{"id":"a-1","name":"BADBADNOTGOOD","sort-name":"BADBADNOTGOOD"}}],
+			"first-release-date":"2016-07-08",
+			"releases":[
+				{"id":"rel-1","title":"IV","status":"Official","date":"2016-07-08",
+				 "release-group":{"id":"rg-1","title":"IV","primary-type":"Album"}},
+				{"id":"rel-2","title":"Late Night Tales","date":"2018",
+				 "artist-credit":[{"name":"Various Artists","artist":{"id":"89ad4ac3-39f7-470e-963a-56509c546377","name":"Various Artists"}}],
+				 "release-group":{"id":"rg-2","primary-type":"Album","secondary-types":["Compilation"]}}
+			]},
+			{"id":"rec-2","title":"Untimed"}]}`
+
+		It("searches title and artist credit and reads each release", func() {
+			var gotQuery, gotLimit, gotPath string
+			mb.client.Transport = mbRoundTripper(
+				func(r *http.Request) (*http.Response, error) {
+					gotPath = r.URL.Path
+					gotQuery = r.URL.Query().Get("query")
+					gotLimit = r.URL.Query().Get("limit")
+					return jsonResponse(200, payload), nil
+				},
+			)
+
+			res, err := mb.SearchRecordings(ctx, ` time: "moves" `)
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(gotPath).To(HaveSuffix("/recording"))
+			Expect(gotLimit).To(Equal("25"))
+			Expect(gotQuery).To(Equal(
+				`recording:(time\: \"moves\") OR artist:(time\: \"moves\")`,
+			))
+			Expect(res).To(Equal([]RecordingSearchResult{{
+				MBID: "rec-1", Title: "Time Moves Slow", Duration: 290,
+				ArtistMBID: "a-1", ArtistName: "BADBADNOTGOOD",
+				Releases: []RecordingRelease{{
+					GroupMBID: "rg-1", Title: "IV", Type: AlbumTypeAlbum,
+					Date: "2016-07-08", Official: true, ArtistMBID: "a-1",
+				}, {
+					GroupMBID: "rg-2", Title: "Late Night Tales",
+					Type: AlbumTypeCompilation, Date: "2018",
+					ArtistMBID: "89ad4ac3-39f7-470e-963a-56509c546377",
+				}},
+			}, {MBID: "rec-2", Title: "Untimed"}}))
+		})
+	})
+
 	Describe("SearchReleaseGroupsFreeText", func() {
 		It("searches title and artist credit with the syntax escaped", func() {
 			var gotQuery, gotLimit string

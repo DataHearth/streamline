@@ -51,3 +51,25 @@ func (s *Service) SearchReleaseGroups(
 	span.SetAttributes(attribute.Int("hits", len(hits)))
 	return hits, nil
 }
+
+// SearchRecordings searches MusicBrainz recordings by free text, one request
+// remembered for ten minutes.
+func (s *Service) SearchRecordings(
+	ctx context.Context,
+	query string,
+) ([]metadata.RecordingSearchResult, error) {
+	ctx, span := tracer.Start(ctx, "music.search_recordings")
+	defer span.End()
+
+	results, err := s.recordingSearches.do(
+		strings.ToLower(strings.TrimSpace(query)),
+		func() ([]metadata.RecordingSearchResult, error) {
+			return s.metadata.SearchRecordings(ctx, query)
+		},
+	)
+	if err != nil {
+		return nil, otelx.RecordSpanError(span, err)
+	}
+	span.SetAttributes(attribute.Int("hits", len(results)))
+	return results, nil
+}

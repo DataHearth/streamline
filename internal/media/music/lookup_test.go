@@ -96,6 +96,35 @@ var _ = Describe("Artist lookup", Label("unit", "integration", "music"), func() 
 		})
 	})
 
+	Describe("SearchRecordings", func() {
+		It("remembers the answer for the same text", func() {
+			e.provider.EXPECT().SearchRecordings(mock.Anything, "Time Moves").
+				Return([]metadata.RecordingSearchResult{{MBID: "rec-1"}}, nil).
+				Once()
+
+			hits, err := e.svc.SearchRecordings(e.ctx, "Time Moves")
+			Expect(err).NotTo(HaveOccurred())
+			Expect(hits).To(HaveLen(1))
+
+			again, err := e.svc.SearchRecordings(e.ctx, " time moves ")
+			Expect(err).NotTo(HaveOccurred())
+			Expect(again).To(Equal(hits))
+		})
+
+		It("passes a provider failure through and does not cache it", func() {
+			e.provider.EXPECT().SearchRecordings(mock.Anything, "x1").
+				Return(nil, &metadata.RateLimitedError{RetryAfter: time.Minute}).
+				Once()
+			_, err := e.svc.SearchRecordings(e.ctx, "x1")
+			Expect(err).To(MatchError(metadata.ErrRateLimited))
+
+			e.provider.EXPECT().SearchRecordings(mock.Anything, "x1").
+				Return(nil, nil).Once()
+			_, err = e.svc.SearchRecordings(e.ctx, "x1")
+			Expect(err).NotTo(HaveOccurred())
+		})
+	})
+
 	Describe("SearchArtists", func() {
 		It("flags the hits already in the library with one query", func() {
 			a, _ := e.seedArtist("Nirvana")
