@@ -390,7 +390,7 @@ func NewFromConfig(ctx context.Context) (*App, error) {
 		store,
 		movieSvc,
 		tvSvc,
-		artistRequestAdder{svc: musicSvc},
+		artistRequestAdder{svc: musicSvc, store: store},
 		albumRequestMonitor{svc: musicSvc, store: store},
 		bookRequestAdder{svc: bookSvc, client: dbClient},
 		mb,

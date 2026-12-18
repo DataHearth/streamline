@@ -12,11 +12,13 @@ import (
 	"unicode/utf8"
 
 	"github.com/datahearth/streamline/ent"
+	entartist "github.com/datahearth/streamline/ent/artist"
 	entmovie "github.com/datahearth/streamline/ent/movie"
 	entrequest "github.com/datahearth/streamline/ent/request"
 	"github.com/datahearth/streamline/internal/config"
 	"github.com/datahearth/streamline/internal/db"
 	"github.com/datahearth/streamline/internal/events"
+	"github.com/datahearth/streamline/internal/library"
 	"github.com/datahearth/streamline/internal/metadata"
 	"github.com/datahearth/streamline/internal/otelx"
 	"go.opentelemetry.io/otel"
@@ -95,12 +97,15 @@ type ShowAdder interface {
 }
 
 // ArtistAdder adds a requested artist to the library. An artist the library
-// already holds is reported as ErrAlreadyInLibrary.
+// already holds is reported as ErrAlreadyInLibrary. MonitorAll moves such an
+// artist to the policy all, keeping every album whose flag was set by hand,
+// and reports whether its policy was another one.
 type ArtistAdder interface {
 	AddArtist(
 		ctx context.Context,
 		mbid, monitor, qualityProfile string,
 	) error
+	MonitorAll(ctx context.Context, mbid string) (bool, error)
 }
 
 // AlbumMonitor monitors one album of an artist the library already holds. An
@@ -259,7 +264,13 @@ func (s *Service) Create(
 	if err != nil {
 		return nil, otelx.RecordSpanError(span, err)
 	}
-	if existing != nil {
+	// An artist the library holds with another policy than all, or an album it
+	// no longer monitors, can be asked for again, and the one active request
+	// the index allows for it is then the earlier, approved one, which is put
+	// back to pending.
+	renewable := existing != nil && isMusicType(p.MediaType) &&
+		existing.Status != entrequest.StatusPending
+	if existing != nil && !renewable {
 		return nil, ErrDuplicate
 	}
 	switch p.MediaType {
@@ -277,7 +288,7 @@ func (s *Service) Create(
 		if err != nil {
 			return nil, otelx.RecordSpanError(span, err)
 		}
-		if a != nil {
+		if a != nil && a.Monitor == entartist.MonitorAll {
 			return nil, ErrDuplicate
 		}
 	case "album":
@@ -304,6 +315,23 @@ func (s *Service) Create(
 		if in {
 			return nil, ErrDuplicate
 		}
+	}
+	if renewable {
+		row, err := s.db.RenewRequest(
+			ctx, existing.ID, p.RequesterID, p.Title, p.QualityProfile,
+		)
+		if ent.IsNotFound(err) {
+			return nil, ErrDuplicate
+		}
+		if err != nil {
+			return nil, otelx.RecordSpanError(span, err)
+		}
+		slog.InfoContext(ctx, "media requested again",
+			"request.id", row.ID,
+			"media.type", p.MediaType,
+			"media.mbid", p.MediaMBID,
+			"user.id", p.RequesterID)
+		return row, nil
 	}
 	row, err := s.db.CreateRequest(ctx, db.CreateRequestParams{
 		MediaType:      p.MediaType,
@@ -408,7 +436,15 @@ func (s *Service) Approve(
 	case "artist":
 		err := s.artists.AddArtist(ctx, req.MediaMbid, artistMonitor, qualityProfile)
 		if errors.Is(err, ErrAlreadyInLibrary) {
-			alreadyInLibrary = true
+			// An artist held as manual, future or none moves to all: what it
+			// newly monitors is still to come, so the request stays approved.
+			raised, err := s.artists.MonitorAll(ctx, req.MediaMbid)
+			if err != nil {
+				return nil, otelx.RecordSpanError(
+					span, fmt.Errorf("approve: monitor artist: %w", err),
+				)
+			}
+			alreadyInLibrary = !raised
 		} else if err != nil {
 			return nil, otelx.RecordSpanError(
 				span, fmt.Errorf("approve: add artist: %w", err),
@@ -489,6 +525,13 @@ func (s *Service) approveAlbum(
 	if rg.ArtistMBID == "" {
 		return nil, false, fmt.Errorf(
 			"%w: %s has no artist",
+			ErrAlbumNotFound,
+			albumMBID,
+		)
+	}
+	if rg.ArtistMBID == library.VariousArtistsMBID {
+		return nil, false, fmt.Errorf(
+			"%w: %s is credited to Various Artists, which is never added",
 			ErrAlbumNotFound,
 			albumMBID,
 		)

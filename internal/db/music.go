@@ -1282,6 +1282,30 @@ func (db *DB) SetArtistMonitor(
 	types []string,
 	now time.Time,
 ) (int, int, error) {
+	return db.setArtistMonitor(ctx, id, monitor, types, now, false)
+}
+
+// MonitorArtistAll stores the policy all and applies it to the artist's
+// albums whose flag was not set by hand; those keep their flag and their
+// monitor_pinned. It is how an artist request reaches an artist the library
+// already holds, where an album asked for earlier must not be dropped.
+func (db *DB) MonitorArtistAll(
+	ctx context.Context,
+	id uint32,
+	types []string,
+	now time.Time,
+) (int, int, error) {
+	return db.setArtistMonitor(ctx, id, artist.MonitorAll, types, now, true)
+}
+
+func (db *DB) setArtistMonitor(
+	ctx context.Context,
+	id uint32,
+	monitor artist.Monitor,
+	types []string,
+	now time.Time,
+	keepPinned bool,
+) (int, int, error) {
 	tx, err := db.client.Tx(ctx)
 	if err != nil {
 		return 0, 0, err
@@ -1291,7 +1315,9 @@ func (db *DB) SetArtistMonitor(
 		return 0, 0, err
 	}
 	owned := album.HasArtistWith(artist.IDEQ(id))
-	if err := tx.Album.Update().
+	if keepPinned {
+		owned = album.And(owned, album.MonitorPinned(false))
+	} else if err := tx.Album.Update().
 		Where(owned, album.MonitorPinned(true)).
 		SetMonitorPinned(false).Exec(ctx); err != nil {
 		tx.Rollback()

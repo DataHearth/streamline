@@ -7,6 +7,7 @@ import (
 
 	"github.com/datahearth/streamline/ent"
 	"github.com/datahearth/streamline/ent/album"
+	entartist "github.com/datahearth/streamline/ent/artist"
 	entbook "github.com/datahearth/streamline/ent/book"
 	"github.com/datahearth/streamline/ent/bookseries"
 	"github.com/datahearth/streamline/internal/db"
@@ -17,7 +18,10 @@ import (
 
 // artistRequestAdder lets the request service add an artist without knowing
 // music.AddParams.
-type artistRequestAdder struct{ svc *music.Service }
+type artistRequestAdder struct {
+	svc   *music.Service
+	store db.Store
+}
 
 func (a artistRequestAdder) AddArtist(
 	ctx context.Context,
@@ -32,6 +36,23 @@ func (a artistRequestAdder) AddArtist(
 		return fmt.Errorf("%w: %w", request.ErrAlreadyInLibrary, err)
 	}
 	return err
+}
+
+func (a artistRequestAdder) MonitorAll(
+	ctx context.Context,
+	mbid string,
+) (bool, error) {
+	row, err := a.store.FindArtistByMBID(ctx, mbid)
+	if err != nil {
+		return false, err
+	}
+	if row == nil {
+		return false, fmt.Errorf("%w: %s", music.ErrArtistNotFound, mbid)
+	}
+	if row.Monitor == entartist.MonitorAll {
+		return false, nil
+	}
+	return true, a.svc.MonitorArtistAll(ctx, row.ID)
 }
 
 // albumRequestMonitor monitors one album of a library artist for the request

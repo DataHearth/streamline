@@ -20663,6 +20663,90 @@ func (_c *MockTx_MarkWantedRecordEpisodesImporting_Call) RunAndReturn(run func(c
 	return _c
 }
 
+// MonitorArtistAll provides a mock function for the type MockTx
+func (_mock *MockTx) MonitorArtistAll(ctx context.Context, id uint32, types []string, now time.Time) (int, int, error) {
+	ret := _mock.Called(ctx, id, types, now)
+
+	if len(ret) == 0 {
+		panic("no return value specified for MonitorArtistAll")
+	}
+
+	var r0 int
+	var r1 int
+	var r2 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32, []string, time.Time) (int, int, error)); ok {
+		return returnFunc(ctx, id, types, now)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32, []string, time.Time) int); ok {
+		r0 = returnFunc(ctx, id, types, now)
+	} else {
+		r0 = ret.Get(0).(int)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, uint32, []string, time.Time) int); ok {
+		r1 = returnFunc(ctx, id, types, now)
+	} else {
+		r1 = ret.Get(1).(int)
+	}
+	if returnFunc, ok := ret.Get(2).(func(context.Context, uint32, []string, time.Time) error); ok {
+		r2 = returnFunc(ctx, id, types, now)
+	} else {
+		r2 = ret.Error(2)
+	}
+	return r0, r1, r2
+}
+
+// MockTx_MonitorArtistAll_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'MonitorArtistAll'
+type MockTx_MonitorArtistAll_Call struct {
+	*mock.Call
+}
+
+// MonitorArtistAll is a helper method to define mock.On call
+//   - ctx context.Context
+//   - id uint32
+//   - types []string
+//   - now time.Time
+func (_e *MockTx_Expecter) MonitorArtistAll(ctx any, id any, types any, now any) *MockTx_MonitorArtistAll_Call {
+	return &MockTx_MonitorArtistAll_Call{Call: _e.mock.On("MonitorArtistAll", ctx, id, types, now)}
+}
+
+func (_c *MockTx_MonitorArtistAll_Call) Run(run func(ctx context.Context, id uint32, types []string, now time.Time)) *MockTx_MonitorArtistAll_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 uint32
+		if args[1] != nil {
+			arg1 = args[1].(uint32)
+		}
+		var arg2 []string
+		if args[2] != nil {
+			arg2 = args[2].([]string)
+		}
+		var arg3 time.Time
+		if args[3] != nil {
+			arg3 = args[3].(time.Time)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *MockTx_MonitorArtistAll_Call) Return(n int, n1 int, err error) *MockTx_MonitorArtistAll_Call {
+	_c.Call.Return(n, n1, err)
+	return _c
+}
+
+func (_c *MockTx_MonitorArtistAll_Call) RunAndReturn(run func(ctx context.Context, id uint32, types []string, now time.Time) (int, int, error)) *MockTx_MonitorArtistAll_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // MovieCreateTimesSince provides a mock function for the type MockTx
 func (_mock *MockTx) MovieCreateTimesSince(ctx context.Context, since time.Time) ([]time.Time, error) {
 	ret := _mock.Called(ctx, since)
@@ -23320,6 +23404,92 @@ func (_c *MockTx_ReleaseLocatedRecord_Call) Return(b bool, err error) *MockTx_Re
 }
 
 func (_c *MockTx_ReleaseLocatedRecord_Call) RunAndReturn(run func(ctx context.Context, id uint32, savePath string) (bool, error)) *MockTx_ReleaseLocatedRecord_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// RenewRequest provides a mock function for the type MockTx
+func (_mock *MockTx) RenewRequest(ctx context.Context, id uint32, requesterID uint32, title string, qualityProfile string) (*ent.Request, error) {
+	ret := _mock.Called(ctx, id, requesterID, title, qualityProfile)
+
+	if len(ret) == 0 {
+		panic("no return value specified for RenewRequest")
+	}
+
+	var r0 *ent.Request
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32, uint32, string, string) (*ent.Request, error)); ok {
+		return returnFunc(ctx, id, requesterID, title, qualityProfile)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32, uint32, string, string) *ent.Request); ok {
+		r0 = returnFunc(ctx, id, requesterID, title, qualityProfile)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*ent.Request)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, uint32, uint32, string, string) error); ok {
+		r1 = returnFunc(ctx, id, requesterID, title, qualityProfile)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockTx_RenewRequest_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'RenewRequest'
+type MockTx_RenewRequest_Call struct {
+	*mock.Call
+}
+
+// RenewRequest is a helper method to define mock.On call
+//   - ctx context.Context
+//   - id uint32
+//   - requesterID uint32
+//   - title string
+//   - qualityProfile string
+func (_e *MockTx_Expecter) RenewRequest(ctx any, id any, requesterID any, title any, qualityProfile any) *MockTx_RenewRequest_Call {
+	return &MockTx_RenewRequest_Call{Call: _e.mock.On("RenewRequest", ctx, id, requesterID, title, qualityProfile)}
+}
+
+func (_c *MockTx_RenewRequest_Call) Run(run func(ctx context.Context, id uint32, requesterID uint32, title string, qualityProfile string)) *MockTx_RenewRequest_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 uint32
+		if args[1] != nil {
+			arg1 = args[1].(uint32)
+		}
+		var arg2 uint32
+		if args[2] != nil {
+			arg2 = args[2].(uint32)
+		}
+		var arg3 string
+		if args[3] != nil {
+			arg3 = args[3].(string)
+		}
+		var arg4 string
+		if args[4] != nil {
+			arg4 = args[4].(string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+			arg4,
+		)
+	})
+	return _c
+}
+
+func (_c *MockTx_RenewRequest_Call) Return(request1 *ent.Request, err error) *MockTx_RenewRequest_Call {
+	_c.Call.Return(request1, err)
+	return _c
+}
+
+func (_c *MockTx_RenewRequest_Call) RunAndReturn(run func(ctx context.Context, id uint32, requesterID uint32, title string, qualityProfile string) (*ent.Request, error)) *MockTx_RenewRequest_Call {
 	_c.Call.Return(run)
 	return _c
 }

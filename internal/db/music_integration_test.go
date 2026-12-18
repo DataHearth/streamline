@@ -392,6 +392,43 @@ var _ = Describe("Music persistence", Label("integration", "db"), func() {
 			),
 		)
 
+		It("moves to all keeping every album whose flag was set by hand", func() {
+			Expect(
+				store.SetArtistMonitor(
+					ctx,
+					a.ID,
+					entartist.MonitorManual,
+					types,
+					now,
+				),
+			).Error().To(Succeed())
+			albums := map[string]uint32{}
+			for _, al := range client.Album.Query().AllX(ctx) {
+				albums[al.Mbid] = al.ID
+			}
+			Expect(
+				store.SetAlbumMonitored(ctx, albums["single"], true),
+			).To(Succeed())
+			Expect(store.SetAlbumMonitored(ctx, albums["soon"], false)).To(Succeed())
+
+			Expect(
+				store.MonitorArtistAll(ctx, a.ID, types, now),
+			).Error().
+				To(Succeed())
+
+			Expect(monitored()).To(Equal(map[string]bool{
+				"past":    true,
+				"soon":    false,
+				"undated": true,
+				"single":  true,
+			}))
+			Expect(client.Artist.GetX(ctx, a.ID).Monitor).
+				To(Equal(entartist.MonitorAll))
+			Expect(
+				client.Album.GetX(ctx, albums["single"]).MonitorPinned,
+			).To(BeTrue())
+		})
+
 		It("monitors nothing under all when no type is listed", func() {
 			Expect(
 				store.SetArtistMonitor(ctx, a.ID, entartist.MonitorAll, nil, now),

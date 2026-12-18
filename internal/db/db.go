@@ -113,6 +113,14 @@ type Store interface {
 		types []string,
 		now time.Time,
 	) (int, int, error)
+	// MonitorArtistAll is SetArtistMonitor to all that keeps every album
+	// whose flag was set by hand.
+	MonitorArtistAll(
+		ctx context.Context,
+		id uint32,
+		types []string,
+		now time.Time,
+	) (int, int, error)
 	// ReapplyMonitorPolicies applies every all and future artist's policy to
 	// its albums again, returning how many it monitored and unmonitored.
 	ReapplyMonitorPolicies(
@@ -1881,6 +1889,11 @@ type Store interface {
 	) error
 	DenyRequest(ctx context.Context, id, adminID uint32, reason string) error
 	ReopenRequest(ctx context.Context, id uint32) error
+	RenewRequest(
+		ctx context.Context,
+		id, requesterID uint32,
+		title, qualityProfile string,
+	) (*ent.Request, error)
 	MarkRequestsAvailableByMBID(
 		ctx context.Context,
 		mediaType, mbid string,

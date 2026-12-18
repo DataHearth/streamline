@@ -8,10 +8,12 @@ import (
 	"sync"
 
 	"github.com/datahearth/streamline/ent"
+	entartist "github.com/datahearth/streamline/ent/artist"
 	entrequest "github.com/datahearth/streamline/ent/request"
 	"github.com/datahearth/streamline/ent/user"
 	"github.com/datahearth/streamline/internal/db"
 	dbmocks "github.com/datahearth/streamline/internal/db/mocks"
+	"github.com/datahearth/streamline/internal/library"
 	"github.com/datahearth/streamline/internal/media/book"
 	"github.com/datahearth/streamline/internal/metadata"
 	metadatamocks "github.com/datahearth/streamline/internal/metadata/mocks"
@@ -275,16 +277,67 @@ var _ = Describe("Request service", Label("unit", "request"), func() {
 			Expect(err).To(MatchError(request.ErrDuplicate))
 		})
 
-		It("rejects an artist already in the library", func() {
+		It("rejects an artist the library holds with the policy all", func() {
 			storeMk.FindActiveRequestByMBID(mock.Anything, "artist", artistMBID).
 				Return(nil, nil).Once()
 			storeMk.FindArtistByMBID(mock.Anything, artistMBID).
-				Return(&ent.Artist{ID: 2}, nil).Once()
+				Return(&ent.Artist{ID: 2, Monitor: entartist.MonitorAll}, nil).Once()
 
 			_, err := svc.Create(ctx, request.CreateParams{
 				MediaType:   "artist",
 				MediaMBID:   artistMBID,
 				Title:       "A",
+				RequesterID: 9,
+			})
+			Expect(err).To(MatchError(request.ErrDuplicate))
+		})
+
+		It("accepts an artist the library holds with another policy", func() {
+			storeMk.FindActiveRequestByMBID(mock.Anything, "artist", artistMBID).
+				Return(nil, nil).Once()
+			storeMk.FindArtistByMBID(mock.Anything, artistMBID).
+				Return(&ent.Artist{ID: 2, Monitor: entartist.MonitorManual}, nil).
+				Once()
+			storeMk.CreateRequest(mock.Anything, mock.Anything).
+				Return(&ent.Request{Status: entrequest.StatusPending, ID: 3}, nil).
+				Once()
+
+			r, err := svc.Create(ctx, request.CreateParams{
+				MediaType: "artist", MediaMBID: artistMBID, Title: "A",
+				RequesterID: 9,
+			})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(r.ID).To(Equal(uint32(3)))
+		})
+
+		It("reuses an approved request for an artist not held with all", func() {
+			storeMk.FindActiveRequestByMBID(mock.Anything, "artist", artistMBID).
+				Return(&ent.Request{Status: entrequest.StatusAvailable, ID: 7}, nil).
+				Once()
+			storeMk.FindArtistByMBID(mock.Anything, artistMBID).
+				Return(&ent.Artist{ID: 2, Monitor: entartist.MonitorManual}, nil).
+				Once()
+			storeMk.RenewRequest(mock.Anything, uint32(7), uint32(9), "A", "").
+				Return(&ent.Request{Status: entrequest.StatusPending, ID: 7}, nil).
+				Once()
+
+			r, err := svc.Create(ctx, request.CreateParams{
+				MediaType: "artist", MediaMBID: artistMBID, Title: "A",
+				RequesterID: 9,
+			})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(r.ID).To(Equal(uint32(7)))
+		})
+
+		It("rejects an approved request for an artist held with all", func() {
+			storeMk.FindActiveRequestByMBID(mock.Anything, "artist", artistMBID).
+				Return(&ent.Request{Status: entrequest.StatusApproved, ID: 7}, nil).
+				Once()
+			storeMk.FindArtistByMBID(mock.Anything, artistMBID).
+				Return(&ent.Artist{ID: 2, Monitor: entartist.MonitorAll}, nil).Once()
+
+			_, err := svc.Create(ctx, request.CreateParams{
+				MediaType: "artist", MediaMBID: artistMBID, Title: "A",
 				RequesterID: 9,
 			})
 			Expect(err).To(MatchError(request.ErrDuplicate))
@@ -400,12 +453,13 @@ var _ = Describe("Request service", Label("unit", "request"), func() {
 			Expect(err).NotTo(HaveOccurred())
 		})
 
-		It("marks the request available when the artist already exists", func() {
+		It("marks the request available when the artist is already all", func() {
 			storeMk.GetRequest(mock.Anything, uint32(1)).
 				Return(artistReq, nil).Twice()
 			artistMk.AddArtist(mock.Anything, mock.Anything, mock.Anything, mock.Anything).
 				Return(fmt.Errorf("%w: mbid", request.ErrAlreadyInLibrary)).
 				Once()
+			artistMk.MonitorAll(mock.Anything, artistMBID).Return(false, nil).Once()
 			storeMk.ApproveRequest(mock.Anything, uint32(1), uint32(9)).
 				Return(nil).Once()
 			storeMk.MarkRequestAvailable(mock.Anything, uint32(1)).
@@ -413,6 +467,33 @@ var _ = Describe("Request service", Label("unit", "request"), func() {
 
 			_, err := svc.Approve(ctx, 1, 9, "")
 			Expect(err).NotTo(HaveOccurred())
+		})
+
+		It("moves a held artist to all and leaves the request approved", func() {
+			storeMk.GetRequest(mock.Anything, uint32(1)).
+				Return(artistReq, nil).Twice()
+			artistMk.AddArtist(mock.Anything, artistMBID, "all", "").
+				Return(fmt.Errorf("%w: mbid", request.ErrAlreadyInLibrary)).
+				Once()
+			artistMk.MonitorAll(mock.Anything, artistMBID).Return(true, nil).Once()
+			storeMk.ApproveRequest(mock.Anything, uint32(1), uint32(9)).
+				Return(nil).Once()
+
+			_, err := svc.Approve(ctx, 1, 9, "")
+			Expect(err).NotTo(HaveOccurred())
+		})
+
+		It("does not approve when a held artist cannot move to all", func() {
+			storeMk.GetRequest(mock.Anything, uint32(1)).
+				Return(artistReq, nil).Once()
+			artistMk.AddArtist(mock.Anything, artistMBID, "all", "").
+				Return(fmt.Errorf("%w: mbid", request.ErrAlreadyInLibrary)).
+				Once()
+			artistMk.MonitorAll(mock.Anything, artistMBID).
+				Return(false, errors.New("database is locked")).Once()
+
+			_, err := svc.Approve(ctx, 1, 9, "")
+			Expect(err).To(MatchError(ContainSubstring("database is locked")))
 		})
 
 		It("does not approve when the artist add fails", func() {
@@ -482,6 +563,32 @@ var _ = Describe("Request service", Label("unit", "request"), func() {
 			Expect(err).NotTo(HaveOccurred())
 		})
 
+		It("renews an approved request for an album no longer monitored", func() {
+			storeMk.FindActiveRequestByMBID(mock.Anything, "album", rgMBID).
+				Return(&ent.Request{Status: entrequest.StatusApproved, ID: 7}, nil).
+				Once()
+			storeMk.IsAlbumMonitoredByMBID(mock.Anything, rgMBID).
+				Return(false, nil).Once()
+			storeMk.RenewRequest(mock.Anything, uint32(7), uint32(9), "Nevermind", "").
+				Return(&ent.Request{Status: entrequest.StatusPending, ID: 7}, nil).
+				Once()
+
+			r, err := svc.Create(ctx, params)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(r.ID).To(Equal(uint32(7)))
+		})
+
+		It("rejects an approved request for an album still monitored", func() {
+			storeMk.FindActiveRequestByMBID(mock.Anything, "album", rgMBID).
+				Return(&ent.Request{Status: entrequest.StatusApproved, ID: 7}, nil).
+				Once()
+			storeMk.IsAlbumMonitoredByMBID(mock.Anything, rgMBID).
+				Return(true, nil).Once()
+
+			_, err := svc.Create(ctx, params)
+			Expect(err).To(MatchError(request.ErrDuplicate))
+		})
+
 		It("rejects an active request for the same release group", func() {
 			storeMk.FindActiveRequestByMBID(mock.Anything, "album", rgMBID).
 				Return(&ent.Request{Status: entrequest.StatusPending, ID: 7}, nil).
@@ -530,6 +637,18 @@ var _ = Describe("Request service", Label("unit", "request"), func() {
 				Expect(err).NotTo(HaveOccurred())
 			},
 		)
+
+		It("refuses a release group credited to Various Artists", func() {
+			storeMk.GetRequest(mock.Anything, uint32(2)).Return(albumReq, nil).Once()
+			metaMk.GetReleaseGroup(mock.Anything, rgMBID).
+				Return(&metadata.ReleaseGroupDetails{
+					ArtistMBID: library.VariousArtistsMBID,
+					ArtistName: "Various Artists",
+				}, nil).Once()
+
+			_, err := svc.Approve(ctx, 2, 9, "")
+			Expect(err).To(MatchError(request.ErrAlbumNotFound))
+		})
 
 		It("ignores the reviewer's profile for an artist already held", func() {
 			storeMk.GetRequest(mock.Anything, uint32(2)).

@@ -133,6 +133,41 @@ var _ = Describe("Request store", Label("unit", "db"), func() {
 		Expect(got.Status).To(Equal(request.StatusApproved))
 	})
 
+	It("renews an approved or available request for a new requester", func() {
+		r, err := store.CreateRequest(ctx, CreateRequestParams{
+			MediaType:   "artist",
+			MediaMBID:   "a-1",
+			Title:       "Old",
+			RequesterID: adminID,
+		})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(store.ApproveRequest(ctx, r.ID, adminID)).To(Succeed())
+		Expect(store.MarkRequestAvailable(ctx, r.ID)).To(Succeed())
+
+		got, err := store.RenewRequest(ctx, r.ID, userID, "New", "Lossless")
+
+		Expect(err).NotTo(HaveOccurred())
+		Expect(got.ID).To(Equal(r.ID))
+		Expect(got.Status).To(Equal(request.StatusPending))
+		Expect(got.Title).To(Equal("New"))
+		Expect(got.QualityProfile).To(Equal("Lossless"))
+		Expect(got.Edges.Requester.ID).To(Equal(userID))
+		Expect(got.Edges.ApprovedBy).To(BeNil())
+	})
+
+	It("renews nothing that is pending or denied", func() {
+		r, err := store.CreateRequest(ctx, CreateRequestParams{
+			MediaType: "artist", MediaMBID: "a-2", Title: "A", RequesterID: userID,
+		})
+		Expect(err).NotTo(HaveOccurred())
+		_, err = store.RenewRequest(ctx, r.ID, userID, "A", "")
+		Expect(ent.IsNotFound(err)).To(BeTrue())
+
+		Expect(store.DenyRequest(ctx, r.ID, adminID, "no")).To(Succeed())
+		_, err = store.RenewRequest(ctx, r.ID, userID, "A", "")
+		Expect(ent.IsNotFound(err)).To(BeTrue())
+	})
+
 	It("rejects a second active row but allows a re-request after denial", func() {
 		first, err := store.CreateRequest(ctx, CreateRequestParams{
 			MediaType: "movie", MediaID: 42, Title: "Flick", RequesterID: userID,

@@ -511,6 +511,32 @@ func (s *Service) SetArtistMonitor(
 	return nil
 }
 
+// MonitorArtistAll moves the artist to the policy all and applies it to its
+// albums, leaving every album whose flag was set by hand as it is.
+func (s *Service) MonitorArtistAll(ctx context.Context, id uint32) error {
+	ctx, span := tracer.Start(ctx, "music.monitor_artist_all",
+		trace.WithAttributes(attribute.Int("artist.id", int(id))))
+	defer span.End()
+	on, off, err := s.db.MonitorArtistAll(
+		ctx, id, config.Get().Library.MusicMonitoredTypes, time.Now(),
+	)
+	if err != nil {
+		return otelx.RecordSpanError(span, notFound(err))
+	}
+	if err := events.Record(
+		ctx, nil, events.TypeMonitoringChanged, events.ScopeArtist, id,
+		map[string]any{
+			"monitor":   string(artist.MonitorAll),
+			"monitored": true,
+			"albums":    on + off,
+		},
+	); err != nil {
+		slog.WarnContext(ctx, "music: record monitoring event failed",
+			"artist.id", id, "error", err)
+	}
+	return nil
+}
+
 // ApplyMonitoredTypes applies the current library.music_monitored_types to
 // the albums of every artist whose policy is all or future. Manual and none
 // artists are left alone, and so is every album whose flag was set by hand.
