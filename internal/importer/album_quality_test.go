@@ -589,3 +589,40 @@ var _ = Describe("trackHoldReasons", Label("unit", "importer"), func() {
 		}, false)).To(BeEmpty())
 	})
 })
+
+var _ = Describe("missingHoldReasons", Label("unit", "importer"), func() {
+	var alb *ent.Album
+
+	BeforeEach(func() {
+		alb = &ent.Album{Monitored: true}
+		for id := uint32(1); id <= 4; id++ {
+			alb.Edges.Tracks = append(
+				alb.Edges.Tracks,
+				&ent.Track{ID: id, Monitored: true},
+			)
+		}
+	})
+	filled := func(ids ...uint32) []albumFile {
+		out := make([]albumFile, 0, len(ids))
+		for _, id := range ids {
+			out = append(out, albumFile{tr: alb.Edges.Tracks[id-1]})
+		}
+		return out
+	}
+
+	It("leaves a cut track out of the gap and the total", func() {
+		alb.Edges.Tracks[3].Monitored = false
+		Expect(missingHoldReasons(filled(1), alb)).To(ConsistOf(
+			schema.HoldReason{Check: "missing", Expected: "3", Actual: "1"},
+		))
+		Expect(missingHoldReasons(filled(1, 2, 3), alb)).To(BeEmpty())
+	})
+
+	It("counts every track of an unmonitored album", func() {
+		alb.Monitored = false
+		alb.Edges.Tracks[3].Monitored = false
+		Expect(missingHoldReasons(filled(1, 2, 3), alb)).To(ConsistOf(
+			schema.HoldReason{Check: "missing", Expected: "4", Actual: "3"},
+		))
+	})
+})

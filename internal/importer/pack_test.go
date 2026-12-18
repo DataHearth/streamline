@@ -408,6 +408,39 @@ var _ = Describe("Worker pack import", Label("unit", "importer"), func() {
 		Expect(w.runImport(context.Background(), 1)).To(Succeed())
 	})
 
+	It(
+		"leaves out the cut track of a monitored album and fills an unmonitored one",
+		func() {
+			seed("Nevermind", "Drain You", "Lithium")
+			seed("In Utero", "Serve the Servants", "Rape Me")
+			nevermind.Monitored = true
+			nevermind.Edges.Tracks[0].Monitored = true
+			rec := pack(nevermind, inUtero)
+			expectFind(rec)
+			byAlbum := map[uint32][]uint32{}
+			storeMk.EXPECT().RecordAlbumImportSuccess(mock.Anything, mock.Anything).
+				Run(func(_ context.Context, p db.RecordAlbumImportSuccessParams) {
+					for _, f := range p.Files {
+						byAlbum[p.AlbumID] = append(byAlbum[p.AlbumID], f.TrackID)
+					}
+				}).Return(nil).Twice()
+			storeMk.EXPECT().
+				CompletePackRecord(mock.Anything, uint32(1), []uint32(nil)).
+				Return(nil).
+				Once()
+			msMk.EXPECT().
+				RefreshAll(mock.Anything, "music", musicDir, mock.Anything).
+				Return(nil).
+				Once()
+
+			Expect(w.runImport(context.Background(), 1)).To(Succeed())
+
+			Expect(byAlbum[1]).To(ConsistOf(uint32(100)))
+			Expect(byAlbum[2]).To(ConsistOf(uint32(200), uint32(201)))
+			Expect(logs.String()).NotTo(ContainSubstring("tracks still missing"))
+		},
+	)
+
 	It("hydrates a stub album before matching files to its tracks", func() {
 		hydrator := musicmocks.NewMockAlbumHydrator(GinkgoT())
 		w.albums = hydrator

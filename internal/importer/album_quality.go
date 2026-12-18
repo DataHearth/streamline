@@ -141,21 +141,26 @@ func trackHoldReasons(plan []albumFile, everyFile bool) []schema.HoldReason {
 // missingHoldReasons says when the import would leave some of the album's tracks
 // with no file. The reason belongs to the album, so it names no file: the
 // release may be another edition, and only a person can tell if that is fine.
+// A cut track with no file is neither missing nor counted in the total.
 func missingHoldReasons(plan []albumFile, alb *ent.Album) []schema.HoldReason {
 	filled := make(map[uint32]struct{}, len(plan))
 	for _, f := range plan {
 		filled[f.tr.ID] = struct{}{}
 	}
-	empty := 0
+	empty, total := 0, 0
 	for _, t := range alb.Edges.Tracks {
-		if _, ok := filled[t.ID]; !ok && len(t.Edges.MediaFiles) == 0 {
+		_, ok := filled[t.ID]
+		if !ok && len(t.Edges.MediaFiles) == 0 {
+			if cutTrack(alb, t) {
+				continue
+			}
 			empty++
 		}
+		total++
 	}
 	if empty == 0 {
 		return nil
 	}
-	total := len(alb.Edges.Tracks)
 	return []schema.HoldReason{{
 		Check:    "missing",
 		Expected: strconv.Itoa(total),

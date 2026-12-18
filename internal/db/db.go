@@ -383,8 +383,9 @@ type Store interface {
 		language, publisher string,
 	) error
 	DeleteSeries(ctx context.Context, id uint32) ([]uint32, error)
-	// ListUpgradeCandidateAlbums returns the monitored albums that hold a file
-	// and have no live record, tracks and their files loaded.
+	// ListUpgradeCandidateAlbums returns the monitored albums whose monitored
+	// tracks hold a file and that have no live record, those tracks and their
+	// files loaded.
 	ListUpgradeCandidateAlbums(ctx context.Context) ([]*ent.Album, error)
 	// SetLiveAlbumRecordReplaceMode flags the album's newest downloading record.
 	SetLiveAlbumRecordReplaceMode(
