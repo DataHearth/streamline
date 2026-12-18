@@ -1182,8 +1182,9 @@ func (db *DB) SetArtistDetails(
 
 // SetArtistMonitor stores the policy and applies it to the artist's existing
 // albums in one transaction (applyMonitorPolicy), clearing every album's
-// monitor_pinned: choosing a policy is starting over. It never touches album
-// status, and returns how many albums it monitored and unmonitored.
+// monitor_pinned: choosing a policy is starting over, so any policy but manual
+// also monitors every track again and settles the status of the albums that
+// had one cut. It returns how many albums it monitored and unmonitored.
 func (db *DB) SetArtistMonitor(
 	ctx context.Context,
 	id uint32,
@@ -1205,6 +1206,25 @@ func (db *DB) SetArtistMonitor(
 		SetMonitorPinned(false).Exec(ctx); err != nil {
 		tx.Rollback()
 		return 0, 0, err
+	}
+	if monitor != artist.MonitorManual {
+		cut, err := tx.Album.Query().
+			Where(owned, album.HasTracksWith(track.Monitored(false))).
+			IDs(ctx)
+		if err != nil {
+			tx.Rollback()
+			return 0, 0, err
+		}
+		if err := monitorAllTracks(ctx, tx.Client(), owned); err != nil {
+			tx.Rollback()
+			return 0, 0, err
+		}
+		for _, albumID := range cut {
+			if err := settleAlbumStatus(ctx, tx.Client(), albumID); err != nil {
+				tx.Rollback()
+				return 0, 0, err
+			}
+		}
 	}
 	on, off, err := applyMonitorPolicy(
 		ctx,
@@ -1255,8 +1275,9 @@ func (db *DB) ReapplyMonitorPolicies(
 // applyMonitorPolicy sets the monitored flag of the owned albums from the
 // policy: all monitors the albums of the listed types, future those of them
 // that are undated or not yet released, none nothing, and manual leaves the
-// flags alone. It returns how many flags it turned on and off; an album
-// already in the wanted state is not counted.
+// flags alone. An album it monitors has every track monitored. It returns how
+// many flags it turned on and off; an album already in the wanted state is not
+// counted.
 func applyMonitorPolicy(
 	ctx context.Context,
 	c *ent.Client,
@@ -1284,8 +1305,12 @@ func applyMonitorPolicy(
 	default:
 		return 0, 0, fmt.Errorf("unknown monitor policy %q", policy)
 	}
+	turnedOn := album.And(owned, want, album.Monitored(false))
+	if err := monitorAllTracks(ctx, c, turnedOn); err != nil {
+		return 0, 0, err
+	}
 	on, err := c.Album.Update().
-		Where(owned, want, album.Monitored(false)).
+		Where(turnedOn).
 		SetMonitored(true).Save(ctx)
 	if err != nil {
 		return 0, 0, err
@@ -1317,15 +1342,139 @@ func (db *DB) SetArtistQualityProfile(
 	return db.client.Artist.UpdateOneID(id).SetQualityProfile(profile).Exec(ctx)
 }
 
+// SetAlbumMonitored sets the flag by hand and pins it. Monitoring the album
+// monitors every one of its tracks and settles its status in the same
+// transaction.
 func (db *DB) SetAlbumMonitored(
 	ctx context.Context,
 	id uint32,
 	monitored bool,
 ) error {
-	return db.client.Album.UpdateOneID(id).
+	tx, err := db.client.Tx(ctx)
+	if err != nil {
+		return err
+	}
+	if err := tx.Album.UpdateOneID(id).
 		SetMonitored(monitored).
 		SetMonitorPinned(true).
-		Exec(ctx)
+		Exec(ctx); err != nil {
+		tx.Rollback()
+		return err
+	}
+	if monitored {
+		if err := monitorAllTracks(ctx, tx.Client(), album.ID(id)); err != nil {
+			tx.Rollback()
+			return err
+		}
+		if err := settleAlbumStatus(ctx, tx.Client(), id); err != nil {
+			tx.Rollback()
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+// SetTrackMonitored monitors or cuts one track and settles its album's status
+// in one transaction, pinning the album's flag like SetAlbumMonitored.
+// Monitoring a track of an unmonitored album monitors the album with that
+// track alone (tracks_picked); cutting a track of an unmonitored album changes
+// nothing.
+func (db *DB) SetTrackMonitored(
+	ctx context.Context,
+	id uint32,
+	monitored bool,
+) error {
+	tx, err := db.client.Tx(ctx)
+	if err != nil {
+		return err
+	}
+	if err := setTrackMonitored(ctx, tx.Client(), id, monitored); err != nil {
+		tx.Rollback()
+		return err
+	}
+	return tx.Commit()
+}
+
+func setTrackMonitored(
+	ctx context.Context,
+	c *ent.Client,
+	id uint32,
+	monitored bool,
+) error {
+	tr, err := c.Track.Query().Where(track.ID(id)).WithAlbum().Only(ctx)
+	if err != nil {
+		return err
+	}
+	al := tr.Edges.Album
+	if !monitored && !al.Monitored {
+		return nil
+	}
+	siblings := track.And(track.HasAlbumWith(album.ID(al.ID)), track.IDNEQ(id))
+	u := c.Album.UpdateOneID(al.ID).SetMonitorPinned(true)
+	switch {
+	case !monitored:
+		others, err := c.Track.Query().
+			Where(siblings, track.Monitored(true)).
+			Exist(ctx)
+		if err != nil {
+			return fmt.Errorf(
+				"look for a monitored track of album %d: %w",
+				al.ID,
+				err,
+			)
+		}
+		// The last monitored track keeps its flag and the album goes
+		// unmonitored instead: an album whose tracks were all cut would read
+		// as complete.
+		if !others {
+			u.SetMonitored(false)
+			break
+		}
+		if err := c.Track.UpdateOneID(id).SetMonitored(false).Exec(ctx); err != nil {
+			return fmt.Errorf("unmonitor track %d: %w", id, err)
+		}
+	case !al.Monitored:
+		if err := c.Track.Update().
+			Where(siblings).
+			SetMonitored(false).
+			Exec(ctx); err != nil {
+			return fmt.Errorf("unmonitor the tracks of album %d: %w", al.ID, err)
+		}
+		if err := c.Track.UpdateOneID(id).SetMonitored(true).Exec(ctx); err != nil {
+			return fmt.Errorf("monitor track %d: %w", id, err)
+		}
+		u.SetMonitored(true).SetTracksPicked(true)
+	default:
+		if err := c.Track.UpdateOneID(id).SetMonitored(true).Exec(ctx); err != nil {
+			return fmt.Errorf("monitor track %d: %w", id, err)
+		}
+	}
+	if err := u.Exec(ctx); err != nil {
+		return fmt.Errorf("update album %d: %w", al.ID, err)
+	}
+	return settleAlbumStatus(ctx, c, al.ID)
+}
+
+// monitorAllTracks monitors every track of the albums and clears their
+// tracks_picked.
+func monitorAllTracks(
+	ctx context.Context,
+	c *ent.Client,
+	albums predicate.Album,
+) error {
+	if err := c.Track.Update().
+		Where(track.HasAlbumWith(albums), track.Monitored(false)).
+		SetMonitored(true).
+		Exec(ctx); err != nil {
+		return fmt.Errorf("monitor every track: %w", err)
+	}
+	if err := c.Album.Update().
+		Where(albums, album.TracksPicked(true)).
+		SetTracksPicked(false).
+		Exec(ctx); err != nil {
+		return fmt.Errorf("clear tracks_picked: %w", err)
+	}
+	return nil
 }
 
 // SetAlbumStatus moves the album to `to` only while it is in one of the from
@@ -1624,14 +1773,14 @@ func (db *DB) SetAlbumHydration(
 	return tx.Commit()
 }
 
-// settleCompletedAlbum moves a wanted or failed album whose every track now
-// holds a file to available, clearing its failure reason. A re-hydration is
-// what completes it: a person re-picking the edition the files are of, or a
-// refresh dropping a track nobody holds. Without it the album would keep its
-// old status — a failed one would stay failed with an error about tracks it no
-// longer lacks, and nothing searches a failed album, so it would never move. An
-// album in flight is left to its record, and one this hydration leaves
-// incomplete keeps its status.
+// settleCompletedAlbum moves a wanted or failed album whose every monitored
+// track now holds a file to available, clearing its failure reason. A
+// re-hydration is what completes it: a person re-picking the edition the files
+// are of, or a refresh dropping a track nobody holds. Without it the album
+// would keep its old status — a failed one would stay failed with an error
+// about tracks it no longer lacks, and nothing searches a failed album, so it
+// would never move. An album in flight is left to its record, and one this
+// hydration leaves incomplete keeps its status.
 func settleCompletedAlbum(
 	ctx context.Context,
 	c *ent.Client,
@@ -1647,6 +1796,31 @@ func settleCompletedAlbum(
 		ClearFailureReason().
 		Exec(ctx); err != nil {
 		return fmt.Errorf("settle completed album %d: %w", albumID, err)
+	}
+	return nil
+}
+
+// settleAlbumStatus moves the album to available once complete
+// (settleCompletedAlbum) and from available back to wanted when it is not. An
+// album in flight is left to its record, and an incomplete failed one stays
+// failed.
+func settleAlbumStatus(
+	ctx context.Context,
+	c *ent.Client,
+	albumID uint32,
+) error {
+	if err := settleCompletedAlbum(ctx, c, albumID); err != nil {
+		return err
+	}
+	if err := c.Album.Update().
+		Where(
+			album.ID(albumID),
+			album.StatusEQ(album.StatusAvailable),
+			album.Not(completeAlbum()),
+		).
+		SetStatus(album.StatusWanted).
+		Exec(ctx); err != nil {
+		return fmt.Errorf("return incomplete album %d to wanted: %w", albumID, err)
 	}
 	return nil
 }

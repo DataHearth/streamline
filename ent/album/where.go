@@ -115,6 +115,11 @@ func MonitorPinned(v bool) predicate.Album {
 	return predicate.Album(sql.FieldEQ(FieldMonitorPinned, v))
 }
 
+// TracksPicked applies equality check predicate on the "tracks_picked" field. It's identical to TracksPickedEQ.
+func TracksPicked(v bool) predicate.Album {
+	return predicate.Album(sql.FieldEQ(FieldTracksPicked, v))
+}
+
 // TagsManaged applies equality check predicate on the "tags_managed" field. It's identical to TagsManagedEQ.
 func TagsManaged(v bool) predicate.Album {
 	return predicate.Album(sql.FieldEQ(FieldTagsManaged, v))
@@ -868,6 +873,16 @@ func MonitorPinnedEQ(v bool) predicate.Album {
 // MonitorPinnedNEQ applies the NEQ predicate on the "monitor_pinned" field.
 func MonitorPinnedNEQ(v bool) predicate.Album {
 	return predicate.Album(sql.FieldNEQ(FieldMonitorPinned, v))
+}
+
+// TracksPickedEQ applies the EQ predicate on the "tracks_picked" field.
+func TracksPickedEQ(v bool) predicate.Album {
+	return predicate.Album(sql.FieldEQ(FieldTracksPicked, v))
+}
+
+// TracksPickedNEQ applies the NEQ predicate on the "tracks_picked" field.
+func TracksPickedNEQ(v bool) predicate.Album {
+	return predicate.Album(sql.FieldNEQ(FieldTracksPicked, v))
 }
 
 // TagsManagedEQ applies the EQ predicate on the "tags_managed" field.

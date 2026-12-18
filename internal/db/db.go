@@ -102,8 +102,9 @@ type Store interface {
 		at time.Time,
 	) error
 	// SetArtistMonitor stores the policy and applies it to the existing
-	// albums, all and future only to the listed release types; it never
-	// touches album status. It returns how many albums it monitored and
+	// albums, all and future only to the listed release types. Any policy but
+	// manual monitors every track again and settles the status of the albums
+	// that had one cut. It returns how many albums it monitored and
 	// unmonitored.
 	SetArtistMonitor(
 		ctx context.Context,
@@ -121,7 +122,13 @@ type Store interface {
 	) (int, int, error)
 	// SetAlbumMonitored sets the flag by hand, pinning it against
 	// ReapplyMonitorPolicies until the artist's policy is next changed.
+	// Monitoring the album monitors every one of its tracks.
 	SetAlbumMonitored(ctx context.Context, id uint32, monitored bool) error
+	// SetTrackMonitored monitors or cuts one track and pins its album's
+	// flag. Monitoring a track of an unmonitored album monitors the album
+	// with that track alone; cutting the last monitored track unmonitors the
+	// album and leaves the track monitored. An unknown id is ent's not found.
+	SetTrackMonitored(ctx context.Context, id uint32, monitored bool) error
 	SetAlbumStatus(
 		ctx context.Context,
 		id uint32,
@@ -1509,8 +1516,8 @@ type Store interface {
 	// (disc, then position) with their media files.
 	FindAlbumByMBID(ctx context.Context, mbid string) (*ent.Album, error)
 	// AdoptAlbumFiles attaches existing files to the album's tracks in one
-	// transaction and marks the album available only when every track is
-	// covered.
+	// transaction and marks the album available only when every monitored
+	// track is covered; otherwise an available album goes back to wanted.
 	AdoptAlbumFiles(
 		ctx context.Context,
 		albumID uint32,

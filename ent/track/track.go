@@ -34,6 +34,8 @@ const (
 	FieldDuration = "duration"
 	// FieldBonus holds the string denoting the bonus field in the database.
 	FieldBonus = "bonus"
+	// FieldMonitored holds the string denoting the monitored field in the database.
+	FieldMonitored = "monitored"
 	// FieldArtistCredit holds the string denoting the artist_credit field in the database.
 	FieldArtistCredit = "artist_credit"
 	// FieldTagOverrides holds the string denoting the tag_overrides field in the database.
@@ -91,6 +93,7 @@ var Columns = []string{
 	FieldPosition,
 	FieldDuration,
 	FieldBonus,
+	FieldMonitored,
 	FieldArtistCredit,
 	FieldTagOverrides,
 }
@@ -131,6 +134,8 @@ var (
 	DefaultDuration uint32
 	// DefaultBonus holds the default value on creation for the "bonus" field.
 	DefaultBonus bool
+	// DefaultMonitored holds the default value on creation for the "monitored" field.
+	DefaultMonitored bool
 )
 
 // OrderOption defines the ordering options for the Track queries.
@@ -184,6 +189,11 @@ func ByDuration(opts ...sql.OrderTermOption) OrderOption {
 // ByBonus orders the results by the bonus field.
 func ByBonus(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldBonus, opts...).ToFunc()
+}
+
+// ByMonitored orders the results by the monitored field.
+func ByMonitored(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldMonitored, opts...).ToFunc()
 }
 
 // ByArtistCredit orders the results by the artist_credit field.

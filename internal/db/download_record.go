@@ -659,7 +659,8 @@ type RecordImportFailureParams struct {
 	// it. A movie flips to failed. An episode flips back to wanted so the next
 	// search re-grabs it, unless it already holds a media file.
 	// AlbumID, and each of PackAlbumIDs for a discography pack: an album still
-	// downloading goes to available when it holds every track, else to failed.
+	// downloading goes to available when it holds every monitored track, else
+	// to failed.
 	// Requeue sends it to wanted instead. An upload's failure sets it: failed
 	// exists to keep the searches off a bad release, and a bad upload is no
 	// reason for them to stop looking.
@@ -1002,7 +1003,7 @@ func (db *DB) ReverifyHeldDownloadRecord(
 // episode still holds a file: an upgrade grab anchors its record on an
 // episode it was replacing, and rejecting the replacement leaves that file in
 // place, so "wanted" would claim we have nothing. Albums follow the movie rule,
-// except that one holding every track goes back to available.
+// except that one holding every monitored track goes back to available.
 func (db *DB) FailHeldDownloadRecord(
 	ctx context.Context,
 	id uint32,
@@ -1128,19 +1129,22 @@ func (db *DB) rejectRecord(
 	return tx.Commit()
 }
 
-// completeAlbum is an album whose every track holds a file. One with no track
-// rows yet is not complete.
+// completeAlbum is an album whose every monitored track holds a file. One with
+// no track rows yet is not complete.
 func completeAlbum() predicate.Album {
 	return album.And(
 		album.HasTracks(),
-		album.Not(album.HasTracksWith(track.Not(track.HasMediaFiles()))),
+		album.Not(album.HasTracksWith(
+			track.Monitored(true),
+			track.Not(track.HasMediaFiles()),
+		)),
 	)
 }
 
 // settleFailedAlbums moves the downloading albums of a record that failed: one
-// holding every track back to available, any other to failed with the reason,
-// or to wanted when requeue. A partial album goes to failed rather than wanted
-// because the missing search would grab the same release again.
+// holding every monitored track back to available, any other to failed with
+// the reason, or to wanted when requeue. A partial album goes to failed rather
+// than wanted because the missing search would grab the same release again.
 func settleFailedAlbums(
 	ctx context.Context,
 	tx *ent.Tx,
@@ -1330,7 +1334,7 @@ type RecordAlbumImportSuccessParams struct {
 
 // RecordAlbumImportSuccess is the album twin of RecordEpisodeImportSuccess:
 // one MediaFile per imported track, the record completed, and the album
-// available once every track holds a file. Otherwise it goes back to wanted,
+// available once every monitored track holds a file. Otherwise it goes back to wanted,
 // leaving downloading so the missing tracks are searchable again.
 //
 // Not adoptAlbumFiles: that writes source=orphan and refuses to move an album
@@ -1371,6 +1375,7 @@ func (db *DB) RecordAlbumImportSuccess(
 	bare, err := tx.Track.Query().
 		Where(
 			track.HasAlbumWith(album.ID(p.AlbumID)),
+			track.Monitored(true),
 			track.Not(track.HasMediaFiles()),
 		).
 		Exist(ctx)
@@ -2395,9 +2400,9 @@ func (db *DB) RevertOrphanedDownloadingEpisodes(
 // for albums and book slots: one left "downloading" with no in-flight record
 // covering it — the client refused the torrent, it was removed from the
 // Torrents page, or its record was purged — goes back to "wanted", or to
-// "available" when it holds every track. Only the import-failure path moved
-// them before, so every other way a record ended stranded the title, and the
-// searches skip anything downloading. Returns rows reverted.
+// "available" when it holds every monitored track. Only the import-failure
+// path moved them before, so every other way a record ended stranded the
+// title, and the searches skip anything downloading. Returns rows reverted.
 func (db *DB) RevertOrphanedDownloadingAlbumsAndBooks(
 	ctx context.Context,
 ) (int, error) {

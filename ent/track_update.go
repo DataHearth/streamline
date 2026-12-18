@@ -195,6 +195,20 @@ func (_u *TrackUpdate) SetNillableBonus(v *bool) *TrackUpdate {
 	return _u
 }
 
+// SetMonitored sets the "monitored" field.
+func (_u *TrackUpdate) SetMonitored(v bool) *TrackUpdate {
+	_u.mutation.SetMonitored(v)
+	return _u
+}
+
+// SetNillableMonitored sets the "monitored" field if the given value is not nil.
+func (_u *TrackUpdate) SetNillableMonitored(v *bool) *TrackUpdate {
+	if v != nil {
+		_u.SetMonitored(*v)
+	}
+	return _u
+}
+
 // SetArtistCredit sets the "artist_credit" field.
 func (_u *TrackUpdate) SetArtistCredit(v string) *TrackUpdate {
 	_u.mutation.SetArtistCredit(v)
@@ -476,6 +490,9 @@ func (_u *TrackUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	}
 	if value, ok := _u.mutation.Bonus(); ok {
 		_spec.SetField(track.FieldBonus, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.Monitored(); ok {
+		_spec.SetField(track.FieldMonitored, field.TypeBool, value)
 	}
 	if value, ok := _u.mutation.ArtistCredit(); ok {
 		_spec.SetField(track.FieldArtistCredit, field.TypeString, value)
@@ -836,6 +853,20 @@ func (_u *TrackUpdateOne) SetNillableBonus(v *bool) *TrackUpdateOne {
 	return _u
 }
 
+// SetMonitored sets the "monitored" field.
+func (_u *TrackUpdateOne) SetMonitored(v bool) *TrackUpdateOne {
+	_u.mutation.SetMonitored(v)
+	return _u
+}
+
+// SetNillableMonitored sets the "monitored" field if the given value is not nil.
+func (_u *TrackUpdateOne) SetNillableMonitored(v *bool) *TrackUpdateOne {
+	if v != nil {
+		_u.SetMonitored(*v)
+	}
+	return _u
+}
+
 // SetArtistCredit sets the "artist_credit" field.
 func (_u *TrackUpdateOne) SetArtistCredit(v string) *TrackUpdateOne {
 	_u.mutation.SetArtistCredit(v)
@@ -1147,6 +1178,9 @@ func (_u *TrackUpdateOne) sqlSave(ctx context.Context) (_node *Track, err error)
 	}
 	if value, ok := _u.mutation.Bonus(); ok {
 		_spec.SetField(track.FieldBonus, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.Monitored(); ok {
+		_spec.SetField(track.FieldMonitored, field.TypeBool, value)
 	}
 	if value, ok := _u.mutation.ArtistCredit(); ok {
 		_spec.SetField(track.FieldArtistCredit, field.TypeString, value)

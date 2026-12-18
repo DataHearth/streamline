@@ -204,6 +204,20 @@ func (_c *AlbumCreate) SetNillableMonitorPinned(v *bool) *AlbumCreate {
 	return _c
 }
 
+// SetTracksPicked sets the "tracks_picked" field.
+func (_c *AlbumCreate) SetTracksPicked(v bool) *AlbumCreate {
+	_c.mutation.SetTracksPicked(v)
+	return _c
+}
+
+// SetNillableTracksPicked sets the "tracks_picked" field if the given value is not nil.
+func (_c *AlbumCreate) SetNillableTracksPicked(v *bool) *AlbumCreate {
+	if v != nil {
+		_c.SetTracksPicked(*v)
+	}
+	return _c
+}
+
 // SetTagsManaged sets the "tags_managed" field.
 func (_c *AlbumCreate) SetTagsManaged(v bool) *AlbumCreate {
 	_c.mutation.SetTagsManaged(v)
@@ -583,6 +597,10 @@ func (_c *AlbumCreate) defaults() {
 		v := album.DefaultMonitorPinned
 		_c.mutation.SetMonitorPinned(v)
 	}
+	if _, ok := _c.mutation.TracksPicked(); !ok {
+		v := album.DefaultTracksPicked
+		_c.mutation.SetTracksPicked(v)
+	}
 	if _, ok := _c.mutation.TagsManaged(); !ok {
 		v := album.DefaultTagsManaged
 		_c.mutation.SetTagsManaged(v)
@@ -638,6 +656,9 @@ func (_c *AlbumCreate) check() error {
 	}
 	if _, ok := _c.mutation.MonitorPinned(); !ok {
 		return &ValidationError{Name: "monitor_pinned", err: errors.New(`ent: missing required field "Album.monitor_pinned"`)}
+	}
+	if _, ok := _c.mutation.TracksPicked(); !ok {
+		return &ValidationError{Name: "tracks_picked", err: errors.New(`ent: missing required field "Album.tracks_picked"`)}
 	}
 	if _, ok := _c.mutation.TagsManaged(); !ok {
 		return &ValidationError{Name: "tags_managed", err: errors.New(`ent: missing required field "Album.tags_managed"`)}
@@ -750,6 +771,10 @@ func (_c *AlbumCreate) createSpec() (*Album, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.MonitorPinned(); ok {
 		_spec.SetField(album.FieldMonitorPinned, field.TypeBool, value)
 		_node.MonitorPinned = value
+	}
+	if value, ok := _c.mutation.TracksPicked(); ok {
+		_spec.SetField(album.FieldTracksPicked, field.TypeBool, value)
+		_node.TracksPicked = value
 	}
 	if value, ok := _c.mutation.TagsManaged(); ok {
 		_spec.SetField(album.FieldTagsManaged, field.TypeBool, value)

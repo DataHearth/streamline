@@ -232,9 +232,11 @@ func (db *DB) FindAlbumByMBID(
 }
 
 // AdoptAlbumFiles records pre-existing audio files against an album's tracks in
-// one transaction: a failure leaves nothing behind. The album turns available
-// only when every one of its tracks holds a file afterwards; a partial adoption
-// leaves the status alone so the missing tracks stay wanted.
+// one transaction: a failure leaves nothing behind. It monitors the album, and
+// every track of one that was not monitored. The album turns available only
+// when every one of its monitored tracks holds a file afterwards; a partial
+// adoption sends an available album back to wanted, since monitoring every
+// track can leave it lacking some, and leaves any other status alone.
 func (db *DB) AdoptAlbumFiles(
 	ctx context.Context, albumID uint32, files []AdoptAlbumFile,
 ) error {
@@ -255,6 +257,11 @@ func (db *DB) AdoptAlbumFiles(
 func adoptAlbumFiles(
 	ctx context.Context, c *ent.Client, albumID uint32, files []AdoptAlbumFile,
 ) error {
+	if err := monitorAllTracks(
+		ctx, c, album.And(album.ID(albumID), album.Monitored(false)),
+	); err != nil {
+		return err
+	}
 	if err := c.Album.UpdateOneID(albumID).SetMonitored(true).Exec(ctx); err != nil {
 		return fmt.Errorf("monitor album %d: %w", albumID, err)
 	}
@@ -274,6 +281,7 @@ func adoptAlbumFiles(
 	bare, err := c.Track.Query().
 		Where(
 			track.HasAlbumWith(album.ID(albumID)),
+			track.Monitored(true),
 			track.Not(track.HasMediaFiles()),
 		).
 		Exist(ctx)
@@ -281,6 +289,12 @@ func adoptAlbumFiles(
 		return fmt.Errorf("check album %d coverage: %w", albumID, err)
 	}
 	if bare {
+		if err := c.Album.Update().
+			Where(album.ID(albumID), album.StatusEQ(album.StatusAvailable)).
+			SetStatus(album.StatusWanted).
+			Exec(ctx); err != nil {
+			return fmt.Errorf("return album %d to wanted: %w", albumID, err)
+		}
 		return nil
 	}
 	if _, err := c.Album.Update().
