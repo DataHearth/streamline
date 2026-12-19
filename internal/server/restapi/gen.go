@@ -2886,9 +2886,10 @@ func (e RequestMediaType) Valid() bool {
 
 // Defines values for ResolveHeldRequestAction.
 const (
-	ResolveHeldRequestActionDelete ResolveHeldRequestAction = "delete"
-	ResolveHeldRequestActionImport ResolveHeldRequestAction = "import"
-	ResolveHeldRequestActionRegrab ResolveHeldRequestAction = "regrab"
+	ResolveHeldRequestActionDelete   ResolveHeldRequestAction = "delete"
+	ResolveHeldRequestActionImport   ResolveHeldRequestAction = "import"
+	ResolveHeldRequestActionRegrab   ResolveHeldRequestAction = "regrab"
+	ResolveHeldRequestActionReverify ResolveHeldRequestAction = "reverify"
 )
 
 // Valid indicates whether the value is a known member of the ResolveHeldRequestAction enum.
@@ -2899,6 +2900,8 @@ func (e ResolveHeldRequestAction) Valid() bool {
 	case ResolveHeldRequestActionImport:
 		return true
 	case ResolveHeldRequestActionRegrab:
+		return true
+	case ResolveHeldRequestActionReverify:
 		return true
 	default:
 		return false
@@ -9394,8 +9397,10 @@ type ResetPasswordRequest struct {
 }
 
 // ResolveHeldRequest How to release a held download. "import" imports it as-is (skipping
-// verification on the re-run), "regrab" deletes it and re-searches,
-// "delete" deletes it and leaves the media alone.
+// verification on the re-run), "reverify" runs verification again (the
+// files import if they now pass, else the record is held again),
+// "regrab" deletes it and re-searches, "delete" deletes it and leaves the
+// media alone.
 type ResolveHeldRequest struct {
 	Action ResolveHeldRequestAction `json:"action"`
 

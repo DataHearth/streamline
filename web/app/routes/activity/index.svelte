@@ -198,7 +198,7 @@
 		Error,
 		{
 			id: number;
-			action: "import" | "regrab" | "delete";
+			action: "import" | "reverify" | "regrab" | "delete";
 			assignments?: HoldAssignments;
 		}
 	>(() => ({
@@ -213,9 +213,11 @@
 			toast.ok(
 				action === "import"
 					? i18n.hold_imported()
-					: action === "regrab"
-						? i18n.hold_searching_again()
-						: i18n.hold_deleted(),
+					: action === "reverify"
+						? i18n.hold_reverifying()
+						: action === "regrab"
+							? i18n.hold_searching_again()
+							: i18n.hold_deleted(),
 			);
 		},
 		onError: (e) => toast.err(errorText(e)),

@@ -57,6 +57,10 @@ type DownloadRecord struct {
 	ReplaceMode downloadrecord.ReplaceMode `json:"replace_mode,omitempty"`
 	// HoldReasons holds the value of the "hold_reasons" field.
 	HoldReasons []schema.HoldReason `json:"hold_reasons,omitempty"`
+	// HeldBuild holds the value of the "held_build" field.
+	HeldBuild string `json:"held_build,omitempty"`
+	// ReverifiedReasons holds the value of the "reverified_reasons" field.
+	ReverifiedReasons []schema.HoldReason `json:"reverified_reasons,omitempty"`
 	// VerificationBypassed holds the value of the "verification_bypassed" field.
 	VerificationBypassed bool `json:"verification_bypassed,omitempty"`
 	// TrackAssignments holds the value of the "track_assignments" field.
@@ -199,13 +203,13 @@ func (*DownloadRecord) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
-		case downloadrecord.FieldHoldReasons, downloadrecord.FieldTrackAssignments, downloadrecord.FieldFolderAssignments, downloadrecord.FieldSelectedFiles:
+		case downloadrecord.FieldHoldReasons, downloadrecord.FieldReverifiedReasons, downloadrecord.FieldTrackAssignments, downloadrecord.FieldFolderAssignments, downloadrecord.FieldSelectedFiles:
 			values[i] = new([]byte)
 		case downloadrecord.FieldVerificationBypassed, downloadrecord.FieldRejected, downloadrecord.FieldUploaded:
 			values[i] = new(sql.NullBool)
 		case downloadrecord.FieldID, downloadrecord.FieldSize, downloadrecord.FieldImportAttempts, downloadrecord.FieldSelectedBytes:
 			values[i] = new(sql.NullInt64)
-		case downloadrecord.FieldTitle, downloadrecord.FieldQuality, downloadrecord.FieldStatus, downloadrecord.FieldTorrentHash, downloadrecord.FieldReleaseGroup, downloadrecord.FieldSavePath, downloadrecord.FieldFailureReason, downloadrecord.FieldIndexerName, downloadrecord.FieldDownloadClientName, downloadrecord.FieldReplaceMode, downloadrecord.FieldSelectionState, downloadrecord.FieldBookKind:
+		case downloadrecord.FieldTitle, downloadrecord.FieldQuality, downloadrecord.FieldStatus, downloadrecord.FieldTorrentHash, downloadrecord.FieldReleaseGroup, downloadrecord.FieldSavePath, downloadrecord.FieldFailureReason, downloadrecord.FieldIndexerName, downloadrecord.FieldDownloadClientName, downloadrecord.FieldReplaceMode, downloadrecord.FieldHeldBuild, downloadrecord.FieldSelectionState, downloadrecord.FieldBookKind:
 			values[i] = new(sql.NullString)
 		case downloadrecord.FieldCreateTime, downloadrecord.FieldUpdateTime, downloadrecord.FieldImportedAt:
 			values[i] = new(sql.NullTime)
@@ -339,6 +343,20 @@ func (_m *DownloadRecord) assignValues(columns []string, values []any) error {
 			} else if value != nil && len(*value) > 0 {
 				if err := json.Unmarshal(*value, &_m.HoldReasons); err != nil {
 					return fmt.Errorf("unmarshal field hold_reasons: %w", err)
+				}
+			}
+		case downloadrecord.FieldHeldBuild:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field held_build", values[i])
+			} else if value.Valid {
+				_m.HeldBuild = value.String
+			}
+		case downloadrecord.FieldReverifiedReasons:
+			if value, ok := values[i].(*[]byte); !ok {
+				return fmt.Errorf("unexpected type %T for field reverified_reasons", values[i])
+			} else if value != nil && len(*value) > 0 {
+				if err := json.Unmarshal(*value, &_m.ReverifiedReasons); err != nil {
+					return fmt.Errorf("unmarshal field reverified_reasons: %w", err)
 				}
 			}
 		case downloadrecord.FieldVerificationBypassed:
@@ -568,6 +586,12 @@ func (_m *DownloadRecord) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("hold_reasons=")
 	builder.WriteString(fmt.Sprintf("%v", _m.HoldReasons))
+	builder.WriteString(", ")
+	builder.WriteString("held_build=")
+	builder.WriteString(_m.HeldBuild)
+	builder.WriteString(", ")
+	builder.WriteString("reverified_reasons=")
+	builder.WriteString(fmt.Sprintf("%v", _m.ReverifiedReasons))
 	builder.WriteString(", ")
 	builder.WriteString("verification_bypassed=")
 	builder.WriteString(fmt.Sprintf("%v", _m.VerificationBypassed))

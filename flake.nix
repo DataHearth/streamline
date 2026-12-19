@@ -17,6 +17,11 @@
 
   outputs =
     inputs@{ flake-parts, ... }:
+    let
+      # The revision this flake was built from, stamped into the binary. A
+      # dirty tree has only dirtyShortRev, a source without git neither.
+      commit = inputs.self.shortRev or inputs.self.dirtyShortRev or "nix";
+    in
     flake-parts.lib.mkFlake { inherit inputs; } {
       imports = [
         inputs.devshell.flakeModule
@@ -34,7 +39,7 @@
       };
 
       flake.overlays.default = final: _prev: {
-        streamline = final.callPackage ./nix/package.nix { };
+        streamline = final.callPackage ./nix/package.nix { inherit commit; };
       };
 
       systems = [
@@ -66,7 +71,7 @@
         in
         {
           packages = {
-            streamline = pkgs.callPackage ./nix/package.nix { };
+            streamline = pkgs.callPackage ./nix/package.nix { inherit commit; };
             default = self'.packages.streamline;
           };
 

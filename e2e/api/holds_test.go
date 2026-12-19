@@ -12,8 +12,10 @@ import (
 	. "github.com/onsi/gomega"
 
 	"github.com/datahearth/streamline/ent/downloadrecord"
+	"github.com/datahearth/streamline/ent/mediaevent"
 	entmovie "github.com/datahearth/streamline/ent/movie"
 	"github.com/datahearth/streamline/internal/db"
+	"github.com/datahearth/streamline/internal/events"
 )
 
 var _ = Describe("REST API held downloads", Label("e2e"), func() {
@@ -140,6 +142,110 @@ var _ = Describe("REST API held downloads", Label("e2e"), func() {
 			return detail.Status
 		}, 10*time.Second, 500*time.Millisecond).To(Equal("available"))
 	})
+
+	It(
+		"checks a held import again on reverify: held while it fails, imported once it passes",
+		func() {
+			alwaysAsk(true)
+			DeferCleanup(func() { alwaysAsk(false) })
+			ffmpegEnabled(false)
+			DeferCleanup(func() { ffmpegEnabled(true) })
+
+			ctx := context.Background()
+			movie, err := app.Store.CreateMovie(ctx, db.CreateMovieParams{
+				Title:         "Rechecked Flick",
+				OriginalTitle: "Rechecked Flick",
+				Year:          2024,
+				TmdbID:        770003,
+				Status:        entmovie.StatusWanted,
+			})
+			Expect(err).NotTo(HaveOccurred())
+			DeferCleanup(func() {
+				Expect(app.Store.DeleteMovie(ctx, movie.ID)).To(Succeed())
+				app.DB.DownloadRecord.Delete().
+					Where(downloadrecord.TitleEQ("Rechecked.Flick.2024.1080p-GRP")).
+					ExecX(ctx)
+			})
+
+			src := filepath.Join(downloadDir, "Rechecked.Flick.2024.1080p.mkv")
+			f, err := os.Create(src)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(f.Truncate(60 << 20)).To(Succeed())
+			Expect(f.Close()).To(Succeed())
+			DeferCleanup(os.Remove, src)
+
+			rec, err := app.Store.CreateDownloadRecord(
+				ctx,
+				db.CreateDownloadRecordParams{
+					Title: "Rechecked.Flick.2024.1080p-GRP", Size: 1024,
+					Status: downloadrecord.StatusImporting, MovieID: movie.ID,
+					SavePath: src,
+				},
+			)
+			Expect(err).NotTo(HaveOccurred())
+
+			// Read from the database, not the queue: GET /activity/queue serves a
+			// snapshot up to two seconds old, which still shows the hold a
+			// re-verify has just lifted.
+			heldNow := func() bool {
+				got, err := app.DB.DownloadRecord.Get(ctx, rec.ID)
+				Expect(err).NotTo(HaveOccurred())
+				return got.Status == downloadrecord.StatusHeld &&
+					len(got.HoldReasons) == 1 &&
+					got.HoldReasons[0].Check == "always_ask"
+			}
+			heldEvents := func() int {
+				return app.DB.MediaEvent.Query().
+					Where(
+						mediaevent.TypeEQ(mediaevent.Type(events.TypeImportHeld)),
+						mediaevent.HasMovieWith(entmovie.ID(movie.ID)),
+					).
+					CountX(ctx)
+			}
+			reverify := func() {
+				GinkgoHelper()
+				resp := post(
+					fmt.Sprintf("/api/v1/downloads/%d/resolve", rec.ID),
+					adminAuth, map[string]any{"action": "reverify"},
+				)
+				defer resp.Body.Close()
+				Expect(resp.StatusCode).To(Equal(http.StatusNoContent))
+			}
+
+			app.Importer.Enqueue(rec.ID)
+			Eventually(heldNow, 10*time.Second, 200*time.Millisecond).To(BeTrue())
+			// The event row is written just after the status: wait for it, then
+			// make sure no second one follows.
+			Eventually(heldEvents).Should(Equal(1))
+
+			By("holding it again while the check still applies")
+			// The resolve writes importing before it answers, so held here is
+			// the re-run's own hold.
+			reverify()
+			Eventually(heldNow, 10*time.Second, 200*time.Millisecond).To(BeTrue())
+			Consistently(heldEvents, time.Second, 100*time.Millisecond).
+				Should(Equal(1), "the same hold is filed once")
+
+			By("importing it once the check passes")
+			alwaysAsk(false)
+			reverify()
+			Eventually(func() string {
+				resp := get(fmt.Sprintf("/api/v1/movies/%d", movie.ID), adminAuth)
+				defer resp.Body.Close()
+				var detail struct {
+					Status     string `json:"status"`
+					MediaFiles []struct {
+						Path string `json:"path"`
+					} `json:"media_files"`
+				}
+				decode(resp, &detail)
+				if len(detail.MediaFiles) == 0 {
+					return ""
+				}
+				return detail.Status
+			}, 10*time.Second, 500*time.Millisecond).To(Equal("available"))
+		},
+	)
 
 	It("409s a resolve for a record that is not held", func() {
 		ctx := context.Background()

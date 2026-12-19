@@ -120,6 +120,11 @@ func DownloadClientName(v string) predicate.DownloadRecord {
 	return predicate.DownloadRecord(sql.FieldEQ(FieldDownloadClientName, v))
 }
 
+// HeldBuild applies equality check predicate on the "held_build" field. It's identical to HeldBuildEQ.
+func HeldBuild(v string) predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldEQ(FieldHeldBuild, v))
+}
+
 // VerificationBypassed applies equality check predicate on the "verification_bypassed" field. It's identical to VerificationBypassedEQ.
 func VerificationBypassed(v bool) predicate.DownloadRecord {
 	return predicate.DownloadRecord(sql.FieldEQ(FieldVerificationBypassed, v))
@@ -998,6 +1003,91 @@ func HoldReasonsIsNil() predicate.DownloadRecord {
 // HoldReasonsNotNil applies the NotNil predicate on the "hold_reasons" field.
 func HoldReasonsNotNil() predicate.DownloadRecord {
 	return predicate.DownloadRecord(sql.FieldNotNull(FieldHoldReasons))
+}
+
+// HeldBuildEQ applies the EQ predicate on the "held_build" field.
+func HeldBuildEQ(v string) predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldEQ(FieldHeldBuild, v))
+}
+
+// HeldBuildNEQ applies the NEQ predicate on the "held_build" field.
+func HeldBuildNEQ(v string) predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldNEQ(FieldHeldBuild, v))
+}
+
+// HeldBuildIn applies the In predicate on the "held_build" field.
+func HeldBuildIn(vs ...string) predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldIn(FieldHeldBuild, vs...))
+}
+
+// HeldBuildNotIn applies the NotIn predicate on the "held_build" field.
+func HeldBuildNotIn(vs ...string) predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldNotIn(FieldHeldBuild, vs...))
+}
+
+// HeldBuildGT applies the GT predicate on the "held_build" field.
+func HeldBuildGT(v string) predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldGT(FieldHeldBuild, v))
+}
+
+// HeldBuildGTE applies the GTE predicate on the "held_build" field.
+func HeldBuildGTE(v string) predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldGTE(FieldHeldBuild, v))
+}
+
+// HeldBuildLT applies the LT predicate on the "held_build" field.
+func HeldBuildLT(v string) predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldLT(FieldHeldBuild, v))
+}
+
+// HeldBuildLTE applies the LTE predicate on the "held_build" field.
+func HeldBuildLTE(v string) predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldLTE(FieldHeldBuild, v))
+}
+
+// HeldBuildContains applies the Contains predicate on the "held_build" field.
+func HeldBuildContains(v string) predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldContains(FieldHeldBuild, v))
+}
+
+// HeldBuildHasPrefix applies the HasPrefix predicate on the "held_build" field.
+func HeldBuildHasPrefix(v string) predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldHasPrefix(FieldHeldBuild, v))
+}
+
+// HeldBuildHasSuffix applies the HasSuffix predicate on the "held_build" field.
+func HeldBuildHasSuffix(v string) predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldHasSuffix(FieldHeldBuild, v))
+}
+
+// HeldBuildIsNil applies the IsNil predicate on the "held_build" field.
+func HeldBuildIsNil() predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldIsNull(FieldHeldBuild))
+}
+
+// HeldBuildNotNil applies the NotNil predicate on the "held_build" field.
+func HeldBuildNotNil() predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldNotNull(FieldHeldBuild))
+}
+
+// HeldBuildEqualFold applies the EqualFold predicate on the "held_build" field.
+func HeldBuildEqualFold(v string) predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldEqualFold(FieldHeldBuild, v))
+}
+
+// HeldBuildContainsFold applies the ContainsFold predicate on the "held_build" field.
+func HeldBuildContainsFold(v string) predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldContainsFold(FieldHeldBuild, v))
+}
+
+// ReverifiedReasonsIsNil applies the IsNil predicate on the "reverified_reasons" field.
+func ReverifiedReasonsIsNil() predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldIsNull(FieldReverifiedReasons))
+}
+
+// ReverifiedReasonsNotNil applies the NotNil predicate on the "reverified_reasons" field.
+func ReverifiedReasonsNotNil() predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldNotNull(FieldReverifiedReasons))
 }
 
 // VerificationBypassedEQ applies the EQ predicate on the "verification_bypassed" field.

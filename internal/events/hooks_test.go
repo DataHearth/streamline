@@ -153,6 +153,32 @@ var _ = Describe("hooks via Register", Label("integration", "events"), func() {
 		Expect(held[0].Payload).To(HaveKey("held_checks"))
 	})
 
+	It("stays quiet on status changes made under SuppressDownloadStatus", func() {
+		movie := client.Movie.Create().
+			SetTitle("Ronin").
+			SetOriginalTitle("Ronin").
+			SetYear(1998).
+			SetTmdbID(8195).
+			SaveX(ctx)
+
+		dl := client.DownloadRecord.Create().
+			SetMovieID(movie.ID).
+			SetTitle("Ronin.1998.1080p").
+			SaveX(ctx)
+
+		quiet := SuppressDownloadStatus(ctx)
+		client.DownloadRecord.UpdateOne(dl).
+			SetStatus(downloadrecord.StatusImporting).
+			SaveX(quiet)
+		client.DownloadRecord.UpdateOne(dl).
+			SetStatus(downloadrecord.StatusHeld).
+			SaveX(quiet)
+
+		Expect(eventsOfType(ctx, client, TypeDownloadCompleted)).To(BeEmpty())
+		Expect(eventsOfType(ctx, client, TypeImportHeld)).To(BeEmpty())
+		Expect(eventsOfType(ctx, client, TypeGrabbed)).To(HaveLen(1))
+	})
+
 	It("emits download_failed with reason payload", func() {
 		movie := client.Movie.Create().
 			SetTitle("Tenet").
