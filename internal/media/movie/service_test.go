@@ -51,7 +51,7 @@ var _ = Describe("MovieService unit", Label("unit", "movies"), func() {
 		downloadMock = dl.EXPECT()
 		ms := msmocks.NewMockRefresher(GinkgoT())
 		msMock = ms.EXPECT()
-		svc = NewService(store, meta, posters, dl, ms)
+		svc = stopAfterSpec(NewService(store, meta, posters, dl, ms))
 		// Cast enrichment runs after every add and metadata update and is
 		// exercised on its own in people_test.go; here it is background noise
 		// with nothing to enrich.

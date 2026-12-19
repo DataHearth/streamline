@@ -49,7 +49,7 @@ var _ = Describe(
 				"movie_path":  libRoot,
 				"series_path": libRoot,
 			}})
-			svc = NewService(
+			svc = stopAfterSpec(NewService(
 				store,
 				metaProv,
 				nil,
@@ -58,7 +58,7 @@ var _ = Describe(
 				nil,
 				nil,
 				nil, nil, nil, nil,
-			)
+			))
 		})
 
 		It("rejects relative path", func() {

@@ -19,7 +19,7 @@ import (
 
 var _ = Describe("Service skeleton", Label("unit", "bulkimport"), func() {
 	It("constructs without panic", func() {
-		s := NewService(
+		s := stopAfterSpec(NewService(
 			nil,
 			nil,
 			nil,
@@ -31,7 +31,7 @@ var _ = Describe("Service skeleton", Label("unit", "bulkimport"), func() {
 			nil,
 			nil,
 			nil,
-		)
+		))
 		Expect(s).ToNot(BeNil())
 	})
 })
@@ -46,7 +46,7 @@ var _ = Describe("Service file decisions", Label("unit", "bulkimport"), func() {
 	BeforeEach(func() {
 		ctx = context.Background()
 		store = dbmocks.NewMockStore(GinkgoT())
-		svc = NewService(
+		svc = stopAfterSpec(NewService(
 			store,
 			nil,
 			nil,
@@ -55,7 +55,7 @@ var _ = Describe("Service file decisions", Label("unit", "bulkimport"), func() {
 			nil,
 			nil,
 			nil, nil, nil, nil,
-		)
+		))
 	})
 
 	Describe("UpdateFileDecision", func() {
@@ -179,7 +179,7 @@ var _ = Describe("Service.BulkDecide", Label("unit", "bulkimport"), func() {
 	BeforeEach(func() {
 		ctx = context.Background()
 		store = dbmocks.NewMockStore(GinkgoT())
-		svc = NewService(
+		svc = stopAfterSpec(NewService(
 			store,
 			nil,
 			nil,
@@ -191,7 +191,7 @@ var _ = Describe("Service.BulkDecide", Label("unit", "bulkimport"), func() {
 			nil,
 			nil,
 			nil,
-		)
+		))
 	})
 
 	It("applies a classification-filtered decision to a movie scan", func() {

@@ -20,6 +20,7 @@ import (
 	"github.com/datahearth/streamline/internal/indexer"
 	"github.com/datahearth/streamline/internal/library"
 	"github.com/datahearth/streamline/internal/mailer"
+	"github.com/datahearth/streamline/internal/media/background"
 	"github.com/datahearth/streamline/internal/mediaserver"
 	"github.com/datahearth/streamline/internal/metadata"
 	"github.com/datahearth/streamline/internal/posters"
@@ -148,8 +149,9 @@ type Service struct {
 	ms       mediaserver.Refresher
 	mail     mailer.Sender
 
-	hydrating atomic.Bool
-	details   detailMemo
+	hydrating  atomic.Bool
+	details    detailMemo
+	background background.Group
 }
 
 func NewService(
@@ -165,6 +167,17 @@ func NewService(
 		db: store, metadata: meta, posters: p, indexers: idx, download: dl, ms: ms,
 		mail: mail,
 	}
+}
+
+// StopBackground cancels the work the service runs off its callers'
+// goroutines (cover and author photo fetches, the series hydration worker,
+// search now, a series send) and waits for it to return, so none of it lands
+// after the caller's own teardown. A media server refresh
+// (mediaserver.RefreshInBackground) is not part of it: it calls only the
+// Refresher, and starts nothing without one. The server never calls it: that
+// work lives as long as the process.
+func (s *Service) StopBackground() {
+	s.background.Stop()
 }
 
 func (s *Service) provider() (metadata.BookProvider, error) {
