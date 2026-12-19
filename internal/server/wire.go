@@ -335,7 +335,13 @@ func NewFromConfig(ctx context.Context) (*App, error) {
 		prober,
 		libraryScanner{client: dbClient, jobs: sched},
 	)
-	registerLibraryHooks(dbClient, extMgr.LibraryChanged)
+	authMW := middleware.NewAuth(
+		authSvc,
+		apiFailureLimiter(),
+		authExcludePaths,
+		extMgr.SelfAuthenticated,
+	)
+	startExtensions(ctx, dbClient, extMgr)
 	// After the library hooks, so an import it starts reaches the extensions,
 	// and off the boot path: each record costs a stat of its save path, and an
 	// audio hold a probe of each file it names, which a stalled network mount
@@ -345,20 +351,6 @@ func NewFromConfig(ctx context.Context) (*App, error) {
 		err := imp.ReverifyAfterUpgrade(ctx, buildinfo.ID())
 		if err != nil && ctx.Err() == nil {
 			slog.WarnContext(ctx, "re-verifying held imports failed", "error", err)
-		}
-	}()
-	authMW := middleware.NewAuth(
-		authSvc,
-		apiFailureLimiter(),
-		authExcludePaths,
-		extMgr.SelfAuthenticated,
-	)
-	go func() {
-		defer observability.RecoverPanic(ctx, "extension reconcile", func() {
-			slog.ErrorContext(ctx, "extensions stay off after a panic at boot")
-		})
-		if err := extMgr.Reconcile(ctx); err != nil {
-			slog.ErrorContext(ctx, "could not start extensions", "error", err)
 		}
 	}()
 

@@ -633,6 +633,9 @@ type RecordImportSuccessParams struct {
 	File     MediaFileRow
 	// QueueTranscode rides the same tx as the MediaFile create.
 	QueueTranscode bool
+	// ReplacedFileIDs are the movie's prior MediaFile rows, deleted in the
+	// same tx that records their replacement.
+	ReplacedFileIDs []uint32
 }
 
 type MediaFileRow struct {
@@ -1165,14 +1168,21 @@ func settleFailedAlbums(
 	return nil
 }
 
-// RecordImportSuccess writes MediaFile row, flips DownloadRecord to completed,
-// flips Movie to available — all in one tx. On error, caller retries.
+// RecordImportSuccess deletes the replaced rows, writes the MediaFile row,
+// flips DownloadRecord to completed and Movie to available — all in one tx.
+// On error nothing is written: the importer takes the placed file back out,
+// puts the replaced files back and counts a failed attempt, or fails the
+// import when taking the file out cannot be proven safe.
 func (db *DB) RecordImportSuccess(
 	ctx context.Context,
 	p RecordImportSuccessParams,
 ) error {
 	tx, err := db.client.Tx(ctx)
 	if err != nil {
+		return err
+	}
+	if err := deleteReplacedFiles(ctx, tx, p.ReplacedFileIDs); err != nil {
+		tx.Rollback()
 		return err
 	}
 
@@ -1224,18 +1234,26 @@ type RecordEpisodeImportSuccessParams struct {
 	File      MediaFileRow
 	// QueueTranscode rides the same tx as the MediaFile create.
 	QueueTranscode bool
+	// ReplacedFileIDs are the episode's prior MediaFile rows, deleted in the
+	// same tx that records their replacement.
+	ReplacedFileIDs []uint32
 }
 
 // RecordEpisodeImportSuccess mirrors RecordImportSuccess for the TV path:
-// writes the MediaFile (owned by the episode), flips the DownloadRecord to
-// completed, and marks the Episode available — all in one tx. Used per-file so
-// a season pack records each matched episode independently.
+// deletes the replaced rows, writes the MediaFile (owned by the episode),
+// flips the DownloadRecord to completed, and marks the Episode available — all
+// in one tx. Used per-file so a season pack records each matched episode
+// independently.
 func (db *DB) RecordEpisodeImportSuccess(
 	ctx context.Context,
 	p RecordEpisodeImportSuccessParams,
 ) error {
 	tx, err := db.client.Tx(ctx)
 	if err != nil {
+		return err
+	}
+	if err := deleteReplacedFiles(ctx, tx, p.ReplacedFileIDs); err != nil {
+		tx.Rollback()
 		return err
 	}
 	ec := applyParsed(tx.MediaFile.Create().
@@ -1277,6 +1295,22 @@ func (db *DB) RecordEpisodeImportSuccess(
 		return fmt.Errorf("update episode: %w", err)
 	}
 	return tx.Commit()
+}
+
+// deleteReplacedFiles removes the rows an import replaces. An id already gone
+// is no error: the drift check removes a missing file's row when its wait
+// ends, and that can land between the import listing the row and recording
+// its replacement.
+func deleteReplacedFiles(ctx context.Context, tx *ent.Tx, ids []uint32) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	if _, err := tx.MediaFile.Delete().
+		Where(mediafile.IDIn(ids...)).
+		Exec(ctx); err != nil {
+		return fmt.Errorf("delete replaced media files: %w", err)
+	}
+	return nil
 }
 
 type RecordAlbumImportSuccessParams struct {
@@ -1419,13 +1453,9 @@ func (db *DB) RecordBookImportSuccess(
 	if err != nil {
 		return err
 	}
-	if len(p.ReplacedFileIDs) > 0 {
-		if _, err := tx.MediaFile.Delete().
-			Where(mediafile.IDIn(p.ReplacedFileIDs...)).
-			Exec(ctx); err != nil {
-			tx.Rollback()
-			return fmt.Errorf("delete replaced media files: %w", err)
-		}
+	if err := deleteReplacedFiles(ctx, tx, p.ReplacedFileIDs); err != nil {
+		tx.Rollback()
+		return err
 	}
 	for _, f := range p.Files {
 		c := applyParsed(tx.MediaFile.Create().

@@ -92,4 +92,12 @@ var _ = Describe("libraryScanner", Label("unit"), func() {
 		err := scan.StartScan(ctx)
 		Expect(errors.Is(err, scheduler.ErrNotStarted)).To(BeTrue())
 	})
+
+	// drift-check runs right after the once jobs, but nothing is running
+	// yet: a nil would tell the extension a scan started.
+	It("reports a scan refused while the once jobs run at startup", func() {
+		jobs.EXPECT().RunNow("drift-check").Return(scheduler.ErrStarting).Once()
+		err := scan.StartScan(ctx)
+		Expect(errors.Is(err, scheduler.ErrStarting)).To(BeTrue())
+	})
 })

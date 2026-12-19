@@ -79,6 +79,9 @@ var _ = Describe(
 					nil,
 					nil,
 				)
+				// Registered after client.Close and the config, so it runs
+				// first: the add's background work stops while both stand.
+				DeferCleanup(svc.StopBackground)
 
 				Expect(
 					artistRequestAdder{

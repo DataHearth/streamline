@@ -419,10 +419,10 @@ func (s *Service) SearchAlbumNow(ctx context.Context, albumID uint32) error {
 		context.WithoutCancel(ctx),
 		trace.SpanContext{},
 	)
-	go func() {
+	s.background.Start(bg, func(bg context.Context) {
 		defer observability.RecoverPanic(bg, "music.search_album", nil)
 		_, _ = s.searchAlbum(bg, a)
-	}()
+	})
 	return nil
 }
 
@@ -452,7 +452,7 @@ func (s *Service) SearchArtistNow(ctx context.Context, artistID uint32) error {
 		context.WithoutCancel(ctx),
 		trace.SpanContext{},
 	)
-	go func() {
+	s.background.Start(bg, func(bg context.Context) {
 		defer observability.RecoverPanic(bg, "music.search_artist", nil)
 		bg, span := tracer.Start(bg, "music.search_artist",
 			trace.WithAttributes(
@@ -478,7 +478,7 @@ func (s *Service) SearchArtistNow(ctx context.Context, artistID uint32) error {
 			}
 		}
 		span.SetAttributes(attribute.Int("grabbed", grabbed))
-	}()
+	})
 	return nil
 }
 

@@ -732,10 +732,20 @@ func (w *Worker) importMovieRecord(
 		rec.ReplaceMode == downloadrecord.ReplaceModeNone {
 		return otelx.RecordSpanError(span, ErrMovieHasFile)
 	}
+	// Before the source: a move stopped after its transfer has no source
+	// left, and its leftover is what the operator needs named.
+	restorable, err := asidesInTheWay(
+		existing, rec.ReplaceMode != downloadrecord.ReplaceModeNone)
+	if err != nil {
+		return otelx.RecordSpanError(span, err)
+	}
 
 	var probeInfo *ffmpeg.Info
 	var probeErr error
 	src, srcErr := library.ResolveMediaFile(rec.SavePath, w.sourceFilter(ctx, rec))
+	if err := restoreAsides(ctx, restorable, srcErr == nil); err != nil {
+		return otelx.RecordSpanError(span, err)
+	}
 	if srcErr == nil {
 		probeInfo, probeErr = w.probeSource(ctx, src)
 	}
@@ -772,37 +782,34 @@ func (w *Worker) importMovieRecord(
 		putBack(ctx, aside)
 		return otelx.RecordSpanError(span, err)
 	}
-	for _, mf := range existing {
-		if err := unlessGone(
-			w.db.DeleteMediaFileAndRevertMovie(ctx, mf.ID, m.ID),
-		); err != nil {
-			return otelx.RecordSpanError(
-				span, fmt.Errorf("delete replaced movie media file: %w", err),
-			)
-		}
-	}
-
-	if err := w.db.RecordImportSuccess(ctx, db.RecordImportSuccessParams{
-		RecordID: rec.ID,
-		MovieID:  m.ID,
-		QueueTranscode: config.TranscodeEligible(
-			config.MediaMovie,
-			m.QualityProfile,
-		),
-		File: db.MediaFileRow{
-			Path:         imported.Path,
-			Size:         imported.Size,
-			Quality:      imported.Parsed.Resolution,
-			Format:       imported.Parsed.Extension,
-			ReleaseGroup: releaseGroup(imported.Parsed, rec.Title),
-			Parsed:       &imported.Parsed,
-			Probe:        probeInfo,
+	// Detached from ctx: a shutdown must not abort the record of a transfer
+	// that already finished.
+	if err := w.db.RecordImportSuccess(
+		context.WithoutCancel(ctx),
+		db.RecordImportSuccessParams{
+			RecordID: rec.ID,
+			MovieID:  m.ID,
+			QueueTranscode: config.TranscodeEligible(
+				config.MediaMovie,
+				m.QualityProfile,
+			),
+			File: db.MediaFileRow{
+				Path:         imported.Path,
+				Size:         imported.Size,
+				Quality:      imported.Parsed.Resolution,
+				Format:       imported.Parsed.Extension,
+				ReleaseGroup: releaseGroup(imported.Parsed, rec.Title),
+				Parsed:       &imported.Parsed,
+				Probe:        probeInfo,
+			},
+			ReplacedFileIDs: mediaFileIDs(existing),
 		},
-	}); err != nil {
-		return otelx.RecordSpanError(
-			span,
-			fmt.Errorf("record import success: %w", err),
-		)
+	); err != nil {
+		err = fmt.Errorf("record import success: %w", err)
+		if undoErr := undoReplace(ctx, src, imported, aside); undoErr != nil {
+			err = fmt.Errorf("%w; %w", undoErr, err)
+		}
+		return otelx.RecordSpanError(span, err)
 	}
 	dropAside(ctx, aside)
 	slog.InfoContext(ctx, "imported file",
@@ -829,9 +836,30 @@ func unlessGone(err error) error {
 	return err
 }
 
+// linkCount and linksReported are library.LinksOf and library.LinksReported
+// everywhere but in the specs, which run on one platform and stand in for
+// one that reports no link count.
+var (
+	linkCount     = library.LinksOf
+	linksReported = library.LinksReported
+)
+
 // replacedSuffix names an existing library file set aside while the release
 // replacing it is placed.
 const replacedSuffix = ".streamline-replaced"
+
+// ErrReplaceNotUndone is a replace whose record failed and whose new file
+// could not be proven safe to take back out of the library. Terminal: the
+// files are left for the operator, and the reason names where they are.
+var ErrReplaceNotUndone = errors.New("replace not undone")
+
+// ErrAsideExists is an import that found a file already set aside beside a
+// tracked path, as an attempt stopped before its record leaves it, and could
+// not prove it the tracked original (tracksLeftover). Terminal: only the
+// operator can tell whether it is the original to rename back.
+var ErrAsideExists = errors.New(
+	"a file set aside by an earlier replace is in the way",
+)
 
 // setAside renames each existing file out of the way beside itself and
 // returns the paths it moved. The replacement is placed before anything is
@@ -840,11 +868,16 @@ const replacedSuffix = ".streamline-replaced"
 // destination the template refused, a cross-device transfer error. Renaming
 // rather than leaving the file where it is frees the destination when old and
 // new render to the same path. Same directory, so the rename is atomic; a
-// file already gone has nothing to protect and is skipped. A failed rename
-// puts back what had moved.
+// file already gone has nothing to protect and is skipped. A file an earlier
+// attempt left set aside stops it (leftoverAside). A failed rename puts back
+// what had moved.
 func setAside(ctx context.Context, files []*ent.MediaFile) ([]string, error) {
 	var moved []string
 	for _, mf := range files {
+		if err := leftoverAside(mf.Path); err != nil {
+			putBack(ctx, moved)
+			return nil, err
+		}
 		err := os.Rename(mf.Path, mf.Path+replacedSuffix)
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
@@ -858,15 +891,230 @@ func setAside(ctx context.Context, files []*ent.MediaFile) ([]string, error) {
 	return moved, nil
 }
 
-// putBack restores files setAside moved, after the replacement failed.
+// leftoverAside reports, as ErrAsideExists, a file already at path's
+// set-aside name: an earlier attempt that stopped before its record left it
+// there. It is the original to rename back, or a superseded one beside the
+// recorded current file, and nothing here moves or deletes it.
+func leftoverAside(path string) error {
+	aside := path + replacedSuffix
+	if _, err := os.Lstat(aside); errors.Is(err, fs.ErrNotExist) {
+		return nil
+	} else if err != nil {
+		return fmt.Errorf("check %s: %w", aside, err)
+	}
+	state := "its original path is free"
+	if _, err := os.Lstat(path); err == nil {
+		state = "its original path holds another file"
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("check %s: %w", path, err)
+	}
+	return fmt.Errorf(
+		"%w: %s, %s; compare it with the tracked file before renaming it back",
+		ErrAsideExists, aside, state)
+}
+
+// asidesInTheWay is leftoverAside for each of files, a movie's or a single
+// episode's rows read under the entity lock. With replaces, the record
+// replacing whatever file the title holds, a leftover that is provably the
+// file its row tracks (tracksLeftover) is no error: its row is returned for
+// restoreAsides. A record that replaces nothing gets every leftover as an
+// error, since a file put back under it would be present beside a row the
+// drift check may have marked missing, and the import would then take it for
+// a gap to fill and delete it.
+func asidesInTheWay(
+	files []*ent.MediaFile,
+	replaces bool,
+) ([]*ent.MediaFile, error) {
+	var restorable []*ent.MediaFile
+	var errs []error
+	for _, mf := range files {
+		err := leftoverAside(mf.Path)
+		switch {
+		case err == nil:
+		case replaces && errors.Is(err, ErrAsideExists) && tracksLeftover(mf):
+			restorable = append(restorable, mf)
+		default:
+			errs = append(errs, err)
+		}
+	}
+	return restorable, errors.Join(errs...)
+}
+
+// tracksLeftover reports whether the file at mf's set-aside name is the one
+// mf tracks, renamed there by a replace that stopped before its transfer or
+// its record ended: a regular file of the size the row records, with nothing
+// at the row's own path. A path that holds a file says nothing either way,
+// even one of the row's size: a recorded replacement beside a superseded
+// original looks the same as an untracked newcomer of the original's size
+// beside the tracked original, which a refused undo leaves.
+func tracksLeftover(mf *ent.MediaFile) bool {
+	aside, err := os.Lstat(mf.Path + replacedSuffix)
+	if err != nil || !aside.Mode().IsRegular() ||
+		mf.Size <= 0 || aside.Size() != mf.Size {
+		return false
+	}
+	_, err = os.Lstat(mf.Path)
+	return errors.Is(err, fs.ErrNotExist)
+}
+
+// restoreAsides renames each of files' leftovers back to the path its row
+// tracks, so the replace starts from the library as the stopped attempt found
+// it: a hold or a failed transfer then leaves the original in place, and a
+// success sets it aside again and drops it. Only with a source to import
+// (sourceFound): without one the stopped attempt may have moved the release
+// into the library already, and the leftover is reported instead. A leftover
+// that stopped matching since asidesInTheWay is reported too, and nothing is
+// ever renamed over a file.
+func restoreAsides(
+	ctx context.Context,
+	files []*ent.MediaFile,
+	sourceFound bool,
+) error {
+	var errs []error
+	for _, mf := range files {
+		if !sourceFound || !tracksLeftover(mf) {
+			if err := leftoverAside(mf.Path); err != nil {
+				errs = append(errs, err)
+			}
+			continue
+		}
+		if err := os.Rename(mf.Path+replacedSuffix, mf.Path); err != nil {
+			errs = append(errs, fmt.Errorf("put back %s: %w", mf.Path, err))
+			continue
+		}
+		slog.WarnContext(ctx,
+			"replace: put back the original an earlier attempt left set aside",
+			"path", mf.Path, "set_aside_as", mf.Path+replacedSuffix,
+			"media_file.id", mf.ID)
+	}
+	return errors.Join(errs...)
+}
+
+// putBack restores files setAside moved, after the replacement failed. A
+// file at the original path is never overwritten: it is a new release the
+// undo could not take out, or the source reached through another path, and a
+// file left set aside is only one rename from back.
 func putBack(ctx context.Context, moved []string) {
 	for _, p := range moved {
+		if _, err := os.Lstat(p); err == nil {
+			slog.ErrorContext(
+				ctx,
+				"a library file set aside for a replacement stays aside: another file holds its path",
+				"path",
+				p,
+				"set_aside_as",
+				p+replacedSuffix,
+			)
+			continue
+		}
 		if err := os.Rename(p+replacedSuffix, p); err != nil {
 			slog.ErrorContext(ctx,
 				"a library file set aside for a replacement could not be put back",
 				"path", p, "set_aside_as", p+replacedSuffix, "error", err)
 		}
 	}
+}
+
+// undoReplace backs out a replacement whose record failed, so the retry finds
+// the release where the import found it: the placed file leaves the library,
+// then the set-aside files return. A placed file that cannot be proven safe
+// to take out stays, and so does a set-aside file at its path; the
+// ErrReplaceNotUndone returned then names where both are.
+func undoReplace(
+	ctx context.Context,
+	src string,
+	imported library.ImportedFile,
+	aside []string,
+) error {
+	err := unplace(ctx, src, imported)
+	putBack(ctx, aside)
+	if err == nil {
+		return nil
+	}
+	var still []string
+	for _, p := range aside {
+		if _, statErr := os.Lstat(p + replacedSuffix); statErr == nil {
+			still = append(still, p+replacedSuffix)
+		}
+	}
+	slog.ErrorContext(ctx,
+		"an imported file whose record failed was left in the library",
+		"path", imported.Path, "source", src, "set_aside", still, "error", err)
+	return fmt.Errorf("%w: %s (source %s): %w",
+		ErrReplaceNotUndone, leftWhere(imported.Path, still), src, err)
+}
+
+// leftWhere says where an undo left the files, the originals first: the
+// stored failure reason is cut at 256 bytes, and a path beside another is
+// named by its base.
+func leftWhere(placed string, aside []string) string {
+	if len(aside) == 0 {
+		return "the new file is at " + placed
+	}
+	where := "the original is at " + strings.Join(aside, ", ")
+	switch {
+	case len(aside) == 1 && aside[0] == placed+replacedSuffix:
+		return where + ", the new file at its path"
+	case filepath.Dir(aside[0]) == filepath.Dir(placed):
+		return where + ", the new file beside it as " + filepath.Base(placed)
+	default:
+		return where + ", the new file at " + placed
+	}
+}
+
+// unplace takes the file an import placed back out of the library, decided by
+// the transfer that put it there: a moved file goes back to its source while
+// nothing else is there, a hardlink is removed while the source is still the
+// same file under another link, and a copy while the source is another file
+// of the same size. Nothing transferred, nothing to take out.
+func unplace(ctx context.Context, src string, imported library.ImportedFile) error {
+	if imported.Transfer == "" {
+		return nil
+	}
+	placed, err := os.Stat(imported.Path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	source, err := os.Stat(src)
+	if imported.Transfer == "move" {
+		if err == nil {
+			return errors.New("another file is at the source")
+		}
+		if !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		return library.MoveFile(ctx, imported.Path, src)
+	}
+	if err != nil {
+		return err
+	}
+	switch imported.Transfer {
+	case "hardlink":
+		if !os.SameFile(source, placed) {
+			return errors.New("the source is no longer the placed file")
+		}
+		if filepath.Clean(src) == filepath.Clean(imported.Path) {
+			return errors.New("the source is the placed file")
+		}
+		// os.Link made the second name and the inode is still the source's;
+		// where the platform counts links, that name must still be there.
+		if linksReported && linkCount(placed) < 2 {
+			return errors.New("the placed file has no other link")
+		}
+	case "copy":
+		if os.SameFile(source, placed) {
+			return errors.New("the source is the placed file")
+		}
+		if source.Size() != placed.Size() {
+			return errors.New("the source no longer matches the placed file")
+		}
+	default:
+		return fmt.Errorf("unknown transfer %q", imported.Transfer)
+	}
+	return os.Remove(imported.Path)
 }
 
 // dropAside deletes files setAside moved, once the replacement is recorded.
@@ -878,6 +1126,26 @@ func dropAside(ctx context.Context, moved []string) {
 				"path", p+replacedSuffix, "error", err)
 		}
 	}
+}
+
+// joinAsideErrs joins a season pack's set-aside errors for classify. A
+// leftover in the way is terminal, but beside a failure a retry may get past
+// (a rename refused for another episode) it is carried as text only: the
+// record keeps retrying, and its reason still names the leftover.
+func joinAsideErrs(errs []error) error {
+	var blocked, passing []error
+	for _, err := range errs {
+		if errors.Is(err, ErrAsideExists) {
+			blocked = append(blocked, err)
+		} else {
+			passing = append(passing, err)
+		}
+	}
+	if len(blocked) == 0 || len(passing) == 0 {
+		return errors.Join(errs...)
+	}
+	return fmt.Errorf("%w; %s",
+		errors.Join(passing...), errors.Join(blocked...).Error())
 }
 
 // packFile is one pack member resolved against the library: which episode it
@@ -1039,6 +1307,14 @@ func (w *Worker) importEpisodeRecord(
 	}
 
 	matched, skippedExisting := 0, 0
+	// An episode whose existing file could not be set aside is skipped while
+	// the others import, then fails the import, so the error names it and
+	// this import does not remove the torrent. The first episode recorded
+	// completes the record all the same, and a completed record lets the
+	// builtin engine remove the torrent with its files once it is
+	// seed-complete, rotated out or trimmed: the skipped episode's source
+	// lasts until then.
+	var asideErrs []error
 	touched := map[uint16]struct{}{}
 	var changed []string
 	// One imported event stands for the whole pack, recorded below. Without
@@ -1060,6 +1336,7 @@ func (w *Worker) importEpisodeRecord(
 		if err != nil {
 			slog.WarnContext(ctx, "season pack replace: set existing aside failed",
 				"episode.id", pf.episode.ID, "error", err)
+			asideErrs = append(asideErrs, err)
 			continue
 		}
 		imported, err := w.lib.ImportEpisode(
@@ -1075,17 +1352,10 @@ func (w *Worker) importEpisodeRecord(
 				"file", filepath.Base(pf.path), "error", err)
 			continue
 		}
-		if pf.existing != nil {
-			if err := unlessGone(w.db.DeleteMediaFileAndRevertEpisode(
-				ctx, pf.existing.ID, pf.episode.ID,
-			)); err != nil {
-				return otelx.RecordSpanError(span, fmt.Errorf(
-					"delete replaced episode media file: %w", err,
-				))
-			}
-		}
+		// Detached from ctx: a shutdown must not abort the record of a
+		// transfer that already finished.
 		if err := w.db.RecordEpisodeImportSuccess(
-			ctx,
+			context.WithoutCancel(ctx),
 			db.RecordEpisodeImportSuccessParams{
 				RecordID:  rec.ID,
 				EpisodeID: pf.episode.ID,
@@ -1102,12 +1372,19 @@ func (w *Worker) importEpisodeRecord(
 					Parsed:       &imported.Parsed,
 					Probe:        pf.info,
 				},
+				ReplacedFileIDs: mediaFileIDs(replaced),
 			},
 		); err != nil {
-			return otelx.RecordSpanError(
-				span,
-				fmt.Errorf("record episode import success: %w", err),
-			)
+			err = fmt.Errorf("record episode import success: %w", err)
+			if undoErr := undoReplace(
+				ctx,
+				pf.path,
+				imported,
+				aside,
+			); undoErr != nil {
+				err = fmt.Errorf("%w; %w", undoErr, err)
+			}
+			return otelx.RecordSpanError(span, err)
 		}
 		dropAside(ctx, aside)
 		touched[pf.season] = struct{}{}
@@ -1115,7 +1392,14 @@ func (w *Worker) importEpisodeRecord(
 		changed = append(changed, mediaFilePaths(replaced)...)
 		matched++
 	}
+	inTheWay := joinAsideErrs(asideErrs)
 	if matched == 0 {
+		if inTheWay != nil {
+			return otelx.RecordSpanError(
+				span,
+				fmt.Errorf("%w; season pack imported no episode", inTheWay),
+			)
+		}
 		if skippedExisting > 0 {
 			return otelx.RecordSpanError(span, ErrEpisodeHasFile)
 		}
@@ -1147,6 +1431,12 @@ func (w *Worker) importEpisodeRecord(
 
 	w.markRequestsAvailable(ctx, "tvshow", show.TvdbID)
 	w.refreshMediaServers(ctx, "series", libCfg.SeriesPath, changed...)
+	if inTheWay != nil {
+		return otelx.RecordSpanError(
+			span,
+			fmt.Errorf("%w; season pack imported %d episodes", inTheWay, matched),
+		)
+	}
 	w.cleanupTorrent(ctx, rec, libCfg)
 	return nil
 }
@@ -1172,10 +1462,23 @@ func (w *Worker) importSingleEpisode(
 		rec.ReplaceMode == downloadrecord.ReplaceModeNone {
 		return otelx.RecordSpanError(span, ErrEpisodeHasFile)
 	}
+	var restorable []*ent.MediaFile
+	if mf != nil {
+		restorable, err = asidesInTheWay(
+			[]*ent.MediaFile{mf},
+			rec.ReplaceMode != downloadrecord.ReplaceModeNone,
+		)
+		if err != nil {
+			return otelx.RecordSpanError(span, err)
+		}
+	}
 
 	var probeInfo *ffmpeg.Info
 	var probeErr error
 	src, srcErr := library.ResolveEpisodeFile(rec.SavePath, keep)
+	if err := restoreAsides(ctx, restorable, srcErr == nil); err != nil {
+		return otelx.RecordSpanError(span, err)
+	}
 	if srcErr == nil {
 		probeInfo, probeErr = w.probeSource(ctx, src)
 	}
@@ -1216,19 +1519,10 @@ func (w *Worker) importSingleEpisode(
 		putBack(ctx, aside)
 		return otelx.RecordSpanError(span, err)
 	}
-	if mf != nil {
-		if err := unlessGone(w.db.DeleteMediaFileAndRevertEpisode(
-			ctx,
-			mf.ID,
-			ep.ID,
-		)); err != nil {
-			return otelx.RecordSpanError(
-				span, fmt.Errorf("delete replaced episode media file: %w", err),
-			)
-		}
-	}
+	// Detached from ctx: a shutdown must not abort the record of a transfer
+	// that already finished.
 	if err := w.db.RecordEpisodeImportSuccess(
-		ctx,
+		context.WithoutCancel(ctx),
 		db.RecordEpisodeImportSuccessParams{
 			RecordID:  rec.ID,
 			EpisodeID: ep.ID,
@@ -1245,12 +1539,14 @@ func (w *Worker) importSingleEpisode(
 				Parsed:       &imported.Parsed,
 				Probe:        probeInfo,
 			},
+			ReplacedFileIDs: mediaFileIDs(replaced),
 		},
 	); err != nil {
-		return otelx.RecordSpanError(
-			span,
-			fmt.Errorf("record episode import success: %w", err),
-		)
+		err = fmt.Errorf("record episode import success: %w", err)
+		if undoErr := undoReplace(ctx, src, imported, aside); undoErr != nil {
+			err = fmt.Errorf("%w; %w", undoErr, err)
+		}
+		return otelx.RecordSpanError(span, err)
 	}
 	dropAside(ctx, aside)
 	slog.InfoContext(ctx, "imported episode file",
@@ -1278,6 +1574,15 @@ func (w *Worker) refreshMediaServers(
 	if err := w.ms.RefreshAll(ctx, kind, libraryPath, paths...); err != nil {
 		slog.WarnContext(ctx, "media server refresh reported errors", "error", err)
 	}
+}
+
+// mediaFileIDs lists the ids of files.
+func mediaFileIDs(files []*ent.MediaFile) []uint32 {
+	ids := make([]uint32, 0, len(files))
+	for _, mf := range files {
+		ids = append(ids, mf.ID)
+	}
+	return ids
 }
 
 // mediaFilePaths lists the paths of files.
@@ -1365,6 +1670,12 @@ func (w *Worker) handleOutcome(ctx context.Context, recordID uint32, runErr erro
 	rec, err := w.db.FindImportingDownloadRecordByID(ctx, recordID)
 	if err != nil {
 		if ent.IsNotFound(err) {
+			// The record left importing during the run, as a season pack's
+			// does on its first recorded file: nothing retries this failure,
+			// and this line is its only trace.
+			slog.ErrorContext(ctx,
+				"import failed after its record left importing; it is not retried",
+				"download_record.id", recordID, "error", runErr)
 			return
 		}
 		slog.ErrorContext(ctx, "importer outcome lookup failed", "error", err)

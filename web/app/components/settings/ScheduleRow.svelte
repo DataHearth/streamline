@@ -11,10 +11,12 @@
 	type Props = {
 		row: Schedule;
 		description: string | undefined;
+		// A once job is running: Run is disabled on every job. See the page.
+		runBlocked: boolean;
 		onEdit: (s: Schedule) => void;
 	};
 
-	let { row, description, onEdit }: Props = $props();
+	let { row, description, runBlocked, onEdit }: Props = $props();
 
 	// Shared with the touch action sheet so both patch the schedules cache the
 	// same way; see lib/schedule-actions.
@@ -68,7 +70,7 @@
 	<td class="px-4 py-3 align-middle">
 		<span
 			class="rounded bg-bg-card px-1.5 py-0.5 font-mono text-xs text-fg"
-			>{row.interval}</span
+			>{row.once ? i18n.schedule_once() : row.interval}</span
 		>
 	</td>
 	<td class="px-4 py-3 align-middle text-fg">
@@ -143,13 +145,17 @@
 			{:else}
 				<button
 					type="button"
-					disabled={row.running || run.isPending}
+					disabled={row.running || runBlocked || run.isPending}
 					onclick={() => run.mutate(row.name)}
 					class="inline-flex h-7 w-7 items-center justify-center rounded border border-accent/40 text-accent transition hover:border-accent hover:bg-accent/10 disabled:cursor-not-allowed disabled:opacity-40"
-					title={i18n.schedule_run_now()}
+					title={runBlocked && !row.running
+						? i18n.schedule_run_waits_once()
+						: i18n.schedule_run_now()}
 				>
 					<Zap size={14} aria-hidden="true" />
 				</button>
+			{/if}
+			{#if !row.system && !row.once}
 				<button
 					type="button"
 					disabled={toggle.pending}

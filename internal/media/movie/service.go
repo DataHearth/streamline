@@ -18,8 +18,10 @@ import (
 	"github.com/datahearth/streamline/internal/download"
 	"github.com/datahearth/streamline/internal/events"
 	"github.com/datahearth/streamline/internal/library"
+	"github.com/datahearth/streamline/internal/media/background"
 	"github.com/datahearth/streamline/internal/mediaserver"
 	"github.com/datahearth/streamline/internal/metadata"
+	"github.com/datahearth/streamline/internal/observability"
 	"github.com/datahearth/streamline/internal/otelx"
 	"github.com/datahearth/streamline/internal/posters"
 	"github.com/datahearth/streamline/internal/scheduler"
@@ -181,6 +183,8 @@ type Service struct {
 	posters  posters.Manager
 	download download.Downloader
 	ms       mediaserver.Refresher
+
+	background background.Group
 }
 
 func NewService(
@@ -197,6 +201,16 @@ func NewService(
 		download: dl,
 		ms:       ms,
 	}
+}
+
+// StopBackground cancels the poster fetches the service runs off its
+// callers' goroutines and waits for them to return, so none of them lands
+// after the caller's own teardown. A media server refresh
+// (mediaserver.RefreshInBackground) is not part of it: it calls only the
+// Refresher, and starts nothing without one. The server never calls it: that
+// work lives as long as the process.
+func (s *Service) StopBackground() {
+	s.background.Stop()
 }
 
 func (s *Service) Add(
@@ -511,18 +525,18 @@ func (s *Service) fetchPoster(ctx context.Context, id uint32, posterPath string)
 	if posterPath == "" || s.posters == nil {
 		return
 	}
-	bg := context.WithoutCancel(ctx)
 	// One cached size serves every render, so it is sized for the largest sharp
 	// one: the detail hero's 260px column at DPR 3 = 780px. The two full-bleed
 	// backdrops are blur-md, so they do not raise the bar. "original" is ~1.9 MB
 	// against w780's ~360 KB, and the cards only ever needed ~400px.
 	src := metadata.PosterURL(posterPath, "w780")
-	go func() {
+	s.background.Start(context.WithoutCancel(ctx), func(bg context.Context) {
+		defer observability.RecoverPanic(bg, "movie.fetch_poster", nil)
 		if err := s.posters.Follow(bg, "movies", id, src); err != nil {
 			slog.WarnContext(bg, "poster fetch failed",
 				"movie.id", id, "error", err)
 		}
-	}()
+	})
 }
 
 // Reidentify points the row at a different TMDB title and refreshes its

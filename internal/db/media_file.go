@@ -782,10 +782,8 @@ func (db *DB) DeleteMediaFileAndRevertMovie(
 	if err := tx.Commit(); err != nil {
 		return err
 	}
-	// Logged here rather than left to callers: drift_check logs its own
-	// reverts, but the importer's upgrade-replace path calls straight into
-	// this and logs nothing, so "why did this go back to wanted" would have no
-	// answer on the path that most often causes it.
+	// Logged here so "why did this go back to wanted" has an answer whichever
+	// caller removed the file.
 	slog.InfoContext(ctx, "media file removed, movie reverted to wanted",
 		"media_file.id", mediaFileID, "movie.id", movieID)
 	return nil

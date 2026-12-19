@@ -44,11 +44,13 @@ func (c LibraryChange) empty() bool {
 }
 
 // libraryHooks collects changes over a window and hands them to every running
-// extension that listed the hook.
+// extension that listed the hook. Until the first Reconcile has returned no
+// extension runs yet, so what arrives is held and sent once it has.
 type libraryHooks struct {
 	window time.Duration
 
 	mu      sync.Mutex
+	ready   bool
 	pending LibraryChange
 	timer   *time.Timer
 }
@@ -65,25 +67,46 @@ func (m *Manager) LibraryChanged(c LibraryChange) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.pending = mergeChanges(h.pending, c)
-	if h.window <= 0 {
-		pending := h.pending
-		h.pending = LibraryChange{}
-		m.sendLibraryChange(context.Background(), pending)
-		return
-	}
-	if h.timer == nil {
-		h.timer = time.AfterFunc(h.window, func() {
-			ctx := context.Background()
-			defer observability.RecoverPanic(ctx, "extension.library_hook", nil)
-			m.FlushLibraryChanges(ctx)
-		})
-	}
+	m.scheduleLibraryChange()
 }
 
-// FlushLibraryChanges sends what is collected now.
+// libraryReady is called when a Reconcile returns. The first call releases
+// what was collected before any extension ran; later ones change nothing.
+func (m *Manager) libraryReady() {
+	h := &m.library
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.ready {
+		return
+	}
+	h.ready = true
+	m.scheduleLibraryChange()
+}
+
+// scheduleLibraryChange arms the window when something is pending and the
+// first Reconcile has returned. The caller holds m.library.mu.
+func (m *Manager) scheduleLibraryChange() {
+	h := &m.library
+	if !h.ready || h.pending.empty() || h.timer != nil {
+		return
+	}
+	h.timer = time.AfterFunc(h.window, func() {
+		ctx := context.Background()
+		defer observability.RecoverPanic(ctx, "extension.library_hook", nil)
+		m.FlushLibraryChanges(ctx)
+	})
+}
+
+// FlushLibraryChanges sends what is collected now, without holding
+// m.library.mu over the calls. Until the first Reconcile has returned it
+// sends nothing and keeps what is collected.
 func (m *Manager) FlushLibraryChanges(ctx context.Context) {
 	h := &m.library
 	h.mu.Lock()
+	if !h.ready {
+		h.mu.Unlock()
+		return
+	}
 	if h.timer != nil {
 		h.timer.Stop()
 		h.timer = nil

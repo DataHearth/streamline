@@ -24,7 +24,10 @@ var (
 	ErrScanNotReviewable  = errors.New("scan is not in awaiting_review state")
 	ErrScanNotCancellable = errors.New("scan is not in a cancellable state")
 	ErrScanNotDeletable   = errors.New("scan must be cancelled before delete")
-	ErrRenameUnsupported  = errors.New(
+	// ErrStopped is a scan or a commit asked of a service whose background
+	// work was stopped: nothing would run it.
+	ErrStopped           = errors.New("the import service is stopped")
+	ErrRenameUnsupported = errors.New(
 		"rename mode is not supported for music and book imports",
 	)
 )

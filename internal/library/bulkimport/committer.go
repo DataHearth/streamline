@@ -112,16 +112,26 @@ func (s *Service) CommitWith(
 		return otelx.RecordSpanError(span, fmt.Errorf("flip status: %w", err))
 	}
 
-	bg := context.WithoutCancel(ctx)
-	switch scan.Kind {
-	case entimportscan.KindSeries:
-		go s.runCommitSeries(bg, scan)
-	case entimportscan.KindMusic:
-		go s.runCommitMusic(bg, scan, opts.writeTags())
-	case entimportscan.KindBook:
-		go s.runCommitBooks(bg, scan)
-	default:
-		go s.runCommit(bg, scan)
+	started := s.background.Start(
+		context.WithoutCancel(ctx),
+		func(bg context.Context) {
+			switch scan.Kind {
+			case entimportscan.KindSeries:
+				s.runCommitSeries(bg, scan)
+			case entimportscan.KindMusic:
+				s.runCommitMusic(bg, scan, opts.writeTags())
+			case entimportscan.KindBook:
+				s.runCommitBooks(bg, scan)
+			default:
+				s.runCommit(bg, scan)
+			}
+		},
+	)
+	if !started {
+		// Nothing will run the commit: the scan would stay committing until
+		// AbortInflight at the next boot.
+		s.markScanFailed(ctx, id, failureMessageStopped)
+		return otelx.RecordSpanError(span, ErrStopped)
 	}
 	return nil
 }

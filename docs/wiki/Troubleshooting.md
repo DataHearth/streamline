@@ -8,6 +8,7 @@ Find what you're seeing in the table below, then jump straight to the fix. Order
 | Titles sit at **Wanted** forever | No working indexer/client, or quality profile rejecting every release | [Nothing ever gets grabbed](#nothing-ever-gets-grabbed) |
 | A built-in indexer's card says **login failed**, or a search says `blocked by a browser challenge` | Wrong settings, a captcha to type, or no challenge solver | [A built-in indexer can't log in or is challenged](#a-built-in-indexer-cant-log-in-or-is-challenged) |
 | Torrent completes in the client but Streamline does nothing with it | Held for review, or a path/mount mismatch | [Downloads finish but never import](#downloads-finish-but-never-import) |
+| A failed import names a file ending in `.streamline-replaced`, or you find one in the library | A replace was stopped halfway, or could not be undone | [A file ending in .streamline-replaced](#a-file-ending-in-streamline-replaced) |
 | Container exits on first start: `config file … does not exist and cannot be created` | The config directory is not writable by Streamline's uid/gid | [The config file cannot be created](#the-config-file-cannot-be-created) |
 | Import fails writing to disk | Streamline's uid/gid can't write to your media directories | [Permission denied on import](#permission-denied-on-import) |
 | No password, or too many failed logins | Seed password never seen, or account/IP locked out | [I can't log in](#i-cant-log-in) |
@@ -125,6 +126,29 @@ Fix the mounts (one parent mount, per [the folder rule](Installation#before-you-
 **An import scan entry fails with `only N of M files matched an episode`.** The folder is refused rather than adopted into the wrong show. Two things cause it. Either the folder really is a different show — accept a different match in the review list. Or the filenames carry numbering the show doesn't have: `S02E23` for a season with 22 episodes is a re-numbered DVD rip, and the guard is right to refuse it. Check the season and episode numbers on the series page against the filenames before treating it as a bug.
 
 **A failed import is not a dead end.** Expand the row in **Queue & History → History** and use **Retry import** once you've fixed the cause. It clears the attempt counter and hands the record back to the importer. It reads the *same* files as before, so fixing the cause first is the whole point — retrying an unchanged failure just fails again.
+
+## A file ending in .streamline-replaced
+
+When an import replaces a movie's or an episode's file (an upgrade, or a grab with *replace existing*), Streamline first renames the old file to `<name>.streamline-replaced` in the same folder, places the new one, and deletes the old one only once the new one is recorded. If placing or recording fails, the old file is renamed back. You normally never see that name.
+
+One is left behind when the replace did not finish:
+
+- Streamline was stopped or crashed between setting the old file aside and recording the new one.
+- The new file was placed, recording it failed, and taking it back out could not be proven safe. That import fails with `replace not undone`, and its reason says where the original and the new file are.
+- The new file was recorded, and deleting the old one failed.
+
+**What Streamline does on its own.** The next import that replaces that movie's or episode's file (a restart retries the interrupted one) renames the leftover back and carries on when all of this holds: nothing is at the original path, the leftover has exactly the size Streamline recorded for the file, and the release is still in the download folder. It never deletes a leftover and never renames it over another file. In every other case, and always for a season pack (whose other episodes still import), the import fails and **History** shows:
+
+```
+a file set aside by an earlier replace is in the way: /media/movies/Flick (2024)/Flick.mkv.streamline-replaced, its original path is free; compare it with the tracked file before renaming it back
+```
+
+**What to do.** The title's page shows the file Streamline tracks, with its size. Compare the leftover with it.
+
+- **`its original path is free`**: the leftover is normally your library file, renamed away. Check that its size is the one on the title's page, then rename it back (remove `.streamline-replaced`). With `import_mode: move`, the interrupted import may already have moved the new release into the title's folder under its own name, untracked: move it back to its download folder before retrying, or delete it and grab again.
+- **`its original path holds another file`**: there are two files. If the file at the original path is the one the title's page describes (the replace was recorded), the leftover is the old, replaced copy: delete it. If the page still describes the old file, the file at the path is the new release, placed but never recorded: move it back to its download folder (a `replace not undone` reason names the source it came from), or out of the library, and rename the leftover back.
+
+Then use **Retry import** on the failed row, which runs the replace again from the start, or search and grab again. A leftover nothing complains about (the replacement was recorded under another file name) only takes disk space and can be deleted once you have checked the title's file plays.
 
 ---
 
