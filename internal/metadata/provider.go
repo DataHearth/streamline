@@ -480,6 +480,13 @@ type MusicProvider interface {
 	// ResolveRelease returns the id MusicBrainz now answers for a release:
 	// another one when it was merged, ErrNotFound when it was deleted.
 	ResolveRelease(ctx context.Context, mbid string) (string, error)
+	// ReleaseGroupOf returns the id and title of the release group a release
+	// is filed under now, following the release's own merges; ErrNotFound
+	// when the release was deleted.
+	ReleaseGroupOf(
+		ctx context.Context,
+		releaseMBID string,
+	) (mbid, title string, err error)
 	SearchReleaseGroups(
 		ctx context.Context,
 		artist, album string,

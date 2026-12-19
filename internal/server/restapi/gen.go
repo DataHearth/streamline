@@ -12087,6 +12087,15 @@ type ListMusicAlbumsParams struct {
 	Type *AlbumSearchTypes `form:"type,omitempty" json:"type,omitempty"`
 }
 
+// DeleteMusicAlbumParams defines parameters for DeleteMusicAlbum.
+type DeleteMusicAlbumParams struct {
+	// DeleteFiles When true, also delete attached media files from disk, and remove the
+	// title's torrents from their download clients with the data they
+	// downloaded. The removal runs after the answer; a torrent another title
+	// still came from is left alone.
+	DeleteFiles *DeleteSeriesFiles `form:"delete_files,omitempty" json:"delete_files,omitempty"`
+}
+
 // UploadMusicAlbumMultipartBody defines body for UploadMusicAlbum for multipart/form-data ContentType.
 type UploadMusicAlbumMultipartBody struct {
 	// File One part per file; its filename is the path relative to the picked folder.
@@ -13347,6 +13356,9 @@ type ServerInterface interface {
 	// ListMusicAlbums Search the library's albums by title
 	// (GET /music/albums)
 	ListMusicAlbums(w http.ResponseWriter, r *http.Request, params ListMusicAlbumsParams)
+	// DeleteMusicAlbum Remove an album MusicBrainz no longer has
+	// (DELETE /music/albums/{id})
+	DeleteMusicAlbum(w http.ResponseWriter, r *http.Request, id ResourceID, params DeleteMusicAlbumParams)
 	// GetMusicAlbum Get album details
 	// (GET /music/albums/{id})
 	GetMusicAlbum(w http.ResponseWriter, r *http.Request, id ResourceID)
@@ -14700,6 +14712,12 @@ func (_ Unimplemented) SearchMovieNow(w http.ResponseWriter, r *http.Request, id
 // ListMusicAlbums Search the library's albums by title
 // (GET /music/albums)
 func (_ Unimplemented) ListMusicAlbums(w http.ResponseWriter, r *http.Request, params ListMusicAlbumsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// DeleteMusicAlbum Remove an album MusicBrainz no longer has
+// (DELETE /music/albums/{id})
+func (_ Unimplemented) DeleteMusicAlbum(w http.ResponseWriter, r *http.Request, id ResourceID, params DeleteMusicAlbumParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -20382,6 +20400,48 @@ func (siw *ServerInterfaceWrapper) ListMusicAlbums(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// DeleteMusicAlbum operation middleware
+func (siw *ServerInterfaceWrapper) DeleteMusicAlbum(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id ResourceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DeleteMusicAlbumParams
+
+	// ------------- Optional query parameter "delete_files" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "delete_files", r.URL.Query(), &params.DeleteFiles, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "delete_files"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "delete_files", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteMusicAlbum(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetMusicAlbum operation middleware
 func (siw *ServerInterfaceWrapper) GetMusicAlbum(w http.ResponseWriter, r *http.Request) {
 
@@ -24501,6 +24561,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Put(options.BaseURL+"/music/albums/{id}/editions", wrapper.SetMusicAlbumEdition)
 	})
 	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/music/albums/{id}", wrapper.DeleteMusicAlbum)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/music/albums/{id}", wrapper.GetMusicAlbum)
 	})
 	r.Group(func(r chi.Router) {
@@ -25318,6 +25381,9 @@ type MovieRefreshedJSONResponse Movie
 type MovieRenamePlanJSONResponse RenamePlan
 
 type MovieSearchAcceptedJSONResponse MovieSearchAccepted
+
+type MusicAlbumDeletedResponse struct {
+}
 
 type MusicAlbumDetailJSONResponse MusicAlbum
 
@@ -37180,6 +37246,117 @@ func (response ListMusicAlbums500JSONResponse) VisitListMusicAlbumsResponse(w ht
 	return err
 }
 
+type DeleteMusicAlbumRequestObject struct {
+	Id     ResourceID `json:"id"`
+	Params DeleteMusicAlbumParams
+}
+
+type DeleteMusicAlbumResponseObject interface {
+	VisitDeleteMusicAlbumResponse(w http.ResponseWriter) error
+}
+
+type DeleteMusicAlbum204Response = MusicAlbumDeletedResponse
+
+func (response DeleteMusicAlbum204Response) VisitDeleteMusicAlbumResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteMusicAlbum403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response DeleteMusicAlbum403JSONResponse) VisitDeleteMusicAlbumResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteMusicAlbum404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response DeleteMusicAlbum404JSONResponse) VisitDeleteMusicAlbumResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteMusicAlbum409JSONResponse struct{ ConflictJSONResponse }
+
+func (response DeleteMusicAlbum409JSONResponse) VisitDeleteMusicAlbumResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteMusicAlbum429JSONResponse struct{ RateLimitedJSONResponse }
+
+func (response DeleteMusicAlbum429JSONResponse) VisitDeleteMusicAlbumResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteMusicAlbum500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response DeleteMusicAlbum500JSONResponse) VisitDeleteMusicAlbumResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteMusicAlbum502JSONResponse struct {
+	ProviderUnavailableJSONResponse
+}
+
+func (response DeleteMusicAlbum502JSONResponse) VisitDeleteMusicAlbumResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProviderUnavailableJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetMusicAlbumRequestObject struct {
 	Id ResourceID `json:"id"`
 }
@@ -46128,6 +46305,9 @@ type StrictServerInterface interface {
 	// ListMusicAlbums Search the library's albums by title
 	// (GET /music/albums)
 	ListMusicAlbums(ctx context.Context, request ListMusicAlbumsRequestObject) (ListMusicAlbumsResponseObject, error)
+	// DeleteMusicAlbum Remove an album MusicBrainz no longer has
+	// (DELETE /music/albums/{id})
+	DeleteMusicAlbum(ctx context.Context, request DeleteMusicAlbumRequestObject) (DeleteMusicAlbumResponseObject, error)
 	// GetMusicAlbum Get album details
 	// (GET /music/albums/{id})
 	GetMusicAlbum(ctx context.Context, request GetMusicAlbumRequestObject) (GetMusicAlbumResponseObject, error)
@@ -51250,6 +51430,33 @@ func (sh *strictHandler) ListMusicAlbums(w http.ResponseWriter, r *http.Request,
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListMusicAlbumsResponseObject); ok {
 		if err := validResponse.VisitListMusicAlbumsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteMusicAlbum operation middleware
+func (sh *strictHandler) DeleteMusicAlbum(w http.ResponseWriter, r *http.Request, id ResourceID, params DeleteMusicAlbumParams) {
+	var request DeleteMusicAlbumRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteMusicAlbum(ctx, request.(DeleteMusicAlbumRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteMusicAlbum")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteMusicAlbumResponseObject); ok {
+		if err := validResponse.VisitDeleteMusicAlbumResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

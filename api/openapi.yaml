@@ -1852,6 +1852,39 @@ paths:
           $ref: "#/components/responses/UnprocessableEntity"
         "500":
           $ref: "#/components/responses/InternalError"
+    delete:
+      operationId: deleteMusicAlbum
+      summary: Remove an album MusicBrainz no longer has
+      description: |
+        Deletes one album with its tracks, its history and its cached cover. Only an album
+        MusicBrainz no longer has under its release group goes: one a refresh recorded as
+        `album_removed` or `album_merged`, or one whose release group now answers not found or
+        with another group. Any other answers `409 code: album_listed`, since the next refresh
+        of its artist would add it again; stop monitoring it instead. Its download records stay
+        in the history, naming no title; one still in flight is dismissed. Without
+        `delete_files` the files stay on disk, untracked. With `delete_files=true` they are
+        removed, and the album's torrents with their data: every path is checked against the
+        music root first (`409 code: outside_root`, nothing deleted), and `409 code:
+        library_offline` while the music root is offline. Answers 429 (`code: rate_limited`)
+        when the check needs MusicBrainz and it is limiting.
+      tags: [music]
+      parameters:
+        - $ref: "#/components/parameters/DeleteSeriesFiles"
+      responses:
+        "204":
+          $ref: "#/components/responses/MusicAlbumDeleted"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "502":
+          $ref: "#/components/responses/ProviderUnavailable"
 
   /music/albums/{id}/tags:
     parameters:
@@ -8668,6 +8701,9 @@ components:
 
     MusicArtistDeleted:
       description: Artist deleted.
+
+    MusicAlbumDeleted:
+      description: Album deleted.
 
     MusicAlbumDetail:
       description: An album with its tracks.

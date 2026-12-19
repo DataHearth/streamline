@@ -230,6 +230,16 @@ type Store interface {
 	// co-artist and deletes the artist, in one transaction, returning the
 	// moved album ids.
 	DeleteArtist(ctx context.Context, id uint32) ([]uint32, error)
+	// DeleteAlbum deletes one album with its tracks and their file rows and
+	// dismisses its download records still in flight.
+	DeleteAlbum(ctx context.Context, id uint32) error
+	// AlbumHasChange reports whether the album carries a metadata change of
+	// one of kinds, pending or kept.
+	AlbumHasChange(
+		ctx context.Context,
+		albumID uint32,
+		kinds ...metadatachange.Kind,
+	) (bool, error)
 	// ListEligibleAlbumsForSync returns wanted, monitored, released, hydrated
 	// albums under the failure cap and past cooldown with no in-flight record,
 	// least recently searched first. The artist is eager-loaded.

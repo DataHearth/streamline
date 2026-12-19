@@ -1390,6 +1390,25 @@ func (db *DB) DeleteArtist(ctx context.Context, id uint32) ([]uint32, error) {
 	return moved, tx.Commit()
 }
 
+// DeleteAlbum deletes one album with its tracks and their file rows, and
+// dismisses its download records still in flight, in one transaction. The
+// files themselves are the caller's.
+func (db *DB) DeleteAlbum(ctx context.Context, id uint32) error {
+	tx, err := db.client.Tx(ctx)
+	if err != nil {
+		return err
+	}
+	if err := tx.Album.DeleteOneID(id).Exec(ctx); err != nil {
+		tx.Rollback()
+		return err
+	}
+	if _, err := settleOwnerlessRecords(ctx, tx.Client()); err != nil {
+		tx.Rollback()
+		return err
+	}
+	return tx.Commit()
+}
+
 // SetAlbumHydration stores one album's release call in a transaction: the
 // album-level facts, its tracks (updated in place by disc and position, so a
 // track already holding a file keeps it, and one the release no longer
