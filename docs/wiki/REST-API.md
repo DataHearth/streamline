@@ -210,6 +210,7 @@ Each of the three search scopes filters the indexer's answer to its own scope �
 | `GET` | `/music/tracks` | Tracks whose title holds `?query=` (accent-, case- and punctuation-folded), each with its album's id, title and type and its artist's id and name; the exact title first, then titles starting with the query, then the rest, and within each the ones holding a file first, then those of a monitored album, then the newest album (`?limit=` 1-100, `?offset=`; no total, since only the search surfaces list them) | Authenticated |
 | `GET` | `/music/albums/{id}` | Fetch an album with its tracks, credits and personnel (the object an artist detail embeds) | Authenticated |
 | `PATCH` | `/music/albums/{id}` | Update `monitored`; never changes the artist's policy, and `/music/monitored-types/apply` leaves the album alone afterwards until the artist's `monitor` is next changed. Also the album's tag settings: `tags_managed`, and `tag_overrides` (tag name to values, written over the library's tags in every file; an empty list removes the tag; `422` for a key that is not a tag name); turning the first on, or sending the second, queues the album's files unless tagging is off | Member |
+| `DELETE` | `/music/albums/{id}` | Remove an album MusicBrainz no longer has under its release group (a refresh recorded it removed or merged, or its release group now answers not found or as another one); `409 album_listed` for any other, which a refresh would add back. `?delete_files=true` also deletes its files from disk and its torrents with their data (`409 outside_root` when a file lies outside the music root, nothing deleted) | Member |
 | `GET` `PUT` | `/music/albums/{id}/editions` | The releases the album can follow, oldest first, with `current` (the one its tracks came from) and `chosen` (the one a person picked, empty when Streamline picks) / make it follow one: `{release_mbid}`, empty for the automatic pick. The tracks are fetched again before the `204`, and a track holding a file is kept even when the release does not list it; `422 code: edition_not_found` for a release outside the album. Both ask MusicBrainz: `429`, or `502` when it cannot answer | Member |
 | `GET` | `/music/albums/{id}/tags` | Read every file of the album and compare it, key by key, with what Streamline would write (`same`, `differs`, or `kept` for a key it leaves alone), in the format's own keys; with the file's writer state, the album's and track's overrides, and the instance's mode | Member |
 | `POST` | `/music/albums/{id}/tags/apply` | Rewrite every file of the album now, managed or not (`202 {queued}`; a file a torrent still holds waits); `409 code: music_tags_off` when tagging is off | Member |
@@ -481,7 +482,7 @@ An extension serves its own routes beside these: `/api/v1/extensions/{name}/card
 | `GET` | `/schedules` · `/schedules/{name}` | List / fetch a schedule | 🔒 Admin |
 | `GET` | `/schedules/events` | Server-sent events: the full list on connect and on every change (see [Scheduled Jobs](Scheduled-Jobs#live-updates)) | 🔒 Admin |
 | `PATCH` | `/schedules/{name}` | Set a schedule's interval; `404` for a job whose interval is set in the config file only (see [Scheduled Jobs](Scheduled-Jobs)), `403` for a system job, `422` under `10s` | 🔒 Admin |
-| `POST` | `/schedules/{name}/pause` · `/resume` · `/run` | Pause, resume, or run a schedule now; `409` when it is already paused, not paused or already running, `403` for a system job | 🔒 Admin |
+| `POST` | `/schedules/{name}/pause` · `/resume` · `/run` | Pause, resume, or run a schedule now; `409` when it is already paused, not paused or already running; run also answers `409` with `code: scheduler_starting` on every job while the [jobs that run once](Scheduled-Jobs#jobs-that-run-once) are still running at startup, and with `code: scheduler_stopping` once Streamline is shutting down; `403` for a system job | 🔒 Admin |
 | `GET` | `/system/info` | Server info | 🔒 Admin |
 | `GET` | `/stats` | The stats page: what the library holds, how the pipeline filled it, who asked for what, over `range=7d`, `30d` or `90d` | 🔒 Admin |
 
@@ -843,6 +844,9 @@ Every other hold needs a decision:
 # Import it anyway — verification is skipped on the re-run
 api -X POST -d '{"action":"import"}' "$SL/api/v1/downloads/42/resolve"
 
+# Check it again: imported if it now passes, else held with fresh reasons
+api -X POST -d '{"action":"reverify"}' "$SL/api/v1/downloads/42/resolve"
+
 # Bin it and search again for a replacement
 api -X POST -d '{"action":"regrab"}' "$SL/api/v1/downloads/42/resolve"
 
@@ -867,10 +871,17 @@ it. The rejection lasts as long as the history entry: retrying it
 (`POST /activity/history/{id}/retry`) or deleting it
 (`DELETE /activity/history/{id}`) lets the release be grabbed again, and the
 failed-record cleanup leaves rejected entries alone. Admin only. `204` on
-success, `400` for an action other than the three above, `409` when the record
-exists but is not held. A held record also answers `409` to the queue verbs
-(pause, resume, `DELETE /activity/queue/{id}`) — its download is finished, so
-resolving is the only action it accepts.
+success, `400` for an action other than the four above or a `reverify` carrying
+assignments, `409` when the record exists but is not held, `409` on `import` or
+`reverify` for a location hold, and `409` on `reverify` when its files are gone
+or when a check it failed needs ffprobe and ffprobe is off or missing, or
+cannot read the file a `tier` or `bitrate` reason names. Every boot of a new
+version also re-verifies the holds an earlier version made, the same way, in
+the background, skipping location and `always_ask` holds, a replacing grab
+whose title holds a file now, and a movie or single-episode grab that replaces
+nothing while its movie or episode holds a file. A held record also answers `409` to the queue
+verbs (pause, resume, `DELETE /activity/queue/{id}`) — its download is
+finished, so resolving is the only action it accepts.
 
 ### Driving a bulk import from the API
 

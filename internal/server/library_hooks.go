@@ -7,7 +7,28 @@ import (
 	"github.com/datahearth/streamline/ent"
 	"github.com/datahearth/streamline/ent/mediafile"
 	"github.com/datahearth/streamline/internal/extension"
+	"github.com/datahearth/streamline/internal/observability"
 )
+
+// startExtensions registers the library hooks, then starts the extensions
+// off the boot path. The hooks come first: the manager holds what they report
+// until its first Reconcile has returned, so a change made while the modules
+// still compile reaches them.
+func startExtensions(
+	ctx context.Context,
+	client *ent.Client,
+	mgr *extension.Manager,
+) {
+	registerLibraryHooks(client, mgr.LibraryChanged)
+	go func() {
+		defer observability.RecoverPanic(ctx, "extension reconcile", func() {
+			slog.ErrorContext(ctx, "extensions stay off after a panic at boot")
+		})
+		if err := mgr.Reconcile(ctx); err != nil {
+			slog.ErrorContext(ctx, "could not start extensions", "error", err)
+		}
+	}()
+}
 
 // registerLibraryHooks tells the extensions about every movie, series and
 // video file that is created, updated or deleted, whatever code path does it:

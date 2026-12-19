@@ -153,6 +153,32 @@ var _ = Describe("hooks via Register", Label("integration", "events"), func() {
 		Expect(held[0].Payload).To(HaveKey("held_checks"))
 	})
 
+	It("stays quiet on status changes made under SuppressDownloadStatus", func() {
+		movie := client.Movie.Create().
+			SetTitle("Ronin").
+			SetOriginalTitle("Ronin").
+			SetYear(1998).
+			SetTmdbID(8195).
+			SaveX(ctx)
+
+		dl := client.DownloadRecord.Create().
+			SetMovieID(movie.ID).
+			SetTitle("Ronin.1998.1080p").
+			SaveX(ctx)
+
+		quiet := SuppressDownloadStatus(ctx)
+		client.DownloadRecord.UpdateOne(dl).
+			SetStatus(downloadrecord.StatusImporting).
+			SaveX(quiet)
+		client.DownloadRecord.UpdateOne(dl).
+			SetStatus(downloadrecord.StatusHeld).
+			SaveX(quiet)
+
+		Expect(eventsOfType(ctx, client, TypeDownloadCompleted)).To(BeEmpty())
+		Expect(eventsOfType(ctx, client, TypeImportHeld)).To(BeEmpty())
+		Expect(eventsOfType(ctx, client, TypeGrabbed)).To(HaveLen(1))
+	})
+
 	It("emits download_failed with reason payload", func() {
 		movie := client.Movie.Create().
 			SetTitle("Tenet").
@@ -400,6 +426,42 @@ var _ = Describe("hooks via Register", Label("integration", "events"), func() {
 		Expect(removed).To(HaveLen(1))
 		Expect(removed[0].Payload).To(
 			HaveKeyWithValue("path", "/lib/Arrival.mkv"),
+		)
+	})
+
+	It("emits file_removed for the rows an import success replaces", func() {
+		movie := client.Movie.Create().
+			SetTitle("Heat").
+			SetOriginalTitle("Heat").
+			SetYear(1995).
+			SetTmdbID(949).
+			SaveX(ctx)
+		old := client.MediaFile.Create().
+			SetMovieID(movie.ID).
+			SetPath("/lib/Heat.720p.mkv").
+			SetSize(1).
+			SaveX(ctx)
+		rec := client.DownloadRecord.Create().
+			SetMovieID(movie.ID).
+			SetTitle("Heat.1995.2160p.BluRay-X").
+			SetSize(1).
+			SetStatus(downloadrecord.StatusImporting).
+			SaveX(ctx)
+
+		Expect(db.New(client).RecordImportSuccess(ctx, db.RecordImportSuccessParams{
+			RecordID:        rec.ID,
+			MovieID:         movie.ID,
+			File:            db.MediaFileRow{Path: "/lib/Heat.2160p.mkv", Size: 2},
+			ReplacedFileIDs: []uint32{old.ID},
+		})).To(Succeed())
+
+		removed := client.MediaEvent.Query().
+			Where(mediaevent.TypeEQ(mediaevent.Type(TypeFileRemoved))).
+			WithMovie().AllX(ctx)
+		Expect(removed).To(HaveLen(1))
+		Expect(removed[0].Edges.Movie.ID).To(Equal(movie.ID))
+		Expect(removed[0].Payload).To(
+			HaveKeyWithValue("path", "/lib/Heat.720p.mkv"),
 		)
 	})
 

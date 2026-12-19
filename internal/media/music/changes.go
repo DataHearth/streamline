@@ -102,6 +102,71 @@ func cmpOr(a, b string) string {
 	return b
 }
 
+// reportAlbumMerged records that MusicBrainz files the album under another
+// release group, naming the library's own album for it when there is one.
+func (s *Service) reportAlbumMerged(
+	ctx context.Context,
+	a *ent.Album,
+	mbid, title string,
+) error {
+	owner := albumOwner(a.ID)
+	target := map[string]any{"mbid": mbid, "title": title}
+	other, err := s.db.FindAlbumByMBID(ctx, mbid)
+	if err != nil {
+		return err
+	}
+	if other != nil {
+		target["id"] = other.ID
+	}
+	if err := s.db.ClearChange(
+		ctx,
+		owner,
+		metadatachange.KindAlbumRemoved,
+	); err != nil {
+		return err
+	}
+	return s.db.ReportChange(
+		ctx,
+		owner,
+		metadatachange.KindAlbumMerged,
+		mbid,
+		map[string]any{"files": countFiles(a), "target": target},
+	)
+}
+
+// reportAlbumGone records an album holding files whose release group
+// MusicBrainz no longer answers for. A group can go without a merge: its
+// releases are moved to another group and the emptied one is removed, so the
+// release the album follows says where the album went. Only when that
+// release is gone too, or names no other group, is the album removed.
+func (s *Service) reportAlbumGone(ctx context.Context, a *ent.Album) error {
+	if followed := cmpOr(a.EditionMbid, a.ReleaseMbid); followed != "" {
+		mbid, title, err := s.metadata.ReleaseGroupOf(ctx, followed)
+		switch {
+		case errors.Is(err, metadata.ErrNotFound):
+		case err != nil:
+			return err
+		case mbid != "" && mbid != a.Mbid:
+			return s.reportAlbumMerged(ctx, a, mbid, title)
+		}
+	}
+	owner := albumOwner(a.ID)
+	if err := s.db.ClearChange(
+		ctx,
+		owner,
+		metadatachange.KindAlbumMerged,
+	); err != nil {
+		return err
+	}
+	return s.db.ReportChange(
+		ctx,
+		owner,
+		metadatachange.KindAlbumRemoved,
+		"",
+		map[string]any{"files": countFiles(a)},
+	)
+}
+
 // reviewAlbum checks a refreshed album that holds files against what it
 // follows, records what an admin has to decide, and reports whether the
 // fetched release data can be written over it.
@@ -110,25 +175,11 @@ func (s *Service) reviewAlbum(
 	a *ent.Album,
 	d *metadata.ReleaseGroupDetails,
 ) (bool, error) {
+	if d.MBID != "" && d.MBID != a.Mbid {
+		return false, s.reportAlbumMerged(ctx, a, d.MBID, d.Title)
+	}
 	owner := albumOwner(a.ID)
 	files := countFiles(a)
-	if d.MBID != "" && d.MBID != a.Mbid {
-		target := map[string]any{"mbid": d.MBID, "title": d.Title}
-		other, err := s.db.FindAlbumByMBID(ctx, d.MBID)
-		if err != nil {
-			return false, err
-		}
-		if other != nil {
-			target["id"] = other.ID
-		}
-		return false, s.db.ReportChange(
-			ctx,
-			owner,
-			metadatachange.KindAlbumMerged,
-			d.MBID,
-			map[string]any{"files": files, "target": target},
-		)
-	}
 	if err := s.db.ClearChange(
 		ctx,
 		owner,

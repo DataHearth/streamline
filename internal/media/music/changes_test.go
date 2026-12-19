@@ -141,6 +141,138 @@ var _ = Describe("Provider changes", Label("unit", "integration", "music"), func
 		Expect(c.Fingerprint).To(Equal("rg-2"))
 	})
 
+	Describe("a release group MusicBrainz no longer answers for", func() {
+		gone := func() {
+			e.provider.EXPECT().
+				GetReleaseGroupEdition(mock.Anything, "rg-1", "rel-us").
+				Return(nil, metadata.ErrNotFound).
+				Once()
+		}
+
+		It("is a merge when the followed release sits in another group", func() {
+			gone()
+			e.provider.EXPECT().ReleaseGroupOf(mock.Anything, "rel-us").
+				Return("rg-2", "Train of Thought", nil).Once()
+			refresh()
+
+			c := only()
+			Expect(c.Kind).To(Equal(metadatachange.KindAlbumMerged))
+			Expect(c.Fingerprint).To(Equal("rg-2"))
+			Expect(c.Payload).To(HaveKeyWithValue("target",
+				HaveKeyWithValue("title", "Train of Thought")))
+		})
+
+		It("is a removal when the release still names the same group", func() {
+			gone()
+			e.provider.EXPECT().ReleaseGroupOf(mock.Anything, "rel-us").
+				Return("rg-1", "Train of Thought", nil).Once()
+			refresh()
+
+			Expect(only().Kind).To(Equal(metadatachange.KindAlbumRemoved))
+		})
+
+		It("replaces a recorded removal once the merge shows", func() {
+			gone()
+			e.provider.EXPECT().ReleaseGroupOf(mock.Anything, "rel-us").
+				Return("", "", metadata.ErrNotFound).Once()
+			refresh()
+			Expect(only().Kind).To(Equal(metadatachange.KindAlbumRemoved))
+
+			d := release("rel-us", "A", "B")
+			d.MBID = "rg-2"
+			onEdition(d)
+			refresh()
+			Expect(only().Kind).To(Equal(metadatachange.KindAlbumMerged))
+		})
+
+		It("waits out a rate limit without recording anything", func() {
+			gone()
+			e.provider.EXPECT().ReleaseGroupOf(mock.Anything, "rel-us").
+				Return("", "", &metadata.RateLimitedError{}).Once()
+			_, err := e.svc.hydrateAlbum(e.ctx, alb.ID, hydrateRefresh)
+			Expect(err).To(MatchError(metadata.ErrRateLimited))
+			none()
+		})
+	})
+
+	Describe("DeleteAlbum", func() {
+		It("refuses an album MusicBrainz still lists", func() {
+			e.provider.EXPECT().GetReleaseGroup(mock.Anything, "rg-1").
+				Return(release("rel-us", "A", "B"), nil).Once()
+
+			Expect(e.svc.DeleteAlbum(e.ctx, alb.ID, false)).
+				To(MatchError(ErrAlbumListed))
+			Expect(e.client.Album.Query().CountX(e.ctx)).To(Equal(1))
+		})
+
+		It("removes one whose release group answers as another", func() {
+			d := release("rel-us", "A", "B")
+			d.MBID = "rg-2"
+			e.provider.EXPECT().GetReleaseGroup(mock.Anything, "rg-1").
+				Return(d, nil).Once()
+			e.posters.EXPECT().Remove("albums", alb.ID).Return(nil).Once()
+
+			Expect(e.svc.DeleteAlbum(e.ctx, alb.ID, false)).To(Succeed())
+			Expect(e.client.Album.Query().CountX(e.ctx)).To(BeZero())
+			Expect(e.client.Track.Query().CountX(e.ctx)).To(BeZero())
+			Expect(e.client.MediaFile.Query().CountX(e.ctx)).To(BeZero())
+		})
+
+		It("removes one a refresh recorded as gone, without asking again", func() {
+			gone := metadata.ErrNotFound
+			e.provider.EXPECT().
+				GetReleaseGroupEdition(mock.Anything, "rg-1", "rel-us").
+				Return(nil, gone).Once()
+			e.provider.EXPECT().ReleaseGroupOf(mock.Anything, "rel-us").
+				Return("", "", gone).Once()
+			refresh()
+			e.posters.EXPECT().Remove("albums", alb.ID).Return(nil).Once()
+
+			Expect(e.svc.DeleteAlbum(e.ctx, alb.ID, false)).To(Succeed())
+			Expect(e.client.Album.Query().CountX(e.ctx)).To(BeZero())
+			none()
+		})
+
+		It("deletes nothing when a file lies outside the music root", func() {
+			e.provider.EXPECT().GetReleaseGroup(mock.Anything, "rg-1").
+				Return(nil, metadata.ErrNotFound).Once()
+
+			Expect(e.svc.DeleteAlbum(e.ctx, alb.ID, true)).
+				To(MatchError(ErrOutsideRoot))
+			Expect(e.client.Album.Query().CountX(e.ctx)).To(Equal(1))
+			Expect(e.client.MediaFile.Query().CountX(e.ctx)).To(Equal(2))
+		})
+
+		It("removes the files from disk when asked", func() {
+			root := config.Get().Library.MusicPath
+			tracks := tracksOf(e, alb.ID)
+			paths := make([]string, 0, len(tracks))
+			for _, t := range tracks {
+				f := filepath.Join(root, "gone", t.Title+".flac")
+				Expect(os.MkdirAll(filepath.Dir(f), 0o755)).To(Succeed())
+				Expect(os.WriteFile(f, []byte("x"), 0o600)).To(Succeed())
+				e.client.MediaFile.Update().
+					Where(mediafile.HasTrackWith(track.ID(t.ID))).
+					SetPath(f).ExecX(e.ctx)
+				paths = append(paths, f)
+			}
+			e.provider.EXPECT().GetReleaseGroup(mock.Anything, "rg-1").
+				Return(nil, metadata.ErrNotFound).Once()
+			e.posters.EXPECT().Remove("albums", alb.ID).Return(nil).Once()
+
+			Expect(e.svc.DeleteAlbum(e.ctx, alb.ID, true)).To(Succeed())
+			for _, f := range paths {
+				Expect(f).NotTo(BeAnExistingFile())
+			}
+			Expect(e.client.Album.Query().CountX(e.ctx)).To(BeZero())
+		})
+
+		It("answers not found for an unknown album", func() {
+			Expect(e.svc.DeleteAlbum(e.ctx, alb.ID+100, false)).
+				To(MatchError(ErrAlbumNotFound))
+		})
+	})
+
 	It("forgets a change once MusicBrainz no longer has it", func() {
 		d := release("rel-us", "A", "B")
 		d.Canonical = "rel-jp"
@@ -274,6 +406,8 @@ var _ = Describe("Provider changes", Label("unit", "integration", "music"), func
 				GetReleaseGroupEdition(mock.Anything, "rg-1", "rel-us").
 				Return(nil, metadata.ErrNotFound).
 				Once()
+			e.provider.EXPECT().ReleaseGroupOf(mock.Anything, "rel-us").
+				Return("", "", metadata.ErrNotFound).Once()
 			refresh()
 
 			c := only()

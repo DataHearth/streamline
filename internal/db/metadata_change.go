@@ -258,3 +258,18 @@ func (db *DB) KeepChange(ctx context.Context, id uint32) error {
 func (db *DB) DeleteChange(ctx context.Context, id uint32) error {
 	return db.client.MetadataChange.DeleteOneID(id).Exec(ctx)
 }
+
+// AlbumHasChange reports whether the album carries a change of one of kinds,
+// pending or kept.
+func (db *DB) AlbumHasChange(
+	ctx context.Context,
+	albumID uint32,
+	kinds ...metadatachange.Kind,
+) (bool, error) {
+	return db.client.MetadataChange.Query().
+		Where(
+			metadatachange.HasAlbumWith(album.ID(albumID)),
+			metadatachange.KindIn(kinds...),
+		).
+		Exist(ctx)
+}

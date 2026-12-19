@@ -7,6 +7,9 @@
   pnpmConfigHook,
   nix-update-script,
   version ? "4.1.0",
+  # The flake passes its own revision: a held import is checked again once per
+  # build, and builds of one version are told apart by their commit.
+  commit ? "nix",
 }:
 let
   go = callPackage ./go.nix { };
@@ -144,7 +147,7 @@ in
   pname = "streamline";
   inherit version src;
 
-  vendorHash = "sha256-AyhTGGKvQetxsUZsIF5p59Pr6d51KaAPVt5i4Pd5Kt8=";
+  vendorHash = "sha256-zBQPpetlplM+kdTGmqmlh73FBqXifIkIjabZKocjEvw=";
   # Named by what decides the vendored set rather than by the app version, for
   # the reason inputsId gives. Fixed rather than derived from pname, so the lint
   # check's overrideAttrs shares this fetch instead of repeating it.
@@ -173,7 +176,7 @@ in
     "-s"
     "-w"
     "-X github.com/datahearth/streamline/internal/buildinfo.Version=${version}"
-    "-X github.com/datahearth/streamline/internal/buildinfo.Commit=nix"
+    "-X github.com/datahearth/streamline/internal/buildinfo.Commit=${commit}"
     "-X github.com/datahearth/streamline/internal/buildinfo.Date=unknown"
   ];
 

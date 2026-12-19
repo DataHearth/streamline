@@ -21,4 +21,7 @@ const (
 	historyPageSize         = 20
 	reviewPageSize          = 50
 	failureMessageOnRestart = "server restarted while scan was active"
+	// failureMessageStopped is the reason on a scan whose scan or commit the
+	// service refused to start because its background work was stopped.
+	failureMessageStopped = "the import service was stopped before this could start"
 )

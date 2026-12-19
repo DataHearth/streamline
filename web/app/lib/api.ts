@@ -66,6 +66,7 @@ const BY_CODE: Record<string, () => string> = {
 	rate_limited: i18n.err_provider_rate_limited,
 	no_quality_profile: i18n.err_no_quality_profile,
 	outside_root: i18n.err_outside_root,
+	album_listed: i18n.err_album_listed,
 	smtp_not_configured: i18n.account_device_unconfigured,
 	series_volume: i18n.err_series_volume,
 	bad_request: i18n.err_bad_request,
@@ -89,6 +90,10 @@ const BY_CODE: Record<string, () => string> = {
 	// The built-in indexer catalog is read from GitHub: the fix is this server
 	// reaching it, not anything in the form.
 	catalog_unavailable: i18n.err_catalog_unavailable,
+	// A run the scheduler refuses whatever the job: the once jobs are still
+	// running at startup, or the server is shutting down.
+	scheduler_starting: i18n.err_scheduler_starting,
+	scheduler_stopping: i18n.err_scheduler_stopping,
 };
 
 function byStatus(status: number): string {

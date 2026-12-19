@@ -16,7 +16,6 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/datahearth/streamline/ent"
-	"github.com/datahearth/streamline/ent/metadatachange"
 	"github.com/datahearth/streamline/internal/db"
 	"github.com/datahearth/streamline/internal/library"
 	"github.com/datahearth/streamline/internal/metadata"
@@ -181,8 +180,10 @@ func (h *hydrator) remove(albumID uint32) {
 }
 
 // reset forgets everything queued and marks the worker stopped, for a worker
-// that died: leaving its albums marked as queued would keep them out of every
-// later queue.
+// that ended with albums still queued (its context ended, it panicked) or
+// never started: leaving them marked as queued would keep them out of every
+// later queue, and leaving running set would keep every later add from
+// starting a worker.
 func (h *hydrator) reset() {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -197,25 +198,43 @@ func (s *Service) enqueueHydration(artistID uint32, items ...hydrateItem) {
 	if len(items) == 0 || !s.hydrate.add(artistID, items) {
 		return
 	}
-	bg := metadata.Background(context.Background())
-	go func() {
-		defer observability.RecoverPanic(bg, "music.hydrate", s.hydrate.reset)
-		s.hydrationWorker(bg)
-	}()
+	started := s.background.Start(
+		metadata.Background(context.Background()),
+		func(bg context.Context) {
+			defer observability.RecoverPanic(bg, "music.hydrate", nil)
+			s.hydrationWorker(bg)
+		},
+	)
+	if !started {
+		s.hydrate.reset()
+	}
 }
 
 // hydrationWorker drains the queue one album at a time, then refills it from
 // the albums still waiting in the database (restart recovery) until nothing
-// new turns up. An album that failed in this run is not retried in it; one
-// that succeeded leaves the lists on its own (see refillHydration).
+// new turns up or ctx ends. An album that failed in this run is not retried
+// in it; one that succeeded leaves the lists on its own (see
+// refillHydration).
+//
+// It leaves the queue marked as having no worker on every way out. With
+// nothing queued, stop has done it, under the lock an add checks, and an add
+// may have started the next worker since: the queue is that worker's. On any
+// other way out (ctx ended, a panic) the worker resets the queue itself.
 func (s *Service) hydrationWorker(ctx context.Context) {
+	drained := false
+	defer func() {
+		if !drained {
+			s.hydrate.reset()
+		}
+	}()
 	failed := map[uint32]struct{}{}
-	for {
+	for ctx.Err() == nil {
 		it, ok := s.hydrate.pop()
 		if !ok {
 			if s.refillHydration(ctx, failed) || !s.hydrate.stop() {
 				continue
 			}
+			drained = true
 			return
 		}
 		_, err := s.hydrateAlbum(ctx, it.albumID, hydrateRefresh)
@@ -389,13 +408,7 @@ func (s *Service) hydrateAlbum(
 		// it forever.
 		d = storedDetails(a)
 		if held {
-			err = s.db.ReportChange(
-				ctx,
-				albumOwner(a.ID),
-				metadatachange.KindAlbumRemoved,
-				"",
-				map[string]any{"files": countFiles(a)},
-			)
+			err = s.reportAlbumGone(ctx, a)
 		} else {
 			err = nil
 		}

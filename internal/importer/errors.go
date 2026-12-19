@@ -42,6 +42,24 @@ var (
 	// ErrNoBookProfile is returned when a book record resolves no quality
 	// profile: none on the book, its series, or as the default of its kind.
 	ErrNoBookProfile = errors.New("no quality profile configured for this book")
+	// ErrProbeUnavailable refuses to re-verify a hold only a probe can
+	// confirm while ffprobe is off or missing: every such check would pass.
+	ErrProbeUnavailable = errors.New(
+		"ffprobe is not available, so the checks this download failed cannot run again",
+	)
+	// ErrPayloadGone refuses to re-verify a hold whose files are no longer
+	// at its save path: the re-run would fail the record, not hold it.
+	ErrPayloadGone = errors.New(
+		"the download's files are no longer at its save path",
+	)
+	// ErrProbeFailed refuses to re-verify a tier or bitrate hold whose file
+	// ffprobe cannot read: both checks pass such a file unmeasured.
+	ErrProbeFailed = errors.New(
+		"ffprobe cannot read a file this download was held for",
+	)
+	// ErrNotHeld is returned when a record is no longer held by the time it
+	// is re-verified.
+	ErrNotHeld = errors.New("download record is not held")
 )
 
 // ErrTracksHeld is returned when every file of an album release matched a

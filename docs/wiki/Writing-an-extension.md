@@ -186,7 +186,7 @@ st, err := sdk.ScanStatus() // st.Scanning, st.Count, st.LastScan (*time.Time, n
 err = sdk.StartScan()       // returns once it is started; one already running is not an error
 ```
 
-`Count` is the number of tracks holding a file on disk. Without the grant both return an error.
+`Count` is the number of tracks holding a file on disk. Without the grant both return an error. While Streamline runs its one-time startup jobs, `StartScan` returns an error for a short while: show it or try again later.
 
 ## Library changes
 

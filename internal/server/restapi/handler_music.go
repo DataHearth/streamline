@@ -487,6 +487,53 @@ func (s *Server) DeleteMusicArtist(
 	return DeleteMusicArtist204Response{}, nil
 }
 
+// DeleteMusicAlbum removes an album MusicBrainz no longer has under its
+// release group.
+func (s *Server) DeleteMusicAlbum(
+	ctx context.Context,
+	request DeleteMusicAlbumRequestObject,
+) (DeleteMusicAlbumResponseObject, error) {
+	if err := requireNotRequestOnly(ctx); err != nil {
+		return DeleteMusicAlbum403JSONResponse{
+			ForbiddenJSONResponse: requestOnlyResp,
+		}, nil
+	}
+	deleteFiles := request.Params.DeleteFiles != nil && *request.Params.DeleteFiles
+	if deleteFiles {
+		if err := roothealth.Require(ctx, db.RootMusic); err != nil {
+			return nil, err
+		}
+	}
+	err := s.music.DeleteAlbum(ctx, request.Id, deleteFiles)
+	conflict := func(code, msg string) (DeleteMusicAlbumResponseObject, error) {
+		return DeleteMusicAlbum409JSONResponse{Message: msg, Code: &code}, nil
+	}
+	switch {
+	case errors.Is(err, music.ErrAlbumNotFound):
+		return DeleteMusicAlbum404JSONResponse{
+			NotFoundJSONResponse: errNotFound(err.Error()),
+		}, nil
+	case errors.Is(err, music.ErrAlbumListed):
+		return conflict("album_listed", err.Error())
+	case errors.Is(err, music.ErrOutsideRoot):
+		return conflict(
+			"outside_root",
+			"a file of this album is outside the music library; nothing was deleted",
+		)
+	case errors.Is(err, metadata.ErrRateLimited):
+		return DeleteMusicAlbum429JSONResponse{
+			RateLimitedJSONResponse: errMusicBrainzRateLimited(err),
+		}, nil
+	case errors.Is(err, metadata.ErrUnavailable), errors.Is(err, context.Canceled):
+		return nil, err
+	case err != nil:
+		return DeleteMusicAlbum500JSONResponse{
+			InternalErrorJSONResponse: errInternal(ctx, err),
+		}, nil
+	}
+	return DeleteMusicAlbum204Response{}, nil
+}
+
 func (s *Server) RefreshMusicArtist(
 	ctx context.Context,
 	request RefreshMusicArtistRequestObject,

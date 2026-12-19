@@ -269,6 +269,25 @@ var _ = Describe(
 					To(ConsistOf(ref("pack"), ref("album")))
 			})
 
+			It("lists one album's torrents and deletes it alone", func() {
+				a := artist("a-1", "Nirvana", "rg-1", "rg-2")
+				gone, kept := a.Edges.Albums[0], a.Edges.Albums[1]
+				record("pack", downloadrecord.StatusCompleted,
+					CreateDownloadRecordParams{ArtistID: a.ID})
+				record("gone", downloadrecord.StatusCompleted,
+					CreateDownloadRecordParams{AlbumID: gone.ID})
+				record("kept", downloadrecord.StatusCompleted,
+					CreateDownloadRecordParams{AlbumID: kept.ID})
+
+				Expect(store.TitleTorrents(ctx, TitleAlbum, gone.ID)).
+					To(ConsistOf(ref("gone")))
+				Expect(store.DeleteAlbum(ctx, gone.ID)).To(Succeed())
+				Expect(store.FindAlbumByMBID(ctx, "rg-1")).To(BeNil())
+				Expect(store.FindAlbumByMBID(ctx, "rg-2")).NotTo(BeNil())
+				Expect(store.DeleteAlbum(ctx, gone.ID)).
+					To(Satisfy(ent.IsNotFound))
+			})
+
 			It("lists a book's torrents, and a series' through its volumes", func() {
 				s, _, err := store.CreateSeries(ctx, CreateSeriesParams{
 					HardcoverID: 50,

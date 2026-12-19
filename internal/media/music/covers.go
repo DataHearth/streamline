@@ -67,8 +67,7 @@ func (s *Service) ResolveCoversInBackground(
 	if len(albumIDs) == 0 {
 		return
 	}
-	bg := context.WithoutCancel(ctx)
-	go func() {
+	s.background.Start(context.WithoutCancel(ctx), func(bg context.Context) {
 		defer observability.RecoverPanic(bg, "music.resolve_covers", nil)
 		for _, id := range albumIDs {
 			a, err := s.db.FindAlbumByID(bg, id)
@@ -79,7 +78,7 @@ func (s *Service) ResolveCoversInBackground(
 			}
 			s.resolveCover(bg, a)
 		}
-	}()
+	})
 }
 
 // hasCover reports whether a poster is already cached for the album.
@@ -98,8 +97,7 @@ func (s *Service) refreshCoversInBackground(
 	if len(albumIDs) == 0 {
 		return
 	}
-	bg := context.WithoutCancel(ctx)
-	go func() {
+	s.background.Start(context.WithoutCancel(ctx), func(bg context.Context) {
 		defer observability.RecoverPanic(bg, "music.refresh_covers", nil)
 		for _, id := range albumIDs {
 			a, err := s.db.FindAlbumByID(bg, id)
@@ -110,7 +108,7 @@ func (s *Service) refreshCoversInBackground(
 			}
 			s.coverFrom(bg, a, true)
 		}
-	}()
+	})
 }
 
 // resolveCover stores the album's cover from the first source that yields an

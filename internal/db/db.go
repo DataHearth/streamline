@@ -230,6 +230,16 @@ type Store interface {
 	// co-artist and deletes the artist, in one transaction, returning the
 	// moved album ids.
 	DeleteArtist(ctx context.Context, id uint32) ([]uint32, error)
+	// DeleteAlbum deletes one album with its tracks and their file rows and
+	// dismisses its download records still in flight.
+	DeleteAlbum(ctx context.Context, id uint32) error
+	// AlbumHasChange reports whether the album carries a metadata change of
+	// one of kinds, pending or kept.
+	AlbumHasChange(
+		ctx context.Context,
+		albumID uint32,
+		kinds ...metadatachange.Kind,
+	) (bool, error)
 	// ListEligibleAlbumsForSync returns wanted, monitored, released, hydrated
 	// albums under the failure cap and past cooldown with no in-flight record,
 	// least recently searched first. The artist is eager-loaded.
@@ -819,6 +829,28 @@ type Store interface {
 		id uint32,
 		tracks, folders map[string]uint32,
 	) error
+	// ListHeldRecordsFromOtherBuilds returns the held records another build
+	// held, or that carry no build.
+	ListHeldRecordsFromOtherBuilds(
+		ctx context.Context,
+		build string,
+	) ([]*ent.DownloadRecord, error)
+	// ReverifyHeldDownloadRecord moves a held record to importing with
+	// verification on, keeping the reasons it was held for, and reports
+	// whether it did.
+	ReverifyHeldDownloadRecord(
+		ctx context.Context,
+		id uint32,
+		heldBuild string,
+		reasons []schema.HoldReason,
+	) (bool, error)
+	// RecordTargetHasFile reports whether the title a record imports into
+	// holds a present file.
+	RecordTargetHasFile(
+		ctx context.Context,
+		id uint32,
+		bookKind downloadrecord.BookKind,
+	) (bool, error)
 	FailHeldDownloadRecord(
 		ctx context.Context,
 		id uint32,

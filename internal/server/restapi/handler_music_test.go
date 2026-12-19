@@ -1046,6 +1046,58 @@ var _ = Describe("Handler: Music", Label("unit", "server", "music"), func() {
 		})
 	})
 
+	Describe("DeleteMusicAlbum", func() {
+		del := func(err error) *http.Response {
+			GinkgoHelper()
+			app.music.EXPECT().
+				DeleteAlbum(mock.Anything, uint32(7), true).
+				Return(err).
+				Once()
+			return send(
+				http.MethodDelete,
+				"/api/v1/music/albums/7?delete_files=true",
+				app.adminKey,
+				"",
+			)
+		}
+
+		It("passes delete_files through and answers 204", func() {
+			resp := del(nil)
+			Expect(resp.StatusCode).To(Equal(http.StatusNoContent))
+			resp.Body.Close()
+		})
+
+		DescribeTable(
+			"maps a failure",
+			func(err error, status int, code string) {
+				resp := del(err)
+				Expect(resp.StatusCode).To(Equal(status))
+				var body struct {
+					Code string `json:"code"`
+				}
+				Expect(json.NewDecoder(resp.Body).Decode(&body)).To(Succeed())
+				resp.Body.Close()
+				Expect(body.Code).To(Equal(code))
+			},
+			Entry(
+				"an unknown album",
+				music.ErrAlbumNotFound,
+				http.StatusNotFound,
+				"",
+			),
+			Entry("an album MusicBrainz still lists",
+				music.ErrAlbumListed, http.StatusConflict, "album_listed"),
+			Entry("a file outside the music root",
+				music.ErrOutsideRoot, http.StatusConflict, "outside_root"),
+			Entry(
+				"a rate limit",
+				&metadata.RateLimitedError{},
+				http.StatusTooManyRequests,
+				"rate_limited",
+			),
+		)
+	})
+
 	Describe("RefreshMusicArtist", func() {
 		refresh := func() *http.Response {
 			GinkgoHelper()

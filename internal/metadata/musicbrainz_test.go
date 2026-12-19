@@ -79,6 +79,67 @@ var _ = Describe("MusicBrainz provider", Label("unit", "metadata"), func() {
 		Expect(got).To(Equal("http://mb.lan:5000/ws/2/artist"))
 	})
 
+	Describe("a merged entity's redirect", func() {
+		redirect := func(location string) *http.Response {
+			r := jsonResponse(301, `{}`)
+			r.Header.Set("Location", location)
+			return r
+		}
+
+		It("is followed on the configured server, whatever host it names", func() {
+			configtest.Setup(map[string]any{
+				"metadata": map[string]any{"musicbrainz_url": "http://mb.lan:5000"},
+			})
+			mb = NewMusicBrainz()
+			mb.limiter = newMBLimiter(0, 0)
+			var asked []string
+			mb.client.Transport = mbRoundTripper(
+				func(r *http.Request) (*http.Response, error) {
+					asked = append(asked, r.URL.Host+r.URL.Path+"?"+r.URL.RawQuery)
+					if r.URL.Path == "/ws/2/release/rel-old" {
+						return redirect(
+							"http://localhost:5000/ws/2/release/rel-new?fmt=json",
+						), nil
+					}
+					return jsonResponse(200, `{"id":"rel-new"}`), nil
+				},
+			)
+			id, err := mb.ResolveRelease(ctx, "rel-old")
+			Expect(err).NotTo(HaveOccurred())
+			Expect(id).To(Equal("rel-new"))
+			Expect(asked).To(Equal([]string{
+				"mb.lan:5000/ws/2/release/rel-old?fmt=json",
+				"mb.lan:5000/ws/2/release/rel-new?fmt=json",
+			}))
+		})
+
+		It("gives up on a chain of them", func() {
+			calls := 0
+			mb.client.Transport = mbRoundTripper(
+				func(r *http.Request) (*http.Response, error) {
+					calls++
+					return redirect(
+						fmt.Sprintf("/ws/2/release/rel-%d", calls),
+					), nil
+				},
+			)
+			_, err := mb.ResolveRelease(ctx, "rel-0")
+			Expect(err).To(HaveOccurred())
+			Expect(calls).To(Equal(maxMBRedirects + 1))
+		})
+
+		It("is an error when it leaves the web service", func() {
+			mb.client.Transport = mbRoundTripper(
+				func(*http.Request) (*http.Response, error) {
+					return redirect("https://example.org/login"), nil
+				},
+			)
+			_, err := mb.ResolveRelease(ctx, "rel-0")
+			Expect(err).To(HaveOccurred())
+			Expect(err).NotTo(MatchError(ErrNotFound))
+		})
+	})
+
 	DescribeTable(
 		"paces calls by the configured interval, background at twice it",
 		func(raw string, limit rate.Limit, gap time.Duration) {
@@ -978,6 +1039,28 @@ var _ = Describe("MusicBrainz provider", Label("unit", "metadata"), func() {
 					Expect(rg.EditionListed).To(BeFalse())
 				},
 			)
+		})
+
+		Describe("ReleaseGroupOf", func() {
+			It("names the group a release is filed under", func() {
+				serve(func(inc string) *http.Response {
+					Expect(inc).To(Equal("release-groups"))
+					return jsonResponse(
+						200,
+						`{"id":"rel-1","release-group":{"id":"rg-2","title":"Nevermind"}}`,
+					)
+				})
+				id, title, err := mb.ReleaseGroupOf(ctx, "rel-1")
+				Expect(err).NotTo(HaveOccurred())
+				Expect(id).To(Equal("rg-2"))
+				Expect(title).To(Equal("Nevermind"))
+			})
+
+			It("reports a deleted release as not found", func() {
+				serve(func(string) *http.Response { return jsonResponse(404, `{}`) })
+				_, _, err := mb.ReleaseGroupOf(ctx, "rel-1")
+				Expect(err).To(MatchError(ErrNotFound))
+			})
 		})
 
 		Describe("ResolveRelease", func() {

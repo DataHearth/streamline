@@ -121,6 +121,7 @@ const (
 	TitleMovie TitleKind = iota
 	TitleSeries
 	TitleArtist
+	TitleAlbum
 	TitleBook
 	TitleBookSeries
 )
@@ -133,6 +134,8 @@ func (k TitleKind) String() string {
 		return "series"
 	case TitleArtist:
 		return "artist"
+	case TitleAlbum:
+		return "album"
 	case TitleBook:
 		return "book"
 	case TitleBookSeries:
@@ -175,6 +178,11 @@ func (db *DB) TitleTorrents(
 			downloadrecord.HasArtistWith(artist.ID(id)),
 			downloadrecord.HasAlbumWith(owned),
 			downloadrecord.HasTrackWith(track.HasAlbumWith(owned)),
+		)
+	case TitleAlbum:
+		owner = downloadrecord.Or(
+			downloadrecord.HasAlbumWith(album.ID(id)),
+			downloadrecord.HasTrackWith(track.HasAlbumWith(album.ID(id))),
 		)
 	case TitleBook:
 		owner = downloadrecord.HasBookWith(book.ID(id))
