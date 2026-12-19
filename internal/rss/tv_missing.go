@@ -14,6 +14,7 @@ import (
 	"github.com/datahearth/streamline/internal/download"
 	"github.com/datahearth/streamline/internal/events"
 	"github.com/datahearth/streamline/internal/indexer"
+	"github.com/datahearth/streamline/internal/library"
 	"github.com/datahearth/streamline/internal/library/roothealth"
 	"github.com/datahearth/streamline/internal/media/searchwindow"
 	"github.com/datahearth/streamline/internal/observability"
@@ -306,9 +307,11 @@ func (s *EpisodeMissingSearcher) processSeason(
 		}
 	}
 
+	whole := s.wholeShow(ctx, se, wanted[0])
 	for _, e := range wanted {
 		ok, err := s.grabEpisode(
-			ctx, show, se, e, titles, profile, grabbed, blocklist,
+			ctx, show, se, e, specialsFor(whole, e),
+			titles, profile, grabbed, blocklist,
 		)
 		if indexer.Unavailable(err) {
 			return t, err
@@ -450,6 +453,37 @@ func (s *EpisodeMissingSearcher) grabSeasonPack(
 	return false, nil
 }
 
+// wholeShow reads the show of a specials season with every season and
+// episode, through e, one of the season's episodes: the eligible tree holds
+// only the episodes a pass may act on, and a special is matched among all its
+// siblings. One read serves every special the season searches. nil for a
+// regular season, and for a show that cannot be read, whose specials are then
+// searched by number alone.
+func (s *EpisodeMissingSearcher) wholeShow(
+	ctx context.Context, se *ent.Season, e *ent.Episode,
+) *ent.TVShow {
+	if se.Number != 0 {
+		return nil
+	}
+	show, err := s.store.TVShowForEpisode(ctx, e.ID)
+	if err != nil {
+		slog.WarnContext(ctx, "tv missing-search: specials not read",
+			"episode.id", e.ID, "error", err)
+		return nil
+	}
+	return show
+}
+
+// specialsFor is what the search matches the special e against: the special,
+// then its siblings, each with its title and air year, read off whole
+// (wholeShow). The zero set without it.
+func specialsFor(whole *ent.TVShow, e *ent.Episode) library.SpecialSet {
+	if whole == nil {
+		return library.SpecialSet{}
+	}
+	return library.SpecialTitles(whole, e.ID)
+}
+
 // grabEpisode searches for a single episode and grabs the best-scoring
 // acceptable result, bumping/resetting grab_failures accordingly.
 // last_search_at is stamped whenever an indexer answered so the cooldown
@@ -461,6 +495,7 @@ func (s *EpisodeMissingSearcher) grabEpisode(
 	show *ent.TVShow,
 	se *ent.Season,
 	e *ent.Episode,
+	specials library.SpecialSet,
 	titles []string,
 	profile quality.Profile,
 	grabbed map[uint32]struct{},
@@ -485,7 +520,8 @@ func (s *EpisodeMissingSearcher) grabEpisode(
 	defer span.End()
 
 	results, _, err := s.indexers.SearchEpisode(
-		ctx, titles, show.Aliases, show.TvdbID, show.ImdbID, se.Number, e.Number,
+		ctx, titles, show.Aliases, show.TvdbID, show.ImdbID,
+		se.Number, e.Number, specials,
 	)
 	if err != nil {
 		slog.WarnContext(ctx, "tv missing-search: episode search failed",

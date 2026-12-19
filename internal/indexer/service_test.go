@@ -9,6 +9,7 @@ import (
 
 	"github.com/datahearth/streamline/ent/mediafile"
 	"github.com/datahearth/streamline/internal/config"
+	"github.com/datahearth/streamline/internal/library"
 	"github.com/datahearth/streamline/internal/testutil/configtest"
 )
 
@@ -166,6 +167,7 @@ var _ = Describe("Service", Label("unit", "indexers"), func() {
 						"",
 						3,
 						5,
+						library.SpecialSet{},
 					)
 					Expect(err).NotTo(HaveOccurred())
 					Expect(results).To(BeEmpty())
@@ -185,6 +187,7 @@ var _ = Describe("Service", Label("unit", "indexers"), func() {
 					"",
 					0,
 					0,
+					library.SpecialSet{},
 				)
 				Expect(err).NotTo(HaveOccurred())
 				Expect(results).To(BeNil())
@@ -490,6 +493,182 @@ var _ = Describe("Service", Label("unit", "indexers"), func() {
 			Entry("a total count", "[Group] Bleach Complete 366 (BD 1080p)"),
 			Entry("a dated complete", "The Daily Show 2011.09.25 COMPLETE 720p"),
 		)
+	})
+
+	Describe("a special filed under a numbered season", func() {
+		const named = "Show.S05.Special.The.Lost.Night.1080p.WEB-GRP"
+
+		It("is neither season 5's pack nor a pack hiding its episodes", func() {
+			Expect(filterToSeason([]SearchResult{{Title: named}}, 5)).To(BeEmpty())
+
+			out, hidden := filterToEpisode([]SearchResult{{Title: named}}, 5, 1)
+			Expect(out).To(BeEmpty())
+			Expect(hidden).To(BeZero())
+		})
+
+		It("is found by its title, as an SxxE00 special is", func() {
+			in := []SearchResult{
+				{Title: named},
+				{Title: "Show.S11E00.The.Lost.Night.720p.HDTV-GRP"},
+			}
+			Expect(
+				namedSpecials(in, []string{"Show"}, specialSet("The Lost Night")),
+			).
+				To(HaveLen(2))
+		})
+	})
+
+	Describe("refusedByAll", func() {
+		refused := IndexerFailure{
+			Indexer: "a", Outcome: "bad_request",
+			Err: fmt.Errorf("%w: 400 (%w)", ErrUnexpectedStatus, ErrBadRequest),
+		}
+		down := IndexerFailure{
+			Indexer: "b", Outcome: "unreachable", Err: ErrUnreachable,
+		}
+
+		It("is a search every indexer refused", func() {
+			Expect(refusedByAll(&UnavailableError{
+				Failures: []IndexerFailure{refused, refused},
+			})).To(BeTrue())
+		})
+
+		It("is not one an indexer failed another way", func() {
+			Expect(refusedByAll(&UnavailableError{
+				Failures: []IndexerFailure{refused, down},
+			})).To(BeFalse())
+		})
+
+		It("is no other error", func() {
+			Expect(refusedByAll(nil)).To(BeFalse())
+			Expect(refusedByAll(ErrBadRequest)).To(BeFalse())
+			Expect(refusedByAll(&UnavailableError{})).To(BeFalse())
+		})
+	})
+
+	Describe("namedSpecials", func() {
+		specials := specialSet("The Day of the Storm", "The Time of the Storm")
+
+		It("keeps the releases naming the special by title, unflagged", func() {
+			in := []SearchResult{
+				{Title: "Harbor.Watch.2005.The.Day.of.the.Storm.1080p.BluRay-GRP"},
+				{
+					Title:         "Harbor.Watch.The.Day.of.the.Storm.720p.HDTV-GRP",
+					TitleMismatch: true,
+				},
+				// A special numbered as the tracker numbers it.
+				{Title: "Harbor.Watch.S00E77.The.Day.of.the.Storm.1080p-GRP"},
+				// A regular episode and packs, whatever else they name.
+				{Title: "Harbor.Watch.S07E05.The.Day.of.the.Storm.1080p-GRP"},
+				{Title: "Harbor.Watch.S07.The.Day.of.the.Storm.1080p-GRP"},
+				{Title: "Harbor.Watch.COMPLETE.The.Day.of.the.Storm.1080p-GRP"},
+				// Another special, another work, another show.
+				{Title: "Harbor.Watch.The.Time.of.the.Storm.1080p-GRP"},
+				{Title: "Harbor.Watch.Confidential.The.Day.of.the.Storm.1080p-GRP"},
+				{Title: "Lighthouse.The.Day.of.the.Storm.1080p-GRP"},
+			}
+			out := namedSpecials(in, []string{"Harbor Watch (2005)"}, specials)
+			Expect(out).To(HaveLen(3))
+			Expect(out[0].Title).To(HavePrefix("Harbor.Watch.2005"))
+			Expect(out[1].Title).To(HaveSuffix("HDTV-GRP"))
+			Expect(out[1].TitleMismatch).To(BeFalse(),
+				"the show was confirmed, so the automatic searches may grab it")
+			Expect(out[2].Title).To(ContainSubstring("S00E77"))
+		})
+
+		It("keeps nothing a sibling's title claims as well", func() {
+			in := []SearchResult{
+				{Title: "Show.Christmas.Special.2011.720p.HDTV-GRP"},
+			}
+			Expect(namedSpecials(
+				in,
+				[]string{"Show"},
+				specialSet("Christmas Special", "Christmas Special 2012"),
+			)).To(BeEmpty())
+			Expect(namedSpecials(in, []string{"Show"},
+				specialSet("Christmas Special"))).To(HaveLen(1))
+		})
+
+		It("keeps nothing dated another year than the special aired", func() {
+			in := []SearchResult{
+				{Title: "Show.Christmas.Special.2016.1080p.WEB-GRP"},
+				{Title: "Show.2016.Christmas.Special.1080p.WEB-GRP"},
+				{Title: "Show.Christmas.Special.2012.1080p.WEB-GRP"},
+				{Title: "Show.2005.Christmas.Special.1080p.WEB-GRP"},
+			}
+			out := namedSpecials(in, []string{"Show"}, library.SpecialSet{
+				ShowYear: 2005,
+				Specials: []library.Special{
+					{Title: "Christmas Special", Year: 2012},
+				},
+			})
+			Expect(out).To(HaveLen(2))
+			Expect(out[0].Title).To(ContainSubstring("Special.2012"))
+			Expect(out[1].Title).To(HavePrefix("Show.2005"))
+		})
+	})
+
+	// A tracker numbers its specials its own way, so the number alone does
+	// not say a release is the special searched for.
+	Describe("flagSiblings", func() {
+		It("flags a numbered release titled as another special", func() {
+			out := flagSiblings([]SearchResult{
+				{Title: "Harbor.Watch.S00E05.The.Time.of.the.Storm.1080p-GRP"},
+				{Title: "Harbor.Watch.S00E05.The.Day.of.the.Storm.1080p-GRP"},
+				{Title: "Harbor.Watch.S00E05.1080p-GRP"},
+			}, []string{"Harbor Watch"},
+				specialSet("The Day of the Storm", "The Time of the Storm"))
+			Expect(out).To(HaveLen(3), "still there to browse")
+			Expect(out[0].TitleMismatch).To(BeTrue())
+			Expect(out[1].TitleMismatch).To(BeFalse())
+			Expect(out[2].TitleMismatch).To(BeFalse())
+		})
+
+		DescribeTable(
+			"flags a sibling whatever its season token's spelling",
+			func(sibling string) {
+				out := flagSiblings([]SearchResult{{Title: sibling}},
+					[]string{"Show"}, specialSet("Searched One", "Other One"))
+				Expect(out[0].TitleMismatch).To(BeTrue())
+			},
+			Entry("glued", "Show.S00E05.Other.One.720p.HDTV-GRP"),
+			Entry("a dot", "Show.S00.E05.Other.One.720p.HDTV-GRP"),
+			Entry("a space", "Show S00 E05 Other One 720p"),
+			Entry("dashes", "Show - S00 - 05 - Other One [1080p]"),
+			Entry(
+				"a versioned dashed number",
+				"[Group] Show S00 - 05v2 - Other One [1080p]",
+			),
+			Entry("Ep", "Show.S00.Ep05.Other.One.720p.HDTV-GRP"),
+			Entry("spelled out", "Show Season 0 Episode 5 Other One 720p"),
+		)
+	})
+
+	Describe("mergeNamed", func() {
+		It("lists a release both named and numbered once, unflagged", func() {
+			r := SearchResult{
+				Title: "1.Stone.S00E01.The.Title.Here.720p-GRP",
+				Size:  9,
+			}
+			flagged := r
+			flagged.TitleMismatch = true
+			out := mergeNamed([]SearchResult{r}, []SearchResult{flagged})
+			Expect(out).To(HaveLen(1))
+			Expect(out[0].TitleMismatch).To(BeFalse())
+		})
+
+		It("orders the merged list by seeders", func() {
+			out := mergeNamed(
+				[]SearchResult{{Title: "named", Seeders: 5}},
+				[]SearchResult{
+					{Title: "numbered", Seeders: 50},
+					{Title: "numbered too", Seeders: 1},
+				},
+			)
+			Expect(out).To(HaveLen(3))
+			Expect(out[0].Title).To(Equal("numbered"))
+			Expect(out[1].Title).To(Equal("named"))
+		})
 	})
 
 	Describe("filterProviderIDs", func() {

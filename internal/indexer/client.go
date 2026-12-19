@@ -49,16 +49,28 @@ type SearchResult struct {
 	// zero-means-silent reading.
 	IMDbID uint32
 
-	// TitleMismatch marks a result preferTitleMatches kept only because
-	// nothing in the set named the show at all. Browsing wants those — a show
-	// held under a translated title matches none of its releases — but an
-	// automatic grab must not take one: the scope filters match on numbers
-	// alone, so a season-pack search for "Détective Conan" that nothing named
-	// came back holding The.Shield.S06 and Monk.S05, and the scorer has no way
-	// to tell those from the show it asked for.
+	// TitleMismatch marks a result whose name does not say it is the title
+	// searched for, kept for a person to judge: an interactive search lists
+	// it, and an automatic grab must not take it (rss.rankAccepted drops it).
+	// Two filters set it:
+	//
+	//   - preferTitleMatches, on every result of a set in which nothing named
+	//     the show at all. Browsing wants those — a show held under a
+	//     translated title matches none of its releases — but the scope
+	//     filters match on numbers alone, so a season-pack search for
+	//     "Détective Conan" that nothing named came back holding
+	//     The.Shield.S06 and Monk.S05, and the scorer has no way to tell
+	//     those from the show it asked for.
+	//   - flagSiblings, on a release of the right show numbered as the
+	//     special searched for and titled as another special of the season:
+	//     a tracker numbers specials its own way, so its S00E05 is often not
+	//     the library's.
+	//
+	// namedSpecials clears it on a release naming the special by its title,
+	// which confirms the show.
 	//
 	// The zero value is the permissive one on purpose: a result that never
-	// passed through preferTitleMatches (an RSS feed item, a whole-series pack)
+	// passed through either filter (an RSS feed item, a whole-series pack)
 	// carries no verdict and must not read as a rejected one.
 	TitleMismatch bool
 }
