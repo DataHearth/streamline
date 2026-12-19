@@ -65,6 +65,7 @@ jobs:
               - '.taskfiles/build.yaml'
               - '.taskfiles/lint.yaml'
               - '.taskfiles/test.yaml'
+              - '.github/scripts/vendor-changed.sh'
               - '.github/workflows/ci.yaml'
             frontend:
               - 'web/**'
@@ -112,6 +113,7 @@ jobs:
               - 'package.json'
               - 'pnpm-lock.yaml'
               - 'pnpm-workspace.yaml'
+              - '.github/scripts/vendor-changed.sh'
               - '.github/workflows/ci.yaml'
 
   # Three stages, each waiting on the one before: vulncheck, then the lints
