@@ -257,11 +257,13 @@ var _ = Describe("sending", Label("unit", "book"), func() {
 			addFile(vols[3], filepath.Join(f.dir, "gone.epub"), "EPUB")
 			addFile(vols[4], writeFile(f.dir, "v5.epub", 10), "EPUB")
 
+			sent := make(chan struct{})
 			sender.EXPECT().
 				Send(mock.Anything, "me@kindle.com", "One Piece", mock.Anything).
 				RunAndReturn(func(
 					_ context.Context, _, _ string, atts []mailer.Attachment,
 				) error {
+					defer close(sent)
 					Expect(atts).To(HaveLen(2))
 					Expect(atts[0].Name).To(Equal("Vol 1.epub"))
 					Expect(atts[1].Name).To(Equal("Vol 2.epub"))
@@ -282,9 +284,7 @@ var _ = Describe("sending", Label("unit", "book"), func() {
 					Reason: "file is missing on disk",
 				},
 			))
-			Eventually(func() int {
-				return len(sender.Calls)
-			}).Should(Equal(1))
+			Eventually(sent).Should(BeClosed())
 		})
 
 		It("refuses a series with nothing to send", func() {

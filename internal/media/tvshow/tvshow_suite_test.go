@@ -17,3 +17,7 @@ func TestTVShowService(t *testing.T) {
 var _ = BeforeSuite(func() {
 	DeferCleanup(testutil.InstallSlog())
 })
+
+var _ = BeforeEach(func() {
+	testutil.FailOnLeaks()
+})

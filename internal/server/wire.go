@@ -274,11 +274,18 @@ func NewFromConfig(ctx context.Context) (*App, error) {
 	})
 	// The worker is always constructed — the REST surface answers off it and
 	// off the config switch, not off whether it is running — but there is
-	// nothing for it to do without the ffmpeg binary itself, which the
-	// prober's ffprobe resolving does not prove.
-	if prober.FFmpegPath() == "" {
-		slog.WarnContext(ctx, "transcoding worker idle: ffmpeg binary not found",
-			"ffmpeg.path", cfg.FFmpeg.Path,
+	// nothing for it to do unless both binaries resolve, and one resolving
+	// does not prove the other.
+	if prober.FFmpegPath() == "" || !prober.Available() {
+		slog.WarnContext(
+			ctx,
+			"transcoding worker idle: needs both ffmpeg and ffprobe",
+			"ffmpeg.path",
+			cfg.FFmpeg.Path,
+			"ffmpeg.found",
+			prober.FFmpegPath() != "",
+			"ffprobe.found",
+			prober.Available(),
 		)
 	} else {
 		go transcoder.Start(ctx)
@@ -327,21 +334,13 @@ func NewFromConfig(ctx context.Context) (*App, error) {
 		prober,
 		libraryScanner{client: dbClient, jobs: sched},
 	)
-	registerLibraryHooks(dbClient, extMgr.LibraryChanged)
 	authMW := middleware.NewAuth(
 		authSvc,
 		apiFailureLimiter(),
 		authExcludePaths,
 		extMgr.SelfAuthenticated,
 	)
-	go func() {
-		defer observability.RecoverPanic(ctx, "extension reconcile", func() {
-			slog.ErrorContext(ctx, "extensions stay off after a panic at boot")
-		})
-		if err := extMgr.Reconcile(ctx); err != nil {
-			slog.ErrorContext(ctx, "could not start extensions", "error", err)
-		}
-	}()
+	startExtensions(ctx, dbClient, extMgr)
 
 	missingSearcher := rss.NewMissingSearcher(store, indexerSvc, dlManager)
 	feedScanner := rss.NewFeedScanner(

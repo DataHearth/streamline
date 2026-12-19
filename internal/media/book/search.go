@@ -527,15 +527,14 @@ func (s *Service) SearchNowBook(
 	if len(slots) == 0 {
 		return 0, nil
 	}
-	bg := context.WithoutCancel(ctx)
-	go func() {
+	s.background.Start(context.WithoutCancel(ctx), func(bg context.Context) {
 		defer observability.RecoverPanic(bg, "book.search_now", nil)
 		for _, k := range slots {
 			if _, err := s.searchSlot(bg, b, k); err != nil {
 				break
 			}
 		}
-	}()
+	})
 	return numeric.SaturateU32(len(slots)), nil
 }
 
@@ -560,10 +559,9 @@ func (s *Service) SearchNowSeries(ctx context.Context, id uint32) (uint32, error
 	if len(wanted) == 0 {
 		return 0, nil
 	}
-	bg := context.WithoutCancel(ctx)
-	go func() {
+	s.background.Start(context.WithoutCancel(ctx), func(bg context.Context) {
 		defer observability.RecoverPanic(bg, "book.search_now_series", nil)
 		_, _ = s.searchSeriesVolumes(bg, series, wanted)
-	}()
+	})
 	return numeric.SaturateU32(len(wanted)), nil
 }

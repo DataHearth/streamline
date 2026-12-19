@@ -10,6 +10,7 @@ import (
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	"github.com/onsi/gomega/gleak"
 
 	"github.com/stretchr/testify/mock"
 
@@ -21,6 +22,7 @@ import (
 	"github.com/datahearth/streamline/internal/metadata"
 	mockmeta "github.com/datahearth/streamline/internal/metadata/mocks"
 	mockposters "github.com/datahearth/streamline/internal/posters/mocks"
+	"github.com/datahearth/streamline/internal/testutil"
 	"github.com/datahearth/streamline/internal/testutil/configtest"
 )
 
@@ -42,6 +44,32 @@ type env struct {
 	svc      *Service
 	cacheArt func(id uint32)
 }
+
+// built is every env the running spec built.
+var built []*env
+
+// Every AfterEach runs before every DeferCleanup, so the service's background
+// work stops, and the spec is checked for goroutines still running, while its
+// database, config and directories still stand.
+var _ = AfterEach(func() {
+	services := make([]*Service, 0, len(built))
+	for _, e := range built {
+		services = append(services, e.svc)
+	}
+	built = nil
+	testutil.StopBackground(
+		services,
+		// The scheduler manualContext starts is the spec's own; its
+		// DeferCleanup stops it after this check, and FailOnLeaks checks it
+		// then.
+		gleak.IgnoringTopFunction(
+			"github.com/datahearth/streamline/internal/scheduler.(*Scheduler).Start",
+		),
+		gleak.IgnoringTopFunction(
+			"github.com/datahearth/streamline/internal/scheduler.(*Scheduler).runJob",
+		),
+	)
+})
 
 // newEnv builds the harness; withEnrichment wires the Wikipedia and Deezer
 // photo steps, which stay off otherwise.
@@ -97,6 +125,7 @@ func newEnv(withEnrichment bool) *env {
 		nil,
 		nil,
 	)
+	built = append(built, e)
 	e.setConfig(map[string]any{})
 	return e
 }

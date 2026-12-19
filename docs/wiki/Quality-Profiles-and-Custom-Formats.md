@@ -429,7 +429,7 @@ Probing has to be on for any of this: with `ffmpeg.enabled: false` the stream co
 
 ## How score-then-select picks
 
-Three consequences of score-then-select, worth checking against profiles written for "first release that passes":
+Three consequences of score-then-select, worth checking against profiles written before 3.0.0 ([Upgrading](Upgrading#release-selection-is-score-ranked-and-preferred_resolution-is-a-hard-ceiling)):
 
 1. **The pick is score-ranked, then seeders-ranked** — not whichever release the indexer listed first. A profile with an empty `formats` list is seeders-ranked.
 2. **A profile with `upgrade_allowed: false` and `min_resolution` below `preferred_resolution` grabs anywhere in that band.** "Upgrades off" means "accept the whole band, just don't replace a file already there", not "accept only exactly `preferred_resolution`".

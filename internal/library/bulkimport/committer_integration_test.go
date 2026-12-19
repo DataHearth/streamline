@@ -54,10 +54,10 @@ var _ = Describe(
 			events.Register(client)
 			DeferCleanup(client.Close)
 			store = db.New(client)
-			svc = NewService(
+			svc = stopAfterSpec(NewService(
 				store, nil, nil, library.NewImportService(), nil, nil, nil,
 				nil, nil, nil, nil,
-			)
+			))
 			var err error
 			movie, err = store.CreateMovie(ctx, db.CreateMovieParams{
 				Title:         "Fight Club",

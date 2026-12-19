@@ -84,7 +84,7 @@ var _ = Describe(
 			DeferCleanup(client.Close)
 			store = db.New(client)
 			bookmeta = metamocks.NewMockBookProvider(GinkgoT())
-			bookSvc := book.NewService(
+			bookSvc := stopAfterSpec(book.NewService(
 				store,
 				bookmeta,
 				postersmocks.NewMockManager(GinkgoT()),
@@ -92,8 +92,8 @@ var _ = Describe(
 				nil,
 				nil,
 				nil,
-			)
-			svc = NewService(
+			))
+			svc = stopAfterSpec(NewService(
 				store,
 				nil,
 				nil,
@@ -105,7 +105,7 @@ var _ = Describe(
 				nil,
 				bookmeta,
 				bookSvc,
-			)
+			))
 
 			scan, err := store.CreateImportScan(ctx, db.CreateImportScanParams{
 				SourcePath: tmpDir,
