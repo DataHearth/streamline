@@ -82,22 +82,85 @@ func (h *Hook) OnEnd(
 // Existing rows are left untouched. Idempotent across boots.
 func Seed(ctx context.Context, client *ent.Client, jobs []scheduler.JobInfo) error {
 	for _, j := range jobs {
-		exists, err := client.ScheduledJob.Query().
-			Where(scheduledjob.Name(j.Name)).
-			Exist(ctx)
-		if err != nil {
-			return fmt.Errorf("scheduled_job: query %q: %w", j.Name, err)
-		}
-		if exists {
-			continue
-		}
-		if _, err := client.ScheduledJob.Create().
-			SetName(j.Name).
-			Save(ctx); err != nil {
-			return fmt.Errorf("scheduled_job: insert %q: %w", j.Name, err)
+		if err := ensureRow(ctx, client, j.Name); err != nil {
+			return err
 		}
 	}
 	return nil
+}
+
+// ensureRow inserts the job's default row unless it has one.
+func ensureRow(ctx context.Context, client *ent.Client, name string) error {
+	exists, err := client.ScheduledJob.Query().
+		Where(scheduledjob.Name(name)).
+		Exist(ctx)
+	if err != nil {
+		return fmt.Errorf("scheduled_job: query %q: %w", name, err)
+	}
+	if exists {
+		return nil
+	}
+	if _, err := client.ScheduledJob.Create().
+		SetName(name).
+		Save(ctx); err != nil {
+		return fmt.Errorf("scheduled_job: insert %q: %w", name, err)
+	}
+	return nil
+}
+
+// OnceRegistrar is the part of the scheduler RegisterOnce needs.
+type OnceRegistrar interface {
+	Register(
+		name string,
+		interval time.Duration,
+		fn scheduler.JobFunc,
+		opts ...scheduler.Option,
+	)
+}
+
+// RegisterOnce registers a scheduler.WithOnce job unless its last run
+// succeeded. The state is kept by name, so a once job's name is never reused:
+// each is a package internal/jobs/once_<id>_<what> and is named <id>-<what>.
+//
+// A job it registers has its row from this call, whether Seed has run or
+// not: the hook only updates an existing row, and a once job without one
+// would never record its success and would run again at every boot.
+//
+// fn must be idempotent and safe to run alongside the other jobs, as
+// scheduler.WithOnce says.
+func RegisterOnce(
+	ctx context.Context,
+	sched OnceRegistrar,
+	client *ent.Client,
+	name string,
+	fn scheduler.JobFunc,
+) error {
+	done, err := Succeeded(ctx, client, name)
+	if err != nil {
+		return err
+	}
+	if done {
+		return nil
+	}
+	if err := ensureRow(ctx, client, name); err != nil {
+		return err
+	}
+	sched.Register(name, 0, fn, scheduler.WithOnce())
+	return nil
+}
+
+// Succeeded reports whether the job's last run ended in success.
+func Succeeded(ctx context.Context, client *ent.Client, name string) (bool, error) {
+	ok, err := client.ScheduledJob.Query().
+		Where(
+			scheduledjob.Name(name),
+			scheduledjob.LastStatusEQ(scheduledjob.LastStatusSuccess),
+		).
+		Exist(ctx)
+	if err != nil {
+		return false, fmt.Errorf("scheduled_job: query %q: %w", name, err)
+	}
+	return ok, nil
 }
 
 // PausedNames returns the names of every job whose row has paused=true,

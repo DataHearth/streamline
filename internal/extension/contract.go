@@ -216,7 +216,8 @@ type FetchResult struct {
 type Scanner interface {
 	ScanStatus(ctx context.Context) (ScanStatus, error)
 	// StartScan returns once the scan is running; one already running is not
-	// an error.
+	// an error. While the once jobs run at startup it returns
+	// scheduler.ErrStarting: the extension surfaces it or retries.
 	StartScan(ctx context.Context) error
 }
 
