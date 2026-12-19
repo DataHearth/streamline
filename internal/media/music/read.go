@@ -71,7 +71,10 @@ func (s *Service) List(
 	if err != nil {
 		return ArtistPage{}, otelx.RecordSpanError(span, err)
 	}
-	progress := s.progressByAlbum(ctx)
+	var progress map[uint32]float64
+	if anyArtistDownloading(rows) {
+		progress = s.progressByAlbum(ctx)
+	}
 
 	items := make([]ArtistView, len(rows))
 	for i, r := range rows {
@@ -182,9 +185,11 @@ func (s *Service) Detail(
 	if err != nil {
 		return nil, otelx.RecordSpanError(span, err)
 	}
-	progress := s.progressByAlbum(ctx)
-
 	albums := db.ArtistAlbums(row)
+	var progress map[uint32]float64
+	if hasDownloadingAlbum(albums) {
+		progress = s.progressByAlbum(ctx)
+	}
 	slices.SortStableFunc(albums, byNewest)
 	people, err := s.libraryPeople(ctx, row, albums)
 	if err != nil {
@@ -268,7 +273,11 @@ func (s *Service) AlbumDetail(ctx context.Context, id uint32) (*AlbumView, error
 	if err != nil {
 		return nil, otelx.RecordSpanError(span, err)
 	}
-	v := fullAlbum(a, s.progressByAlbum(ctx), people, time.Now())
+	var progress map[uint32]float64
+	if a.Status == album.StatusDownloading {
+		progress = s.progressByAlbum(ctx)
+	}
+	v := fullAlbum(a, progress, people, time.Now())
 	return &v, nil
 }
 
@@ -409,4 +418,22 @@ func trackWriters(credits []*ent.MusicCredit, people peopleIndex) []PersonView {
 		out = append(out, people.person(c.Name, c.Mbid))
 	}
 	return out
+}
+
+func hasDownloadingAlbum(albums []*ent.Album) bool {
+	for _, a := range albums {
+		if a.Status == album.StatusDownloading {
+			return true
+		}
+	}
+	return false
+}
+
+func anyArtistDownloading(rows []*ent.Artist) bool {
+	for _, r := range rows {
+		if hasDownloadingAlbum(db.ArtistAlbums(r)) {
+			return true
+		}
+	}
+	return false
 }
