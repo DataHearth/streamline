@@ -16,7 +16,6 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/datahearth/streamline/ent"
-	"github.com/datahearth/streamline/ent/metadatachange"
 	"github.com/datahearth/streamline/internal/db"
 	"github.com/datahearth/streamline/internal/library"
 	"github.com/datahearth/streamline/internal/metadata"
@@ -409,13 +408,7 @@ func (s *Service) hydrateAlbum(
 		// it forever.
 		d = storedDetails(a)
 		if held {
-			err = s.db.ReportChange(
-				ctx,
-				albumOwner(a.ID),
-				metadatachange.KindAlbumRemoved,
-				"",
-				map[string]any{"files": countFiles(a)},
-			)
+			err = s.reportAlbumGone(ctx, a)
 		} else {
 			err = nil
 		}

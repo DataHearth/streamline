@@ -337,6 +337,91 @@ func (_c *MockTx_AdoptAlbumFiles_Call) RunAndReturn(run func(ctx context.Context
 	return _c
 }
 
+// AlbumHasChange provides a mock function for the type MockTx
+func (_mock *MockTx) AlbumHasChange(ctx context.Context, albumID uint32, kinds ...metadatachange.Kind) (bool, error) {
+	// metadatachange.Kind
+	_va := make([]any, len(kinds))
+	for _i := range kinds {
+		_va[_i] = kinds[_i]
+	}
+	var _ca []any
+	_ca = append(_ca, ctx, albumID)
+	_ca = append(_ca, _va...)
+	ret := _mock.Called(_ca...)
+
+	if len(ret) == 0 {
+		panic("no return value specified for AlbumHasChange")
+	}
+
+	var r0 bool
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32, ...metadatachange.Kind) (bool, error)); ok {
+		return returnFunc(ctx, albumID, kinds...)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32, ...metadatachange.Kind) bool); ok {
+		r0 = returnFunc(ctx, albumID, kinds...)
+	} else {
+		r0 = ret.Get(0).(bool)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, uint32, ...metadatachange.Kind) error); ok {
+		r1 = returnFunc(ctx, albumID, kinds...)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockTx_AlbumHasChange_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'AlbumHasChange'
+type MockTx_AlbumHasChange_Call struct {
+	*mock.Call
+}
+
+// AlbumHasChange is a helper method to define mock.On call
+//   - ctx context.Context
+//   - albumID uint32
+//   - kinds ...metadatachange.Kind
+func (_e *MockTx_Expecter) AlbumHasChange(ctx any, albumID any, kinds ...any) *MockTx_AlbumHasChange_Call {
+	return &MockTx_AlbumHasChange_Call{Call: _e.mock.On("AlbumHasChange",
+		append([]any{ctx, albumID}, kinds...)...)}
+}
+
+func (_c *MockTx_AlbumHasChange_Call) Run(run func(ctx context.Context, albumID uint32, kinds ...metadatachange.Kind)) *MockTx_AlbumHasChange_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 uint32
+		if args[1] != nil {
+			arg1 = args[1].(uint32)
+		}
+		var arg2 []metadatachange.Kind
+		variadicArgs := make([]metadatachange.Kind, len(args)-2)
+		for i, a := range args[2:] {
+			if a != nil {
+				variadicArgs[i] = a.(metadatachange.Kind)
+			}
+		}
+		arg2 = variadicArgs
+		run(
+			arg0,
+			arg1,
+			arg2...,
+		)
+	})
+	return _c
+}
+
+func (_c *MockTx_AlbumHasChange_Call) Return(b bool, err error) *MockTx_AlbumHasChange_Call {
+	_c.Call.Return(b, err)
+	return _c
+}
+
+func (_c *MockTx_AlbumHasChange_Call) RunAndReturn(run func(ctx context.Context, albumID uint32, kinds ...metadatachange.Kind) (bool, error)) *MockTx_AlbumHasChange_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // AlbumHasLiveRecord provides a mock function for the type MockTx
 func (_mock *MockTx) AlbumHasLiveRecord(ctx context.Context, albumID uint32) (bool, error) {
 	ret := _mock.Called(ctx, albumID)
@@ -5322,6 +5407,63 @@ func (_c *MockTx_DeleteAPIKeysByUser_Call) Return(n int, err error) *MockTx_Dele
 }
 
 func (_c *MockTx_DeleteAPIKeysByUser_Call) RunAndReturn(run func(ctx context.Context, userID uint32) (int, error)) *MockTx_DeleteAPIKeysByUser_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// DeleteAlbum provides a mock function for the type MockTx
+func (_mock *MockTx) DeleteAlbum(ctx context.Context, id uint32) error {
+	ret := _mock.Called(ctx, id)
+
+	if len(ret) == 0 {
+		panic("no return value specified for DeleteAlbum")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32) error); ok {
+		r0 = returnFunc(ctx, id)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MockTx_DeleteAlbum_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'DeleteAlbum'
+type MockTx_DeleteAlbum_Call struct {
+	*mock.Call
+}
+
+// DeleteAlbum is a helper method to define mock.On call
+//   - ctx context.Context
+//   - id uint32
+func (_e *MockTx_Expecter) DeleteAlbum(ctx any, id any) *MockTx_DeleteAlbum_Call {
+	return &MockTx_DeleteAlbum_Call{Call: _e.mock.On("DeleteAlbum", ctx, id)}
+}
+
+func (_c *MockTx_DeleteAlbum_Call) Run(run func(ctx context.Context, id uint32)) *MockTx_DeleteAlbum_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 uint32
+		if args[1] != nil {
+			arg1 = args[1].(uint32)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockTx_DeleteAlbum_Call) Return(err error) *MockTx_DeleteAlbum_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockTx_DeleteAlbum_Call) RunAndReturn(run func(ctx context.Context, id uint32) error) *MockTx_DeleteAlbum_Call {
 	_c.Call.Return(run)
 	return _c
 }

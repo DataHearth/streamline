@@ -21,6 +21,8 @@
 	// changes list or as the banner on its item's own page. Follow and keep
 	// are answered here; finding a removed title again and removing it run
 	// here too, the editions through the album's own picker, or the page's.
+	// An album MusicBrainz removed or merged away can be removed as well: a
+	// merge into an album the library already uses has no other way out.
 	let {
 		change: c,
 		variant = "row",
@@ -56,9 +58,11 @@
 				? `/series/${c.owner.id}`
 				: c.kind === "artist_removed"
 					? `/music/artists/${c.owner.id}`
-					: c.kind === "book_removed"
-						? `/books/${c.owner.id}`
-						: null,
+					: c.kind === "album_removed" || c.kind === "album_merged"
+						? `/music/albums/${c.owner.id}`
+						: c.kind === "book_removed"
+							? `/books/${c.owner.id}`
+							: null,
 	);
 	const sectionHref = $derived(
 		c.owner.type === "movie"
@@ -217,7 +221,9 @@
 		succeeded: () => i18n.library_removed({ title: c.owner.title }),
 		after: () => {
 			deleteOpen = false;
-			if (variant === "banner") navigate(sectionHref);
+			// A removed album leaves its artist's page standing.
+			if (variant === "banner")
+				navigate(c.owner.type === "album" && c.owner.artist_id ? `/music/${c.owner.artist_id}` : sectionHref);
 		},
 	}));
 
@@ -399,7 +405,9 @@
 				? i18n.series_remove_body()
 				: c.owner.type === "artist"
 					? i18n.music_remove_body()
-					: i18n.books_remove_body()}
+					: c.owner.type === "album"
+						? i18n.music_album_remove_body()
+						: i18n.books_remove_body()}
 		filesLabel={i18n.bulk_delete_files_label({ items: NOUN_FILE.items })}
 		filesNote={i18n.common_cannot_undo()}
 		canDeleteFiles={true}

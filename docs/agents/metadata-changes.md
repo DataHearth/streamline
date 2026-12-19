@@ -10,13 +10,17 @@ A metadata refresh, for every type, writes what it can by itself: text, dates, l
 
 | Owner | Kinds | Detected in |
 |---|---|---|
-| album | `edition_removed`, `edition_merged`, `edition_preferred`, `tracks_unlisted`, `album_removed`, `album_merged` | `music.hydrateAlbum` (`reviewAlbum`, `reviewTracks`), only for an album holding files |
+| album | `edition_removed`, `edition_merged`, `edition_preferred`, `tracks_unlisted`, `album_removed`, `album_merged` | `music.hydrateAlbum` (`reviewAlbum`, `reviewTracks`, `reportAlbumGone`), only for an album holding files |
 | artist | `artist_removed`, `artist_merged` | `music.RefreshOne` (`reviewArtist`): a 404, or an MBID other than the stored one |
 | tv_show | `series_removed`, `episodes_unlisted` | `tvshow.RefreshOne`: a TVDB 404, and the episodes holding files `ReconcileEpisodes(…, keepHeld=true)` kept |
 | movie | `movie_removed` | `movie.refreshOne`: a TMDB 404 |
 | book | `book_removed`, `edition_removed` | `book.RefreshBook` / `refreshBooks` / `RefreshSeries` (its held volumes): missing from the batch, and `reviewEditions` (`ExistingEditions`) |
 
 TMDB and TVDB answer a 404 as `metadata.ErrNotFound`; a merge is MusicBrainz answering a lookup with another id (`ResolveRelease` tells a merged release from a deleted one). Hardcover exposes no merges, so a book has no `*_merged` kind.
+
+**MusicBrainz answers a merged id with a 301, and the client follows it on its own server** (`MusicBrainz.fetchHop`, `redirectedPath`): only the path after `/ws/2/` is taken from `Location`, at most `maxMBRedirects` hops. A mirror builds that address from the host name it was configured with, which the pod may not reach or which may not serve the web service; followed as given, the merge read as a 404 and the album as `album_removed`. A redirect that leaves `/ws/2/` is an error, never `ErrNotFound`.
+
+**A release group that answers 404 is a merge when its release sits elsewhere** (`reportAlbumGone`): an editor can move a group's releases to another group, and the emptied one is then removed without a redirect. The release the album follows is asked for its group (`ReleaseGroupOf`, one call, only on that 404); another group is `album_merged` with that target, the same group or a release gone too is `album_removed`, and a rate limit records nothing. `album_removed` and `album_merged` never stand together: reporting one clears the other.
 
 ## The row
 
@@ -32,8 +36,10 @@ TMDB and TVDB answer a 404 as `metadata.ErrNotFound`; a merge is MusicBrainz ans
 - book: `edition_removed` → `SetBookSlotEdition(…, 0)` for each format, then `RefreshBook` picks a new one.
 - every `*_removed` of an item: `409 not_followable` — find it again (re-identify, movies and series), remove it, or keep it.
 
+**An album leaves through `DELETE /music/albums/{id}`** (`music.DeleteAlbum`, `db.DeleteAlbum`), and only one MusicBrainz no longer has under its release group (`albumGone`): it carries an `album_removed` or `album_merged` row, pending or kept, or a lookup now answers not found or another group. Any other is `409 album_listed`, because the artist's next refresh would add it back under the monitor policy. That is the way out of an `album_merged` whose target the library already uses (`change_conflict`), and of the leftover `pruneUnlistedAlbums` keeps for its history. `?delete_files=true` checks every path against the music root before anything goes (`409 outside_root`), holds `library.LockAlbumFiles`, and removes the album's torrents with their data (`db.TitleAlbum`: the records naming the album or one of its tracks, never an artist pack's).
+
 Picking an edition, re-identifying and removing go through the existing endpoints; `SetAlbumEdition` (`hydrateFollow`) and the re-identify paths clear the owner's changes; a `hydrateFollow` that leaves files on tracks the release does not list records `tracks_unlisted` again. Admins only, everywhere.
 
 ## SPA
 
-`/metadata-changes` (Activity group, sidebar count, top-bar title, palette page, dashboard "Needs you" chip) lists every pending change, filtered client-side by media and kind group. `pendingChangesQuery` (`["metadata-changes","list"]`, every page through `apiAllPages`) is the one source for the list, the cover marks (`markIndex`: an artist also carries its albums' changes) and the banners (`ChangeBanners` on the movie, series, book and artist pages and the album panel). `["metadata-changes"]` is a nav-count key, so every mutation refreshes it. `ChangeCard` is both the list row and the banner and owns follow, keep, find-again (`ReidentifyDialog`), the album's edition picker and removal (`DeleteTitleDialog`). An album has no delete endpoint, so `album_removed` offers keep only.
+`/metadata-changes` (Activity group, sidebar count, top-bar title, palette page, dashboard "Needs you" chip) lists every pending change, filtered client-side by media and kind group. `pendingChangesQuery` (`["metadata-changes","list"]`, every page through `apiAllPages`) is the one source for the list, the cover marks (`markIndex`: an artist also carries its albums' changes) and the banners (`ChangeBanners` on the movie, series, book and artist pages and the album panel). `["metadata-changes"]` is a nav-count key, so every mutation refreshes it. `ChangeCard` is both the list row and the banner and owns follow, keep, find-again (`ReidentifyDialog`), the album's edition picker and removal (`DeleteTitleDialog`). `album_removed` and `album_merged` offer removal through `DELETE /music/albums/{id}`, and a banner then returns to the artist's page.

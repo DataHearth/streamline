@@ -72,6 +72,10 @@ type MusicBrainz struct {
 
 func NewMusicBrainz() *MusicBrainz {
 	c := *otelx.HTTPClient
+	// fetch follows a redirect itself, on the configured server.
+	c.CheckRedirect = func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	}
 	m := config.Get().Metadata
 	interval := m.MusicBrainzIntervalDuration()
 	return &MusicBrainz{
@@ -89,14 +93,45 @@ func (m *MusicBrainz) userAgent() string {
 	return "streamline/" + version + " (https://github.com/datahearth/streamline)"
 }
 
+// maxMBRedirects bounds the merges followed for one lookup.
+const maxMBRedirects = 3
+
+// redirectedPath is the web-service path a redirect names, without its host:
+// MusicBrainz answers the lookup of a merged entity with a 301 to the entity
+// it was merged into, and a mirror builds that address from the host name it
+// was configured with, which need not be one this process can reach or one
+// that serves the web service at all.
+func redirectedPath(location string) (string, bool) {
+	u, err := url.Parse(location)
+	if err != nil {
+		return "", false
+	}
+	_, path, ok := strings.Cut(u.EscapedPath(), "/ws/2/")
+	if !ok || path == "" {
+		return "", false
+	}
+	return "/" + path, true
+}
+
 // fetch waits for a token, issues the GET and hands the body to read. A 503 is
 // MusicBrainz enforcing its limit and surfaces as *RateLimitedError; a 404 as
-// ErrNotFound.
+// ErrNotFound. A redirect to another web-service path is asked for on the
+// configured server, with the same parameters.
 func (m *MusicBrainz) fetch(
 	ctx context.Context,
 	path string,
 	params url.Values,
 	read func(io.Reader) error,
+) error {
+	return m.fetchHop(ctx, path, params, read, 0)
+}
+
+func (m *MusicBrainz) fetchHop(
+	ctx context.Context,
+	path string,
+	params url.Values,
+	read func(io.Reader) error,
+	hop int,
 ) error {
 	ctx, span := tracer.Start(ctx, "metadata.musicbrainz.get",
 		trace.WithAttributes(attribute.String("musicbrainz.endpoint", path)))
@@ -126,6 +161,13 @@ func (m *MusicBrainz) fetch(
 	case http.StatusNotFound:
 		return otelx.RecordSpanError(span,
 			fmt.Errorf("musicbrainz: %s: %w", path, ErrNotFound))
+	case http.StatusMovedPermanently, http.StatusFound,
+		http.StatusTemporaryRedirect, http.StatusPermanentRedirect:
+		to, ok := redirectedPath(resp.Header.Get("Location"))
+		if ok && to != path && hop < maxMBRedirects {
+			return otelx.RecordSpanError(span,
+				m.fetchHop(ctx, to, params, read, hop+1))
+		}
 	case http.StatusServiceUnavailable, http.StatusTooManyRequests:
 		// MusicBrainz throttles with 503 and names it in these headers. A 503
 		// carrying neither is a server that could not answer (a mirror whose
@@ -1317,6 +1359,28 @@ func (m *MusicBrainz) ResolveRelease(
 		return "", otelx.RecordSpanError(span, err)
 	}
 	return rel.ID, nil
+}
+
+func (m *MusicBrainz) ReleaseGroupOf(
+	ctx context.Context,
+	releaseMBID string,
+) (string, string, error) {
+	ctx, span := tracer.Start(ctx, "metadata.musicbrainz.release_group_of",
+		trace.WithAttributes(attribute.String("musicbrainz.mbid", releaseMBID)))
+	defer span.End()
+	var rel mbRelease
+	if err := m.get(
+		ctx,
+		"/release/"+url.PathEscape(releaseMBID),
+		url.Values{"inc": {"release-groups"}},
+		&rel,
+	); err != nil {
+		return "", "", otelx.RecordSpanError(span, err)
+	}
+	if rel.RG == nil {
+		return "", "", nil
+	}
+	return rel.RG.ID, rel.RG.Title, nil
 }
 
 // videoFormats are the MusicBrainz medium formats that hold video. DVD-Audio
