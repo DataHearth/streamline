@@ -97,9 +97,12 @@ jobs:
               - 'deploy/grafana/dashboards/**'
             # The flake checks build the package, both NixOS VM tests and the
             # home-manager activation — twenty minutes of runner when it has
-            # to run. This is every input those outputs hash over: a pnpm-lock
-            # or go.sum change moves pnpmDeps/vendorHash, and a stale hash only
-            # ever shows up here.
+            # to run. This is every input those outputs hash over that a path
+            # can name: a pnpm-lock or go.sum change moves pnpmDeps/vendorHash,
+            # and a stale hash only ever shows up here. vendorHash also moves
+            # with the packages the Go files import, which no path names: the
+            # build job compares those with the base, and the nix job runs on
+            # either answer.
             nix:
               - 'nix/**'
               - 'flake.nix'
@@ -372,6 +375,8 @@ jobs:
     needs: [changes, vulncheck]
     if: ${{ !cancelled() && !failure() && (needs.changes.outputs.go == 'true' || needs.changes.outputs.frontend == 'true') }}
     runs-on: ubuntu-latest
+    outputs:
+      vendor: ${{ steps.vendor.outputs.changed }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -393,6 +398,18 @@ jobs:
             go-${{ runner.os }}-${{ steps.go.outputs.go-version }}-build-${{ hashFiles('go.sum', 'extensions/**/go.sum', 'internal/extension/testdata/**/go.sum') }}
             go-${{ runner.os }}-${{ steps.go.outputs.go-version }}-test-
             go-${{ runner.os }}-${{ steps.go.outputs.go-version }}-build-
+      # nix/package.nix's vendorHash is over the packages `go mod vendor`
+      # copies, and that set follows the imports: a first import of a package
+      # from a module go.sum already names moves the hash with go.mod and
+      # go.sum untouched. modules.txt lists every vendored package, so the
+      # base's and this tree's are compared, and the nix job runs when they
+      # differ. A comparison that cannot be made counts as a difference.
+      - name: Compare the vendored Go packages with the base
+        id: vendor
+        if: needs.changes.outputs.go == 'true'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: bash .github/scripts/vendor-changed.sh "$BASE" >> "$GITHUB_OUTPUT"
       - name: Set up pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - name: Set up Node.js
@@ -534,7 +551,7 @@ jobs:
 
   nix:
     needs: [changes, format, lint-go, lint-frontend, lint-ts, lint-helm, build]
-    if: ${{ !cancelled() && !failure() && needs.changes.outputs.nix == 'true' }}
+    if: ${{ !cancelled() && !failure() && (needs.changes.outputs.nix == 'true' || needs.build.outputs.vendor == 'true') }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
