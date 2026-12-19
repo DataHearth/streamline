@@ -62,6 +62,10 @@ type ImportedFile struct {
 	Path   string
 	Size   int64
 	Parsed ParseResult
+	// Transfer is the mode placeFile moved the bytes to Path with (hardlink,
+	// copy or move). Empty when the source already was the file at Path and
+	// nothing was transferred; the book importer does not set it.
+	Transfer string
 }
 
 // SourceFilter reports whether a file found under a download's save path is
@@ -526,7 +530,12 @@ func placeFile(
 		"import.mode", p.mode,
 	}, p.owner...)...)
 
-	return ImportedFile{Path: destPath, Size: info.Size(), Parsed: parsed}, nil
+	return ImportedFile{
+		Path:     destPath,
+		Size:     info.Size(),
+		Parsed:   parsed,
+		Transfer: p.mode,
+	}, nil
 }
 
 func transferFile(src, dst, mode string) error {

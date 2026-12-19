@@ -994,6 +994,49 @@ var _ = Describe("Download record store", Label("integration", "db"), func() {
 			Expect(err).NotTo(HaveOccurred())
 			Expect(n).To(Equal(0))
 		})
+		It(
+			"deletes the replaced rows and their transcode jobs in the same tx",
+			func() {
+				rec := createRec("replace", downloadrecord.StatusImporting)
+				old := client.MediaFile.Create().
+					SetMovieID(movieID).SetPath("/lib/dune-720p.mkv").SetSize(1).
+					SaveX(ctx)
+				client.TranscodeJob.Create().SetMediaFile(old).SaveX(ctx)
+
+				Expect(store.RecordImportSuccess(ctx, RecordImportSuccessParams{
+					RecordID: rec.ID, MovieID: movieID,
+					File: MediaFileRow{Path: "/lib/dune-2160p.mkv", Size: 2},
+					// The second id is a row the drift check already removed.
+					ReplacedFileIDs: []uint32{old.ID, old.ID + 1000},
+				})).To(Succeed())
+
+				files := client.MediaFile.Query().AllX(ctx)
+				Expect(files).To(HaveLen(1))
+				Expect(files[0].Path).To(Equal("/lib/dune-2160p.mkv"))
+				Expect(client.TranscodeJob.Query().CountX(ctx)).To(BeZero())
+				m, _ := client.Movie.Get(ctx, movieID)
+				Expect(m.Status).To(Equal(entmovie.StatusAvailable))
+			},
+		)
+
+		It("keeps the replaced rows when the write fails", func() {
+			rec := createRec("replace-fail", downloadrecord.StatusImporting)
+			old := client.MediaFile.Create().
+				SetMovieID(movieID).SetPath("/lib/dune-720p.mkv").SetSize(1).
+				SaveX(ctx)
+
+			Expect(store.RecordImportSuccess(ctx, RecordImportSuccessParams{
+				RecordID: rec.ID, MovieID: movieID,
+				File:            MediaFileRow{Path: "", Size: 2},
+				ReplacedFileIDs: []uint32{old.ID},
+			})).NotTo(Succeed())
+
+			files := client.MediaFile.Query().AllX(ctx)
+			Expect(files).To(HaveLen(1))
+			Expect(files[0].ID).To(Equal(old.ID))
+			got, _ := client.DownloadRecord.Get(ctx, rec.ID)
+			Expect(got.Status).To(Equal(downloadrecord.StatusImporting))
+		})
 	})
 
 	Describe("album imports", func() {
@@ -1612,6 +1655,55 @@ var _ = Describe("Download record store", Label("integration", "db"), func() {
 			Expect(err).NotTo(HaveOccurred())
 			Expect(n).To(Equal(0))
 		})
+		It(
+			"deletes the replaced rows in the same tx, or none when it fails",
+			func() {
+				episodeID := createEpisode(9105)
+				rec, err := store.CreateDownloadRecord(
+					ctx,
+					CreateDownloadRecordParams{
+						Title: "t", Size: 1, TorrentHash: "tv5",
+						Status:             downloadrecord.StatusImporting,
+						EpisodeID:          episodeID,
+						DownloadClientName: clientName,
+					},
+				)
+				Expect(err).NotTo(HaveOccurred())
+				old := client.MediaFile.Create().
+					SetEpisodeID(episodeID).SetPath("/lib/bear-720p.mkv").SetSize(1).
+					SaveX(ctx)
+
+				By("a failed write keeping the old row")
+				Expect(store.RecordEpisodeImportSuccess(
+					ctx,
+					RecordEpisodeImportSuccessParams{
+						RecordID: rec.ID, EpisodeID: episodeID,
+						File:            MediaFileRow{Path: "", Size: 2},
+						ReplacedFileIDs: []uint32{old.ID},
+					},
+				)).NotTo(Succeed())
+				Expect(client.MediaFile.Query().OnlyIDX(ctx)).To(Equal(old.ID))
+
+				By("a successful one swapping it, an id already gone included")
+				Expect(store.RecordEpisodeImportSuccess(
+					ctx,
+					RecordEpisodeImportSuccessParams{
+						RecordID:  rec.ID,
+						EpisodeID: episodeID,
+						File: MediaFileRow{
+							Path: "/lib/bear-1080p.mkv",
+							Size: 2,
+						},
+						ReplacedFileIDs: []uint32{old.ID, old.ID + 1000},
+					},
+				)).To(Succeed())
+				files := client.MediaFile.Query().AllX(ctx)
+				Expect(files).To(HaveLen(1))
+				Expect(files[0].Path).To(Equal("/lib/bear-1080p.mkv"))
+				ep := client.Episode.GetX(ctx, episodeID)
+				Expect(ep.Status).To(Equal(episode.StatusAvailable))
+			},
+		)
 	})
 
 	Describe("DeleteCompletedDownloadRecordsBefore", func() {
