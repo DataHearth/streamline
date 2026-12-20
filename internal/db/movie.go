@@ -87,7 +87,9 @@ func (db *DB) CreateMovie(
 	// Re-read rather than hand back the row the transaction built: an entity
 	// carries the client it was created with, and a committed tx's client
 	// errors on every later query through it. CreateTVShow does the same.
-	return db.FindMovieByID(ctx, m.ID)
+	// The read ignores a cancelled request for the same reason as there: the
+	// movie is committed and the caller must get it back.
+	return db.FindMovieByID(context.WithoutCancel(ctx), m.ID)
 }
 
 func (db *DB) FindMovieByID(ctx context.Context, id uint32) (*ent.Movie, error) {

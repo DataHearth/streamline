@@ -445,7 +445,10 @@ func (db *DB) CreateTVShow(
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
-	return db.FindTVShowByID(ctx, show.ID)
+	// The show is committed: a caller that hung up must still get the row
+	// back, or the add reports a failure for a show that exists and its
+	// poster and people are never fetched.
+	return db.FindTVShowByID(context.WithoutCancel(ctx), show.ID)
 }
 
 func (db *DB) FindTVShowByID(ctx context.Context, id uint32) (*ent.TVShow, error) {
