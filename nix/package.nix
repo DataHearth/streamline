@@ -6,7 +6,7 @@
   fetchPnpmDeps,
   pnpmConfigHook,
   nix-update-script,
-  version ? "4.1.0",
+  version ? "4.2.0",
   # The flake passes its own revision: a held import is checked again once per
   # build, and builds of one version are told apart by their commit.
   commit ? "nix",

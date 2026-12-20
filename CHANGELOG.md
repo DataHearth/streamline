@@ -5,6 +5,59 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [4.2.0] - 2026-12-20
+
+### Added
+
+- music: Uncensored edition pick, title-following track match, delete unlisted files (#386)
+- web: Filter and fold a title's history tab (#397)
+- auth: Give OIDC providers an id and a label (#393)
+- scheduler: Jobs that run once, ahead of the scheduled ones (#405)
+- importer: Re-verify held downloads by hand and after upgrades (#408)
+- indexer: Find a special by its title (#321)
+- music: Monitor single tracks of an album (#427)
+- web: Set a document title per page (#429)
+
+### Changed
+
+- activity: Read a title's history without walking the whole feed (#396)
+
+### Fixed
+
+- deps: Update go modules (#378)
+- music: Keep a held file's row at its position over an empty twin (#382)
+- music: Match track titles the same way on import and re-hydration (#383)
+- deps: Update pion/dtls to v3.1.16 for GHSA-7c2r-jhm9-43vf
+- nix: Update vendorHash for the pion/dtls bump
+- music: Rank artist search hits by name match
+- mediaserver: Skip a server holding no library of the refreshed kind
+- music: Find artists, albums and tracks by their aliases
+- web: Hide the cover placeholder icon behind a dimmed release or book cover (#385)
+- library: Stop reading a hyphenated title word as a release group (#387)
+- music: Read track aliases from every release of the group
+- deps: Update go modules (#388)
+- web: Draw OIDC provider logos in the text colour (#392)
+- importer: Store the release's group when the file names none (#398)
+- quality: Keep cropped 1080p encodes in the 1080p class (#402)
+- web: Keep episode number and size cells on one line (#401)
+- transcoding: Require ffprobe as well as ffmpeg before claiming jobs (#416)
+- web: Keep separator spaces Svelte trims at tag edges (#410)
+- web: URL state on same-page links and in-app arrivals (#264)
+- extension: Hold library changes until the first reconcile (#407)
+- media: Stop background work when a spec ends (#409)
+- importer: Put a replaced file back when its success write fails (#406)
+- music: Recognise a merged release group and let its album be removed (#419)
+- music: Settle a merged album that holds no files (#426)
+- downloads: Keep the queue and the music lists off a slow client (#428)
+- importer: Keep a season pack's record importing until its last file (#430)
+- web: Make the book format card's search buttons do what they say (#431)
+- tv: Give a TV download record its own scope (#433)
+- web: Show the health chip as unknown until /system/info answers (#434)
+- web: Keep the dashboard's four library lines through loading and failure (#435)
+- torrents: List the engine's torrents while it restores them (#436)
+- media: Make a series add atomic and a delete with files uncancellable (#437)
+- bittorrent: Save the completion of finished files while the engine runs (#438)
+
 ## [4.1.0] - 2026-11-29
 
 ### Added
@@ -1209,6 +1262,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - sysinfo: Make disk-usage probe cross-platform for releases (#1)
 
+[4.2.0]: https://github.com/datahearth/streamline/compare/v4.1.0..v4.2.0
 [4.1.0]: https://github.com/datahearth/streamline/compare/v4.0.0..v4.1.0
 [4.0.0]: https://github.com/datahearth/streamline/compare/v3.4.0..v4.0.0
 [3.4.0]: https://github.com/datahearth/streamline/compare/v3.3.0..v3.4.0
