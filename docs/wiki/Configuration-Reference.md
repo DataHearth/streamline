@@ -523,7 +523,7 @@ Both section keys are Plex-only. Leave them unset and Streamline looks the secti
 
 ### download
 
-Governs [selective file download](First-Run-Setup#selective-file-download) — grabbing an episode-scoped pack downloads only the files that episode needs — and the [free-space check](First-Run-Setup#free-space-check) on every grab.
+Governs [selective file download](First-Run-Setup#selective-file-download) — grabbing an episode-scoped pack downloads only the files that episode needs, and an album or discography pack only the tracks and folders it is for — and the [free-space check](First-Run-Setup#free-space-check) on every grab.
 
 | Key | Type | Default | Notes |
 | --- | --- | --- | --- |

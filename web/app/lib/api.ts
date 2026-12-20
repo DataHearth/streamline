@@ -155,10 +155,11 @@ export function errorText(err: unknown, fallback?: string): string {
 		// index plus the regexp diagnostic, all derived from what was typed —
 		// is the only thing that says which condition is wrong and why.
 		if (code === "invalid_condition" && err.message) return err.message;
-		// And for a grab the server refused: an untrusted download host, or a
-		// release whose files match no wanted episode. The generic 422 blames
-		// the request body, which sent an operator hunting through releases for
-		// a reason this message had already named.
+		// And for a grab the server refused: an untrusted download host, a
+		// release whose files match no wanted episode, or a discography pack no
+		// folder of which matches an album that still wants a track. The
+		// generic 422 blames the request body, which sent an operator hunting
+		// through releases for a reason this message had already named.
 		if (code === "grab_rejected" && err.message) return err.message;
 		// A torrent whose data cannot be deleted says why and what to do.
 		if (code === "files_unknown" && err.message) return err.message;

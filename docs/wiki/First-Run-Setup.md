@@ -172,7 +172,9 @@ Live torrents get their own **Torrents** page in the sidebar (admins only), with
 
 Off by default (`download.selective_files: false`, runtime-editable). Grabbing an episode-scoped release that happens to be a whole-series pack normally downloads the entire pack for one episode. With this on, Streamline downloads only the files an episode grab actually needs — the rest of the torrent's files are skipped at the protocol level, not deleted after the fact.
 
-Once turned on, it applies automatically to every episode grab; there's no per-grab toggle. Every client behaves slightly differently:
+The same goes for music. An album grab downloads only the audio files of the tracks it is for (the monitored tracks that have no file yet, or every monitored track when the grab replaces files), and a discography pack downloads only the folders of the albums you want, and inside each the same rule. When a wanted track cannot be told apart by its file name, Streamline downloads the whole torrent rather than risk a track it cannot fill. When a later grab for that album picks the same release while it is still seeding, the missing track comes from that torrent instead of a second download, and the import ignores any file that was not selected. Books always download whole.
+
+Once turned on, it applies automatically to every episode, album and discography-pack grab; there's no per-grab toggle. Every client behaves slightly differently:
 
 | Client | Behavior |
 | --- | --- |
@@ -181,7 +183,7 @@ Once turned on, it applies automatically to every episode grab; there's no per-g
 | Deluge | Resolves a magnet's file list *before* admitting it to the session, so it can select on the very first add — no waste either way |
 | Transmission | Selects immediately for a `.torrent` release. For a magnet, Transmission has no way to defer, so it downloads normally until Streamline's next selection pass (at most 30 seconds away, then every 5 seconds while a selection is pending) catches up and trims it — a small, bounded amount of extra data rather than the whole torrent |
 
-If nothing in a release actually matches what's wanted, the grab is dropped rather than downloading a pack that would help nobody — for a `.torrent` source before it's even sent to the client, for a magnet by removing the torrent once that becomes clear. A selection that hasn't resolved after 10 minutes (`download.selection_grace`) gives up and downloads the release whole rather than leaving it stuck.
+If nothing in a release actually matches what's wanted, an episode grab or a discography pack whose folders match no wanted album is dropped rather than downloading a pack that would help nobody (an album that matches no file by name downloads whole) — for a `.torrent` source before it's even sent to the client, for a magnet by removing the torrent once that becomes clear. A selection that hasn't resolved after 10 minutes (`download.selection_grace`) gives up and downloads the release whole rather than leaving it stuck.
 
 **One related behavior does not depend on this flag.** When the missing-episode search grabs a season pack to fill gaps, any episode you already have that the release beats under your profile's upgrade rules is replaced on import — if it still beats yours once the file itself has been probed, since the importer re-checks each pack member rather than trusting the grab-time decision. With `selective_files` on, the pack downloads the gaps plus exactly those beaten episodes' files; with it off, the whole pack downloads and at least those episodes are replaced — the importer re-decides over every file that arrived, so it can take one the grab-time pass had excluded. See [Upgrades](Quality-Profiles-and-Custom-Formats#upgrades).
 

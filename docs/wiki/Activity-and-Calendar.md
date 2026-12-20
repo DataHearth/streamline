@@ -41,7 +41,7 @@ The **Events** view of the Queue & History page, and `GET /api/v1/activity` behi
 | `download_completed` | The bytes arrived and the import is starting |
 | `download_failed` | That download failed |
 | `download_cancelled` | You cancelled or removed the download — of a movie, episode, album, book or discography pack — and the title went back to wanted at once (or to available, when it already had its files and the grab was an upgrade) |
-| `grab_widened` | More episodes were added to a torrent already in flight |
+| `grab_widened` | More episodes, tracks or albums were added to a torrent already downloading or seeding |
 | `download_replaced` | A stalled download gave way to another release |
 | `imported` | A file landed in the library |
 | `import_failed` | A bulk-import entry failed (a movie, series, album or book entry) |
