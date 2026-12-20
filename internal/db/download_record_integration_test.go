@@ -3690,6 +3690,63 @@ var _ = Describe("Download record store", Label("integration", "db"), func() {
 				Expect(RecordEpisodeIDs(list[0])).To(ConsistOf(episodeID))
 			},
 		)
+
+		It("loads a pending record's album, pack albums and artist", func() {
+			a, err := store.CreateArtist(ctx, CreateArtistParams{
+				MBID: "a-sel", Name: "Gojira",
+				Albums: []AlbumSeed{
+					{MBID: "rg-sel-1", Title: "Fortitude", Type: "album"},
+					{MBID: "rg-sel-2", Title: "Magma", Type: "album"},
+				},
+			})
+			Expect(err).NotTo(HaveOccurred())
+			fortitudeID, magmaID := a.Edges.Albums[0].ID, a.Edges.Albums[1].ID
+
+			albumRec, err := store.CreateDownloadRecord(
+				ctx,
+				CreateDownloadRecordParams{
+					Title: "t", Size: 1, TorrentHash: "sel-album",
+					Status:             downloadrecord.StatusDownloading,
+					AlbumID:            fortitudeID,
+					DownloadClientName: clientName,
+					SelectionState:     downloadrecord.SelectionStatePending,
+				},
+			)
+			Expect(err).NotTo(HaveOccurred())
+			packRec, err := store.CreateDownloadRecord(
+				ctx,
+				CreateDownloadRecordParams{
+					Title: "t", Size: 1, TorrentHash: "sel-pack",
+					Status:             downloadrecord.StatusDownloading,
+					ArtistID:           a.ID,
+					AlbumIDs:           []uint32{fortitudeID, magmaID},
+					DownloadClientName: clientName,
+					SelectionState:     downloadrecord.SelectionStatePending,
+				},
+			)
+			Expect(err).NotTo(HaveOccurred())
+
+			list, err := store.ListPendingSelectionRecords(ctx)
+			Expect(err).NotTo(HaveOccurred())
+			byID := make(map[uint32]*ent.DownloadRecord, len(list))
+			for _, r := range list {
+				byID[r.ID] = r
+			}
+			Expect(byID).To(HaveLen(2))
+
+			gotAlbum := byID[albumRec.ID]
+			Expect(gotAlbum.Edges.Album).NotTo(BeNil())
+			Expect(gotAlbum.Edges.Album.ID).To(Equal(fortitudeID))
+
+			gotPack := byID[packRec.ID]
+			Expect(gotPack.Edges.Artist).NotTo(BeNil())
+			Expect(gotPack.Edges.Artist.ID).To(Equal(a.ID))
+			packAlbumIDs := make([]uint32, 0, len(gotPack.Edges.Albums))
+			for _, alb := range gotPack.Edges.Albums {
+				packAlbumIDs = append(packAlbumIDs, alb.ID)
+			}
+			Expect(packAlbumIDs).To(ConsistOf(fortitudeID, magmaID))
+		})
 	})
 })
 

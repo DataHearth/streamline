@@ -466,6 +466,181 @@ var _ = Describe("RunSelectionPass", Label("unit", "downloads"), func() {
 			Expect(client.setWantedHash).To(Equal(hash))
 		},
 	)
+
+	Context("album and pack magnets", func() {
+		torrentFiles := func(files []metaFile) []TorrentFile {
+			out := make([]TorrentFile, len(files))
+			for i, f := range files {
+				out[i] = TorrentFile{Index: f.Index, Path: f.Path, Size: f.Size}
+			}
+			return out
+		}
+
+		musicRecord := func(edges ent.DownloadRecordEdges) *ent.DownloadRecord {
+			return &ent.DownloadRecord{
+				ID:                 42,
+				TorrentHash:        hash,
+				DownloadClientName: "embedded",
+				Status:             downloadrecord.StatusDownloading,
+				SelectionState:     downloadrecord.SelectionStatePending,
+				ReplaceMode:        downloadrecord.ReplaceModeNone,
+				CreateTime:         time.Now(),
+				Edges:              edges,
+			}
+		}
+
+		const packRoot = "Gojira/"
+
+		packFiles := func() []TorrentFile {
+			return []TorrentFile{
+				{
+					Index: 0,
+					Path:  packRoot + "2016 - Magma/01 - The Star.flac",
+					Size:  10,
+				},
+				{
+					Index: 1,
+					Path:  packRoot + "2021 - Fortitude/01 - Born for One Thing.flac",
+					Size:  30,
+				},
+				{
+					Index: 2,
+					Path:  packRoot + "2021 - Fortitude/02 - Amazonia.flac",
+					Size:  40,
+				},
+				{
+					Index: 3,
+					Path:  packRoot + "2021 - Fortitude/03 - Another World.flac",
+					Size:  35,
+				},
+				{Index: 4, Path: packRoot + "Scans/front.jpg", Size: 1},
+			}
+		}
+
+		It(
+			"applies an album magnet's keep-set once the client lists its files",
+			func() {
+				rec := musicRecord(ent.DownloadRecordEdges{Album: &ent.Album{ID: 1}})
+				store.EXPECT().
+					ListPendingSelectionRecords(mock.Anything).
+					Return([]*ent.DownloadRecord{rec}, nil).Once()
+				store.EXPECT().
+					FindAlbumByID(mock.Anything, uint32(1)).
+					Return(fortitude(), nil).Once()
+				client.listFilesResult = torrentFiles(fortitudeFiles())
+				store.EXPECT().
+					SetDownloadRecordSelection(
+						mock.Anything, uint32(42), downloadrecord.SelectionStateApplied,
+						[]int{1}, int64(40<<20),
+					).
+					Return(nil).Once()
+
+				_, err := mgr.RunSelectionPass(ctx)
+
+				Expect(err).NotTo(HaveOccurred())
+				Expect(client.setWantedHash).To(Equal(hash))
+				Expect(client.setWantedFiles).To(Equal([]int{1}))
+				Expect(client.resumeCalls).To(Equal(1))
+				Expect(client.removeCalls).To(Equal(0))
+			},
+		)
+
+		It(
+			"downloads an album magnet whole when the wanted track has no file by name",
+			func() {
+				rec := musicRecord(ent.DownloadRecordEdges{Album: &ent.Album{ID: 1}})
+				store.EXPECT().
+					ListPendingSelectionRecords(mock.Anything).
+					Return([]*ent.DownloadRecord{rec}, nil).Once()
+				store.EXPECT().
+					FindAlbumByID(mock.Anything, uint32(1)).
+					Return(fortitude(), nil).Once()
+				files := fortitudeFiles()
+				files[1].Path = folder + "Track Two.flac"
+				client.listFilesResult = torrentFiles(files)
+				store.EXPECT().
+					SetDownloadRecordSelection(
+						mock.Anything, uint32(42), downloadrecord.SelectionStateSkipped,
+						[]int(nil), int64(0),
+					).
+					Return(nil).Once()
+
+				_, err := mgr.RunSelectionPass(ctx)
+
+				Expect(err).NotTo(HaveOccurred())
+				Expect(client.setWantedCalls).To(Equal(0))
+				Expect(client.resumeCalls).To(Equal(1))
+				Expect(client.removeCalls).To(Equal(0))
+			},
+		)
+
+		It("applies a pack magnet's keep-set over its linked albums", func() {
+			rec := musicRecord(ent.DownloadRecordEdges{
+				Artist: &ent.Artist{ID: 5},
+				Albums: []*ent.Album{{ID: 1}},
+			})
+			store.EXPECT().
+				ListPendingSelectionRecords(mock.Anything).
+				Return([]*ent.DownloadRecord{rec}, nil).Once()
+			store.EXPECT().
+				FindAlbumByID(mock.Anything, uint32(1)).
+				Return(fortitude(), nil).Once()
+			client.listFilesResult = packFiles()
+			store.EXPECT().
+				SetDownloadRecordSelection(
+					mock.Anything, uint32(42), downloadrecord.SelectionStateApplied,
+					[]int{2}, int64(40),
+				).
+				Return(nil).Once()
+
+			_, err := mgr.RunSelectionPass(ctx)
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(client.setWantedFiles).To(Equal([]int{2}))
+			Expect(client.resumeCalls).To(Equal(1))
+			Expect(client.removeCalls).To(Equal(0))
+		})
+
+		It("drops a pack magnet no folder of which names a linked album", func() {
+			rec := musicRecord(ent.DownloadRecordEdges{
+				Artist: &ent.Artist{ID: 5},
+				Albums: []*ent.Album{{ID: 2}},
+			})
+			store.EXPECT().
+				ListPendingSelectionRecords(mock.Anything).
+				Return([]*ent.DownloadRecord{rec}, nil).Once()
+			store.EXPECT().
+				FindAlbumByID(mock.Anything, uint32(2)).
+				Return(
+					albumOf(2, "Mobile Infantry", 2000, trackOf(9, 1, 1, "X", true)),
+					nil,
+				).Once()
+			client.listFilesResult = packFiles()
+			store.EXPECT().
+				SetDownloadRecordSelection(
+					mock.Anything, uint32(42), downloadrecord.SelectionStateSkipped,
+					[]int(nil), int64(0),
+				).
+				Return(nil).Once()
+			store.EXPECT().
+				FailDownloadRecord(
+					mock.Anything, uint32(42),
+					"no folder of this release matched the albums it was grabbed for",
+				).
+				Return(nil).Once()
+
+			_, err := mgr.RunSelectionPass(ctx)
+
+			// No IncrementEpisodeGrabFailures or album strike expectation: the
+			// mock panics on either.
+			Expect(err).NotTo(HaveOccurred())
+			Expect(client.removeCalls).To(Equal(1))
+			Expect(client.removeHash).To(Equal(hash))
+			Expect(client.removeDelete).To(BeTrue())
+			Expect(client.setWantedCalls).To(Equal(0))
+			Expect(client.resumeCalls).To(Equal(0))
+		})
+	})
 })
 
 var _ = Describe("SelectionGraceDuration", Label("unit", "downloads"), func() {

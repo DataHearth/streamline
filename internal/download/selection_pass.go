@@ -53,7 +53,9 @@ func (d *download) RunSelectionPass(ctx context.Context) (int, error) {
 // resolvePendingSelection resolves one pending record: metadata not yet
 // known is a no-op (unless the grace window expired), a zero-match keep-set
 // drops the release (spec §6 rule 1), and a partial or full match applies or
-// confirms the selection exactly like Flow A's post-add confirmation.
+// confirms the selection exactly like Flow A's post-add confirmation. An album
+// or a pack record takes its keep-set from its albums, any other from its
+// episodes.
 func (d *download) resolvePendingSelection(
 	ctx context.Context, rec *ent.DownloadRecord,
 ) error {
@@ -113,14 +115,20 @@ func (d *download) resolvePendingSelection(
 		)
 	}
 
-	show, err := d.showForRecord(ctx, rec)
-	if err != nil {
-		return otelx.RecordSpanError(span, fmt.Errorf("resolve show: %w", err))
-	}
-
 	files := make([]metaFile, len(clientFiles))
 	for i, f := range clientFiles {
 		files[i] = metaFile{Index: f.Index, Path: f.Path, Size: f.Size}
+	}
+	switch {
+	case rec.Edges.Album != nil:
+		return d.resolvePendingAlbum(ctx, span, client, rec, files)
+	case rec.Edges.Artist != nil:
+		return d.resolvePendingPack(ctx, span, client, rec, files)
+	}
+
+	show, err := d.showForRecord(ctx, rec)
+	if err != nil {
+		return otelx.RecordSpanError(span, fmt.Errorf("resolve show: %w", err))
 	}
 	wanted := db.RecordEpisodeIDs(rec)
 	keep, keptBytes, matched := computeKeepSet(files, show, wanted)
@@ -129,31 +137,12 @@ func (d *download) resolvePendingSelection(
 		// Nothing in this torrent serves any wanted episode, and nothing in
 		// it ever will — the importer runs the same matcher over the same
 		// basenames, so downloading the rest buys nothing (spec §6 rule 1).
-		//
-		// The DB writes land first, RemoveTorrent last: they're the cheap,
-		// reversible half. A RemoveTorrent that runs first and then fails to
-		// write would strand the record at pending with no torrent left
-		// behind it — ListPendingSelectionRecords filters on selection_state
-		// alone, so a pending record with a dead hash would re-enter this
-		// pass every tick until the 14-day failed-record retention, erroring
-		// against a hash that no longer exists. Flipping selection_state to
-		// skipped here (alongside the fail) is what takes it out of that
-		// query for good, whether or not RemoveTorrent below still succeeds.
-		if err := d.db.SetDownloadRecordSelection(
-			ctx, rec.ID, downloadrecord.SelectionStateSkipped, nil, 0,
-		); err != nil {
-			return otelx.RecordSpanError(
-				span, fmt.Errorf("mark selection skipped: %w", err),
-			)
-		}
 		reason := fmt.Sprintf(
 			"no files in this release matched wanted episodes %s",
 			strings.Join(episodeLabels(show, wanted), ", "),
 		)
-		if err := d.db.FailDownloadRecord(ctx, rec.ID, reason); err != nil {
-			return otelx.RecordSpanError(
-				span, fmt.Errorf("fail download record: %w", err),
-			)
+		if err := d.failPending(ctx, span, rec, reason); err != nil {
+			return err
 		}
 		if anchor := rec.Edges.AnchorEpisode; anchor != nil {
 			if ierr := d.db.IncrementEpisodeGrabFailures(
@@ -164,12 +153,9 @@ func (d *download) resolvePendingSelection(
 					"episode.id", anchor.ID, "error", ierr)
 			}
 		}
-		if err := client.RemoveTorrent(ctx, rec.TorrentHash, true); err != nil {
-			return otelx.RecordSpanError(
-				span, fmt.Errorf("remove torrent: %w", err),
-			)
+		if err := d.removeDropped(ctx, span, client, rec); err != nil {
+			return err
 		}
-		countSelection(ctx, "dropped")
 		slog.WarnContext(ctx, "file selection: dropped zero-match magnet",
 			"record.id", rec.ID, "hash", rec.TorrentHash,
 			"episodes", wanted, "files", clientFiles)
@@ -184,8 +170,140 @@ func (d *download) resolvePendingSelection(
 			ctx, span, client, rec, downloadrecord.SelectionStateSkipped,
 		)
 	}
+	return d.applyPendingKeep(
+		ctx, span, client, rec, &pendingSelection{files: keep, bytes: keptBytes},
+	)
+}
 
-	switch serr := client.SetWantedFiles(ctx, rec.TorrentHash, keep); {
+// resolvePendingAlbum narrows an album magnet to its wanted tracks' files, or
+// takes it whole when albumKeepSet cannot narrow it. The album is reloaded
+// because the keep-set needs its tracks and their files, which the pending
+// list does not carry.
+func (d *download) resolvePendingAlbum(
+	ctx context.Context,
+	span trace.Span,
+	client Client,
+	rec *ent.DownloadRecord,
+	files []metaFile,
+) error {
+	alb, err := d.db.FindAlbumByID(ctx, rec.Edges.Album.ID)
+	if err != nil {
+		return otelx.RecordSpanError(span, fmt.Errorf("load album: %w", err))
+	}
+	sel := albumKeepSet(files, alb, rec.ReplaceMode)
+	if sel == nil {
+		return d.finalizePending(
+			ctx, span, client, rec, downloadrecord.SelectionStateSkipped,
+		)
+	}
+	return d.applyPendingKeep(ctx, span, client, rec, sel)
+}
+
+// resolvePendingPack narrows a discography magnet to its linked albums'
+// folders. A pack no folder of which matches a linked album that still wants
+// a track is dropped: the pack import matches folders the same way, so it
+// would place nothing. Unlike an episode drop, no grab_failures is bumped: the
+// miss belongs to the release, not to any one of the albums it links.
+func (d *download) resolvePendingPack(
+	ctx context.Context,
+	span trace.Span,
+	client Client,
+	rec *ent.DownloadRecord,
+	files []metaFile,
+) error {
+	albums := make([]*ent.Album, 0, len(rec.Edges.Albums))
+	for _, linked := range rec.Edges.Albums {
+		alb, err := d.db.FindAlbumByID(ctx, linked.ID)
+		if err != nil {
+			return otelx.RecordSpanError(
+				span, fmt.Errorf("load pack album %d: %w", linked.ID, err),
+			)
+		}
+		albums = append(albums, alb)
+	}
+	sel, matched := packKeepSet(files, albums, rec.ReplaceMode)
+	switch {
+	case matched == 0:
+		err := d.failPending(ctx, span, rec,
+			"no folder of this release matched the albums it was grabbed for")
+		if err != nil {
+			return err
+		}
+		if err := d.removeDropped(ctx, span, client, rec); err != nil {
+			return err
+		}
+		slog.WarnContext(ctx,
+			"file selection: dropped a pack magnet that matched no linked album",
+			"record.id", rec.ID, "hash", rec.TorrentHash, "files", len(files))
+		return nil
+	case sel == nil:
+		return d.finalizePending(
+			ctx, span, client, rec, downloadrecord.SelectionStateSkipped,
+		)
+	}
+	return d.applyPendingKeep(ctx, span, client, rec, sel)
+}
+
+// failPending is the DB half of dropping a pending record whose torrent serves
+// nothing it was grabbed for.
+//
+// The DB writes land first, RemoveTorrent last: they're the cheap, reversible
+// half. A RemoveTorrent that runs first and then fails to write would strand
+// the record at pending with no torrent left behind it —
+// ListPendingSelectionRecords filters on selection_state alone, so a pending
+// record with a dead hash would re-enter this pass every tick until the 14-day
+// failed-record retention, erroring against a hash that no longer exists.
+// Flipping selection_state to skipped here (alongside the fail) is what takes
+// it out of that query for good, whether or not RemoveTorrent still succeeds.
+func (d *download) failPending(
+	ctx context.Context,
+	span trace.Span,
+	rec *ent.DownloadRecord,
+	reason string,
+) error {
+	if err := d.db.SetDownloadRecordSelection(
+		ctx, rec.ID, downloadrecord.SelectionStateSkipped, nil, 0,
+	); err != nil {
+		return otelx.RecordSpanError(
+			span, fmt.Errorf("mark selection skipped: %w", err),
+		)
+	}
+	if err := d.db.FailDownloadRecord(ctx, rec.ID, reason); err != nil {
+		return otelx.RecordSpanError(
+			span, fmt.Errorf("fail download record: %w", err),
+		)
+	}
+	return nil
+}
+
+// removeDropped removes a dropped record's torrent and its files; it runs
+// after failPending.
+func (d *download) removeDropped(
+	ctx context.Context,
+	span trace.Span,
+	client Client,
+	rec *ent.DownloadRecord,
+) error {
+	if err := client.RemoveTorrent(ctx, rec.TorrentHash, true); err != nil {
+		return otelx.RecordSpanError(
+			span, fmt.Errorf("remove torrent: %w", err),
+		)
+	}
+	countSelection(ctx, "dropped")
+	return nil
+}
+
+// applyPendingKeep hands a resolved keep-set to the client and records the
+// outcome, exactly like Flow A's post-add confirmation, then resumes the
+// torrent.
+func (d *download) applyPendingKeep(
+	ctx context.Context,
+	span trace.Span,
+	client Client,
+	rec *ent.DownloadRecord,
+	sel *pendingSelection,
+) error {
+	switch serr := client.SetWantedFiles(ctx, rec.TorrentHash, sel.files); {
 	case errors.Is(serr, ErrNotSupported):
 		if err := d.db.SetDownloadRecordSelection(
 			ctx, rec.ID, downloadrecord.SelectionStateUnsupported, nil, 0,
@@ -201,7 +319,7 @@ func (d *download) resolvePendingSelection(
 		)
 	default:
 		if err := d.db.SetDownloadRecordSelection(
-			ctx, rec.ID, downloadrecord.SelectionStateApplied, keep, keptBytes,
+			ctx, rec.ID, downloadrecord.SelectionStateApplied, sel.files, sel.bytes,
 		); err != nil {
 			return otelx.RecordSpanError(
 				span, fmt.Errorf("mark selection applied: %w", err),

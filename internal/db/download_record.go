@@ -652,8 +652,9 @@ func RecordEpisodeIDs(rec *ent.DownloadRecord) []uint32 {
 }
 
 // ListPendingSelectionRecords returns records still awaiting file-selection
-// resolution (selection_state=pending), with episode context eager-loaded for
-// the phase-4 pass that maps selected files back to episodes.
+// resolution (selection_state=pending), with the episode context, the album,
+// and a pack's artist and albums eager-loaded for the pass that maps the
+// torrent's files back to what the record is for.
 func (db *DB) ListPendingSelectionRecords(
 	ctx context.Context,
 ) ([]*ent.DownloadRecord, error) {
@@ -661,6 +662,9 @@ func (db *DB) ListPendingSelectionRecords(
 		Where(downloadrecord.SelectionStateEQ(downloadrecord.SelectionStatePending)).
 		WithAnchorEpisode(withEpisodeContext).
 		WithEpisodes().
+		WithAlbum().
+		WithAlbums().
+		WithArtist().
 		All(ctx)
 }
 

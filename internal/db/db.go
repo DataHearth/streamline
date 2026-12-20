@@ -786,7 +786,8 @@ type Store interface {
 		eps []uint32,
 	) error
 	// ListPendingSelectionRecords returns records awaiting file-selection
-	// resolution, with episode context eager-loaded.
+	// resolution, with episode context, album, pack albums and artist
+	// eager-loaded.
 	ListPendingSelectionRecords(ctx context.Context) ([]*ent.DownloadRecord, error)
 	// FailDownloadRecord finalizes a record whose torrent already exists in
 	// the client (unlike FailHeldDownloadRecord, no held-state precondition).
