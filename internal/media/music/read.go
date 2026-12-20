@@ -20,12 +20,23 @@ import (
 
 // progressByAlbum reads the live torrent progress, as a percentage, of every
 // album with a record in flight, from the cached queue snapshot: a pack's
-// progress is every linked album's. A snapshot that cannot be read leaves the
-// albums without a progress rather than failing the read.
-func (s *Service) progressByAlbum(ctx context.Context) map[uint32]float64 {
+// progress is every linked album's. Only a downloading album shows a
+// progress, so the queue is not asked when none of albums is: a refresh of
+// its snapshot reads the download clients. A snapshot that cannot be read
+// leaves the albums without a progress rather than failing the read.
+func (s *Service) progressByAlbum(
+	ctx context.Context,
+	albums ...[]*ent.Album,
+) map[uint32]float64 {
+	if !slices.ContainsFunc(albums, anyDownloading) {
+		return nil
+	}
+	ctx, span := tracer.Start(ctx, "music.album_progress")
+	defer span.End()
 	snap, err := s.download.Queue(ctx)
 	if err != nil {
 		slog.DebugContext(ctx, "album progress unavailable", "error", err)
+		_ = otelx.RecordSpanError(span, err)
 		return nil
 	}
 	out := map[uint32]float64{}
@@ -42,6 +53,12 @@ func (s *Service) progressByAlbum(ctx context.Context) map[uint32]float64 {
 		}
 	}
 	return out
+}
+
+func anyDownloading(albums []*ent.Album) bool {
+	return slices.ContainsFunc(albums, func(a *ent.Album) bool {
+		return a.Status == album.StatusDownloading
+	})
 }
 
 func (s *Service) List(
@@ -71,7 +88,11 @@ func (s *Service) List(
 	if err != nil {
 		return ArtistPage{}, otelx.RecordSpanError(span, err)
 	}
-	progress := s.progressByAlbum(ctx)
+	pages := make([][]*ent.Album, len(rows))
+	for i, r := range rows {
+		pages[i] = db.ArtistAlbums(r)
+	}
+	progress := s.progressByAlbum(ctx, pages...)
 
 	items := make([]ArtistView, len(rows))
 	for i, r := range rows {
@@ -182,10 +203,9 @@ func (s *Service) Detail(
 	if err != nil {
 		return nil, otelx.RecordSpanError(span, err)
 	}
-	progress := s.progressByAlbum(ctx)
-
 	albums := db.ArtistAlbums(row)
 	slices.SortStableFunc(albums, byNewest)
+	progress := s.progressByAlbum(ctx, albums)
 	people, err := s.libraryPeople(ctx, row, albums)
 	if err != nil {
 		return nil, otelx.RecordSpanError(span, err)
@@ -268,7 +288,7 @@ func (s *Service) AlbumDetail(ctx context.Context, id uint32) (*AlbumView, error
 	if err != nil {
 		return nil, otelx.RecordSpanError(span, err)
 	}
-	v := fullAlbum(a, s.progressByAlbum(ctx), people, time.Now())
+	v := fullAlbum(a, s.progressByAlbum(ctx, []*ent.Album{a}), people, time.Now())
 	return &v, nil
 }
 

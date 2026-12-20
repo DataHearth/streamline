@@ -149,6 +149,21 @@ func (e *Engine) awaitRestore(ctx context.Context) error {
 	}
 }
 
+// Restoring reports whether boot is still re-adding persisted sessions. A
+// reader that can show a stale value asks this first and skips its read: any
+// lookup would wait for the restore to end (awaitRestore).
+func (e *Engine) Restoring() bool {
+	if e.restoring == nil {
+		return false
+	}
+	select {
+	case <-e.restoring:
+		return false
+	default:
+		return true
+	}
+}
+
 // New starts the engine from the enabled builtin download-client config
 // entry and re-adds every persisted torrent session in the background: with
 // hundreds of sessions on network storage that takes minutes, and boot must

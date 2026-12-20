@@ -399,6 +399,14 @@ var _ = Describe("lookups while boot restores", Label("unit", "bittorrent"), fun
 		Expect(err).To(MatchError(download.ErrTorrentNotFound))
 	})
 
+	It("says it is restoring until the restore is done", func() {
+		var r download.Restorer = e
+		Expect(r.Restoring()).To(BeTrue())
+		close(e.restoring)
+		Expect(r.Restoring()).To(BeFalse())
+		Expect((&Engine{}).Restoring()).To(BeFalse())
+	})
+
 	It("releases a waiting caller when the engine closes", func() {
 		close(e.stop)
 		_, err := e.ListTorrents(context.Background())
