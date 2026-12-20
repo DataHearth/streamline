@@ -141,6 +141,31 @@ var _ = Describe("TVShow store", Label("unit", "db"), func() {
 			Expect(epByNum(show.ID, 1, 3).Monitored).To(BeFalse())
 		})
 
+		It(
+			"take the flag a seed sets, whatever the season and the title say",
+			func() {
+				on, off := true, false
+				show, err := store.CreateTVShow(ctx, CreateTVShowParams{
+					Title: "X", Year: 2024, TvdbID: 92,
+					Seasons: []SeasonSeed{
+						{Number: 1, Unmonitored: true, Episodes: []EpisodeSeed{
+							{Number: 1, Title: "Pilot", Monitored: &off},
+						}},
+						{Number: 2, Episodes: []EpisodeSeed{
+							{Number: 1, Title: "Aired", Monitored: &off},
+							{Number: 2, Monitored: &on},
+						}},
+					},
+				})
+				Expect(err).NotTo(HaveOccurred())
+				Expect(epByNum(show.ID, 1, 1).Monitored).To(BeFalse())
+				Expect(epByNum(show.ID, 2, 1).Monitored).To(BeFalse())
+				Expect(epByNum(show.ID, 2, 2).Monitored).To(BeTrue())
+				Expect(show.Edges.Seasons[0].Monitored).To(BeFalse())
+				Expect(show.Edges.Seasons[1].Monitored).To(BeTrue())
+			},
+		)
+
 		It("become monitored once a refresh publishes either field", func() {
 			show, err := store.CreateTVShow(ctx, CreateTVShowParams{
 				Title: "X", Year: 2024, TvdbID: 91,

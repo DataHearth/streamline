@@ -830,7 +830,7 @@ var _ = Describe("Request service", Label("unit", "request"), func() {
 			storeMk.GetRequest(mock.Anything, uint32(2)).
 				Return(&ent.Request{Status: entrequest.StatusPending, ID: 2, MediaType: "tvshow", MediaID: 8}, nil).
 				Twice()
-			showMk.Add(mock.Anything, uint32(8), "").
+			showMk.Add(mock.Anything, uint32(8), "", "").
 				Return(&ent.TVShow{ID: 4}, nil).Once()
 			storeMk.ApproveRequest(mock.Anything, uint32(2), uint32(9)).
 				Return(nil).Once()
@@ -877,7 +877,7 @@ var _ = Describe("Request service", Label("unit", "request"), func() {
 					ID: 2, MediaType: "tvshow", MediaID: 8,
 					Status: entrequest.StatusPending,
 				}, nil).Twice()
-			showMk.Add(mock.Anything, uint32(8), "").
+			showMk.Add(mock.Anything, uint32(8), "", "").
 				Return(nil, &ent.ConstraintError{}).Once()
 			storeMk.ApproveRequest(mock.Anything, uint32(2), uint32(9)).
 				Return(nil).Once()

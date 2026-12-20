@@ -90,6 +90,7 @@ type ShowAdder interface {
 		ctx context.Context,
 		tvdbID uint32,
 		qualityProfile string,
+		preset string,
 	) (*ent.TVShow, error)
 }
 
@@ -394,7 +395,7 @@ func (s *Service) Approve(
 		}
 		scope, ownerID = events.ScopeMovie, m.ID
 	case "tvshow":
-		show, err := s.shows.Add(ctx, req.MediaID, qualityProfile)
+		show, err := s.shows.Add(ctx, req.MediaID, qualityProfile, "")
 		switch {
 		case ent.IsConstraintError(err):
 		case err != nil:

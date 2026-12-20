@@ -553,6 +553,36 @@ var _ = Describe("MovieService unit", Label("unit", "movies"), func() {
 			Eventually(refreshed).Should(BeClosed())
 		})
 
+		// Files gone with the row still there is the one state a delete must
+		// not leave: the missing-file pass would download the movie again.
+		It("deletes the row when the caller hangs up as the files go", func() {
+			root := config.Get().Library.MoviePath
+			file := filepath.Join(root, "Doomed (2019)", "Doomed.mkv")
+			Expect(os.MkdirAll(filepath.Dir(file), 0o755)).To(Succeed())
+			Expect(os.WriteFile(file, []byte("x"), 0o600)).To(Succeed())
+			ctx, cancel := context.WithCancel(ctx)
+			defer cancel()
+			downloadMock.TitleTorrents(mock.Anything, db.TitleMovie, uint32(7)).
+				Return(nil).Once()
+			storeMock.ListMediaFilesByMovieID(mock.Anything, uint32(7)).
+				Run(func(context.Context, uint32) { cancel() }).
+				Return([]*ent.MediaFile{{ID: 1, Path: file}}, nil).Once()
+			storeMock.DeleteMovie(
+				mock.MatchedBy(
+					func(c context.Context) bool { return c.Err() == nil },
+				),
+				uint32(7),
+			).Return(nil).Once()
+			fetchMock.Remove("movies", uint32(7)).Return(nil).Once()
+			refreshed := expectRefresh(root)
+
+			Expect(
+				svc.Delete(ctx, 7, DeleteOptions{DeleteFiles: true}),
+			).To(Succeed())
+			Expect(file).NotTo(BeAnExistingFile())
+			Eventually(refreshed).Should(BeClosed())
+		})
+
 		// The records name no movie once the row is gone, so the torrents are
 		// read first; and a removal started before the delete would leave a
 		// movie whose delete then failed without its torrents.

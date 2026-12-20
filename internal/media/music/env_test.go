@@ -277,3 +277,20 @@ func newArtistParams() db.CreateArtistParams {
 		MBID: "mbid-n", Name: "Nirvana", SortName: "Nirvana", WikidataID: "Q11649",
 	}
 }
+
+// hangUpAtDelete returns a context cancelled while a delete with files lists
+// the title's torrents, its last step before the first file goes: a caller
+// hanging up as the delete starts.
+func (e *env) hangUpAtDelete() context.Context {
+	GinkgoHelper()
+	ctx, cancel := context.WithCancel(e.ctx)
+	DeferCleanup(cancel)
+	dl := mockdownload.NewMockDownloader(GinkgoT())
+	dl.EXPECT().TitleTorrents(mock.Anything, mock.Anything, mock.Anything).
+		Run(func(context.Context, db.TitleKind, uint32) { cancel() }).
+		Return(nil).Once()
+	dl.EXPECT().RemoveTitleTorrents(mock.Anything, mock.Anything).
+		Return().Once()
+	e.svc.download = dl
+	return ctx
+}

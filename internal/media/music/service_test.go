@@ -541,6 +541,24 @@ var _ = Describe("Music service", Label("unit", "integration", "music"), func() 
 			Expect(f).NotTo(BeAnExistingFile())
 		})
 
+		// Files gone with the rows still there is the one state a delete
+		// must not leave: the missing-file pass would download the artist
+		// again.
+		It("removes the rows when the caller hangs up as the files go", func() {
+			a, albums := e.seedArtist("Nirvana",
+				albumSeed{mbid: "rg-1", title: "Nevermind", tracks: []string{"A"}})
+			f := seedFile(albums)
+			e.posters.EXPECT().
+				Remove(mock.Anything, mock.Anything).
+				Return(nil).
+				Twice()
+
+			Expect(e.svc.Delete(e.hangUpAtDelete(), a.ID, true)).To(Succeed())
+			Expect(f).NotTo(BeAnExistingFile())
+			Expect(e.client.Artist.Query().Count(e.ctx)).To(BeZero())
+			Expect(e.client.MediaFile.Query().Count(e.ctx)).To(BeZero())
+		})
+
 		It(
 			"keeps a shared album's files when its owner is deleted with files",
 			func() {

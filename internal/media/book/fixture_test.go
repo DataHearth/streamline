@@ -303,3 +303,20 @@ func (f *fixture) reloadSeries(id uint32) *ent.BookSeries {
 	Expect(err).NotTo(HaveOccurred())
 	return s
 }
+
+// hangUpAtDelete returns a context cancelled while a delete with files lists
+// the title's torrents, its last step before the first file goes: a caller
+// hanging up as the delete starts.
+func (f *fixture) hangUpAtDelete() context.Context {
+	GinkgoHelper()
+	ctx, cancel := context.WithCancel(f.ctx)
+	DeferCleanup(cancel)
+	dl := dlmocks.NewMockDownloader(GinkgoT())
+	dl.EXPECT().TitleTorrents(mock.Anything, mock.Anything, mock.Anything).
+		Run(func(context.Context, db.TitleKind, uint32) { cancel() }).
+		Return(nil).Once()
+	dl.EXPECT().RemoveTitleTorrents(mock.Anything, mock.Anything).
+		Return().Once()
+	f.svc.download = dl
+	return ctx
+}

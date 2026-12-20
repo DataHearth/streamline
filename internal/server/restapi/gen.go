@@ -4810,7 +4810,9 @@ type AddMusicArtistRequest struct {
 
 // AddSeriesRequest defines model for AddSeriesRequest.
 type AddSeriesRequest struct {
-	// Preset One-shot monitoring preset applied to seasons/episodes.
+	// Preset One-shot monitoring preset applied to seasons/episodes. It is
+	// written with the series itself: the series never exists with
+	// other flags, and an add that fails leaves no series behind.
 	Preset *AddSeriesRequestPreset `json:"preset,omitempty"`
 
 	// QualityProfile Name of the quality profile (empty resolves to the series default).
@@ -4818,7 +4820,9 @@ type AddSeriesRequest struct {
 	TvdbId         uint32  `json:"tvdb_id"`
 }
 
-// AddSeriesRequestPreset One-shot monitoring preset applied to seasons/episodes.
+// AddSeriesRequestPreset One-shot monitoring preset applied to seasons/episodes. It is
+// written with the series itself: the series never exists with
+// other flags, and an add that fails leaves no series behind.
 type AddSeriesRequestPreset string
 
 // AddTorrentRequest Exactly one of magnet or torrent must be set.

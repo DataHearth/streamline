@@ -77,6 +77,7 @@ type SeriesAdder interface {
 		ctx context.Context,
 		tvdbID uint32,
 		qualityProfile string,
+		preset string,
 	) (*ent.TVShow, error)
 }
 

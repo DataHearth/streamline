@@ -139,7 +139,7 @@ var _ = Describe("Handler: Series", Label("unit", "server", "series"), func() {
 		}
 
 		It("422s with no_quality_profile when no profile resolves", func() {
-			app.tvshows.EXPECT().Add(mock.Anything, uint32(9), "gone").
+			app.tvshows.EXPECT().Add(mock.Anything, uint32(9), "gone", "").
 				Return(nil, tvshow.ErrNoQualityProfile).Once()
 
 			resp := post()
@@ -149,8 +149,26 @@ var _ = Describe("Handler: Series", Label("unit", "server", "series"), func() {
 			Expect(body).To(HaveKeyWithValue("code", "no_quality_profile"))
 		})
 
+		// One call: the preset is written with the show, so the mock sees no
+		// Update after the add.
+		It("hands the monitoring preset to the add itself", func() {
+			app.tvshows.EXPECT().Add(mock.Anything, uint32(9), "", "future").
+				Return(&ent.TVShow{ID: 3, TvdbID: 9, Title: "Show"}, nil).Once()
+
+			req := app.req(
+				http.MethodPost,
+				"/api/v1/series",
+				app.adminKey,
+				strings.NewReader(`{"tvdb_id":9,"preset":"future"}`),
+			)
+			req.Header.Set("Content-Type", "application/json")
+			resp := app.do(req)
+			DeferCleanup(resp.Body.Close)
+			Expect(resp.StatusCode).To(Equal(http.StatusCreated))
+		})
+
 		It("500s, not 409s, when the add fails for any other reason", func() {
-			app.tvshows.EXPECT().Add(mock.Anything, uint32(9), "gone").
+			app.tvshows.EXPECT().Add(mock.Anything, uint32(9), "gone", "").
 				Return(nil, fmt.Errorf("create tv show: %w", context.Canceled)).
 				Once()
 

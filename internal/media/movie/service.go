@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/datahearth/streamline/ent"
@@ -185,6 +186,9 @@ type Service struct {
 	ms       mediaserver.Refresher
 
 	background background.Group
+	// enrichQueue runs the person enrichment passes an add starts one at a
+	// time.
+	enrichQueue sync.Mutex
 }
 
 func NewService(
@@ -203,9 +207,10 @@ func NewService(
 	}
 }
 
-// StopBackground cancels the poster fetches the service runs off its
-// callers' goroutines and waits for them to return, so none of them lands
-// after the caller's own teardown. A media server refresh
+// StopBackground cancels the poster fetches and the person enrichment of an
+// add, which the service runs off its callers' goroutines, and waits for them
+// to return, so none of them lands after the caller's own teardown. A media
+// server refresh
 // (mediaserver.RefreshInBackground) is not part of it: it calls only the
 // Refresher, and starts nothing without one. The server never calls it: that
 // work lives as long as the process.
@@ -285,7 +290,7 @@ func (s *Service) Add(
 	}
 
 	s.fetchPoster(ctx, m.ID, details.PosterPath)
-	s.enrichPeople(ctx, m.ID)
+	s.enrichPeopleInBackground(ctx, m.ID)
 
 	moviesAdded.Add(ctx, 1)
 	slog.InfoContext(ctx, "movie added", "title", m.Title, "tmdb_id", m.TmdbID)
@@ -846,6 +851,11 @@ func (s *Service) Delete(
 			return otelx.RecordSpanError(span,
 				fmt.Errorf("list media_files: %w", err))
 		}
+		// From the first file on, the delete runs to its end whatever becomes
+		// of the caller: a client that hung up mid-way would otherwise leave
+		// the files gone and the rows that track them in place, and the
+		// missing-file pass would download the title again.
+		ctx = context.WithoutCancel(ctx)
 		root := config.Get().Library.MoviePath
 		var kept int
 		for _, f := range files {

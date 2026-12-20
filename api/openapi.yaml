@@ -12929,7 +12929,10 @@ components:
         preset:
           type: string
           enum: [all, future, missing, existing, pilot, none]
-          description: One-shot monitoring preset applied to seasons/episodes.
+          description: |
+            One-shot monitoring preset applied to seasons/episodes. It is
+            written with the series itself: the series never exists with
+            other flags, and an add that fails leaves no series behind.
 
     PatchSeriesRequest:
       type: object

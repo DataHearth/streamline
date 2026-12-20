@@ -101,6 +101,11 @@ func (s *Service) DeleteBook(
 	if deleteFiles {
 		// Before DeleteBook: the records name no book after it.
 		torrents = s.download.TitleTorrents(ctx, db.TitleBook, id)
+		// From the first file on, the delete runs to its end whatever becomes
+		// of the caller: a client that hung up mid-way would otherwise leave
+		// the files gone and the rows that track them in place, and the
+		// missing-file pass would download the title again.
+		ctx = context.WithoutCancel(ctx)
 		defer s.refreshLibraries(ctx, filePaths(row))
 		removeFiles(ctx, row)
 	}
@@ -138,6 +143,11 @@ func (s *Service) DeleteSeries(
 	if deleteFiles {
 		// Before DeleteSeries: the records name no book after it.
 		torrents = s.download.TitleTorrents(ctx, db.TitleBookSeries, id)
+		// From the first file on, the delete runs to its end whatever becomes
+		// of the caller: a client that hung up mid-way would otherwise leave
+		// the files gone and the rows that track them in place, and the
+		// missing-file pass would download the title again.
+		ctx = context.WithoutCancel(ctx)
 		defer func() { s.refreshLibraries(ctx, removed) }()
 	}
 	volumeIDs := make([]uint32, 0, len(row.Edges.Volumes))

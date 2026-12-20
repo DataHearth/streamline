@@ -80,6 +80,24 @@ func (s *Service) enrichPeople(ctx context.Context, showID uint32) {
 	wg.Wait()
 }
 
+// enrichPeopleInBackground runs enrichPeople off its caller's goroutine, for
+// an add: the show and its cast are committed and the answer does not carry
+// the biographies, so the request does not wait for one provider call per
+// person, and a client that hung up does not stop them. The passes run one at
+// a time, so a run of adds (a bulk import commit) keeps the provider at
+// personDetailConcurrency calls and not that many per title added.
+func (s *Service) enrichPeopleInBackground(ctx context.Context, showID uint32) {
+	s.background.Start(context.WithoutCancel(ctx), func(bg context.Context) {
+		defer observability.RecoverPanic(bg, "tvshow.enrich_people", nil)
+		s.enrichQueue.Lock()
+		defer s.enrichQueue.Unlock()
+		if bg.Err() != nil {
+			return
+		}
+		s.enrichPeople(bg, showID)
+	})
+}
+
 func (s *Service) enrichPerson(ctx context.Context, p db.Person) {
 	d, err := s.metadata.GetPerson(ctx, p.TVDBID)
 	if err != nil {
