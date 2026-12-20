@@ -57,6 +57,8 @@ export type Track = {
 	duration: number;
 	bonus?: boolean;
 	has_file: boolean;
+	// The album is monitored and the track is not cut from it.
+	monitored: boolean;
 };
 
 export type Release = {
@@ -70,6 +72,9 @@ export type Release = {
 	monitored: boolean;
 	track_count: number;
 	tracks_have: number;
+	// Tracks without a file an import would fill: all of an unmonitored
+	// album's, a monitored album's monitored ones.
+	tracks_missing: number;
 	// True until the album's tracks have been fetched.
 	tracks_pending: boolean;
 	quality?: MusicTier;
@@ -373,12 +378,11 @@ export function releasePill(r: Release): { token: string; label: string; live?: 
 	if (r.status === "failed") return { token: "failed", label: i18n.status_failed() };
 	if (releaseIdle(r)) return null;
 	if (r.status === "wanted") {
-		const missing = r.track_count - r.tracks_have;
 		if (r.tracks_have > 0)
 			return {
 				token: "wanted",
-				label: (missing === 1 ? i18n.music_tracks_missing_one : i18n.music_tracks_missing_other)({
-					count: n(missing),
+				label: (r.tracks_missing === 1 ? i18n.music_tracks_missing_one : i18n.music_tracks_missing_other)({
+					count: n(r.tracks_missing),
 				}),
 			};
 		return { token: "wanted", label: i18n.status_wanted() };
@@ -996,6 +1000,8 @@ export type ReleaseTrack = {
 	title: string;
 	has_file: boolean;
 	in_release: boolean;
+	// False only for a track cut from a monitored album, which the import leaves out.
+	monitored: boolean;
 };
 export type ReleaseFiles = { files: ReleaseFile[]; tracks: ReleaseTrack[] };
 // A discography pack read against the artist (POST /music/artists/{id}/release-files):

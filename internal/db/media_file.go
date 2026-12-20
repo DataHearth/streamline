@@ -697,7 +697,7 @@ func forgetInTx(ctx context.Context, tx *ent.Tx, row *ent.MediaFile) error {
 	case row.Edges.Track != nil && row.Edges.Track.Edges.Album != nil:
 		id := row.Edges.Track.Edges.Album.ID
 		if !held {
-			if err := revertAlbumStatus(ctx, tx, id); err != nil {
+			if err := revertAlbumStatus(ctx, tx.Client(), id); err != nil {
 				return err
 			}
 		}
@@ -815,9 +815,10 @@ func (db *DB) DeleteMediaFileAndRevertEpisode(
 	return nil
 }
 
-// DeleteMediaFileAndRevertAlbum removes a track's MediaFile row and moves its
-// album from available to wanted inside a single transaction. An album in any
-// other status keeps it: what it is waiting on still stands.
+// DeleteMediaFileAndRevertAlbum removes a track's MediaFile row and, once a
+// monitored track holds no file, moves its album from available to wanted
+// inside a single transaction. An album in any other status keeps it: what it
+// is waiting on still stands.
 func (db *DB) DeleteMediaFileAndRevertAlbum(
 	ctx context.Context,
 	mediaFileID, albumID uint32,
@@ -830,16 +831,26 @@ func (db *DB) DeleteMediaFileAndRevertAlbum(
 		tx.Rollback()
 		return fmt.Errorf("delete media_file %d: %w", mediaFileID, err)
 	}
-	if err := revertAlbumStatus(ctx, tx, albumID); err != nil {
+	if err := revertAlbumStatus(ctx, tx.Client(), albumID); err != nil {
 		tx.Rollback()
 		return err
 	}
 	return tx.Commit()
 }
 
-func revertAlbumStatus(ctx context.Context, tx *ent.Tx, id uint32) error {
-	if err := tx.Album.Update().
-		Where(album.IDEQ(id), album.StatusEQ(album.StatusAvailable)).
+func (db *DB) RevertIncompleteAlbum(ctx context.Context, id uint32) error {
+	return revertAlbumStatus(ctx, db.client, id)
+}
+
+// revertAlbumStatus runs after the file rows are deleted: it reads what is
+// left to decide whether the album is still complete.
+func revertAlbumStatus(ctx context.Context, c *ent.Client, id uint32) error {
+	if err := c.Album.Update().
+		Where(
+			album.IDEQ(id),
+			album.StatusEQ(album.StatusAvailable),
+			album.Not(completeAlbum()),
+		).
 		SetStatus(album.StatusWanted).
 		Exec(ctx); err != nil {
 		return fmt.Errorf("revert album %d to wanted: %w", id, err)

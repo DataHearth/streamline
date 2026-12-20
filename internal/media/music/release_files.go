@@ -45,6 +45,21 @@ type ReleaseTrackView struct {
 	Title     string
 	HasFile   bool
 	InRelease bool
+	// Monitored is false only for a track cut from a monitored album, the
+	// one case the import leaves a track out.
+	Monitored bool
+}
+
+func releaseTrack(a *ent.Album, t *ent.Track, inRelease bool) ReleaseTrackView {
+	return ReleaseTrackView{
+		ID:        t.ID,
+		Disc:      t.Disc,
+		Position:  t.Position,
+		Title:     t.Title,
+		HasFile:   len(db.PresentFiles(t.Edges.MediaFiles)) > 0,
+		InRelease: inRelease,
+		Monitored: !a.Monitored || t.Monitored,
+	}
 }
 
 // AlbumReleaseFiles lists the files of one release of the album and maps them
@@ -118,14 +133,7 @@ func albumFilesView(
 	}
 	view.Tracks = make([]ReleaseTrackView, 0, len(tracks))
 	for _, t := range tracks {
-		view.Tracks = append(view.Tracks, ReleaseTrackView{
-			ID:        t.ID,
-			Disc:      t.Disc,
-			Position:  t.Position,
-			Title:     t.Title,
-			HasFile:   len(db.PresentFiles(t.Edges.MediaFiles)) > 0,
-			InRelease: in[t.ID],
-		})
+		view.Tracks = append(view.Tracks, releaseTrack(a, t, in[t.ID]))
 	}
 	slices.SortFunc(view.Tracks, func(x, y ReleaseTrackView) int {
 		return cmp.Or(

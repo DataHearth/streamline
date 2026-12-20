@@ -121,6 +121,7 @@ type AlbumMutation struct {
 	appendaliases           []string
 	monitored               *bool
 	monitor_pinned          *bool
+	tracks_picked           *bool
 	tags_managed            *bool
 	art_sidecar_hash        *string
 	tag_overrides           *map[string][]string
@@ -945,6 +946,42 @@ func (m *AlbumMutation) OldMonitorPinned(ctx context.Context) (v bool, err error
 // ResetMonitorPinned resets all changes to the "monitor_pinned" field.
 func (m *AlbumMutation) ResetMonitorPinned() {
 	m.monitor_pinned = nil
+}
+
+// SetTracksPicked sets the "tracks_picked" field.
+func (m *AlbumMutation) SetTracksPicked(b bool) {
+	m.tracks_picked = &b
+}
+
+// TracksPicked returns the value of the "tracks_picked" field in the mutation.
+func (m *AlbumMutation) TracksPicked() (r bool, exists bool) {
+	v := m.tracks_picked
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldTracksPicked returns the old "tracks_picked" field's value of the Album entity.
+// If the Album object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *AlbumMutation) OldTracksPicked(ctx context.Context) (v bool, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldTracksPicked is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldTracksPicked requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldTracksPicked: %w", err)
+	}
+	return oldValue.TracksPicked, nil
+}
+
+// ResetTracksPicked resets all changes to the "tracks_picked" field.
+func (m *AlbumMutation) ResetTracksPicked() {
+	m.tracks_picked = nil
 }
 
 // SetTagsManaged sets the "tags_managed" field.
@@ -2121,7 +2158,7 @@ func (m *AlbumMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *AlbumMutation) Fields() []string {
-	fields := make([]string, 0, 30)
+	fields := make([]string, 0, 31)
 	if m.create_time != nil {
 		fields = append(fields, album.FieldCreateTime)
 	}
@@ -2166,6 +2203,9 @@ func (m *AlbumMutation) Fields() []string {
 	}
 	if m.monitor_pinned != nil {
 		fields = append(fields, album.FieldMonitorPinned)
+	}
+	if m.tracks_picked != nil {
+		fields = append(fields, album.FieldTracksPicked)
 	}
 	if m.tags_managed != nil {
 		fields = append(fields, album.FieldTagsManaged)
@@ -2250,6 +2290,8 @@ func (m *AlbumMutation) Field(name string) (ent.Value, bool) {
 		return m.Monitored()
 	case album.FieldMonitorPinned:
 		return m.MonitorPinned()
+	case album.FieldTracksPicked:
+		return m.TracksPicked()
 	case album.FieldTagsManaged:
 		return m.TagsManaged()
 	case album.FieldArtSidecarHash:
@@ -2319,6 +2361,8 @@ func (m *AlbumMutation) OldField(ctx context.Context, name string) (ent.Value, e
 		return m.OldMonitored(ctx)
 	case album.FieldMonitorPinned:
 		return m.OldMonitorPinned(ctx)
+	case album.FieldTracksPicked:
+		return m.OldTracksPicked(ctx)
 	case album.FieldTagsManaged:
 		return m.OldTagsManaged(ctx)
 	case album.FieldArtSidecarHash:
@@ -2462,6 +2506,13 @@ func (m *AlbumMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetMonitorPinned(v)
+		return nil
+	case album.FieldTracksPicked:
+		v, ok := value.(bool)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetTracksPicked(v)
 		return nil
 	case album.FieldTagsManaged:
 		v, ok := value.(bool)
@@ -2805,6 +2856,9 @@ func (m *AlbumMutation) ResetField(name string) error {
 		return nil
 	case album.FieldMonitorPinned:
 		m.ResetMonitorPinned()
+		return nil
+	case album.FieldTracksPicked:
+		m.ResetTracksPicked()
 		return nil
 	case album.FieldTagsManaged:
 		m.ResetTagsManaged()
@@ -49795,6 +49849,7 @@ type TrackMutation struct {
 	duration                *uint32
 	addduration             *int32
 	bonus                   *bool
+	monitored               *bool
 	artist_credit           *string
 	tag_overrides           *map[string][]string
 	clearedFields           map[string]struct{}
@@ -50407,6 +50462,42 @@ func (m *TrackMutation) ResetBonus() {
 	m.bonus = nil
 }
 
+// SetMonitored sets the "monitored" field.
+func (m *TrackMutation) SetMonitored(b bool) {
+	m.monitored = &b
+}
+
+// Monitored returns the value of the "monitored" field in the mutation.
+func (m *TrackMutation) Monitored() (r bool, exists bool) {
+	v := m.monitored
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldMonitored returns the old "monitored" field's value of the Track entity.
+// If the Track object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *TrackMutation) OldMonitored(ctx context.Context) (v bool, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldMonitored is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldMonitored requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldMonitored: %w", err)
+	}
+	return oldValue.Monitored, nil
+}
+
+// ResetMonitored resets all changes to the "monitored" field.
+func (m *TrackMutation) ResetMonitored() {
+	m.monitored = nil
+}
+
 // SetArtistCredit sets the "artist_credit" field.
 func (m *TrackMutation) SetArtistCredit(s string) {
 	m.artist_credit = &s
@@ -50740,7 +50831,7 @@ func (m *TrackMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *TrackMutation) Fields() []string {
-	fields := make([]string, 0, 12)
+	fields := make([]string, 0, 13)
 	if m.create_time != nil {
 		fields = append(fields, track.FieldCreateTime)
 	}
@@ -50770,6 +50861,9 @@ func (m *TrackMutation) Fields() []string {
 	}
 	if m.bonus != nil {
 		fields = append(fields, track.FieldBonus)
+	}
+	if m.monitored != nil {
+		fields = append(fields, track.FieldMonitored)
 	}
 	if m.artist_credit != nil {
 		fields = append(fields, track.FieldArtistCredit)
@@ -50805,6 +50899,8 @@ func (m *TrackMutation) Field(name string) (ent.Value, bool) {
 		return m.Duration()
 	case track.FieldBonus:
 		return m.Bonus()
+	case track.FieldMonitored:
+		return m.Monitored()
 	case track.FieldArtistCredit:
 		return m.ArtistCredit()
 	case track.FieldTagOverrides:
@@ -50838,6 +50934,8 @@ func (m *TrackMutation) OldField(ctx context.Context, name string) (ent.Value, e
 		return m.OldDuration(ctx)
 	case track.FieldBonus:
 		return m.OldBonus(ctx)
+	case track.FieldMonitored:
+		return m.OldMonitored(ctx)
 	case track.FieldArtistCredit:
 		return m.OldArtistCredit(ctx)
 	case track.FieldTagOverrides:
@@ -50920,6 +51018,13 @@ func (m *TrackMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetBonus(v)
+		return nil
+	case track.FieldMonitored:
+		v, ok := value.(bool)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetMonitored(v)
 		return nil
 	case track.FieldArtistCredit:
 		v, ok := value.(string)
@@ -51091,6 +51196,9 @@ func (m *TrackMutation) ResetField(name string) error {
 		return nil
 	case track.FieldBonus:
 		m.ResetBonus()
+		return nil
+	case track.FieldMonitored:
+		m.ResetMonitored()
 		return nil
 	case track.FieldArtistCredit:
 		m.ResetArtistCredit()

@@ -27,6 +27,7 @@ var (
 		{Name: "aliases", Type: field.TypeJSON, Nullable: true},
 		{Name: "monitored", Type: field.TypeBool, Default: true},
 		{Name: "monitor_pinned", Type: field.TypeBool, Default: false},
+		{Name: "tracks_picked", Type: field.TypeBool, Default: false},
 		{Name: "tags_managed", Type: field.TypeBool, Default: true},
 		{Name: "art_sidecar_hash", Type: field.TypeString, Nullable: true},
 		{Name: "tag_overrides", Type: field.TypeJSON, Nullable: true},
@@ -52,7 +53,7 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "albums_artists_albums",
-				Columns:    []*schema.Column{AlbumsColumns[31]},
+				Columns:    []*schema.Column{AlbumsColumns[32]},
 				RefColumns: []*schema.Column{ArtistsColumns[0]},
 				OnDelete:   schema.Cascade,
 			},
@@ -61,17 +62,17 @@ var (
 			{
 				Name:    "album_artist_albums",
 				Unique:  false,
-				Columns: []*schema.Column{AlbumsColumns[31]},
+				Columns: []*schema.Column{AlbumsColumns[32]},
 			},
 			{
 				Name:    "album_status",
 				Unique:  false,
-				Columns: []*schema.Column{AlbumsColumns[21]},
+				Columns: []*schema.Column{AlbumsColumns[22]},
 			},
 			{
 				Name:    "album_metadata_fetched_at",
 				Unique:  false,
-				Columns: []*schema.Column{AlbumsColumns[28]},
+				Columns: []*schema.Column{AlbumsColumns[29]},
 			},
 		},
 	}
@@ -1800,6 +1801,7 @@ var (
 		{Name: "position", Type: field.TypeUint16},
 		{Name: "duration", Type: field.TypeUint32, Nullable: true, Default: 0},
 		{Name: "bonus", Type: field.TypeBool, Default: false},
+		{Name: "monitored", Type: field.TypeBool, Default: true},
 		{Name: "artist_credit", Type: field.TypeString, Nullable: true},
 		{Name: "tag_overrides", Type: field.TypeJSON, Nullable: true},
 		{Name: "album_tracks", Type: field.TypeUint32},
@@ -1812,7 +1814,7 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "tracks_albums_tracks",
-				Columns:    []*schema.Column{TracksColumns[13]},
+				Columns:    []*schema.Column{TracksColumns[14]},
 				RefColumns: []*schema.Column{AlbumsColumns[0]},
 				OnDelete:   schema.Cascade,
 			},
@@ -1821,7 +1823,7 @@ var (
 			{
 				Name:    "track_album_tracks",
 				Unique:  false,
-				Columns: []*schema.Column{TracksColumns[13]},
+				Columns: []*schema.Column{TracksColumns[14]},
 			},
 		},
 	}

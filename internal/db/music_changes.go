@@ -128,8 +128,19 @@ func (db *DB) DeleteAlbumTracks(
 	albumID uint32,
 	ids []uint32,
 ) error {
-	_, err := db.client.Track.Delete().
+	tx, err := db.client.Tx(ctx)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.Track.Delete().
 		Where(track.IDIn(ids...), track.HasAlbumWith(album.IDEQ(albumID))).
-		Exec(ctx)
-	return err
+		Exec(ctx); err != nil {
+		tx.Rollback()
+		return err
+	}
+	if err := unmonitorAllCutAlbum(ctx, tx.Client(), albumID); err != nil {
+		tx.Rollback()
+		return err
+	}
+	return tx.Commit()
 }

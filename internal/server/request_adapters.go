@@ -71,8 +71,14 @@ func (a albumRequestMonitor) MonitorAlbum(
 			return false, fmt.Errorf("%w: %s", request.ErrAlbumNotFound, albumMBID)
 		}
 	}
-	if target.Monitored && target.Status == album.StatusAvailable {
-		return true, nil
+	if target.Status == album.StatusAvailable {
+		held, err := a.store.IsAlbumMonitoredByMBID(ctx, albumMBID)
+		if err != nil {
+			return false, err
+		}
+		if held {
+			return true, nil
+		}
 	}
 	return false, a.svc.SetAlbumMonitored(ctx, target.ID, true)
 }
