@@ -329,6 +329,20 @@ func (_c *DownloadRecordCreate) SetNillableBookKind(v *downloadrecord.BookKind) 
 	return _c
 }
 
+// SetScope sets the "scope" field.
+func (_c *DownloadRecordCreate) SetScope(v downloadrecord.Scope) *DownloadRecordCreate {
+	_c.mutation.SetScope(v)
+	return _c
+}
+
+// SetNillableScope sets the "scope" field if the given value is not nil.
+func (_c *DownloadRecordCreate) SetNillableScope(v *downloadrecord.Scope) *DownloadRecordCreate {
+	if v != nil {
+		_c.SetScope(*v)
+	}
+	return _c
+}
+
 // SetRejected sets the "rejected" field.
 func (_c *DownloadRecordCreate) SetRejected(v bool) *DownloadRecordCreate {
 	_c.mutation.SetRejected(v)
@@ -631,6 +645,11 @@ func (_c *DownloadRecordCreate) check() error {
 			return &ValidationError{Name: "book_kind", err: fmt.Errorf(`ent: validator failed for field "DownloadRecord.book_kind": %w`, err)}
 		}
 	}
+	if v, ok := _c.mutation.Scope(); ok {
+		if err := downloadrecord.ScopeValidator(v); err != nil {
+			return &ValidationError{Name: "scope", err: fmt.Errorf(`ent: validator failed for field "DownloadRecord.scope": %w`, err)}
+		}
+	}
 	if _, ok := _c.mutation.Rejected(); !ok {
 		return &ValidationError{Name: "rejected", err: errors.New(`ent: missing required field "DownloadRecord.rejected"`)}
 	}
@@ -768,6 +787,10 @@ func (_c *DownloadRecordCreate) createSpec() (*DownloadRecord, *sqlgraph.CreateS
 	if value, ok := _c.mutation.BookKind(); ok {
 		_spec.SetField(downloadrecord.FieldBookKind, field.TypeEnum, value)
 		_node.BookKind = value
+	}
+	if value, ok := _c.mutation.Scope(); ok {
+		_spec.SetField(downloadrecord.FieldScope, field.TypeEnum, value)
+		_node.Scope = value
 	}
 	if value, ok := _c.mutation.Rejected(); ok {
 		_spec.SetField(downloadrecord.FieldRejected, field.TypeBool, value)

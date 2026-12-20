@@ -129,7 +129,7 @@ var _ = Describe("Handler: Pending", Label("unit", "server", "activity"), func()
 			app.store.EXPECT().
 				IdentifyDownloadRecord(
 					mock.Anything, uint32(1), uint32(0), uint32(501),
-					mock.Anything, mock.AnythingOfType("string"),
+					mock.Anything, mock.Anything, mock.AnythingOfType("string"),
 				).Return(nil).Once()
 
 			resp := identify(`{"kind":"series","provider_id":359569}`)
@@ -151,7 +151,7 @@ var _ = Describe("Handler: Pending", Label("unit", "server", "activity"), func()
 			app.store.EXPECT().
 				IdentifyDownloadRecord(
 					mock.Anything, uint32(1), uint32(0), uint32(501),
-					mock.Anything, mock.AnythingOfType("string"),
+					mock.Anything, mock.Anything, mock.AnythingOfType("string"),
 				).Return(nil).Once()
 
 			resp := identify(`{"kind":"series","provider_id":359569}`)
@@ -180,7 +180,8 @@ var _ = Describe("Handler: Pending", Label("unit", "server", "activity"), func()
 			app.store.EXPECT().
 				IdentifyDownloadRecord(
 					mock.Anything, uint32(1), uint32(3), uint32(0),
-					[]uint32(nil), mock.AnythingOfType("string"),
+					[]uint32(nil), downloadrecord.Scope(""),
+					mock.AnythingOfType("string"),
 				).Return(nil).Once()
 
 			resp := identify(`{"kind":"movie","provider_id":414906}`)
@@ -345,7 +346,8 @@ var _ = Describe("Handler: Pending", Label("unit", "server", "activity"), func()
 			app.store.EXPECT().
 				IdentifyDownloadRecord(
 					mock.Anything, uint32(1), uint32(0), uint32(602),
-					[]uint32{602}, mock.AnythingOfType("string"),
+					[]uint32{602}, downloadrecord.ScopeEpisode,
+					mock.AnythingOfType("string"),
 				).Return(nil).Once()
 
 			resp := identify(`{"kind":"series","provider_id":359569}`)

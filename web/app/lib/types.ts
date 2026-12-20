@@ -727,10 +727,13 @@ export type ActivityList = {
 
 // Live download queue (GET /activity/queue) — DownloadRecords still in
 // flight, enriched with client telemetry.
+// season and episode are those of the one episode the record is filed under;
+// scope says what the download covers, and is absent on older records.
 export type EpisodeRef = {
 	show_title: string;
 	season: number;
 	episode: number;
+	scope?: "episode" | "season" | "series";
 	series_id?: number;
 };
 

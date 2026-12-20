@@ -883,12 +883,17 @@ func (s *Service) GrabSeasonRelease(
 		return otelx.RecordSpanError(span,
 			fmt.Errorf("season %d has no episodes", seasonNumber))
 	}
-	return s.grabPackAndMark(ctx, span, result, eps, replaceExisting)
+	return s.grabPackAndMark(
+		download.Scoped(ctx, downloadrecord.ScopeSeason),
+		span, result, eps, replaceExisting,
+	)
 }
 
 // GrabSeriesRelease dispatches a chosen whole-series (integral / multi-season)
 // release against the first wanted episode of the series and flips every wanted, aired
-// episode across all seasons to "downloading".
+// episode across all seasons to "downloading". The numbered seasons come
+// first, so the record is filed under a special only when nothing else is
+// wanted.
 func (s *Service) GrabSeriesRelease(
 	ctx context.Context,
 	seriesID uint32,
@@ -907,14 +912,17 @@ func (s *Service) GrabSeriesRelease(
 		return otelx.RecordSpanError(span, err)
 	}
 	var eps []*ent.Episode
-	for _, se := range show.Edges.Seasons {
+	for _, se := range download.NumberedSeasonsFirst(show) {
 		eps = append(eps, se.Edges.Episodes...)
 	}
 	if len(eps) == 0 {
 		return otelx.RecordSpanError(span,
 			fmt.Errorf("series %d has no episodes", seriesID))
 	}
-	return s.grabPackAndMark(ctx, span, result, eps, replaceExisting)
+	return s.grabPackAndMark(
+		download.Scoped(ctx, downloadrecord.ScopeSeries),
+		span, result, eps, replaceExisting,
+	)
 }
 
 // wantedAiredEpisodes narrows eps to the ones grabPackAndMark's status-marking

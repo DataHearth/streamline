@@ -306,6 +306,37 @@ var _ = Describe("Adoption", Label("unit", "downloads"), func() {
 			Expect(dec.episodeIDs).To(ConsistOf(uint32(101), uint32(102)))
 		})
 
+		DescribeTable("records what the release covers",
+			func(name string, want downloadrecord.Scope) {
+				show := buildShow(false, false)
+				show.Edges.Seasons = append(show.Edges.Seasons, &ent.Season{
+					Number: 2,
+					Edges: ent.SeasonEdges{Episodes: []*ent.Episode{
+						{ID: 201, Number: 1, AbsoluteNumber: 3},
+					}},
+				})
+				dec, ok := classifyEpisodeAdoption(name, 0, []*ent.TVShow{show})
+				Expect(ok).To(BeTrue())
+				Expect(dec.scope).To(Equal(want))
+			},
+			Entry("an episode",
+				"The.Bear.S01E02.1080p.WEB-X", downloadrecord.ScopeEpisode),
+			Entry("a season pack",
+				"The.Bear.S01.1080p.WEB-X", downloadrecord.ScopeSeason),
+			Entry("a season pack tagged complete",
+				"The.Bear.S02.COMPLETE.1080p.WEB-X", downloadrecord.ScopeSeason),
+			Entry("a pack spanning seasons",
+				"The.Bear.S01-S02.1080p.WEB-X", downloadrecord.ScopeSeries),
+		)
+
+		// A name carrying only a complete tag matches no show title on its
+		// own; it is filed by hand, which reads the scope the same way.
+		It("reads a pack naming no season as the series", func() {
+			Expect(AdoptionScope(
+				"The.Bear.INTEGRALE.1080p.WEB-X", buildShow(false, false),
+			)).To(Equal(downloadrecord.ScopeSeries))
+		})
+
 		It("keeps an episode that already has a file in a pack's claim", func() {
 			shows := []*ent.TVShow{buildShow(false, true)}
 			name := "The.Bear.S01.1080p.WEB-X"
@@ -879,6 +910,59 @@ var _ = Describe("Adoption", Label("unit", "downloads"), func() {
 			Expect(got.MovieID).To(Equal(uint32(3)))
 			Expect(got.ImportedAt).NotTo(BeNil())
 			Expect(got.FailureReason).To(BeEmpty())
+		})
+
+		It("files a pack spanning seasons as the series", func() {
+			const name = "Good.Omens.S01-S02.MULTi.1080p.WEB.H264-FW"
+			root := adoptRoot(name)
+			configtest.Setup(map[string]any{
+				"library": map[string]any{"download_path": root},
+				"download_clients": []map[string]any{{
+					"name": "embedded", "client_type": "builtin",
+					"download_dir": root, "enabled": true,
+				}},
+			})
+			client := &adoptClient{torrents: []Torrent{{
+				Hash: adoptHash, Name: name, Status: StatusSeeding, Size: 100,
+			}}}
+			mgr = New(store, client).(Adopter)
+
+			store.EXPECT().AllDownloadRecordHashes(mock.Anything).
+				Return(map[string]struct{}{}, nil).Once()
+			store.EXPECT().
+				DeleteStalePendingAdoptions(mock.Anything, "embedded", []string{adoptHash}).
+				Return(0, nil).Once()
+			store.EXPECT().
+				DeleteOrphanedPendingAdoptions(mock.Anything, []string{"embedded"}).
+				Return(0, nil).Once()
+			store.EXPECT().ListMoviesForAdoption(mock.Anything).
+				Return(nil, nil).Once()
+			season := func(number uint16, id uint32) *ent.Season {
+				return &ent.Season{Number: number, Edges: ent.SeasonEdges{
+					Episodes: []*ent.Episode{{ID: id, Number: 1}},
+				}}
+			}
+			store.EXPECT().ListTvShowsForAdoption(mock.Anything).
+				Return([]*ent.TVShow{{
+					ID: 40, Title: "Good Omens",
+					Edges: ent.TVShowEdges{Seasons: []*ent.Season{
+						season(0, 5), season(1, 10), season(2, 20),
+					}},
+				}}, nil).Once()
+
+			var got db.CreateDownloadRecordParams
+			store.EXPECT().CreateDownloadRecord(mock.Anything, mock.Anything).
+				Run(func(_ context.Context, p db.CreateDownloadRecordParams) {
+					got = p
+				}).
+				Return(&ent.DownloadRecord{ID: 7}, nil).Once()
+
+			_, err := mgr.AdoptManualTorrents(ctx)
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(got.Status).To(Equal(downloadrecord.StatusPending))
+			Expect(got.EpisodeID).To(Equal(uint32(10)))
+			Expect(got.Scope).To(Equal(downloadrecord.ScopeSeries))
 		})
 
 		It(

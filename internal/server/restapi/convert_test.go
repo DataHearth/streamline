@@ -7,9 +7,11 @@ import (
 	. "github.com/onsi/gomega"
 
 	"github.com/datahearth/streamline/ent"
+	"github.com/datahearth/streamline/ent/downloadrecord"
 	"github.com/datahearth/streamline/ent/movie"
 	"github.com/datahearth/streamline/ent/user"
 	"github.com/datahearth/streamline/internal/config"
+	"github.com/datahearth/streamline/internal/download"
 )
 
 var _ = Describe("convert", Label("unit", "server"), func() {
@@ -325,7 +327,43 @@ var _ = Describe("convert", Label("unit", "server"), func() {
 			out := toHistoryEntry(rec)
 			Expect(out.Episode).NotTo(BeNil())
 			Expect(out.Episode.SeriesId).To(Equal(&show.ID))
+			Expect(
+				out.Episode.Scope,
+			).To(BeNil(), "a record without a scope sends none")
 		})
+
+		DescribeTable(
+			"says what a TV record covers",
+			func(scope downloadrecord.Scope, want EpisodeRefScope) {
+				season := &ent.Season{Number: 1}
+				season.Edges.TvShow = &ent.TVShow{ID: 9, Title: "Show"}
+				ep := &ent.Episode{Number: 1}
+				ep.Edges.Season = season
+				rec := &ent.DownloadRecord{
+					ID:    5,
+					Title: "Show.INTEGRALE",
+					Scope: scope,
+				}
+				rec.Edges.AnchorEpisode = ep
+
+				Expect(toHistoryEntry(rec).Episode.Scope).To(HaveValue(Equal(want)))
+				queued := toQueueEntry(download.QueueEntry{
+					RecordID: 5, Episode: ep, Scope: string(scope),
+				})
+				Expect(queued.Episode.Scope).To(HaveValue(Equal(want)))
+			},
+			Entry("an episode", downloadrecord.ScopeEpisode, EpisodeRefScopeEpisode),
+			Entry(
+				"a season pack",
+				downloadrecord.ScopeSeason,
+				EpisodeRefScopeSeason,
+			),
+			Entry(
+				"a whole-series pack",
+				downloadrecord.ScopeSeries,
+				EpisodeRefScopeSeries,
+			),
+		)
 
 		It("names a discography pack's albums in id order", func() {
 			rec := &ent.DownloadRecord{ID: 6, Title: "Upload", Uploaded: true}

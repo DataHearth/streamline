@@ -65,6 +65,8 @@ const (
 	FieldSelectionState = "selection_state"
 	// FieldBookKind holds the string denoting the book_kind field in the database.
 	FieldBookKind = "book_kind"
+	// FieldScope holds the string denoting the scope field in the database.
+	FieldScope = "scope"
 	// FieldRejected holds the string denoting the rejected field in the database.
 	FieldRejected = "rejected"
 	// FieldUploaded holds the string denoting the uploaded field in the database.
@@ -169,6 +171,7 @@ var Columns = []string{
 	FieldSelectedBytes,
 	FieldSelectionState,
 	FieldBookKind,
+	FieldScope,
 	FieldRejected,
 	FieldUploaded,
 }
@@ -336,6 +339,30 @@ func BookKindValidator(bk BookKind) error {
 	}
 }
 
+// Scope defines the type for the "scope" enum field.
+type Scope string
+
+// Scope values.
+const (
+	ScopeEpisode Scope = "episode"
+	ScopeSeason  Scope = "season"
+	ScopeSeries  Scope = "series"
+)
+
+func (s Scope) String() string {
+	return string(s)
+}
+
+// ScopeValidator is a validator for the "scope" field enum values. It is called by the builders before save.
+func ScopeValidator(s Scope) error {
+	switch s {
+	case ScopeEpisode, ScopeSeason, ScopeSeries:
+		return nil
+	default:
+		return fmt.Errorf("downloadrecord: invalid enum value for scope field: %q", s)
+	}
+}
+
 // OrderOption defines the ordering options for the DownloadRecord queries.
 type OrderOption func(*sql.Selector)
 
@@ -442,6 +469,11 @@ func BySelectionState(opts ...sql.OrderTermOption) OrderOption {
 // ByBookKind orders the results by the book_kind field.
 func ByBookKind(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldBookKind, opts...).ToFunc()
+}
+
+// ByScope orders the results by the scope field.
+func ByScope(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldScope, opts...).ToFunc()
 }
 
 // ByRejected orders the results by the rejected field.

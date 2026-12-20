@@ -28,6 +28,8 @@ type adoptDecision struct {
 	// Holds episodeID for a single-episode release and the pack's whole scope
 	// otherwise; empty for a movie.
 	episodeIDs []uint32
+	// scope is what a TV release covers (AdoptionScope); empty for a movie.
+	scope downloadrecord.Scope
 	// autoImport true → an importing record the caller enqueues; false → a
 	// pending proposal carrying reason.
 	autoImport bool
@@ -195,17 +197,20 @@ func classifyEpisodeAdoption(
 		return adoptDecision{}, false
 	}
 	claim := AdoptionEpisodes(name, show)
+	scope := AdoptionScope(name, show)
 	if !singleEpisodeRelease(parsed) {
 		// Season pack / multi-file: propose, never auto-fan.
 		return adoptDecision{
 			episodeID:  ep.ID,
 			episodeIDs: claim,
+			scope:      scope,
 			quality:    parsed.Resolution,
 			reason:     packReason(name, parsed, show),
 		}, true
 	}
 	d := adoptDecision{
-		episodeID: ep.ID, episodeIDs: claim, quality: parsed.Resolution,
+		episodeID: ep.ID, episodeIDs: claim, scope: scope,
+		quality: parsed.Resolution,
 	}
 	named := library.NamedSpecial(name, show)
 	switch {
@@ -292,7 +297,25 @@ func adoptionScope(
 	// parsed.Season is 0 — which is the *specials* season, not "unknown".
 	// Anchoring there filed a six-season Kaamelott integrale against
 	// S00E01 and pointed its import at the specials.
-	return numberedSeasonsFirst(show)
+	return NumberedSeasonsFirst(show)
+}
+
+// AdoptionScope is what an adopted release covers within one show, read from
+// its name the way AdoptionEpisode and AdoptionEpisodes read it: one episode
+// (a special named by its title included), the season a pack names, or the
+// whole series for a pack naming none or spanning several.
+func AdoptionScope(name string, show *ent.TVShow) downloadrecord.Scope {
+	parsed := library.Parse(name)
+	switch {
+	case specialScope(name, parsed, show) != nil, singleEpisodeRelease(parsed):
+		return downloadrecord.ScopeEpisode
+	case library.IsWholeSeriesPack(name):
+		return downloadrecord.ScopeSeries
+	case parsed.SeasonPack || parsed.Specials || parsed.TitledSpecial:
+		return downloadrecord.ScopeSeason
+	default:
+		return downloadrecord.ScopeSeries
+	}
 }
 
 // AdoptionEpisodes is every episode an adopted release is for: the one it
@@ -362,9 +385,10 @@ func seasonNumbered(show *ent.TVShow, season uint16) []*ent.Season {
 	return nil
 }
 
-// numberedSeasonsFirst orders the show's seasons ascending with the specials
+// NumberedSeasonsFirst orders the show's seasons ascending with the specials
 // last, so a whole-series pack anchors in the numbered seasons it is about.
-func numberedSeasonsFirst(show *ent.TVShow) []*ent.Season {
+// Exported because a whole-series grab by hand picks its anchor the same way.
+func NumberedSeasonsFirst(show *ent.TVShow) []*ent.Season {
 	out := slices.Clone(show.Edges.Seasons)
 	slices.SortStableFunc(out, func(a, b *ent.Season) int {
 		return cmp.Compare(specialsLast(a.Number), specialsLast(b.Number))
@@ -704,6 +728,7 @@ func (d *download) persistAdoption(
 		MovieID:            dec.movieID,
 		EpisodeID:          dec.episodeID,
 		EpisodeIDs:         dec.episodeIDs,
+		Scope:              dec.scope,
 		DownloadClientName: u.clientName,
 		SavePath:           savePath,
 		Quality:            dec.quality,

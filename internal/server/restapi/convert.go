@@ -948,7 +948,7 @@ func toQueueEntry(e download.QueueEntry) QueueEntry {
 	if e.Movie != nil {
 		out.Movie = movieToAPI(e.Movie)
 	}
-	out.Episode = episodeRef(e.Episode)
+	out.Episode = episodeRef(e.Episode, e.Scope)
 	out.Album = activityAlbumRef(e.Album)
 	out.Track = activityTrackRef(e.Track)
 	out.Artist = activityArtistRef(e.Artist, len(e.PackAlbumIDs), e.PackAlbumTitles)
@@ -1015,7 +1015,7 @@ func toHistoryEntry(r *ent.DownloadRecord) HistoryEntry {
 	if r.Edges.Movie != nil {
 		out.Movie = movieToAPI(r.Edges.Movie)
 	}
-	out.Episode = episodeRef(r.Edges.AnchorEpisode)
+	out.Episode = episodeRef(r.Edges.AnchorEpisode, string(r.Scope))
 	out.Album = activityAlbumRef(r.Edges.Album)
 	out.Track = activityTrackRef(r.Edges.Track)
 	out.Artist = activityArtistRef(
@@ -1067,11 +1067,16 @@ func torrentHashRef(hash string) *string {
 
 // episodeRef builds the show + S/E context for a TV download record's queue or
 // history row, or nil for a movie record. Expects season + show eager-loaded.
-func episodeRef(ep *ent.Episode) *EpisodeRef {
+// scope is the record's own, empty when it carries none.
+func episodeRef(ep *ent.Episode, scope string) *EpisodeRef {
 	if ep == nil {
 		return nil
 	}
 	ref := &EpisodeRef{Episode: ep.Number}
+	if scope != "" {
+		s := EpisodeRefScope(scope)
+		ref.Scope = &s
+	}
 	if se := ep.Edges.Season; se != nil {
 		ref.Season = se.Number
 		if sh := se.Edges.TvShow; sh != nil {

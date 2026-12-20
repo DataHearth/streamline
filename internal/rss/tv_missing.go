@@ -402,7 +402,7 @@ func (s *EpisodeMissingSearcher) grabSeasonPack(
 			wantedIDs = append(wantedIDs, e.ID)
 		}
 		rec, err := s.downloads.GrabEpisode(
-			ctx,
+			download.Scoped(ctx, downloadrecord.ScopeSeason),
 			r,
 			wanted[0].ID,
 			wantedIDs,
@@ -535,7 +535,7 @@ func (s *EpisodeMissingSearcher) grabEpisode(
 	)
 	for _, r := range ranked {
 		if _, err := s.downloads.GrabEpisode(
-			ctx,
+			download.Scoped(ctx, downloadrecord.ScopeEpisode),
 			r,
 			e.ID,
 			[]uint32{e.ID},

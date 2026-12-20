@@ -670,7 +670,8 @@ func (s *Server) GrabEpisodeRelease(
 		}, nil
 	}
 	rec, err := s.downloads.GrabEpisode(
-		ctx, sr, request.EpisodeId, []uint32{request.EpisodeId},
+		download.Scoped(ctx, downloadrecord.ScopeEpisode),
+		sr, request.EpisodeId, []uint32{request.EpisodeId},
 	)
 	switch {
 	case errors.Is(err, download.ErrTorrentAlreadyExists):

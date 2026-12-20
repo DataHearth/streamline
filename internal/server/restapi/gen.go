@@ -763,6 +763,27 @@ func (e EbookFormat) Valid() bool {
 	}
 }
 
+// Defines values for EpisodeRefScope.
+const (
+	EpisodeRefScopeEpisode EpisodeRefScope = "episode"
+	EpisodeRefScopeSeason  EpisodeRefScope = "season"
+	EpisodeRefScopeSeries  EpisodeRefScope = "series"
+)
+
+// Valid indicates whether the value is a known member of the EpisodeRefScope enum.
+func (e EpisodeRefScope) Valid() bool {
+	switch e {
+	case EpisodeRefScopeEpisode:
+		return true
+	case EpisodeRefScopeSeason:
+		return true
+	case EpisodeRefScopeSeries:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for EpisodeSearchHitSeriesType.
 const (
 	EpisodeSearchHitSeriesTypeAnime    EpisodeSearchHitSeriesType = "anime"
@@ -4729,8 +4750,10 @@ type ActivityEvent struct {
 	BookSeries *SeriesRef `json:"book_series,omitempty"`
 	CreatedAt  time.Time  `json:"created_at"`
 
-	// Episode Show + S/E context for a TV download record (queue/history rows render
-	// "<show> · SxxExx" from it). Absent on movie records.
+	// Episode Show + S/E context for a TV download record (queue/history rows are
+	// titled from it). Absent on movie records. `season` and `episode` are
+	// those of the one episode the record is filed under; `scope` says what
+	// the record covers.
 	Episode *EpisodeRef     `json:"episode,omitempty"`
 	Id      uint32          `json:"id"`
 	Movie   *Movie          `json:"movie,omitempty"`
@@ -6016,16 +6039,30 @@ type Episode struct {
 	TranscodedAt *time.Time `json:"transcoded_at,omitempty"`
 }
 
-// EpisodeRef Show + S/E context for a TV download record (queue/history rows render
-// "<show> · SxxExx" from it). Absent on movie records.
+// EpisodeRef Show + S/E context for a TV download record (queue/history rows are
+// titled from it). Absent on movie records. `season` and `episode` are
+// those of the one episode the record is filed under; `scope` says what
+// the record covers.
 type EpisodeRef struct {
 	Episode uint16 `json:"episode"`
-	Season  uint16 `json:"season"`
+
+	// Scope What the download is: one episode, a season pack or a whole-series
+	// pack. Absent on a record written before the field existed, which
+	// a client titles from the release name: an `SxxExx` token reads as
+	// the episode, anything else as the season.
+	Scope  *EpisodeRefScope `json:"scope,omitempty"`
+	Season uint16           `json:"season"`
 
 	// SeriesId Set where the row links back to the series page.
 	SeriesId  *uint32 `json:"series_id,omitempty"`
 	ShowTitle string  `json:"show_title"`
 }
+
+// EpisodeRefScope What the download is: one episode, a season pack or a whole-series
+// pack. Absent on a record written before the field existed, which
+// a client titles from the release name: an `SxxExx` token reads as
+// the episode, anything else as the season.
+type EpisodeRefScope string
 
 // EpisodeSearchHit defines model for EpisodeSearchHit.
 type EpisodeSearchHit struct {
@@ -6343,8 +6380,10 @@ type HistoryEntry struct {
 	CreatedAt      time.Time        `json:"created_at"`
 	DownloadClient *string          `json:"download_client,omitempty"`
 
-	// Episode Show + S/E context for a TV download record (queue/history rows render
-	// "<show> · SxxExx" from it). Absent on movie records.
+	// Episode Show + S/E context for a TV download record (queue/history rows are
+	// titled from it). Absent on movie records. `season` and `episode` are
+	// those of the one episode the record is filed under; `scope` says what
+	// the record covers.
 	Episode       *EpisodeRef        `json:"episode,omitempty"`
 	FailureReason *string            `json:"failure_reason,omitempty"`
 	Id            uint32             `json:"id"`
@@ -9181,8 +9220,10 @@ type QueueEntry struct {
 	DownloadClient *string          `json:"download_client,omitempty"`
 	DownloadSpeed  *int64           `json:"download_speed,omitempty"`
 
-	// Episode Show + S/E context for a TV download record (queue/history rows render
-	// "<show> · SxxExx" from it). Absent on movie records.
+	// Episode Show + S/E context for a TV download record (queue/history rows are
+	// titled from it). Absent on movie records. `season` and `episode` are
+	// those of the one episode the record is filed under; `scope` says what
+	// the record covers.
 	Episode       *EpisodeRef `json:"episode,omitempty"`
 	Eta           *int64      `json:"eta,omitempty"`
 	FailureReason *string     `json:"failure_reason,omitempty"`

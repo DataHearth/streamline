@@ -120,12 +120,13 @@ func (s *Server) IdentifyPending(
 			ctx, request.Id, bookID, downloadrecord.BookKind(slot), reasonIdentified,
 		)
 	case IdentifyPendingRequestKindSeries:
-		ep, eps, resp := s.identifySeries(ctx, rec, providerID)
+		filing, resp := s.identifySeries(ctx, rec, providerID)
 		if resp != nil {
 			return resp, nil
 		}
 		err = s.store.IdentifyDownloadRecord(
-			ctx, request.Id, 0, ep, eps, reasonIdentified,
+			ctx, request.Id, 0, filing.anchor, filing.episodes, filing.scope,
+			reasonIdentified,
 		)
 	default:
 		m, resp := s.identifyMovie(ctx, providerID)
@@ -133,7 +134,7 @@ func (s *Server) IdentifyPending(
 			return resp, nil
 		}
 		err = s.store.IdentifyDownloadRecord(
-			ctx, request.Id, m, 0, nil, reasonIdentified,
+			ctx, request.Id, m, 0, nil, "", reasonIdentified,
 		)
 	}
 	if err != nil {
@@ -267,17 +268,25 @@ func (s *Server) identifyBook(
 	}
 }
 
+// seriesFiling is how a release is filed within a show: the episode the record
+// anchors to, the episodes its torrent covers and what it covers of the show.
+type seriesFiling struct {
+	anchor   uint32
+	episodes []uint32
+	scope    downloadrecord.Scope
+}
+
 // identifySeries resolves tvdbID to a show — adding it when the library does
-// not have it — and returns the episode the record should anchor to and the
-// episodes its torrent covers. A non-nil response is the caller's return value.
+// not have it — and returns how the record is filed within it. A non-nil
+// response is the caller's return value.
 func (s *Server) identifySeries(
 	ctx context.Context, rec *ent.DownloadRecord, tvdbID uint32,
-) (uint32, []uint32, IdentifyPendingResponseObject) {
+) (seriesFiling, IdentifyPendingResponseObject) {
 	// FindTVShowByTVDBID reports "not in the library" as a nil row with a nil
 	// error, so the row is what decides, not the error.
 	existing, err := s.store.FindTVShowByTVDBID(ctx, tvdbID)
 	if err != nil {
-		return 0, nil, IdentifyPending500JSONResponse{
+		return seriesFiling{}, IdentifyPending500JSONResponse{
 			InternalErrorJSONResponse: errInternal(ctx, err),
 		}
 	}
@@ -287,7 +296,7 @@ func (s *Server) identifySeries(
 	} else {
 		added, aerr := s.tvshows.Add(ctx, tvdbID, "")
 		if aerr != nil {
-			return 0, nil, IdentifyPending422JSONResponse{
+			return seriesFiling{}, IdentifyPending422JSONResponse{
 				UnprocessableEntityJSONResponse: errUnprocessable(
 					fmt.Sprintf("could not add that series: %v", aerr),
 				),
@@ -300,7 +309,7 @@ func (s *Server) identifySeries(
 	// the seasons the episode anchor is resolved against.
 	show, err := s.tvshows.Get(ctx, id)
 	if err != nil {
-		return 0, nil, IdentifyPending500JSONResponse{
+		return seriesFiling{}, IdentifyPending500JSONResponse{
 			InternalErrorJSONResponse: errInternal(ctx, err),
 		}
 	}
@@ -315,14 +324,18 @@ func (s *Server) identifySeries(
 			// A special goes to season 0 first, then to the season it names.
 			missing = "specials and no " + missing
 		}
-		return 0, nil, IdentifyPending422JSONResponse{
+		return seriesFiling{}, IdentifyPending422JSONResponse{
 			UnprocessableEntityJSONResponse: errUnprocessable(fmt.Sprintf(
 				"%s has no %s to file this release against",
 				show.Title, missing,
 			)),
 		}
 	}
-	return ep.ID, download.AdoptionEpisodes(rec.Title, show), nil
+	return seriesFiling{
+		anchor:   ep.ID,
+		episodes: download.AdoptionEpisodes(rec.Title, show),
+		scope:    download.AdoptionScope(rec.Title, show),
+	}, nil
 }
 
 func (s *Server) identifyMovie(

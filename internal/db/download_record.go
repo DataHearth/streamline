@@ -87,6 +87,9 @@ type CreateDownloadRecordParams struct {
 	// EpisodeID is the anchor; EpisodeIDs the rest of what the download is
 	// for. The anchor is linked whether or not it is listed here.
 	EpisodeIDs []uint32
+	// Scope is what a TV record covers: an episode, a season or the series.
+	// Empty leaves the column unset.
+	Scope downloadrecord.Scope
 	// Zero value resolves to the schema default (skipped).
 	SelectionState downloadrecord.SelectionState
 	// The keep-set behind an "applied" SelectionState, stored at create so a
@@ -147,6 +150,9 @@ func (db *DB) CreateDownloadRecord(
 		b = b.SetAnchorEpisodeID(p.EpisodeID).AddEpisodeIDs(p.EpisodeID)
 	}
 	b = b.AddEpisodeIDs(p.EpisodeIDs...)
+	if p.Scope != "" {
+		b = b.SetScope(p.Scope)
+	}
 	if p.SelectionState != "" {
 		b = b.SetSelectionState(p.SelectionState)
 	}
@@ -288,12 +294,18 @@ func (db *DB) IdentifyDownloadRecord(
 	ctx context.Context,
 	id, movieID, episodeID uint32,
 	episodeIDs []uint32,
+	scope downloadrecord.Scope,
 	reason string,
 ) error {
 	q := db.client.DownloadRecord.UpdateOneID(id).
 		SetFailureReason(reason).
 		ClearEpisodes().
 		AddEpisodeIDs(episodeIDs...)
+	if scope != "" {
+		q = q.SetScope(scope)
+	} else {
+		q = q.ClearScope()
+	}
 	if movieID != 0 {
 		q = q.SetMovieID(movieID)
 	}
