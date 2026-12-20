@@ -17,6 +17,7 @@ import (
 	"github.com/datahearth/streamline/ent/schema"
 	"github.com/datahearth/streamline/internal/db"
 	mockdb "github.com/datahearth/streamline/internal/db/mocks"
+	"github.com/datahearth/streamline/internal/download"
 	mockdl "github.com/datahearth/streamline/internal/download/mocks"
 	"github.com/datahearth/streamline/internal/library"
 	musicmocks "github.com/datahearth/streamline/internal/media/music/mocks"
@@ -34,6 +35,9 @@ var _ = Describe("Worker pack import", Label("unit", "importer"), func() {
 		musicDir                   string
 		logs                       *bytes.Buffer
 		nevermind, inUtero, bleach *ent.Album
+		// torrentFiles is what the client lists for the pack's torrent;
+		// empty leaves the import reading the whole save path.
+		torrentFiles []download.TorrentFile
 	)
 
 	// trackAlbum is a hydrated album of two tracks.
@@ -110,9 +114,12 @@ var _ = Describe("Worker pack import", Label("unit", "importer"), func() {
 			DB: storeMk, Library: library.NewImportService(),
 			MediaServer: msMk, Download: dlMk,
 		})
-		// No listing: the pack reads its whole save path.
+		torrentFiles = nil
 		dlMk.EXPECT().ListTorrentFiles(mock.Anything, "qbit", "hash").
-			Return(nil, nil).Maybe()
+			RunAndReturn(func(context.Context, string, string) ([]download.TorrentFile, error) {
+				return torrentFiles, nil
+			}).
+			Maybe()
 		storeMk.EXPECT().
 			MarkRequestsAvailableByMBID(mock.Anything, "artist", "artist-4").
 			Return(nil).Maybe()
@@ -280,6 +287,32 @@ var _ = Describe("Worker pack import", Label("unit", "importer"), func() {
 
 		Expect(reasons).To(HaveLen(1))
 		Expect(reasons[0].Expected).To(Equal("Nevermind"))
+	})
+
+	It("ignores the folders of a pack's unselected albums", func() {
+		seed("Nirvana - Nevermind (1991)", "Drain You", "Lithium")
+		seed("Nirvana - In Utero (1993)", "Serve the Servants")
+		torrentFiles = []download.TorrentFile{
+			{Index: 0, Path: "Nirvana - Nevermind (1991)/a.mp3", Wanted: true},
+			{Index: 1, Path: "Nirvana - Nevermind (1991)/b.mp3", Wanted: true},
+			{Index: 2, Path: "Nirvana - In Utero (1993)/a.mp3"},
+			{Index: 3, Path: "Nirvana - In Utero (1993)/b.mp3"},
+		}
+		rec := pack(nevermind)
+		rec.SelectionState = downloadrecord.SelectionStateApplied
+		rec.SelectedFiles = []int{0, 1}
+		expectFind(rec)
+		storeMk.EXPECT().RecordAlbumImportSuccess(mock.Anything, mock.MatchedBy(
+			func(p db.RecordAlbumImportSuccessParams) bool {
+				return p.AlbumID == nevermind.ID && len(p.Files) == 2
+			},
+		)).Return(nil).Once()
+		storeMk.EXPECT().CompletePackRecord(mock.Anything, rec.ID, []uint32(nil)).
+			Return(nil).Once()
+		msMk.EXPECT().RefreshAll(mock.Anything, "music", musicDir, mock.Anything).
+			Return(nil).Once()
+
+		Expect(w.runImport(context.Background(), 1)).To(Succeed())
 	})
 
 	It("skips a folder naming an album of the artist nobody wanted", func() {

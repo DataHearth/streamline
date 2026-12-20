@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/datahearth/streamline/ent"
+	"github.com/datahearth/streamline/ent/downloadrecord"
 	"github.com/datahearth/streamline/internal/library"
 )
 
@@ -18,7 +19,8 @@ import (
 // Omens LP would hold on ten tracks of Resolution, and a resolve would import
 // them into its slots. A single-file payload needs no filter. A client that
 // cannot list the torrent (removed, unreachable, no metadata) leaves the walk
-// unfiltered.
+// unfiltered. A record whose selection was applied keeps only the files the
+// client was told to fetch.
 func (w *Worker) sourceFilter(
 	ctx context.Context,
 	rec *ent.DownloadRecord,
@@ -45,8 +47,14 @@ func (w *Worker) sourceFilter(
 	}
 	root := filepath.Clean(rec.SavePath)
 	name := filepath.Base(root)
+	selected := rec.SelectionState == downloadrecord.SelectionStateApplied
 	owned := make(map[string]struct{}, len(files))
 	for _, f := range files {
+		// The client writes part of a skipped neighbour on the piece it shares
+		// with a wanted file: a stub that must never be probed or placed.
+		if selected && !f.Wanted {
+			continue
+		}
 		// The builtin engine reports a path inside the torrent's folder;
 		// qBittorrent, Transmission and Deluge lead with the folder itself.
 		// Both readings are kept, since an inner folder can carry the

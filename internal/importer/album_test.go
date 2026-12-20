@@ -889,6 +889,154 @@ var _ = Describe("Worker album import", Label("unit", "importer"), func() {
 
 			Expect(w.runImport(context.Background(), 1)).To(MatchError(ErrCueImage))
 		})
+
+		It(
+			"reads a cue sheet the torrent does not list when no selection applies",
+			func() {
+				seedTrackFile(
+					filepath.Join(dlDir, "own"), "Nirvana - Nevermind.flac",
+					"tagged.flac", 1, albumTracks[0].title,
+				)
+				Expect(os.WriteFile(
+					filepath.Join(dlDir, "own", "Nirvana - Nevermind.cue"),
+					[]byte("x"), 0o600,
+				)).To(Succeed())
+				torrentFiles = []download.TorrentFile{
+					{Path: "own/Nirvana - Nevermind.flac"},
+				}
+				rec := fixtureAlbumRecord(dlDir, alb)
+				expectFind(rec)
+
+				Expect(
+					w.runImport(context.Background(), 1),
+				).To(MatchError(ErrCueImage))
+			},
+		)
+	})
+
+	Context("when a selective download fetched one track", func() {
+		const (
+			first  = "01 - Smells Like Teen Spirit.flac"
+			second = "02 - In Bloom.flac"
+			third  = "03 - Come as You Are.flac"
+			sheet  = "Nevermind.cue"
+			ripLog = "Nevermind.log"
+		)
+
+		BeforeEach(func() {
+			alb.Monitored = true
+			for _, t := range alb.Edges.Tracks {
+				t.Monitored = t.ID == 12
+			}
+			torrentFiles = []download.TorrentFile{
+				{Index: 0, Path: first},
+				{Index: 1, Path: second, Wanted: true},
+				{Index: 2, Path: third},
+				{Index: 3, Path: sheet},
+				{Index: 4, Path: ripLog},
+			}
+			seedTrackFile(dlDir, second, "tagged.flac", 2, albumTracks[1].title)
+		})
+
+		writeStub := func(name string) string {
+			GinkgoHelper()
+			p := filepath.Join(dlDir, name)
+			Expect(os.WriteFile(p, []byte("abc"), 0o600)).To(Succeed())
+			return p
+		}
+
+		appliedRecord := func() *ent.DownloadRecord {
+			rec := fixtureAlbumRecord(dlDir, alb)
+			rec.SelectionState = downloadrecord.SelectionStateApplied
+			rec.SelectedFiles = []int{1}
+			return rec
+		}
+
+		expectImport := func() *db.RecordAlbumImportSuccessParams {
+			var got db.RecordAlbumImportSuccessParams
+			storeMk.EXPECT().
+				RecordAlbumImportSuccess(mock.Anything, mock.Anything).
+				Run(func(_ context.Context, p db.RecordAlbumImportSuccessParams) { got = p }).
+				Return(nil).Once()
+			msMk.EXPECT().
+				RefreshAll(mock.Anything, "music", musicDir, mock.Anything).
+				Return(nil).
+				Once()
+			return &got
+		}
+
+		It("imports only the selected file", func() {
+			const stray = "09 - Not On The Album.flac"
+			torrentFiles = append(torrentFiles, download.TorrentFile{
+				Index: 5, Path: stray,
+			})
+			stub := writeStub(first)
+			// The head of the next track, written on the piece it shares
+			// with the wanted one, carries its tags.
+			head := seedTrackFile(
+				dlDir,
+				third,
+				"tagged.flac",
+				3,
+				albumTracks[2].title,
+			)
+			// No track claims this one: placed, it would hold the record.
+			seedTrackFile(dlDir, stray, "tagged.flac", 9, "Not On The Album")
+			writeStub(sheet)
+			writeStub(ripLog)
+			rec := appliedRecord()
+			expectFind(rec)
+			got := expectImport()
+			var held []schema.HoldReason
+			storeMk.EXPECT().
+				HoldDownloadRecord(mock.Anything, rec.ID, mock.Anything).
+				Run(func(_ context.Context, _ uint32, r []schema.HoldReason) { held = r }).
+				Return(nil).
+				Maybe()
+
+			Expect(w.runImport(context.Background(), 1)).To(Succeed())
+
+			Expect(held).To(BeEmpty())
+			Expect(got.Files).To(ConsistOf(HaveField("TrackID", uint32(12))))
+			Expect(logs.String()).NotTo(ContainSubstring(first))
+			Expect(logs.String()).NotTo(ContainSubstring(third))
+			Expect(destOf(1, albumTracks[0].title, "flac")).NotTo(BeAnExistingFile())
+			Expect(destOf(3, albumTracks[2].title, "flac")).NotTo(BeAnExistingFile())
+			Expect(stub).To(BeAnExistingFile())
+			Expect(head).To(BeAnExistingFile())
+		})
+
+		It("does not read an unselected cue sheet as a disc image", func() {
+			writeStub(sheet)
+			writeStub(ripLog)
+			expectFind(appliedRecord())
+			got := expectImport()
+
+			Expect(w.runImport(context.Background(), 1)).To(Succeed())
+
+			Expect(got.Files).To(ConsistOf(HaveField("TrackID", uint32(12))))
+		})
+
+		It("keeps every listed file when the selection is not applied", func() {
+			alb.Monitored = false
+			seedTrackFile(dlDir, first, "tagged.flac", 1, albumTracks[0].title)
+			seedTrackFile(dlDir, third, "tagged.flac", 3, albumTracks[2].title)
+			for i := range torrentFiles {
+				torrentFiles[i].Wanted = false
+			}
+			rec := fixtureAlbumRecord(dlDir, alb)
+			rec.SelectionState = downloadrecord.SelectionStateSkipped
+			expectFind(rec)
+			got := expectImport()
+
+			Expect(w.runImport(context.Background(), 1)).To(Succeed())
+
+			Expect(got.Files).To(ConsistOf(
+				HaveField("TrackID", uint32(11)),
+				HaveField("TrackID", uint32(12)),
+				HaveField("TrackID", uint32(13)),
+			))
+		})
 	})
 
 	Describe("unmonitored tracks", func() {

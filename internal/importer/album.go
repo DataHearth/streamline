@@ -150,9 +150,9 @@ func (w *Worker) importAlbumRecord(
 	if err != nil {
 		return otelx.RecordSpanError(span, fmt.Errorf("list album files: %w", err))
 	}
-	files = w.sourceFilter(ctx, rec).Filter(files)
+	keep := w.sourceFilter(ctx, rec)
 	changed, held, err := w.importAlbumFiles(
-		ctx, span, rec, rec.Edges.Album, files, libCfg, false,
+		ctx, span, rec, rec.Edges.Album, keep.Filter(files), keep, libCfg, false,
 	)
 	if err != nil || held {
 		return err
@@ -167,8 +167,9 @@ func (w *Worker) importAlbumRecord(
 
 // cueImage reports whether the folders holding files are images of an album
 // of tracks, its tracks only marked by the CUE sheet beside them — the rule
-// the grab applies to a torrent's file list, read here off the disk.
-func cueImage(files []string, tracks int) bool {
+// the grab applies to a torrent's file list, read here off the disk through
+// keep: a sheet a selective download skipped can still sit there in part.
+func cueImage(files []string, tracks int, keep library.SourceFilter) bool {
 	var listing []string
 	seen := map[string]bool{}
 	for _, f := range files {
@@ -187,7 +188,7 @@ func cueImage(files []string, tracks int) bool {
 			}
 		}
 	}
-	return library.CueImage(listing, tracks)
+	return library.CueImage(keep.Filter(listing), tracks)
 }
 
 // hydratedAlbum returns the album with its tracks: one added as a stub has
@@ -212,13 +213,16 @@ func (w *Worker) hydratedAlbum(
 // importAlbumFiles places the given source files into one album. pack is set
 // when the album is one of a discography pack's: the record is then left for
 // the caller to complete, and the torrent is not cleaned up here. held reports
-// that the record was parked for review instead of imported.
+// that the record was parked for review instead of imported. keep is the
+// filter files already passed; the CUE image check of an applied selection
+// lists their folders again through it.
 func (w *Worker) importAlbumFiles(
 	ctx context.Context,
 	span trace.Span,
 	rec *ent.DownloadRecord,
 	alb *ent.Album,
 	files []string,
+	keep library.SourceFilter,
 	libCfg config.LibraryConfig,
 	pack bool,
 ) (changed []string, held bool, err error) {
@@ -241,7 +245,13 @@ func (w *Worker) importAlbumFiles(
 
 	// Checked before matching: the image's tags can name the first track, and
 	// the whole disc would then be imported as that one track.
-	if cueImage(files, len(alb.Edges.Tracks)) {
+	// An applied selection's skipped neighbours, a .cue among them, are
+	// half-written and left out; any other record's folder is read whole.
+	cueKeep := library.SourceFilter(nil)
+	if rec.SelectionState == downloadrecord.SelectionStateApplied {
+		cueKeep = keep
+	}
+	if cueImage(files, len(alb.Edges.Tracks), cueKeep) {
 		return nil, false, otelx.RecordSpanError(span, ErrCueImage)
 	}
 

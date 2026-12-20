@@ -44,7 +44,8 @@ func (w *Worker) importPackRecord(
 	if err != nil {
 		return otelx.RecordSpanError(span, fmt.Errorf("list pack files: %w", err))
 	}
-	byDir, dirs := packFolders(w.sourceFilter(ctx, rec).Filter(files))
+	keep := w.sourceFilter(ctx, rec)
+	byDir, dirs := packFolders(keep.Filter(files))
 	if !rec.VerificationBypassed {
 		reasons, err := w.folderHoldReasons(ctx, artist.ID, dirs, linked)
 		if err != nil {
@@ -78,7 +79,7 @@ func (w *Worker) importPackRecord(
 		}
 		matched[alb.ID] = struct{}{}
 		placed, held, err := w.importAlbumFiles(
-			ctx, span, rec, alb, byDir[d], libCfg, true,
+			ctx, span, rec, alb, byDir[d], keep, libCfg, true,
 		)
 		changed = append(changed, placed...)
 		switch {
