@@ -133,6 +133,69 @@ func (_c *MockStore_AbortInflightImportScans_Call) RunAndReturn(run func(ctx con
 	return _c
 }
 
+// AddDownloadRecordAlbums provides a mock function for the type MockStore
+func (_mock *MockStore) AddDownloadRecordAlbums(ctx context.Context, id uint32, albumIDs []uint32) error {
+	ret := _mock.Called(ctx, id, albumIDs)
+
+	if len(ret) == 0 {
+		panic("no return value specified for AddDownloadRecordAlbums")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32, []uint32) error); ok {
+		r0 = returnFunc(ctx, id, albumIDs)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MockStore_AddDownloadRecordAlbums_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'AddDownloadRecordAlbums'
+type MockStore_AddDownloadRecordAlbums_Call struct {
+	*mock.Call
+}
+
+// AddDownloadRecordAlbums is a helper method to define mock.On call
+//   - ctx context.Context
+//   - id uint32
+//   - albumIDs []uint32
+func (_e *MockStore_Expecter) AddDownloadRecordAlbums(ctx any, id any, albumIDs any) *MockStore_AddDownloadRecordAlbums_Call {
+	return &MockStore_AddDownloadRecordAlbums_Call{Call: _e.mock.On("AddDownloadRecordAlbums", ctx, id, albumIDs)}
+}
+
+func (_c *MockStore_AddDownloadRecordAlbums_Call) Run(run func(ctx context.Context, id uint32, albumIDs []uint32)) *MockStore_AddDownloadRecordAlbums_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 uint32
+		if args[1] != nil {
+			arg1 = args[1].(uint32)
+		}
+		var arg2 []uint32
+		if args[2] != nil {
+			arg2 = args[2].([]uint32)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockStore_AddDownloadRecordAlbums_Call) Return(err error) *MockStore_AddDownloadRecordAlbums_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockStore_AddDownloadRecordAlbums_Call) RunAndReturn(run func(ctx context.Context, id uint32, albumIDs []uint32) error) *MockStore_AddDownloadRecordAlbums_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // AddDownloadRecordEpisodes provides a mock function for the type MockStore
 func (_mock *MockStore) AddDownloadRecordEpisodes(ctx context.Context, id uint32, eps []uint32) error {
 	ret := _mock.Called(ctx, id, eps)

@@ -751,6 +751,7 @@
 	"dash_evt_searched": "Recherché",
 	"dash_evt_download_cancelled": "Téléchargement annulé",
 	"dash_evt_grab_widened": "Ajouté à un téléchargement en cours",
+	"dash_evt_grab_widened_albums": "Ajout de {albums} au téléchargement de {release}",
 	"dash_evt_import_held": "En attente de révision",
 	"dash_evt_added": "Ajouté à la bibliothèque",
 	"dash_evt_file_renamed": "Fichier renommé",

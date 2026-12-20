@@ -641,6 +641,19 @@ func (db *DB) AddDownloadRecordEpisodes(
 		Exec(ctx)
 }
 
+// AddDownloadRecordAlbums links more albums to a discography pack record, as
+// a widen does for the albums asked for after the grab; ids already linked are
+// left as they are.
+func (db *DB) AddDownloadRecordAlbums(
+	ctx context.Context,
+	id uint32,
+	albumIDs []uint32,
+) error {
+	return db.client.DownloadRecord.UpdateOneID(id).
+		AddAlbumIDs(albumIDs...).
+		Exec(ctx)
+}
+
 // RecordEpisodeIDs lists the ids of rec's eager-loaded episodes edge; empty
 // when the edge was not loaded or the record covers none.
 func RecordEpisodeIDs(rec *ent.DownloadRecord) []uint32 {
@@ -2210,6 +2223,9 @@ func (db *DB) FindWidenableDownloadRecordByHash(
 		).
 		WithMovie().
 		WithEpisodes().
+		WithAlbum().
+		WithAlbums().
+		WithArtist().
 		First(ctx)
 	if ent.IsNotFound(err) {
 		return nil, nil

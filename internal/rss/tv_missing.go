@@ -390,7 +390,7 @@ func (s *EpisodeMissingSearcher) grabSeasonPack(
 		// overlap: ListEligibleEpisodesForSync matches on status=wanted without
 		// excluding HasMediaFiles, and upgradeCandidateEpisodes is the mirror
 		// image, so a wanted episode already holding a file can land in both.
-		// Left undeduped: computeKeepSet and unionEpisodes both key by episode
+		// Left undeduped: computeKeepSet and unionIDs both key by episode
 		// ID and collapse it, and the importer never reads this list.
 		release := qualityctx.ContextFromRelease(
 			r.Title, r.Size, r.Seeders, r.HasSeeders, episodes,

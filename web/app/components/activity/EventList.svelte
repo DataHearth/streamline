@@ -5,6 +5,7 @@
 		eventSubject,
 		EVENT_MARKS,
 		monitoringDetail,
+		widenDetail,
 	} from "@lib/activity-event";
 	import { m as i18n } from "@lib/paraglide/messages.js";
 	import type { ActivityEvent } from "@lib/types";
@@ -63,7 +64,7 @@
 						<div class="mt-0.5 truncate text-[11px] text-fg-muted">{mark.label}</div>
 					{/if}
 					<div class="mt-0.5 truncate font-mono text-[10.5px] text-fg-subtle">
-						{release(event.payload) || monitoringDetail(event) || mark.label}
+						{widenDetail(event) || release(event.payload) || monitoringDetail(event) || mark.label}
 					</div>
 					{#if typeof event.payload?.replaced_title === "string"}
 						<div class="mt-0.5 truncate font-mono text-[10.5px] text-fg-subtle">

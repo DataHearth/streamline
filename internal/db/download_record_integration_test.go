@@ -3747,6 +3747,83 @@ var _ = Describe("Download record store", Label("integration", "db"), func() {
 			}
 			Expect(packAlbumIDs).To(ConsistOf(fortitudeID, magmaID))
 		})
+
+		It("links albums to a download record", func() {
+			a, err := store.CreateArtist(ctx, CreateArtistParams{
+				MBID: "a-link", Name: "Gojira",
+				Albums: []AlbumSeed{
+					{MBID: "rg-link-1", Title: "Fortitude", Type: "album"},
+					{MBID: "rg-link-2", Title: "Magma", Type: "album"},
+				},
+			})
+			Expect(err).NotTo(HaveOccurred())
+			fortitudeID, magmaID := a.Edges.Albums[0].ID, a.Edges.Albums[1].ID
+			rec, err := store.CreateDownloadRecord(
+				ctx,
+				CreateDownloadRecordParams{
+					Title: "t", Size: 1, TorrentHash: "link-pack",
+					Status:             downloadrecord.StatusDownloading,
+					ArtistID:           a.ID,
+					AlbumIDs:           []uint32{fortitudeID},
+					DownloadClientName: clientName,
+				},
+			)
+			Expect(err).NotTo(HaveOccurred())
+
+			Expect(store.AddDownloadRecordAlbums(
+				ctx, rec.ID, []uint32{magmaID},
+			)).To(Succeed())
+
+			Expect(rec.QueryAlbums().IDs(ctx)).To(ConsistOf(fortitudeID, magmaID))
+		})
+
+		It("loads a widenable record's album, pack albums and artist", func() {
+			a, err := store.CreateArtist(ctx, CreateArtistParams{
+				MBID: "a-widen", Name: "Gojira",
+				Albums: []AlbumSeed{
+					{MBID: "rg-widen-1", Title: "Fortitude", Type: "album"},
+					{MBID: "rg-widen-2", Title: "Magma", Type: "album"},
+				},
+			})
+			Expect(err).NotTo(HaveOccurred())
+			fortitudeID, magmaID := a.Edges.Albums[0].ID, a.Edges.Albums[1].ID
+			_, err = store.CreateDownloadRecord(ctx, CreateDownloadRecordParams{
+				Title: "t", Size: 1, TorrentHash: "widen-album",
+				Status:             downloadrecord.StatusDownloading,
+				AlbumID:            fortitudeID,
+				DownloadClientName: clientName,
+				SelectionState:     downloadrecord.SelectionStateApplied,
+			})
+			Expect(err).NotTo(HaveOccurred())
+			_, err = store.CreateDownloadRecord(ctx, CreateDownloadRecordParams{
+				Title: "t", Size: 1, TorrentHash: "widen-pack",
+				Status:             downloadrecord.StatusDownloading,
+				ArtistID:           a.ID,
+				AlbumIDs:           []uint32{fortitudeID, magmaID},
+				DownloadClientName: clientName,
+				SelectionState:     downloadrecord.SelectionStateApplied,
+			})
+			Expect(err).NotTo(HaveOccurred())
+
+			gotAlbum, err := store.FindWidenableDownloadRecordByHash(
+				ctx, "widen-album",
+			)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(gotAlbum.Edges.Album).NotTo(BeNil())
+			Expect(gotAlbum.Edges.Album.ID).To(Equal(fortitudeID))
+
+			gotPack, err := store.FindWidenableDownloadRecordByHash(
+				ctx, "widen-pack",
+			)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(gotPack.Edges.Artist).NotTo(BeNil())
+			Expect(gotPack.Edges.Artist.ID).To(Equal(a.ID))
+			packAlbumIDs := make([]uint32, 0, len(gotPack.Edges.Albums))
+			for _, alb := range gotPack.Edges.Albums {
+				packAlbumIDs = append(packAlbumIDs, alb.ID)
+			}
+			Expect(packAlbumIDs).To(ConsistOf(fortitudeID, magmaID))
+		})
 	})
 })
 

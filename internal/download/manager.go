@@ -1357,13 +1357,34 @@ func (d *download) grabWith(
 			// grab, an unsupported/skipped client) is an ordinary duplicate hit.
 			// Gating on selection_state rather than "links any episodes" is what
 			// keeps a record whose client never resolved a selection (its state
-			// is skipped or unsupported) from reaching widenSelection at all;
-			// every episode record links its episodes, so that says nothing
-			// about whether a keep-set exists to widen.
-			if len(wantedEpisodes) > 0 &&
-				(live.SelectionState == downloadrecord.SelectionStatePending ||
-					live.SelectionState == downloadrecord.SelectionStateApplied) {
-				rec, werr := d.widenSelection(ctx, live, wantedEpisodes)
+			// is skipped or unsupported) from reaching a widen at all; every
+			// episode record links its episodes, so that says nothing about
+			// whether a keep-set exists to widen. An album or a pack record
+			// widens only for a grab on its own album or artist: the keep-set is
+			// computed from that owner's tracks.
+			var widen func() (*ent.DownloadRecord, error)
+			switch {
+			case live.SelectionState != downloadrecord.SelectionStatePending &&
+				live.SelectionState != downloadrecord.SelectionStateApplied:
+			case len(wantedEpisodes) > 0:
+				widen = func() (*ent.DownloadRecord, error) {
+					return d.widenSelection(ctx, live, wantedEpisodes)
+				}
+			case albumID != 0 && live.Edges.Album != nil &&
+				live.Edges.Album.ID == albumID:
+				widen = func() (*ent.DownloadRecord, error) {
+					return d.widenAlbumSelection(ctx, live, target.replaceMode)
+				}
+			case target.artistID != 0 && live.Edges.Artist != nil &&
+				live.Edges.Artist.ID == target.artistID:
+				widen = func() (*ent.DownloadRecord, error) {
+					return d.widenPackSelection(
+						ctx, live, target.packAlbumIDs, target.replaceMode,
+					)
+				}
+			}
+			if widen != nil {
+				rec, werr := widen()
 				switch {
 				case werr == nil:
 					outcome = "widened"
@@ -1657,13 +1678,14 @@ func localInfoHash(src TorrentSource) string {
 	return strings.ToLower(mi.HashInfoBytes().HexString())
 }
 
-// unionEpisodes merges newIDs into existing, returning the deduplicated union
+// unionIDs merges newIDs into existing, returning the deduplicated union
 // (existing order preserved, new IDs appended) and the subset of newIDs not
-// already present — the delta widenSelection marks downloading, since
+// already present — the delta a widen marks downloading or links, since
 // existing already ran that step at its original grab.
-func unionEpisodes(existing, newIDs []uint32) (union, added []uint32) {
+func unionIDs(existing, newIDs []uint32) ([]uint32, []uint32) {
 	seen := make(map[uint32]bool, len(existing)+len(newIDs))
-	union = append(union, existing...)
+	union := append([]uint32(nil), existing...)
+	var added []uint32
 	for _, id := range existing {
 		seen[id] = true
 	}
@@ -1676,6 +1698,105 @@ func unionEpisodes(existing, newIDs []uint32) (union, added []uint32) {
 		added = append(added, id)
 	}
 	return union, added
+}
+
+// widenListing reaches live's client and lists the torrent's files. A client
+// that cannot list them answers ErrTorrentAlreadyExists: there is nothing to
+// widen, and the grab reads as an ordinary duplicate.
+func (d *download) widenListing(
+	ctx context.Context,
+	live *ent.DownloadRecord,
+) (Client, []TorrentFile, error) {
+	dc, ok := config.FindDownloadClient(live.DownloadClientName)
+	if !ok {
+		return nil, nil, fmt.Errorf(
+			"download client %q not found", live.DownloadClientName,
+		)
+	}
+	client, err := d.buildClient(dc)
+	if err != nil {
+		return nil, nil, err
+	}
+	// Validate before writing anything: a client that cannot report a file
+	// list cannot be widened at all, and that has to be known before any DB
+	// write commits the wider intent. The entry gate in grab already excludes
+	// any record whose selection_state isn't pending/applied, so
+	// ErrNotSupported here means that state went stale against what the client
+	// really supports.
+	files, err := client.ListFiles(ctx, live.TorrentHash)
+	switch {
+	case errors.Is(err, ErrNotSupported):
+		return nil, nil, ErrTorrentAlreadyExists
+	case err != nil:
+		return nil, nil, fmt.Errorf("list files: %w", err)
+	}
+	return client, files, nil
+}
+
+// applyWiden hands the widened keep-set to the client and records where the
+// selection landed. A completed record goes back to downloading, so the
+// monitor imports what the new files bring once they are in.
+func (d *download) applyWiden(
+	ctx context.Context,
+	client Client,
+	live *ent.DownloadRecord,
+	keep []int,
+	keptBytes int64,
+) error {
+	switch serr := client.SetWantedFiles(ctx, live.TorrentHash, keep); {
+	case errors.Is(serr, ErrNotSupported):
+		if uerr := d.db.SetDownloadRecordSelection(
+			ctx, live.ID, downloadrecord.SelectionStateUnsupported, nil, 0,
+		); uerr != nil {
+			slog.WarnContext(ctx, "widen: mark selection unsupported failed",
+				"record.id", live.ID, "error", uerr)
+		}
+		live.SelectionState = downloadrecord.SelectionStateUnsupported
+	case serr != nil:
+		return fmt.Errorf("set wanted files: %w", serr)
+	default:
+		if uerr := d.db.SetDownloadRecordSelection(
+			ctx, live.ID, downloadrecord.SelectionStateApplied, keep, keptBytes,
+		); uerr != nil {
+			slog.WarnContext(ctx, "widen: confirm selection failed",
+				"record.id", live.ID, "error", uerr)
+		}
+		live.SelectionState = downloadrecord.SelectionStateApplied
+		live.SelectedFiles, live.SelectedBytes = keep, keptBytes
+	}
+
+	// A widened record leaves the selection pass, which is what resumes a
+	// magnet a client stopped on its metadata, and a finished torrent may sit
+	// stopped at its share limit: either way the added files would never come.
+	if err := client.ResumeTorrent(ctx, live.TorrentHash); err != nil {
+		slog.WarnContext(ctx, "widen: resume torrent failed",
+			"record.id", live.ID, "hash", live.TorrentHash, "error", err)
+	}
+
+	if live.Status == downloadrecord.StatusCompleted {
+		if err := d.db.UpdateDownloadRecordStatus(
+			ctx, live.ID, downloadrecord.StatusDownloading,
+		); err != nil {
+			return fmt.Errorf("revert record to downloading: %w", err)
+		}
+		live.Status = downloadrecord.StatusDownloading
+	}
+	return nil
+}
+
+// parkWidenPending leaves a record whose torrent lists no file yet to the
+// selection pass, which computes the keep-set once the metadata is in.
+func (d *download) parkWidenPending(
+	ctx context.Context,
+	live *ent.DownloadRecord,
+) (*ent.DownloadRecord, error) {
+	if err := d.db.SetDownloadRecordSelection(
+		ctx, live.ID, downloadrecord.SelectionStatePending, nil, 0,
+	); err != nil {
+		return nil, fmt.Errorf("mark selection pending: %w", err)
+	}
+	live.SelectionState = downloadrecord.SelectionStatePending
+	return live, nil
 }
 
 // widenSelection handles a re-grab that landed on a hash a live selective
@@ -1696,39 +1817,14 @@ func (d *download) widenSelection(
 	)
 	defer span.End()
 
-	union, added := unionEpisodes(db.RecordEpisodeIDs(live), wantedEpisodes)
+	union, added := unionIDs(db.RecordEpisodeIDs(live), wantedEpisodes)
 
-	dc, ok := config.FindDownloadClient(live.DownloadClientName)
-	if !ok {
-		return nil, otelx.RecordSpanError(span, fmt.Errorf(
-			"download client %q not found", live.DownloadClientName,
-		))
-	}
-	client, err := d.buildClient(dc)
+	client, clientFiles, err := d.widenListing(ctx, live)
 	if err != nil {
 		return nil, otelx.RecordSpanError(span, err)
 	}
 
-	// Validate before writing anything: a client that cannot report a file
-	// list cannot be widened at all, and that has to be known before any DB
-	// write commits the wider intent. The entry gate in grab already excludes
-	// any record whose selection_state isn't pending/applied, so
-	// ErrNotSupported here means that state went stale against what the client
-	// really supports; either way it is the same as an ordinary duplicate hit,
-	// nothing to widen.
-	clientFiles, err := client.ListFiles(ctx, live.TorrentHash)
-	switch {
-	case errors.Is(err, ErrNotSupported):
-		return nil, otelx.RecordSpanError(span, ErrTorrentAlreadyExists)
-	case err != nil:
-		return nil, otelx.RecordSpanError(
-			span, fmt.Errorf("list files: %w", err),
-		)
-	}
-
 	if len(clientFiles) == 0 {
-		// Metadata not yet available (e.g. a magnet still resolving) — the
-		// phase-4 pending-selection pass finishes the job once it is.
 		if err := d.db.AddDownloadRecordEpisodes(
 			ctx, live.ID, added,
 		); err != nil {
@@ -1736,15 +1832,11 @@ func (d *download) widenSelection(
 				span, fmt.Errorf("widen episodes: %w", err),
 			)
 		}
-		if err := d.db.SetDownloadRecordSelection(
-			ctx, live.ID, downloadrecord.SelectionStatePending, nil, 0,
-		); err != nil {
-			return nil, otelx.RecordSpanError(
-				span, fmt.Errorf("mark selection pending: %w", err),
-			)
+		rec, err := d.parkWidenPending(ctx, live)
+		if err != nil {
+			return nil, otelx.RecordSpanError(span, err)
 		}
-		live.SelectionState = downloadrecord.SelectionStatePending
-		return live, nil
+		return rec, nil
 	}
 
 	// wantedEpisodes is non-empty (the caller's gate), so its first ID always
@@ -1755,10 +1847,7 @@ func (d *download) widenSelection(
 			span, fmt.Errorf("tv show lookup: %w", err),
 		)
 	}
-	files := make([]metaFile, len(clientFiles))
-	for i, f := range clientFiles {
-		files[i] = metaFile{Index: f.Index, Path: f.Path, Size: f.Size}
-	}
+	files := metaFilesOf(clientFiles)
 	keep, keptBytes, matched := computeKeepSet(files, show, union)
 	if matched == 0 {
 		// The union matches nothing in the client's actual file list — never
@@ -1779,27 +1868,8 @@ func (d *download) widenSelection(
 		)
 	}
 
-	switch serr := client.SetWantedFiles(ctx, live.TorrentHash, keep); {
-	case errors.Is(serr, ErrNotSupported):
-		if uerr := d.db.SetDownloadRecordSelection(
-			ctx, live.ID, downloadrecord.SelectionStateUnsupported, nil, 0,
-		); uerr != nil {
-			slog.WarnContext(ctx, "widen: mark selection unsupported failed",
-				"record.id", live.ID, "error", uerr)
-		}
-		live.SelectionState = downloadrecord.SelectionStateUnsupported
-	case serr != nil:
-		return nil, otelx.RecordSpanError(
-			span, fmt.Errorf("set wanted files: %w", serr),
-		)
-	default:
-		if uerr := d.db.SetDownloadRecordSelection(
-			ctx, live.ID, downloadrecord.SelectionStateApplied, keep, keptBytes,
-		); uerr != nil {
-			slog.WarnContext(ctx, "widen: confirm selection failed",
-				"record.id", live.ID, "error", uerr)
-		}
-		live.SelectionState = downloadrecord.SelectionStateApplied
+	if err := d.applyWiden(ctx, client, live, keep, keptBytes); err != nil {
+		return nil, otelx.RecordSpanError(span, err)
 	}
 
 	// added is the delta this grab contributed; the episodes the record
@@ -1847,20 +1917,230 @@ func (d *download) widenSelection(
 		}
 	}
 
-	if live.Status == downloadrecord.StatusCompleted {
-		if err := d.db.UpdateDownloadRecordStatus(
-			ctx, live.ID, downloadrecord.StatusDownloading,
-		); err != nil {
-			return nil, otelx.RecordSpanError(
-				span, fmt.Errorf("revert record to downloading: %w", err),
-			)
-		}
-		live.Status = downloadrecord.StatusDownloading
-	}
-
 	slog.InfoContext(ctx, "widened selective grab", "record.id", live.ID,
 		"hash", live.TorrentHash, "added", len(added))
 	return live, nil
+}
+
+// widenAlbumSelection is widenSelection for an album record: the keep-set for
+// the tracks this grab is for, read with its replace mode, joins the stored
+// one. A keep-set the album rule cannot narrow takes every file, as a fresh
+// grab would; an album that wants no track has nothing to widen.
+func (d *download) widenAlbumSelection(
+	ctx context.Context,
+	live *ent.DownloadRecord,
+	mode downloadrecord.ReplaceMode,
+) (*ent.DownloadRecord, error) {
+	albumID := live.Edges.Album.ID
+	ctx, span := tracer.Start(ctx, "download.widen_album_selection",
+		trace.WithAttributes(
+			attribute.Int64("download_record.id", int64(live.ID)),
+			attribute.Int64("album.id", int64(albumID)),
+		),
+	)
+	defer span.End()
+
+	client, clientFiles, err := d.widenListing(ctx, live)
+	if err != nil {
+		return nil, otelx.RecordSpanError(span, err)
+	}
+
+	if len(clientFiles) == 0 {
+		if err := d.db.SetDownloadRecordReplaceMode(ctx, live.ID, mode); err != nil {
+			return nil, otelx.RecordSpanError(
+				span, fmt.Errorf("raise replace mode: %w", err),
+			)
+		}
+		rec, err := d.parkWidenPending(ctx, live)
+		if err != nil {
+			return nil, otelx.RecordSpanError(span, err)
+		}
+		return rec, nil
+	}
+
+	alb, err := d.db.FindAlbumByID(ctx, albumID)
+	if err != nil {
+		return nil, otelx.RecordSpanError(
+			span, fmt.Errorf("load album: %w", err),
+		)
+	}
+	if len(alb.Edges.Tracks) > 0 && len(albumWantedTracks(alb, mode)) == 0 {
+		return nil, otelx.RecordSpanError(span, ErrTorrentAlreadyExists)
+	}
+	files := metaFilesOf(clientFiles)
+	wasApplied := live.SelectionState == downloadrecord.SelectionStateApplied
+	sel := albumKeepSet(files, alb, mode)
+	keep, keptBytes, added := widenKeep(files, live.SelectedFiles, sel)
+
+	if err := d.db.SetDownloadRecordReplaceMode(ctx, live.ID, mode); err != nil {
+		return nil, otelx.RecordSpanError(
+			span, fmt.Errorf("raise replace mode: %w", err),
+		)
+	}
+	if err := d.applyWiden(ctx, client, live, keep, keptBytes); err != nil {
+		return nil, otelx.RecordSpanError(span, err)
+	}
+
+	if len(added) > 0 {
+		payload := map[string]any{"release_title": live.Title}
+		// Only a narrowed keep-set over an applied selection adds new tracks alone.
+		if wasApplied && sel != nil {
+			payload["tracks"] = len(added)
+		}
+		if err := events.Record(
+			ctx, nil, events.TypeGrabWidened, events.ScopeAlbum, albumID, payload,
+		); err != nil {
+			slog.WarnContext(ctx, "record widen event failed",
+				"album.id", albumID, "error", err)
+		}
+	}
+
+	slog.InfoContext(ctx, "widened selective album grab", "record.id", live.ID,
+		"hash", live.TorrentHash, "files", len(added))
+	return live, nil
+}
+
+// widenPackSelection is widenSelection for a discography pack record: the
+// albums this grab is for that the record does not link yet are linked, and
+// the pack keep-set over every linked album joins the stored one. A pack no
+// folder of which matches a linked album has nothing to widen and writes
+// nothing.
+func (d *download) widenPackSelection(
+	ctx context.Context,
+	live *ent.DownloadRecord,
+	packAlbumIDs []uint32,
+	mode downloadrecord.ReplaceMode,
+) (*ent.DownloadRecord, error) {
+	artistID := live.Edges.Artist.ID
+	ctx, span := tracer.Start(ctx, "download.widen_pack_selection",
+		trace.WithAttributes(
+			attribute.Int64("download_record.id", int64(live.ID)),
+			attribute.Int64("artist.id", int64(artistID)),
+		),
+	)
+	defer span.End()
+
+	linked := make([]uint32, 0, len(live.Edges.Albums))
+	for _, a := range live.Edges.Albums {
+		linked = append(linked, a.ID)
+	}
+	union, added := unionIDs(linked, packAlbumIDs)
+
+	client, clientFiles, err := d.widenListing(ctx, live)
+	if err != nil {
+		return nil, otelx.RecordSpanError(span, err)
+	}
+
+	if len(clientFiles) == 0 {
+		if err := d.linkWidenAlbums(ctx, live, added, mode); err != nil {
+			return nil, otelx.RecordSpanError(span, err)
+		}
+		rec, err := d.parkWidenPending(ctx, live)
+		if err != nil {
+			return nil, otelx.RecordSpanError(span, err)
+		}
+		return rec, nil
+	}
+
+	albums := make([]*ent.Album, 0, len(union))
+	for _, id := range union {
+		alb, err := d.db.FindAlbumByID(ctx, id)
+		if err != nil {
+			return nil, otelx.RecordSpanError(
+				span, fmt.Errorf("load pack album %d: %w", id, err),
+			)
+		}
+		albums = append(albums, alb)
+	}
+	files := metaFilesOf(clientFiles)
+	sel, matched := packKeepSet(files, albums, mode)
+	if matched == 0 {
+		slog.WarnContext(ctx, "widen: no pack folder matched a linked album",
+			"record.id", live.ID, "hash", live.TorrentHash, "files", len(files))
+		return nil, otelx.RecordSpanError(span, ErrTorrentAlreadyExists)
+	}
+	keep, keptBytes, addedFiles := widenKeep(files, live.SelectedFiles, sel)
+
+	if err := d.linkWidenAlbums(ctx, live, added, mode); err != nil {
+		return nil, otelx.RecordSpanError(span, err)
+	}
+	if err := d.applyWiden(ctx, client, live, keep, keptBytes); err != nil {
+		return nil, otelx.RecordSpanError(span, err)
+	}
+
+	if len(addedFiles) > 0 || len(added) > 0 {
+		payload := map[string]any{"release_title": live.Title}
+		if len(added) > 0 {
+			payload["albums"] = len(added)
+		}
+		if err := events.Record(
+			ctx, nil, events.TypeGrabWidened, events.ScopeArtist, artistID, payload,
+		); err != nil {
+			slog.WarnContext(ctx, "record widen event failed",
+				"artist.id", artistID, "error", err)
+		}
+	}
+
+	slog.InfoContext(ctx, "widened selective pack grab", "record.id", live.ID,
+		"hash", live.TorrentHash, "albums", len(added), "files", len(addedFiles))
+	return live, nil
+}
+
+// linkWidenAlbums links a pack widen's new albums and raises the record's
+// replace mode.
+func (d *download) linkWidenAlbums(
+	ctx context.Context,
+	live *ent.DownloadRecord,
+	added []uint32,
+	mode downloadrecord.ReplaceMode,
+) error {
+	if len(added) > 0 {
+		if err := d.db.AddDownloadRecordAlbums(ctx, live.ID, added); err != nil {
+			return fmt.Errorf("link pack albums: %w", err)
+		}
+	}
+	if err := d.db.SetDownloadRecordReplaceMode(ctx, live.ID, mode); err != nil {
+		return fmt.Errorf("raise replace mode: %w", err)
+	}
+	return nil
+}
+
+// widenKeep joins a music widen's keep-set to the files the record already
+// selected, a nil keep-set standing for every file. It answers the sorted
+// union, its size, and the files the union adds.
+func widenKeep(
+	files []metaFile,
+	selected []int,
+	sel *pendingSelection,
+) ([]int, int64, []metaFile) {
+	keep := make(map[int]bool, len(files))
+	for _, i := range selected {
+		keep[i] = true
+	}
+	var added []metaFile
+	var union []int
+	var size int64
+	for _, f := range files {
+		wanted := sel == nil || slices.Contains(sel.files, f.Index)
+		if !keep[f.Index] && !wanted {
+			continue
+		}
+		if !keep[f.Index] {
+			added = append(added, f)
+		}
+		union = append(union, f.Index)
+		size += f.Size
+	}
+	slices.Sort(union)
+	return union, size, added
+}
+
+func metaFilesOf(clientFiles []TorrentFile) []metaFile {
+	files := make([]metaFile, len(clientFiles))
+	for i, f := range clientFiles {
+		files[i] = metaFile{Index: f.Index, Path: f.Path, Size: f.Size}
+	}
+	return files
 }
 
 // CheckStatus polls download clients for all "downloading" records, and for

@@ -301,6 +301,23 @@ export function monitoringDetail(event: ActivityEvent): string {
 	return joinDot([typeof track === "string" ? track : undefined, cascadeCount(event.payload), state]) ?? state;
 }
 
+/**
+ * Second-line text for a grab that joined a discography's running download:
+ * how many albums it added, and to which release. "" for any other event, a
+ * series' or an album's widening included: their subject already counts the
+ * episodes or the tracks.
+ */
+export function widenDetail(event: ActivityEvent): string {
+	if (event.type !== "grab_widened") return "";
+	const release = event.payload?.release_title;
+	if (typeof release !== "string") return "";
+	const albums = event.payload?.albums;
+	if (event.artist && typeof albums === "number") {
+		return i18n.dash_evt_grab_widened_albums({ albums: NOUN_ALBUM.count(albums), release });
+	}
+	return "";
+}
+
 // How much one monitoring row moved: a series' episodes, an artist's albums
 // or a book series' volumes. Absent or zero says nothing.
 function cascadeCount(payload: Record<string, unknown> | undefined): string | undefined {

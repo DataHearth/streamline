@@ -468,14 +468,6 @@ var _ = Describe("RunSelectionPass", Label("unit", "downloads"), func() {
 	)
 
 	Context("album and pack magnets", func() {
-		torrentFiles := func(files []metaFile) []TorrentFile {
-			out := make([]TorrentFile, len(files))
-			for i, f := range files {
-				out[i] = TorrentFile{Index: f.Index, Path: f.Path, Size: f.Size}
-			}
-			return out
-		}
-
 		musicRecord := func(edges ent.DownloadRecordEdges) *ent.DownloadRecord {
 			return &ent.DownloadRecord{
 				ID:                 42,
@@ -527,7 +519,7 @@ var _ = Describe("RunSelectionPass", Label("unit", "downloads"), func() {
 				store.EXPECT().
 					FindAlbumByID(mock.Anything, uint32(1)).
 					Return(fortitude(), nil).Once()
-				client.listFilesResult = torrentFiles(fortitudeFiles())
+				client.listFilesResult = torrentFilesOf(fortitudeFiles())
 				store.EXPECT().
 					SetDownloadRecordSelection(
 						mock.Anything, uint32(42), downloadrecord.SelectionStateApplied,
@@ -557,7 +549,7 @@ var _ = Describe("RunSelectionPass", Label("unit", "downloads"), func() {
 					Return(fortitude(), nil).Once()
 				files := fortitudeFiles()
 				files[1].Path = folder + "Track Two.flac"
-				client.listFilesResult = torrentFiles(files)
+				client.listFilesResult = torrentFilesOf(files)
 				store.EXPECT().
 					SetDownloadRecordSelection(
 						mock.Anything, uint32(42), downloadrecord.SelectionStateSkipped,

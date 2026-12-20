@@ -1285,6 +1285,12 @@ type fakeSelectiveClient struct {
 	listFilesHash   string
 	listFilesResult []TorrentFile
 	listFilesErr    error
+	resumeCalls     int
+}
+
+func (f *fakeSelectiveClient) ResumeTorrent(context.Context, string) error {
+	f.resumeCalls++
+	return nil
 }
 
 func (f *fakeSelectiveClient) ListFiles(
@@ -2544,6 +2550,419 @@ var _ = Describe(
 					evs[0].Payload,
 				).To(HaveKeyWithValue("release_title", "Show S02"))
 				Expect(evs[0].Payload["seasons"]).To(ConsistOf(float64(2)))
+			},
+		)
+	},
+)
+
+func torrentFilesOf(files []metaFile) []TorrentFile {
+	out := make([]TorrentFile, len(files))
+	for i, f := range files {
+		out[i] = TorrentFile{Index: f.Index, Path: f.Path, Size: f.Size}
+	}
+	return out
+}
+
+func packFiles() []metaFile {
+	const magma = "Gojira - Discography/2016 - Magma/"
+	const fort = "Gojira - Discography/2021 - Fortitude/"
+	return []metaFile{
+		{Index: 0, Path: magma + "01 - The Shooting Star.flac", Size: 10 << 20},
+		{Index: 1, Path: fort + "01 - Born for One Thing.flac", Size: 30 << 20},
+		{Index: 2, Path: fort + "02 - Amazonia.flac", Size: 40 << 20},
+		{Index: 3, Path: fort + "03 - Another World.flac", Size: 35 << 20},
+		{Index: 4, Path: "Gojira - Discography/Scans/front.jpg", Size: 1 << 20},
+	}
+}
+
+var _ = Describe(
+	"grab widens a live album or pack selection",
+	Label("unit", "downloads"),
+	func() {
+		var (
+			ctx    context.Context
+			store  *dbmocks.MockStore
+			mgr    Downloader
+			client *fakeSelectiveClient
+		)
+
+		const hash = "abc123"
+		magnet := indexer.SearchResult{
+			Title: "Gojira - Fortitude", Download: "magnet:?xt=urn:btih:" + hash,
+		}
+
+		// fortitudeSecondTrack is Fortitude once Amazonia is imported and
+		// Another World monitored: the one track a second grab is for.
+		fortitudeSecondTrack := func(albumID uint32) *ent.Album {
+			alb := fortitude(&ent.MediaFile{ID: 7})
+			alb.ID = albumID
+			alb.Edges.Tracks[2].Monitored = true
+			return alb
+		}
+
+		BeforeEach(func() {
+			ctx = context.Background()
+			store = dbmocks.NewMockStore(GinkgoT())
+			client = &fakeSelectiveClient{addHash: hash}
+			mgr = New(store, client)
+			configtest.Setup(map[string]any{
+				"download": map[string]any{"selective_files": true},
+				"download_clients": []map[string]any{{
+					"name": "embedded", "client_type": "builtin",
+					"download_dir": "/downloads", "enabled": true,
+				}},
+			})
+		})
+
+		It("widens a completed album record", func() {
+			entClient := dbtest.SetupTestDB(ctx)
+			DeferCleanup(entClient.Close)
+			events.Register(entClient)
+			artist := entClient.Artist.Create().
+				SetMbid("a-widen").SetName("Gojira").SaveX(ctx)
+			dbAlbum := entClient.Album.Create().
+				SetMbid("rg-widen").SetTitle("Fortitude").SetArtist(artist).
+				SaveX(ctx)
+
+			live := &ent.DownloadRecord{
+				ID:                 42,
+				Title:              "Gojira - Fortitude (2021) [FLAC]",
+				TorrentHash:        hash,
+				DownloadClientName: "embedded",
+				Status:             downloadrecord.StatusCompleted,
+				ReplaceMode:        downloadrecord.ReplaceModeNone,
+				SelectionState:     downloadrecord.SelectionStateApplied,
+				SelectedFiles:      []int{1},
+				SelectedBytes:      40 << 20,
+				Edges: ent.DownloadRecordEdges{
+					Album: &ent.Album{ID: dbAlbum.ID},
+				},
+			}
+			client.listFilesResult = torrentFilesOf(fortitudeFiles())
+			store.EXPECT().
+				FindWidenableDownloadRecordByHash(mock.Anything, hash).
+				Return(live, nil).Once()
+			store.EXPECT().FindAlbumByID(mock.Anything, dbAlbum.ID).
+				Return(fortitudeSecondTrack(dbAlbum.ID), nil).Once()
+			store.EXPECT().SetDownloadRecordReplaceMode(
+				mock.Anything, uint32(42), downloadrecord.ReplaceModeNone,
+			).Return(nil).Once()
+			store.EXPECT().SetDownloadRecordSelection(
+				mock.Anything, uint32(42), downloadrecord.SelectionStateApplied,
+				[]int{1, 2}, int64(75<<20),
+			).Return(nil).Once()
+			store.EXPECT().UpdateDownloadRecordStatus(
+				mock.Anything, uint32(42), downloadrecord.StatusDownloading,
+			).Return(nil).Once()
+
+			rec, err := mgr.GrabAlbum(
+				ctx, magnet, dbAlbum.ID, downloadrecord.ReplaceModeNone,
+			)
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(rec.Status).To(Equal(downloadrecord.StatusDownloading))
+			Expect(client.addTorrentCalls).To(BeZero())
+			Expect(client.setWantedHash).To(Equal(hash))
+			Expect(client.setWantedFiles).To(Equal([]int{1, 2}))
+			Expect(client.resumeCalls).To(Equal(1))
+			evs := entClient.MediaEvent.Query().
+				Where(mediaevent.TypeEQ(mediaevent.Type(events.TypeGrabWidened))).
+				AllX(ctx)
+			Expect(evs).To(HaveLen(1))
+			Expect(evs[0].Payload).To(HaveKeyWithValue("tracks", float64(1)))
+			Expect(evs[0].Payload).To(HaveKeyWithValue(
+				"release_title", "Gojira - Fortitude (2021) [FLAC]",
+			))
+		})
+
+		It("leaves the track count out when widening a pending album record",
+			func() {
+				entClient := dbtest.SetupTestDB(ctx)
+				DeferCleanup(entClient.Close)
+				events.Register(entClient)
+				artist := entClient.Artist.Create().
+					SetMbid("a-widen-pending").SetName("Gojira").SaveX(ctx)
+				dbAlbum := entClient.Album.Create().
+					SetMbid("rg-widen-pending").SetTitle("Fortitude").
+					SetArtist(artist).SaveX(ctx)
+
+				live := &ent.DownloadRecord{
+					ID:                 42,
+					Title:              "Gojira - Fortitude (2021) [FLAC]",
+					TorrentHash:        hash,
+					DownloadClientName: "embedded",
+					Status:             downloadrecord.StatusDownloading,
+					SelectionState:     downloadrecord.SelectionStatePending,
+					Edges: ent.DownloadRecordEdges{
+						Album: &ent.Album{ID: dbAlbum.ID},
+					},
+				}
+				alb := fortitude()
+				alb.ID = dbAlbum.ID
+				alb.Edges.Tracks[2].Monitored = true
+				client.listFilesResult = torrentFilesOf(fortitudeFiles())
+				store.EXPECT().
+					FindWidenableDownloadRecordByHash(mock.Anything, hash).
+					Return(live, nil).Once()
+				store.EXPECT().FindAlbumByID(mock.Anything, dbAlbum.ID).
+					Return(alb, nil).Once()
+				store.EXPECT().SetDownloadRecordReplaceMode(
+					mock.Anything, uint32(42), downloadrecord.ReplaceModeNone,
+				).Return(nil).Once()
+				store.EXPECT().SetDownloadRecordSelection(
+					mock.Anything, uint32(42), downloadrecord.SelectionStateApplied,
+					[]int{1, 2}, int64(75<<20),
+				).Return(nil).Once()
+
+				_, err := mgr.GrabAlbum(
+					ctx, magnet, dbAlbum.ID, downloadrecord.ReplaceModeNone,
+				)
+
+				Expect(err).NotTo(HaveOccurred())
+				Expect(client.setWantedFiles).To(Equal([]int{1, 2}))
+				evs := entClient.MediaEvent.Query().
+					Where(mediaevent.TypeEQ(mediaevent.Type(events.TypeGrabWidened))).
+					AllX(ctx)
+				Expect(evs).To(HaveLen(1))
+				Expect(evs[0].Payload).NotTo(HaveKey("tracks"))
+			})
+
+		It(
+			"widens an album record to every file when a wanted track has no file by name",
+			func() {
+				live := &ent.DownloadRecord{
+					ID:                 42,
+					TorrentHash:        hash,
+					DownloadClientName: "embedded",
+					Status:             downloadrecord.StatusDownloading,
+					SelectionState:     downloadrecord.SelectionStateApplied,
+					SelectedFiles:      []int{1},
+					Edges: ent.DownloadRecordEdges{
+						Album: &ent.Album{ID: 1},
+					},
+				}
+				files := fortitudeFiles()
+				files[2].Path = folder + "Track Three.flac"
+				client.listFilesResult = torrentFilesOf(files)
+				var total int64
+				for _, f := range files {
+					total += f.Size
+				}
+				store.EXPECT().
+					FindWidenableDownloadRecordByHash(mock.Anything, hash).
+					Return(live, nil).Once()
+				store.EXPECT().FindAlbumByID(mock.Anything, uint32(1)).
+					Return(fortitudeSecondTrack(1), nil).Once()
+				store.EXPECT().SetDownloadRecordReplaceMode(
+					mock.Anything, uint32(42), downloadrecord.ReplaceModeNone,
+				).Return(nil).Once()
+				store.EXPECT().SetDownloadRecordSelection(
+					mock.Anything, uint32(42), downloadrecord.SelectionStateApplied,
+					[]int{0, 1, 2, 3, 4, 5}, total,
+				).Return(nil).Once()
+
+				_, err := mgr.GrabAlbum(
+					ctx,
+					magnet,
+					1,
+					downloadrecord.ReplaceModeNone,
+				)
+
+				Expect(err).NotTo(HaveOccurred())
+				Expect(client.addTorrentCalls).To(BeZero())
+				Expect(client.setWantedFiles).To(Equal([]int{0, 1, 2, 3, 4, 5}))
+			},
+		)
+
+		It("links the new albums of a pack and widens to their folders", func() {
+			entClient := dbtest.SetupTestDB(ctx)
+			DeferCleanup(entClient.Close)
+			events.Register(entClient)
+			artist := entClient.Artist.Create().
+				SetMbid("a-widen-pack").SetName("Gojira").SaveX(ctx)
+
+			live := &ent.DownloadRecord{
+				ID:                 42,
+				Title:              "Gojira - Discography",
+				TorrentHash:        hash,
+				DownloadClientName: "embedded",
+				Status:             downloadrecord.StatusDownloading,
+				SelectionState:     downloadrecord.SelectionStateApplied,
+				SelectedFiles:      []int{2},
+				Edges: ent.DownloadRecordEdges{
+					Artist: &ent.Artist{ID: artist.ID},
+					Albums: []*ent.Album{{ID: 1}},
+				},
+			}
+			client.listFilesResult = torrentFilesOf(packFiles())
+			store.EXPECT().
+				FindWidenableDownloadRecordByHash(mock.Anything, hash).
+				Return(live, nil).Once()
+			store.EXPECT().ListPackAlbums(mock.Anything, artist.ID).
+				Return([]*ent.Album{{ID: 5}}, nil).Once()
+			store.EXPECT().FindAlbumByID(mock.Anything, uint32(1)).
+				Return(fortitude(), nil).Once()
+			store.EXPECT().FindAlbumByID(mock.Anything, uint32(5)).Return(
+				albumOf(5, "Magma", 2016,
+					trackOf(51, 1, 1, "The Shooting Star", true)),
+				nil,
+			).Once()
+			store.EXPECT().
+				AddDownloadRecordAlbums(mock.Anything, uint32(42), []uint32{5}).
+				Return(nil).Once()
+			store.EXPECT().SetDownloadRecordReplaceMode(
+				mock.Anything, uint32(42), downloadrecord.ReplaceModeNone,
+			).Return(nil).Once()
+			store.EXPECT().SetDownloadRecordSelection(
+				mock.Anything, uint32(42), downloadrecord.SelectionStateApplied,
+				[]int{0, 2}, int64(50<<20),
+			).Return(nil).Once()
+			store.EXPECT().SetAlbumStatus(
+				mock.Anything, uint32(5), mock.Anything, album.StatusDownloading,
+			).Return(true, nil).Once()
+
+			_, err := mgr.GrabArtistPack(
+				ctx, magnet, artist.ID, downloadrecord.ReplaceModeNone,
+			)
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(client.addTorrentCalls).To(BeZero())
+			Expect(client.setWantedFiles).To(Equal([]int{0, 2}))
+			evs := entClient.MediaEvent.Query().
+				Where(mediaevent.TypeEQ(mediaevent.Type(events.TypeGrabWidened))).
+				AllX(ctx)
+			Expect(evs).To(HaveLen(1))
+			Expect(evs[0].ArtistID).NotTo(BeNil())
+			Expect(*evs[0].ArtistID).To(Equal(artist.ID))
+			Expect(evs[0].Payload).To(HaveKeyWithValue("albums", float64(1)))
+			Expect(evs[0].Payload).To(HaveKeyWithValue(
+				"release_title", "Gojira - Discography",
+			))
+		})
+
+		It(
+			"records a pack widen that adds files to an album it already links",
+			func() {
+				entClient := dbtest.SetupTestDB(ctx)
+				DeferCleanup(entClient.Close)
+				events.Register(entClient)
+				artist := entClient.Artist.Create().
+					SetMbid("a-widen-pack-linked").SetName("Gojira").SaveX(ctx)
+
+				live := &ent.DownloadRecord{
+					ID:                 42,
+					Title:              "Gojira - Discography",
+					TorrentHash:        hash,
+					DownloadClientName: "embedded",
+					Status:             downloadrecord.StatusCompleted,
+					SelectionState:     downloadrecord.SelectionStateApplied,
+					SelectedFiles:      []int{2},
+					Edges: ent.DownloadRecordEdges{
+						Artist: &ent.Artist{ID: artist.ID},
+						Albums: []*ent.Album{{ID: 1}},
+					},
+				}
+				client.listFilesResult = torrentFilesOf(packFiles())
+				store.EXPECT().
+					FindWidenableDownloadRecordByHash(mock.Anything, hash).
+					Return(live, nil).Once()
+				store.EXPECT().ListPackAlbums(mock.Anything, artist.ID).
+					Return([]*ent.Album{{ID: 1}}, nil).Once()
+				store.EXPECT().FindAlbumByID(mock.Anything, uint32(1)).Return(
+					albumOf(1, "Fortitude", 2021,
+						trackOf(1, 1, 1, "Born for One Thing", false),
+						trackOf(2, 1, 2, "Amazonia", true, &ent.MediaFile{}),
+						trackOf(3, 1, 3, "Another World", true)),
+					nil,
+				).Once()
+				store.EXPECT().SetDownloadRecordReplaceMode(
+					mock.Anything, uint32(42), downloadrecord.ReplaceModeNone,
+				).Return(nil).Once()
+				store.EXPECT().SetDownloadRecordSelection(
+					mock.Anything, uint32(42), downloadrecord.SelectionStateApplied,
+					[]int{2, 3}, int64(75<<20),
+				).Return(nil).Once()
+				store.EXPECT().UpdateDownloadRecordStatus(
+					mock.Anything, uint32(42), downloadrecord.StatusDownloading,
+				).Return(nil).Once()
+				store.EXPECT().SetAlbumStatus(
+					mock.Anything, uint32(1), mock.Anything, album.StatusDownloading,
+				).Return(true, nil).Maybe()
+
+				_, err := mgr.GrabArtistPack(
+					ctx, magnet, artist.ID, downloadrecord.ReplaceModeNone,
+				)
+
+				Expect(err).NotTo(HaveOccurred())
+				Expect(client.setWantedFiles).To(Equal([]int{2, 3}))
+				evs := entClient.MediaEvent.Query().
+					Where(mediaevent.TypeEQ(mediaevent.Type(events.TypeGrabWidened))).
+					AllX(ctx)
+				Expect(evs).To(HaveLen(1))
+				Expect(evs[0].Payload).NotTo(HaveKey("albums"))
+			},
+		)
+
+		It("answers a pack widen no folder of which matches as a duplicate", func() {
+			live := &ent.DownloadRecord{
+				ID:                 42,
+				TorrentHash:        hash,
+				DownloadClientName: "embedded",
+				Status:             downloadrecord.StatusDownloading,
+				SelectionState:     downloadrecord.SelectionStatePending,
+				Edges: ent.DownloadRecordEdges{
+					Artist: &ent.Artist{ID: 3},
+					Albums: []*ent.Album{{ID: 2}},
+				},
+			}
+			client.listFilesResult = torrentFilesOf(packFiles())
+			store.EXPECT().
+				FindWidenableDownloadRecordByHash(mock.Anything, hash).
+				Return(live, nil).Once()
+			store.EXPECT().ListPackAlbums(mock.Anything, uint32(3)).
+				Return([]*ent.Album{{ID: 2}}, nil).Once()
+			store.EXPECT().FindAlbumByID(mock.Anything, uint32(2)).Return(
+				albumOf(2, "Mobile Infantry", 2000, trackOf(9, 1, 1, "X", true)),
+				nil,
+			).Once()
+
+			_, err := mgr.GrabArtistPack(
+				ctx, magnet, 3, downloadrecord.ReplaceModeNone,
+			)
+
+			Expect(errors.Is(err, ErrTorrentAlreadyExists)).To(BeTrue())
+			Expect(client.setWantedCalls).To(BeZero())
+		})
+
+		It(
+			"treats a grab for another album on the same hash as a duplicate",
+			func() {
+				live := &ent.DownloadRecord{
+					ID:                 42,
+					TorrentHash:        hash,
+					DownloadClientName: "embedded",
+					Status:             downloadrecord.StatusDownloading,
+					SelectionState:     downloadrecord.SelectionStateApplied,
+					SelectedFiles:      []int{1},
+					Edges: ent.DownloadRecordEdges{
+						Album: &ent.Album{ID: 9},
+					},
+				}
+				store.EXPECT().
+					FindWidenableDownloadRecordByHash(mock.Anything, hash).
+					Return(live, nil).Once()
+
+				_, err := mgr.GrabAlbum(
+					ctx,
+					magnet,
+					1,
+					downloadrecord.ReplaceModeNone,
+				)
+
+				Expect(errors.Is(err, ErrTorrentAlreadyExists)).To(BeTrue())
+				Expect(client.addTorrentCalls).To(BeZero())
+				Expect(client.listFilesCalls).To(BeZero())
+				Expect(client.setWantedCalls).To(BeZero())
 			},
 		)
 	},

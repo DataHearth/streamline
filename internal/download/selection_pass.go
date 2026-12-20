@@ -115,10 +115,7 @@ func (d *download) resolvePendingSelection(
 		)
 	}
 
-	files := make([]metaFile, len(clientFiles))
-	for i, f := range clientFiles {
-		files[i] = metaFile{Index: f.Index, Path: f.Path, Size: f.Size}
-	}
+	files := metaFilesOf(clientFiles)
 	switch {
 	case rec.Edges.Album != nil:
 		return d.resolvePendingAlbum(ctx, span, client, rec, files)

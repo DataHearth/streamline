@@ -46,6 +46,7 @@
 		EVENT_MARKS,
 		eventSubject,
 		monitoringDetail,
+		widenDetail,
 	} from "@lib/activity-event";
 	import { formatRelative, formatDateTime } from "@lib/dates";
 	import { m as i18n } from "@lib/paraglide/messages.js";
@@ -130,7 +131,8 @@
 	// qualifier carries anything here: which episode, which season, how many,
 	// or which album, which volume, which slot.
 	const scope = (event: ActivityEvent) => eventSubject(event).detail;
-	const detail = (event: ActivityEvent) => release(event) || monitoringDetail(event);
+	const detail = (event: ActivityEvent) =>
+		widenDetail(event) || release(event) || monitoringDetail(event);
 
 	// Consecutive events that would read the same (type, scope and release)
 	// fold into one row: eighteen searches in a row say no more than one.

@@ -785,6 +785,13 @@ type Store interface {
 		id uint32,
 		eps []uint32,
 	) error
+	// AddDownloadRecordAlbums links more albums to a pack record; ids
+	// already linked are left as they are.
+	AddDownloadRecordAlbums(
+		ctx context.Context,
+		id uint32,
+		albumIDs []uint32,
+	) error
 	// ListPendingSelectionRecords returns records awaiting file-selection
 	// resolution, with episode context, album, pack albums and artist
 	// eager-loaded.
