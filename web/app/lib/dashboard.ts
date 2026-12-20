@@ -208,6 +208,54 @@ export function booksRow(list: ShelfItem[]): LedgerRow {
 	};
 }
 
+// A library's place in the ledger, known before its list answers: the four
+// rows stand in this order from the first paint, whatever each list does.
+const LEDGER_KINDS: { key: LedgerRow["key"]; token: KindToken; label: () => string }[] = [
+	{ key: "movies", token: "movie", label: i18n.movies_label },
+	{ key: "series", token: "episode", label: i18n.series_label },
+	{ key: "music", token: "album", label: i18n.music_label },
+	{ key: "books", token: "book", label: i18n.books_label },
+];
+
+// One ledger line: the row once its list is read, a skeleton while it is on
+// its way, or the failure with a way to ask again.
+export type LedgerEntry = { key: LedgerRow["key"]; token: KindToken; label: string } & (
+	| { state: "loading" }
+	| { state: "error"; retry: () => void }
+	| { state: "ready"; row: LedgerRow }
+);
+
+// What the ledger reads of a list query. A list that has data keeps its row
+// through a failed refetch; one being asked again after a failure is loading.
+export type LedgerSource<T> = {
+	data: { items: T[] } | undefined;
+	isError: boolean;
+	isFetching: boolean;
+	refetch: () => unknown;
+};
+
+export function ledgerEntries(src: {
+	movies: LedgerSource<Movie>;
+	series: LedgerSource<TVShow>;
+	music: LedgerSource<Artist>;
+	books: LedgerSource<ShelfItem>;
+}): LedgerEntry[] {
+	const rows = {
+		movies: src.movies.data && movieRow(src.movies.data.items),
+		series: src.series.data && seriesRow(src.series.data.items),
+		music: src.music.data && musicRow(src.music.data.items),
+		books: src.books.data && booksRow(src.books.data.items),
+	};
+	return LEDGER_KINDS.map(({ key, token, label }) => {
+		const base = { key, token, label: label() };
+		const row = rows[key];
+		if (row) return { ...base, state: "ready", row };
+		const q = src[key];
+		if (q.isError && !q.isFetching) return { ...base, state: "error", retry: () => void q.refetch() };
+		return { ...base, state: "loading" };
+	});
+}
+
 // Free space across the library volumes system info probes, falling back to
 // the data dir on a fresh install. Movie and series paths usually share one
 // mount, so two probes reporting the same total and free bytes are one volume;

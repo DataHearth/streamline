@@ -1,20 +1,21 @@
 <script lang="ts">
 	import { ChevronRight } from "@lucide/svelte";
-	import type { LedgerRow } from "@lib/dashboard";
+	import type { LedgerEntry, LedgerRow } from "@lib/dashboard";
 	import { m as i18n } from "@lib/paraglide/messages.js";
 
 	// The four libraries on the same columns: what each holds, what it still
 	// wants, what is on its way — each in the unit that medium is counted in.
 	// A row opens its library. Phone stacks each row; from md it is a table.
+	// The four lines are there from the first paint, in one order: a library
+	// whose list is not read yet holds its place with a skeleton, and one whose
+	// list failed says so and offers to ask again.
 	let {
-		rows,
+		entries,
 		free,
-		loading = false,
 	}: {
-		rows: LedgerRow[];
+		entries: LedgerEntry[];
 		// Admin only: system info is.
 		free?: string;
-		loading?: boolean;
 	} = $props();
 
 	const pct = (v: number, of: number) => (of > 0 ? Math.min(100, (v / of) * 100) : 0);
@@ -57,19 +58,35 @@
 			<span></span>
 		</div>
 
-		{#if loading}
-			<ul aria-hidden="true">
-				{#each Array.from({ length: 4 }) as _, i (i)}
-					<li class="flex flex-col gap-3 px-4 py-4 md:px-5 {i > 0 ? 'border-t border-border' : ''}">
-						<div class="h-3 w-40 rounded bg-bg-hover motion-safe:animate-pulse"></div>
-						<div class="h-[3px] w-full rounded bg-bg-hover motion-safe:animate-pulse"></div>
-					</li>
-				{/each}
-			</ul>
-		{:else}
-			<ul>
-				{#each rows as r, i (r.key)}
-					<li class={i > 0 ? "border-t border-border" : ""}>
+		<ul>
+			{#each entries as e, i (e.key)}
+				<li class={i > 0 ? "border-t border-border" : ""} data-testid="ledger-{e.key}" data-state={e.state}>
+					{#if e.state === "loading"}
+						<div class="flex flex-col gap-3 px-4 py-4 md:px-5" aria-busy="true">
+							<span class="sr-only">{e.label} · {i18n.common_loading()}</span>
+							<div class="h-3 w-40 rounded bg-bg-hover motion-safe:animate-pulse" aria-hidden="true"></div>
+							<div class="h-[3px] w-full rounded bg-bg-hover motion-safe:animate-pulse" aria-hidden="true"></div>
+						</div>
+					{:else if e.state === "error"}
+						<!-- A flex line on a phone; from md the table's own columns, the
+						     retry taking the two figure columns and the chevron's. -->
+						<div role="alert" class="ledger-grid flex items-center px-4 py-2 md:grid md:px-5 md:py-3">
+							<div class="flex min-w-0 shrink-0 items-center gap-2.5">
+								<span class="h-2 w-2 shrink-0 rounded-full opacity-50" style:background="var(--kind-{e.token})"></span>
+								<span class="truncate text-[14px] font-semibold text-fg-muted">{e.label}</span>
+							</div>
+							<span class="ml-2.5 min-w-0 flex-1 text-xs text-status-failed md:ml-0">{i18n.dash_ledger_load_failed()}</span>
+							<button
+								type="button"
+								onclick={e.retry}
+								aria-label={i18n.dash_ledger_retry({ name: e.label })}
+								class="ml-2.5 inline-flex h-11 shrink-0 items-center rounded-md border border-border bg-bg-elevated px-3 text-xs text-fg-muted transition hover:text-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-ring md:col-span-3 md:ml-0 md:justify-self-end lg:h-8"
+							>
+								{i18n.common_retry()}
+							</button>
+						</div>
+					{:else}
+						{@const r = e.row}
 						<a
 							href={r.href}
 							aria-label="{i18n.dash_open_library({ name: r.label })} · {r.count}"
@@ -114,20 +131,24 @@
 								<ChevronRight size={14} class="text-fg-faint" aria-hidden="true" />
 							</div>
 						</a>
-					</li>
-				{/each}
-			</ul>
-		{/if}
+					{/if}
+				</li>
+			{/each}
+		</ul>
 	</div>
 </section>
 
 <style>
 	/* The tablet band is 698px of content once the rail and the gutters are
 	   paid for: 112px figure columns leave the library column ~220px, enough
-	   for "8 series" and its episode count side by side. */
-	.ledger-grid {
-		grid-template-columns: 112px minmax(0, 1fr) 112px 112px 14px;
-		column-gap: 20px;
+	   for "8 series" and its episode count side by side. Only from md, where
+	   the rows are a grid: the error line is a flex line below it and keeps
+	   its own gaps. */
+	@media (min-width: 768px) {
+		.ledger-grid {
+			grid-template-columns: 112px minmax(0, 1fr) 112px 112px 14px;
+			column-gap: 20px;
+		}
 	}
 	@media (min-width: 1024px) {
 		.ledger-grid {
