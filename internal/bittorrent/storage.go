@@ -15,6 +15,8 @@ import (
 	"github.com/anacrolix/torrent/metainfo"
 	"github.com/anacrolix/torrent/storage"
 	"go.etcd.io/bbolt"
+
+	"github.com/datahearth/streamline/internal/observability"
 )
 
 var (
@@ -64,6 +66,8 @@ type drainingStorage struct {
 
 	mu     sync.RWMutex
 	closed bool
+	// settling counts the settleFinishedFiles writes still running.
+	settling sync.WaitGroup
 }
 
 func newDrainingStorage(
@@ -89,6 +93,10 @@ func (d *drainingStorage) OpenTorrent(
 	files := pieceFiles(d.base, info)
 	if err := d.recheckFinishedFilePieces(infoHash, info, files); err != nil {
 		return impl, errors.Join(err, impl.Close())
+	}
+	if keys := finishedFilePieces(infoHash, info, files); len(keys) > 0 {
+		d.settling.Add(1)
+		go d.settleFinishedFiles(context.WithoutCancel(ctx), infoHash, keys)
 	}
 	segs := info.FileSegmentsIndex()
 	piece := impl.Piece
@@ -153,10 +161,107 @@ func (d *drainingStorage) recheckFinishedFilePieces(
 	return nil
 }
 
+// settleChunk is how many pieces one settleFinishedFiles transaction writes.
+const settleChunk = 10_000
+
+// finishedFilePieces lists, in index order, the pieces that lie wholly in files
+// already finished on disk: the pieces anacrolix's setCompletionFromPartFiles
+// marks complete when the torrent opens.
+func finishedFilePieces(
+	infoHash metainfo.Hash,
+	info *metainfo.Info,
+	files []string,
+) []metainfo.PieceKey {
+	n := info.NumPieces()
+	unfinished := make([]bool, n)
+	for i, fi := range info.UpvertedFiles() {
+		if fi.Length == 0 {
+			continue
+		}
+		st, err := os.Stat(files[i])
+		if err == nil && st.Mode().IsRegular() && st.Size() == fi.Length {
+			continue
+		}
+		for p := fi.BeginPieceIndex(info.PieceLength); p < fi.EndPieceIndex(info.PieceLength); p++ {
+			unfinished[p] = true
+		}
+	}
+	keys := make([]metainfo.PieceKey, 0, n)
+	for p, u := range unfinished {
+		if !u {
+			keys = append(keys, metainfo.PieceKey{InfoHash: infoHash, Index: p})
+		}
+	}
+	return keys
+}
+
+// settleFinishedFiles writes the completion of a just-opened torrent's
+// finished files to the store while the engine runs.
+//
+// anacrolix marks those pieces complete when the torrent opens, and its store
+// buffers a complete mark until a checkpoint; only a downloaded piece is ever
+// checkpointed, so these wait for Close. There they are written in one bolt
+// transaction, in map order: bolt splits a page only at commit, so each key
+// inserted out of order shifts the keys of its torrent already in the
+// transaction, and the write grows with the square of the pieces per torrent.
+// 3.3M pieces over 160 torrents took 84 s, past a pod's termination grace;
+// the killed process saved nothing, and the next boot buffered the same marks
+// again, so every shutdown ran out the same way.
+//
+// Keys go in index order (bolt's key order, so each insert appends) and in
+// chunks, each its own transaction, so the write stays proportional to the
+// pieces and holds bolt's writer briefly. Checkpoint writes only the keys
+// still buffered: a piece already stored, or marked since, is left alone. A
+// file finished on disk holds no piece a download still writes, so no key
+// here can persist a piece whose data is not on disk yet.
+func (d *drainingStorage) settleFinishedFiles(
+	ctx context.Context,
+	infoHash metainfo.Hash,
+	keys []metainfo.PieceKey,
+) {
+	defer d.settling.Done()
+	defer observability.RecoverPanic(ctx, "settle piece completion", nil)
+	cp, ok := d.completion.(storage.PieceCompletionCheckpointer)
+	if !ok {
+		return
+	}
+	for start := 0; start < len(keys); start += settleChunk {
+		chunk := keys[start:min(start+settleChunk, len(keys))]
+		done, err := d.checkpoint(cp, chunk)
+		if err != nil {
+			slog.WarnContext(ctx, "could not save the completion of finished files",
+				"info_hash", infoHash.HexString(), "error", err)
+			return
+		}
+		if !done {
+			return
+		}
+	}
+}
+
+// checkpoint writes one chunk under the drain lock and reports false once the
+// storage has closed, which writes whatever is left itself.
+func (d *drainingStorage) checkpoint(
+	cp storage.PieceCompletionCheckpointer,
+	keys []metainfo.PieceKey,
+) (bool, error) {
+	d.mu.RLock()
+	defer d.mu.RUnlock()
+	if d.closed {
+		return false, nil
+	}
+	return true, cp.Checkpoint(keys)
+}
+
+// Close refuses every mark and settle write from here on, waits out the ones
+// running, and closes the store, which writes what is still buffered.
 func (d *drainingStorage) Close() error {
 	d.mu.Lock()
-	defer d.mu.Unlock()
 	d.closed = true
+	d.mu.Unlock()
+	d.settling.Wait()
+	d.mu.Lock()
+	defer d.mu.Unlock()
 	return d.inner.Close()
 }
 

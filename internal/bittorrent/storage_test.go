@@ -7,6 +7,8 @@ import (
 	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"slices"
+	"sync"
 	"time"
 
 	g "github.com/anacrolix/generics"
@@ -221,5 +223,108 @@ var _ = Describe("pruneCompletion", Label("unit", "bittorrent"), func() {
 		c, err = bolt.Get(gone)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(c.Ok).To(BeFalse())
+	})
+})
+
+// checkpointRecorder is a completion store that records what it is asked to
+// checkpoint.
+type checkpointRecorder struct {
+	mu     sync.Mutex
+	marks  map[metainfo.PieceKey]g.Option[bool]
+	chunks [][]metainfo.PieceKey
+}
+
+func (r *checkpointRecorder) Get(k metainfo.PieceKey) (storage.Completion, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	v, ok := r.marks[k]
+	return storage.Completion{Ok: ok && v.Ok, Complete: v.Value}, nil
+}
+
+func (r *checkpointRecorder) Set(k metainfo.PieceKey, c g.Option[bool]) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.marks[k] = c
+	return nil
+}
+
+func (r *checkpointRecorder) Checkpoint(keys []metainfo.PieceKey) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.chunks = append(r.chunks, slices.Clone(keys))
+	return nil
+}
+
+func (r *checkpointRecorder) Persistent() bool { return true }
+
+func (r *checkpointRecorder) Close() error { return nil }
+
+var _ = Describe("drainingStorage settling", Label("unit", "bittorrent"), func() {
+	It(
+		"saves the pieces of finished files, in order and in chunks, when a torrent opens",
+		func() {
+			const pieceLen = 16 << 10
+			base := GinkgoT().TempDir()
+			// a.bin ends inside piece settleChunk+1, which b.bin (absent) shares,
+			// so pieces 0..settleChunk are finished and the rest are not.
+			aLen := int64(settleChunk+1)*pieceLen + 100
+			bLen := int64(2 * pieceLen)
+			Expect(os.MkdirAll(filepath.Join(base, "Pack"), 0o750)).To(Succeed())
+			f, err := os.Create(filepath.Join(base, "Pack", "a.bin"))
+			Expect(err).NotTo(HaveOccurred())
+			Expect(f.Truncate(aLen)).To(Succeed())
+			Expect(f.Close()).To(Succeed())
+			total := (aLen + bLen + pieceLen - 1) / pieceLen
+			info := &metainfo.Info{
+				Name:        "Pack",
+				PieceLength: pieceLen,
+				Pieces:      make([]byte, 20*total),
+				Files: []metainfo.FileInfo{
+					{Path: []string{"a.bin"}, Length: aLen},
+					{Path: []string{"b.bin"}, Length: bLen},
+				},
+			}
+			ih := metainfo.Hash{7}
+			rec := &checkpointRecorder{marks: map[metainfo.PieceKey]g.Option[bool]{}}
+			st, _ := newContentStorage(base, rec)
+
+			_, err = st.OpenTorrent(context.Background(), info, ih)
+			Expect(err).NotTo(HaveOccurred())
+			st.settling.Wait()
+
+			rec.mu.Lock()
+			chunks := rec.chunks
+			rec.mu.Unlock()
+			Expect(chunks).To(HaveLen(2))
+			Expect(chunks[0]).To(HaveLen(settleChunk))
+			var got []int
+			for _, c := range chunks {
+				for _, k := range c {
+					Expect(k.InfoHash).To(Equal(ih))
+					got = append(got, k.Index)
+				}
+			}
+			want := make([]int, settleChunk+1)
+			for i := range want {
+				want[i] = i
+			}
+			Expect(got).To(Equal(want))
+			Expect(st.Close()).To(Succeed())
+		},
+	)
+
+	It("writes nothing once the storage has closed", func() {
+		rec := &checkpointRecorder{marks: map[metainfo.PieceKey]g.Option[bool]{}}
+		st, _ := newContentStorage(GinkgoT().TempDir(), rec)
+		Expect(st.Close()).To(Succeed())
+
+		st.settling.Add(1)
+		st.settleFinishedFiles(
+			context.Background(),
+			metainfo.Hash{7},
+			[]metainfo.PieceKey{{Index: 0}},
+		)
+
+		Expect(rec.chunks).To(BeEmpty())
 	})
 })
