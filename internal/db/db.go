@@ -864,6 +864,9 @@ type Store interface {
 		ctx context.Context,
 		p RecordEpisodeImportSuccessParams,
 	) error
+	// CompleteSeasonPackRecord completes a season pack's record and settles
+	// the episodes it still holds in flight.
+	CompleteSeasonPackRecord(ctx context.Context, recordID uint32) error
 	RecordBookImportSuccess(
 		ctx context.Context,
 		p RecordBookImportSuccessParams,

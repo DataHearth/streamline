@@ -1127,11 +1127,12 @@ func dropAside(ctx context.Context, moved []string) {
 	}
 }
 
-// joinAsideErrs joins a season pack's set-aside errors for classify. A
+// joinPackErrs joins the errors of a season pack's files for classify. A
 // leftover in the way is terminal, but beside a failure a retry may get past
-// (a rename refused for another episode) it is carried as text only: the
-// record keeps retrying, and its reason still names the leftover.
-func joinAsideErrs(errs []error) error {
+// (a rename refused for another episode, a transfer that failed) it is
+// carried as text only: the record keeps retrying, and its reason still names
+// the leftover. Any other terminal error among them stays terminal.
+func joinPackErrs(errs []error) error {
 	var blocked, passing []error
 	for _, err := range errs {
 		if errors.Is(err, ErrAsideExists) {
@@ -1158,6 +1159,55 @@ type packFile struct {
 	info       *ffmpeg.Info
 	probeErr   error
 	willImport bool
+	// imported marks a file an earlier attempt of this record placed
+	// (holdsPackFile): the import neither takes it nor counts it as declined.
+	imported bool
+}
+
+// holdsPackFile reports whether the episode's file is the pack file itself,
+// placed by an earlier attempt of this record whose later file failed. The
+// retry must not take it again: under a replace mode that would set aside and
+// replace the file the record just imported, a transcode of it included.
+//
+// A hardlink import is the source's own inode. A copy is told by its size,
+// the row's or the one it had before a transcode, on a row created since the
+// record was: an older file of that size is the one the grab was made to
+// replace. A moved file leaves no source, so it is never in the plan.
+func holdsPackFile(pf packFile, rec *ent.DownloadRecord) bool {
+	mf := pf.existing
+	if mf == nil || mf.MissingSince != nil {
+		return false
+	}
+	if src, err := os.Stat(pf.path); err == nil {
+		if placed, err := os.Stat(mf.Path); err == nil && os.SameFile(src, placed) {
+			return true
+		}
+	}
+	if pf.size <= 0 || mf.CreateTime.Before(rec.CreateTime) {
+		return false
+	}
+	return mf.Size == pf.size || mf.SizeBefore == pf.size
+}
+
+// packRemainder reports whether the one file under a record's save path is
+// what an earlier attempt of a season pack left to import: the record links
+// several episodes and the file names one of them that is not its anchor. A
+// move takes each imported file out of the folder, so a pack retried after a
+// failure can be down to one file, which the single-episode import would file
+// under the anchor whatever episode it is.
+func packRemainder(
+	files []string,
+	rec *ent.DownloadRecord,
+	show *ent.TVShow,
+) bool {
+	if len(files) != 1 || len(rec.Edges.Episodes) < 2 {
+		return false
+	}
+	_, ep := library.MatchFileEpisode(filepath.Base(files[0]), show, nil)
+	if ep == nil || ep.ID == rec.Edges.AnchorEpisode.ID {
+		return false
+	}
+	return slices.Contains(db.RecordEpisodeIDs(rec), ep.ID)
 }
 
 // takesPackFile reports whether this import replaces or fills the episode the
@@ -1234,12 +1284,13 @@ func (w *Worker) importEpisodeRecord(
 	defer w.lockEntity(fmt.Sprintf("tvshow:%d", show.ID))()
 
 	// Single file (or a dir resolving to exactly one file) → import directly to
-	// the record's own episode. Otherwise treat it as a season pack.
+	// the record's own episode. Otherwise treat it as a season pack, as is the
+	// one file a pack's earlier attempt left behind (packRemainder).
 	files, keep, err := w.episodeFiles(ctx, rec)
 	if err != nil {
 		return otelx.RecordSpanError(span, err)
 	}
-	if len(files) <= 1 {
+	if len(files) <= 1 && !packRemainder(files, rec, show) {
 		return w.importSingleEpisode(
 			ctx, span, rec, show, season.Number, ep, keep, libCfg,
 		)
@@ -1279,6 +1330,10 @@ func (w *Worker) importEpisodeRecord(
 			slog.WarnContext(ctx, "season pack: stat failed",
 				"file", filepath.Base(f), "error", sErr)
 		}
+		if pf.imported = holdsPackFile(pf, rec); pf.imported {
+			plan = append(plan, pf)
+			continue
+		}
 		pf.info, pf.probeErr = w.probeSource(ctx, f)
 		pf.willImport = takesPackFile(
 			pf,
@@ -1309,22 +1364,26 @@ func (w *Worker) importEpisodeRecord(
 		return w.hold(ctx, span, rec, reasons)
 	}
 
-	matched, skippedExisting := 0, 0
-	// An episode whose existing file could not be set aside is skipped while
-	// the others import, then fails the import, so the error names it and
-	// this import does not remove the torrent. The first episode recorded
-	// completes the record all the same, and a completed record lets the
-	// builtin engine remove the torrent with its files once it is
-	// seed-complete, rotated out or trimmed: the skipped episode's source
-	// lasts until then.
-	var asideErrs []error
+	matched, skippedExisting, alreadyImported := 0, 0, 0
+	// A file that fails does not stop the others: its error is kept, the rest
+	// of the plan imports, and the joined errors fail the import afterwards.
+	// The record stays importing throughout (KeepRecord), so handleOutcome
+	// counts the attempt and the next one takes only what is still missing;
+	// neither the record's completion nor the torrent's removal happens while
+	// a planned file is outside the library.
+	var failed []error
 	touched := map[uint16]struct{}{}
 	var changed []string
 	// One imported event stands for the whole pack, recorded below. Without
 	// this the per-file create hook wrote an activity row per episode, so a
 	// full-season grab read as twenty-odd unrelated imports.
 	ctx = events.SuppressImported(ctx)
+files:
 	for _, pf := range plan {
+		if pf.imported {
+			alreadyImported++
+			continue
+		}
 		if !pf.willImport {
 			skippedExisting++
 			slog.InfoContext(ctx, "season pack: leaving episode's file in place",
@@ -1339,7 +1398,7 @@ func (w *Worker) importEpisodeRecord(
 		if err != nil {
 			slog.WarnContext(ctx, "season pack replace: set existing aside failed",
 				"episode.id", pf.episode.ID, "error", err)
-			asideErrs = append(asideErrs, err)
+			failed = append(failed, err)
 			continue
 		}
 		imported, err := w.lib.ImportEpisode(
@@ -1353,6 +1412,13 @@ func (w *Worker) importEpisodeRecord(
 			putBack(ctx, aside)
 			slog.WarnContext(ctx, "season pack file import failed",
 				"file", filepath.Base(pf.path), "error", err)
+			failed = append(
+				failed,
+				fmt.Errorf("%s: %w", filepath.Base(pf.path), err),
+			)
+			if ctx.Err() != nil {
+				break files
+			}
 			continue
 		}
 		// Detached from ctx: a shutdown must not abort the record of a
@@ -1376,6 +1442,7 @@ func (w *Worker) importEpisodeRecord(
 					Probe:        pf.info,
 				},
 				ReplacedFileIDs: mediaFileIDs(replaced),
+				KeepRecord:      true,
 			},
 		); err != nil {
 			err = fmt.Errorf("record episode import success: %w", err)
@@ -1387,7 +1454,9 @@ func (w *Worker) importEpisodeRecord(
 			); undoErr != nil {
 				err = fmt.Errorf("%w; %w", undoErr, err)
 			}
-			return otelx.RecordSpanError(span, err)
+			// A store that refused one write is not asked for the next file's.
+			failed = append(failed, err)
+			break files
 		}
 		dropAside(ctx, aside)
 		touched[pf.season] = struct{}{}
@@ -1395,14 +1464,49 @@ func (w *Worker) importEpisodeRecord(
 		changed = append(changed, mediaFilePaths(replaced)...)
 		matched++
 	}
-	inTheWay := joinAsideErrs(asideErrs)
-	if matched == 0 {
-		if inTheWay != nil {
+
+	// What this run placed is in the library whatever became of the rest, so
+	// its event, requests and media-server refresh do not wait for a retry.
+	if matched > 0 {
+		slog.InfoContext(ctx, "imported season pack",
+			"tvshow.id", show.ID, "matched", matched, "files", len(files),
+			"failed", len(failed))
+
+		seasons := make([]uint16, 0, len(touched))
+		for n := range touched {
+			seasons = append(seasons, n)
+		}
+		slices.Sort(seasons)
+		if err := events.Record(
+			ctx, nil, events.TypeImported, events.ScopeSeries, show.ID,
+			map[string]any{
+				"seasons":       seasons,
+				"episodes":      matched,
+				"release_title": rec.Title,
+				"source":        "pack",
+			},
+		); err != nil {
+			slog.WarnContext(ctx, "season pack: record imported event failed",
+				"tvshow.id", show.ID, "error", err)
+		}
+
+		w.markRequestsAvailable(ctx, "tvshow", show.TvdbID)
+		w.refreshMediaServers(ctx, "series", libCfg.SeriesPath, changed...)
+	}
+
+	if failure := joinPackErrs(failed); failure != nil {
+		if matched == 0 {
 			return otelx.RecordSpanError(
 				span,
-				fmt.Errorf("%w; season pack imported no episode", inTheWay),
+				fmt.Errorf("%w; season pack imported no episode", failure),
 			)
 		}
+		return otelx.RecordSpanError(
+			span,
+			fmt.Errorf("%w; season pack imported %d episodes", failure, matched),
+		)
+	}
+	if matched == 0 && alreadyImported == 0 {
 		if skippedExisting > 0 {
 			return otelx.RecordSpanError(span, ErrEpisodeHasFile)
 		}
@@ -1411,33 +1515,15 @@ func (w *Worker) importEpisodeRecord(
 			fmt.Errorf("season pack matched no episodes"),
 		)
 	}
-	slog.InfoContext(ctx, "imported season pack",
-		"tvshow.id", show.ID, "matched", matched, "files", len(files))
-
-	seasons := make([]uint16, 0, len(touched))
-	for n := range touched {
-		seasons = append(seasons, n)
-	}
-	slices.Sort(seasons)
-	if err := events.Record(
-		ctx, nil, events.TypeImported, events.ScopeSeries, show.ID,
-		map[string]any{
-			"seasons":       seasons,
-			"episodes":      matched,
-			"release_title": rec.Title,
-			"source":        "pack",
-		},
+	// Detached from ctx: every planned file is in the library, and a shutdown
+	// must not leave their record importing.
+	if err := w.db.CompleteSeasonPackRecord(
+		context.WithoutCancel(ctx),
+		rec.ID,
 	); err != nil {
-		slog.WarnContext(ctx, "season pack: record imported event failed",
-			"tvshow.id", show.ID, "error", err)
-	}
-
-	w.markRequestsAvailable(ctx, "tvshow", show.TvdbID)
-	w.refreshMediaServers(ctx, "series", libCfg.SeriesPath, changed...)
-	if inTheWay != nil {
 		return otelx.RecordSpanError(
 			span,
-			fmt.Errorf("%w; season pack imported %d episodes", inTheWay, matched),
+			fmt.Errorf("complete season pack record: %w", err),
 		)
 	}
 	w.cleanupTorrent(ctx, rec, libCfg)
@@ -1673,9 +1759,9 @@ func (w *Worker) handleOutcome(ctx context.Context, recordID uint32, runErr erro
 	rec, err := w.db.FindImportingDownloadRecordByID(ctx, recordID)
 	if err != nil {
 		if ent.IsNotFound(err) {
-			// The record left importing during the run, as a season pack's
-			// does on its first recorded file: nothing retries this failure,
-			// and this line is its only trace.
+			// The record left importing during the run (resolved, cancelled
+			// or deleted meanwhile): nothing retries this failure, and this
+			// line is its only trace.
 			slog.ErrorContext(ctx,
 				"import failed after its record left importing; it is not retried",
 				"download_record.id", recordID, "error", runErr)
