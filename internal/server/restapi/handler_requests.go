@@ -158,6 +158,10 @@ func (s *Server) ApproveRequest(
 		return ApproveRequest422JSONResponse{
 			UnprocessableEntityJSONResponse: errAlbumNotFound(err.Error()),
 		}, nil
+	case errors.Is(err, requestsvc.ErrTrackNotFound):
+		return ApproveRequest422JSONResponse{
+			UnprocessableEntityJSONResponse: errTrackNotFound(err.Error()),
+		}, nil
 	case errors.Is(err, metadata.ErrRateLimited):
 		return ApproveRequest429JSONResponse{
 			RateLimitedJSONResponse: s.approveRateLimited(ctx, req.Id, err),
@@ -260,10 +264,14 @@ func requestToAPI(r *ent.Request) Request {
 	if r.MediaMbid != "" {
 		out.MediaMbid = &r.MediaMbid
 	}
-	if r.MediaType == request.MediaTypeAlbum {
+	if r.MediaType == request.MediaTypeAlbum ||
+		r.MediaType == request.MediaTypeTrack {
 		out.ArtistMbid = optString(r.ArtistMbid)
 		out.ArtistName = optString(r.ArtistName)
 		out.RequestedAs = optString(r.RequestedAs)
+	}
+	if r.MediaType == request.MediaTypeTrack {
+		out.AlbumMbid = optString(r.AlbumMbid)
 	}
 	if u := r.Edges.Requester; u != nil {
 		out.Requester = requestUserToAPI(u)
@@ -337,11 +345,15 @@ func (s *Server) GetRequestMetadata(
 				InternalErrorJSONResponse: errInternal(ctx, err),
 			}, nil
 		}
-	case "artist", "album":
+	case "artist", "album", "track":
 		artistMBID := r.MediaMbid
-		if r.MediaType == "album" {
+		if r.MediaType != "artist" {
+			albumMBID := r.MediaMbid
+			if r.MediaType == "track" {
+				albumMBID = r.AlbumMbid
+			}
 			var ok bool
-			artistMBID, ok, err = s.verifiedAlbumArtist(ctx, r.MediaMbid)
+			artistMBID, ok, err = s.verifiedAlbumArtist(ctx, albumMBID)
 			if err != nil {
 				return albumMetadataError(ctx, err)
 			}
@@ -610,7 +622,9 @@ func (s *Server) approveRateLimited(
 ) RateLimitedJSONResponse {
 	r, getErr := s.requests.Get(ctx, id)
 	if getErr == nil && r != nil &&
-		(r.MediaType == request.MediaTypeArtist || r.MediaType == request.MediaTypeAlbum) {
+		(r.MediaType == request.MediaTypeArtist ||
+			r.MediaType == request.MediaTypeAlbum ||
+			r.MediaType == request.MediaTypeTrack) {
 		return errMusicBrainzRateLimited(err)
 	}
 	return errRateLimited(err)

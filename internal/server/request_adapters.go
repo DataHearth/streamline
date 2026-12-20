@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/datahearth/streamline/ent"
 	"github.com/datahearth/streamline/ent/album"
@@ -55,24 +56,24 @@ func (a artistRequestAdder) MonitorAll(
 	return true, a.svc.MonitorArtistAll(ctx, row.ID)
 }
 
-// albumRequestMonitor monitors one album of a library artist for the request
-// service, looking for the release group once more after a refresh when the
-// artist's stored list lacks it.
+// albumRequestMonitor monitors one album of a library artist, or one track of
+// it, for the request service, looking for the release group once more after a
+// refresh when the artist's stored list lacks it.
 type albumRequestMonitor struct {
 	svc   *music.Service
 	store db.Store
 }
 
-func (a albumRequestMonitor) MonitorAlbum(
+func (a albumRequestMonitor) album(
 	ctx context.Context,
 	artistMBID, albumMBID string,
-) (bool, error) {
+) (*ent.Album, error) {
 	row, err := a.store.FindArtistByMBID(ctx, artistMBID)
 	if err != nil {
-		return false, err
+		return nil, err
 	}
 	if row == nil {
-		return false, fmt.Errorf(
+		return nil, fmt.Errorf(
 			"%w: artist %s",
 			request.ErrAlbumNotFound,
 			artistMBID,
@@ -80,17 +81,28 @@ func (a albumRequestMonitor) MonitorAlbum(
 	}
 	artist, err := a.svc.Get(ctx, row.ID)
 	if err != nil {
-		return false, err
+		return nil, err
 	}
-	target := findAlbum(artist, albumMBID)
-	if target == nil {
-		artist, err = a.svc.RefreshOne(ctx, row.ID)
-		if err != nil {
-			return false, err
-		}
-		if target = findAlbum(artist, albumMBID); target == nil {
-			return false, fmt.Errorf("%w: %s", request.ErrAlbumNotFound, albumMBID)
-		}
+	if target := findAlbum(artist, albumMBID); target != nil {
+		return target, nil
+	}
+	artist, err = a.svc.RefreshOne(ctx, row.ID)
+	if err != nil {
+		return nil, err
+	}
+	if target := findAlbum(artist, albumMBID); target != nil {
+		return target, nil
+	}
+	return nil, fmt.Errorf("%w: %s", request.ErrAlbumNotFound, albumMBID)
+}
+
+func (a albumRequestMonitor) MonitorAlbum(
+	ctx context.Context,
+	artistMBID, albumMBID string,
+) (bool, error) {
+	target, err := a.album(ctx, artistMBID, albumMBID)
+	if err != nil {
+		return false, err
 	}
 	if target.Status == album.StatusAvailable {
 		held, err := a.store.IsAlbumMonitoredByMBID(ctx, albumMBID)
@@ -102,6 +114,45 @@ func (a albumRequestMonitor) MonitorAlbum(
 		}
 	}
 	return false, a.svc.SetAlbumMonitored(ctx, target.ID, true)
+}
+
+// MonitorTrack fetches the album's tracks now, since a stub has none, and
+// monitors the recording's track alone: on an unmonitored album the album is
+// monitored with that track only (SetTrackMonitored), and a track already
+// monitored on a monitored album is left as it is.
+func (a albumRequestMonitor) MonitorTrack(
+	ctx context.Context,
+	artistMBID, albumMBID, recordingMBID string,
+) (bool, error) {
+	target, err := a.album(ctx, artistMBID, albumMBID)
+	if err != nil {
+		return false, err
+	}
+	if err := a.svc.HydrateAlbum(ctx, target.ID); err != nil {
+		return false, err
+	}
+	hydrated, err := a.store.FindAlbumByID(ctx, target.ID)
+	if err != nil {
+		return false, err
+	}
+	i := slices.IndexFunc(hydrated.Edges.Tracks, func(t *ent.Track) bool {
+		return t.Mbid == recordingMBID
+	})
+	if i < 0 {
+		return false, fmt.Errorf(
+			"%w: recording %s on album %s",
+			request.ErrTrackNotFound,
+			recordingMBID,
+			albumMBID,
+		)
+	}
+	t := hydrated.Edges.Tracks[i]
+	if !hydrated.Monitored || !t.Monitored {
+		if err := a.svc.SetTrackMonitored(ctx, t.ID, true); err != nil {
+			return false, err
+		}
+	}
+	return len(db.PresentFiles(t.Edges.MediaFiles)) > 0, nil
 }
 
 func findAlbum(a *ent.Artist, mbid string) *ent.Album {

@@ -25,6 +25,8 @@ const (
 	FieldMediaID = "media_id"
 	// FieldMediaMbid holds the string denoting the media_mbid field in the database.
 	FieldMediaMbid = "media_mbid"
+	// FieldAlbumMbid holds the string denoting the album_mbid field in the database.
+	FieldAlbumMbid = "album_mbid"
 	// FieldArtistMbid holds the string denoting the artist_mbid field in the database.
 	FieldArtistMbid = "artist_mbid"
 	// FieldArtistName holds the string denoting the artist_name field in the database.
@@ -69,6 +71,7 @@ var Columns = []string{
 	FieldMediaType,
 	FieldMediaID,
 	FieldMediaMbid,
+	FieldAlbumMbid,
 	FieldArtistMbid,
 	FieldArtistName,
 	FieldRequestedAs,
@@ -122,6 +125,7 @@ const (
 	MediaTypeTvshow     MediaType = "tvshow"
 	MediaTypeArtist     MediaType = "artist"
 	MediaTypeAlbum      MediaType = "album"
+	MediaTypeTrack      MediaType = "track"
 	MediaTypeBook       MediaType = "book"
 	MediaTypeBookSeries MediaType = "book_series"
 )
@@ -133,7 +137,7 @@ func (mt MediaType) String() string {
 // MediaTypeValidator is a validator for the "media_type" field enum values. It is called by the builders before save.
 func MediaTypeValidator(mt MediaType) error {
 	switch mt {
-	case MediaTypeMovie, MediaTypeTvshow, MediaTypeArtist, MediaTypeAlbum, MediaTypeBook, MediaTypeBookSeries:
+	case MediaTypeMovie, MediaTypeTvshow, MediaTypeArtist, MediaTypeAlbum, MediaTypeTrack, MediaTypeBook, MediaTypeBookSeries:
 		return nil
 	default:
 		return fmt.Errorf("request: invalid enum value for media_type field: %q", mt)
@@ -199,6 +203,11 @@ func ByMediaID(opts ...sql.OrderTermOption) OrderOption {
 // ByMediaMbid orders the results by the media_mbid field.
 func ByMediaMbid(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldMediaMbid, opts...).ToFunc()
+}
+
+// ByAlbumMbid orders the results by the album_mbid field.
+func ByAlbumMbid(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldAlbumMbid, opts...).ToFunc()
 }
 
 // ByArtistMbid orders the results by the artist_mbid field.

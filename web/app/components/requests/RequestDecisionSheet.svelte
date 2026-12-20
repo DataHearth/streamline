@@ -6,6 +6,7 @@
 		STATUS_META,
 		isMusicBook,
 		albumBy,
+		requestAlbum,
 		requestedAs,
 		kindLabel,
 		requesterName,
@@ -83,8 +84,8 @@
 	let year = $derived(
 		!mb
 			? videoDetail?.year
-			: request?.media_type === "album"
-				? (mbDetail as ArtistMeta | undefined)?.releases?.find((x) => x.mbid === request?.media_mbid)?.year
+			: request && requestAlbum(request)
+				? (mbDetail as ArtistMeta | undefined)?.releases?.find((x) => x.mbid === requestAlbum(request))?.year
 				: mbHit?.year,
 	);
 	let pending = $derived(request?.status === "pending");
@@ -93,7 +94,7 @@
 	// The artist approval will act on, from the metadata and not from what the
 	// requester typed.
 	let verifiedArtist = $derived(mbHit?.artist?.name ?? request?.artist_name ?? "");
-	let profileLocked = $derived(request?.media_type === "album" && !!mbHit?.held);
+	let profileLocked = $derived((request?.media_type === "album" || request?.media_type === "track") && !!mbHit?.held);
 	let notFound = $derived(approveError === "album_not_found");
 	// Hardcover refusing the add that approving a book or a series makes.
 	let keyIssue = $derived(hardcoverCode(approveError));
@@ -210,7 +211,7 @@
 					loading={detailLoading}
 					showTitle={false}
 					compact
-					markedAlbum={request.media_type === "album" ? request.media_mbid : undefined}
+					markedAlbum={requestAlbum(request)}
 				/>
 				{#if request.media_type === "album" && verifiedArtist}
 					<p class="mt-3 text-[12px] text-fg-muted">

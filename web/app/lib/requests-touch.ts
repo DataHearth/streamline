@@ -69,13 +69,20 @@ export function requesterName(r: MediaRequest): string {
 
 type MediaType = MediaRequest["media_type"];
 
-export const isMusicBook = (t: MediaType) => t === "artist" || t === "album" || t === "book" || t === "book_series";
+export const isMusic = (t: MediaType) => t === "artist" || t === "album" || t === "track";
 
-// "by Rivière Noire" for an album request: its title alone does not say whose.
-// The name is MusicBrainz's, not the requester's wording.
+export const isMusicBook = (t: MediaType) => isMusic(t) || t === "book" || t === "book_series";
+
+// The release group an album or a track request is about, marked on its
+// artist's discography.
+export const requestAlbum = (r: Pick<MediaRequest, "media_type" | "media_mbid" | "album_mbid">) =>
+	r.media_type === "album" ? r.media_mbid : r.media_type === "track" ? r.album_mbid : undefined;
+
+// "by Rivière Noire" for an album or a track request: its title alone does not
+// say whose. The name is MusicBrainz's, not the requester's wording.
 export const albumBy = (r: Pick<MediaRequest, "media_type" | "artist_name">, verified?: string) => {
 	const name = verified || r.artist_name;
-	return r.media_type === "album" && name ? i18n.lookup_by({ name }) : "";
+	return (r.media_type === "album" || r.media_type === "track") && name ? i18n.lookup_by({ name }) : "";
 };
 
 // "requested as Riviere Noire": the requester's wording, exactly as typed,
@@ -86,7 +93,7 @@ export const requestedAs = (
 	r: Pick<MediaRequest, "media_type" | "artist_name" | "requested_as">,
 	verified?: string,
 ) => {
-	const said = r.media_type === "album" ? r.requested_as?.trim() : "";
+	const said = r.media_type === "album" || r.media_type === "track" ? r.requested_as?.trim() : "";
 	return said && said !== (verified || r.artist_name) ? i18n.requests_requested_as({ name: said }) : "";
 };
 
@@ -94,7 +101,7 @@ export const requestedAs = (
 // music and books take the two the status ramp leaves free in this list.
 export function kindColor(mediaType: MediaType): string {
 	if (mediaType === "tvshow") return "var(--status-downloading)";
-	if (mediaType === "artist" || mediaType === "album") return "var(--status-seeding)";
+	if (isMusic(mediaType)) return "var(--status-seeding)";
 	if (mediaType === "book" || mediaType === "book_series") return "oklch(0.74 0.14 350)";
 	return "var(--status-grabbing)";
 }
@@ -103,6 +110,7 @@ export function kindLabel(mediaType: MediaType): string {
 	if (mediaType === "tvshow") return i18n.lc_series();
 	if (mediaType === "artist") return i18n.lc_artist();
 	if (mediaType === "album") return i18n.lc_album();
+	if (mediaType === "track") return i18n.lc_track();
 	if (mediaType === "book") return i18n.lc_book();
 	if (mediaType === "book_series") return i18n.lc_book_series();
 	return i18n.lc_movie();
@@ -112,7 +120,7 @@ export function kindLabel(mediaType: MediaType): string {
 export const KIND_MEDIA: Record<Exclude<RequestKind, "all">, MediaType[]> = {
 	movies: ["movie"],
 	series: ["tvshow"],
-	music: ["artist", "album"],
+	music: ["artist", "album", "track"],
 	books: ["book", "book_series"],
 };
 

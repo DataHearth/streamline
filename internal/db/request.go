@@ -4,7 +4,10 @@ import (
 	"context"
 
 	"github.com/datahearth/streamline/ent"
+	"github.com/datahearth/streamline/ent/album"
+	"github.com/datahearth/streamline/ent/mediafile"
 	"github.com/datahearth/streamline/ent/request"
+	"github.com/datahearth/streamline/ent/track"
 	"github.com/datahearth/streamline/ent/user"
 )
 
@@ -15,12 +18,14 @@ type CreateRequestParams struct {
 	Title          string
 	RequesterID    uint32
 	QualityProfile string // "" = no preference
-	// ArtistMBID, ArtistName and RequestedAs are the album-request hints; the
-	// requester's wording is kept in RequestedAs once approval replaces the
-	// pair with the verified artist.
+	// ArtistMBID, ArtistName and RequestedAs are the album- and track-request
+	// hints; the requester's wording is kept in RequestedAs once approval
+	// replaces the pair with the verified artist.
 	ArtistMBID  string
 	ArtistName  string
 	RequestedAs string
+	// AlbumMBID is a track request's release group.
+	AlbumMBID string
 }
 
 type ListRequestsParams struct {
@@ -52,6 +57,9 @@ func (db *DB) CreateRequest(
 	}
 	if p.RequestedAs != "" {
 		c = c.SetRequestedAs(p.RequestedAs)
+	}
+	if p.AlbumMBID != "" {
+		c = c.SetAlbumMbid(p.AlbumMBID)
 	}
 	row, err := c.Save(ctx)
 	if err != nil {
@@ -246,6 +254,31 @@ func (db *DB) MarkRequestsAvailableByMBID(
 		Where(
 			request.MediaTypeEQ(request.MediaType(mediaType)),
 			request.MediaMbidEQ(mbid),
+			request.StatusEQ(request.StatusApproved),
+		).SetStatus(request.StatusAvailable).Save(ctx)
+	return err
+}
+
+// MarkTrackRequestsAvailable flips every approved track request whose
+// recording holds a file on disk on the album. Called best-effort from the
+// album importer.
+func (db *DB) MarkTrackRequestsAvailable(ctx context.Context, albumID uint32) error {
+	held, err := db.client.Track.Query().
+		Where(
+			track.HasAlbumWith(album.ID(albumID)),
+			// mbid is optional in the schema; an empty one names no recording.
+			track.MbidNEQ(""),
+			track.HasMediaFilesWith(mediafile.MissingSinceIsNil()),
+		).
+		Select(track.FieldMbid).
+		Strings(ctx)
+	if err != nil || len(held) == 0 {
+		return err
+	}
+	_, err = db.client.Request.Update().
+		Where(
+			request.MediaTypeEQ(request.MediaTypeTrack),
+			request.MediaMbidIn(held...),
 			request.StatusEQ(request.StatusApproved),
 		).SetStatus(request.StatusAvailable).Save(ctx)
 	return err

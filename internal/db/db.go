@@ -1613,6 +1613,9 @@ type Store interface {
 	// IsAlbumMonitoredByMBID reports whether a library album with this
 	// release-group mbid exists and is monitored with none of its tracks cut.
 	IsAlbumMonitoredByMBID(ctx context.Context, mbid string) (bool, error)
+	// IsTrackWantedOrHeldByMBID reports whether a library track with this
+	// recording mbid holds a file on disk, or is monitored on a monitored album.
+	IsTrackWantedOrHeldByMBID(ctx context.Context, mbid string) (bool, error)
 	// FindAlbumByMBID returns nil, nil on a miss; tracks are eager-loaded
 	// (disc, then position) with their media files.
 	FindAlbumByMBID(ctx context.Context, mbid string) (*ent.Album, error)
@@ -1903,6 +1906,7 @@ type Store interface {
 		mediaType string,
 		mediaID uint32,
 	) error
+	MarkTrackRequestsAvailable(ctx context.Context, albumID uint32) error
 	// CountRequestsByStatus counts every requester's rows when requesterID is 0.
 	CountRequestsByStatus(
 		ctx context.Context,

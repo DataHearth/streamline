@@ -211,6 +211,20 @@ var _ = Describe("Handler: Requests", Label("unit", "server", "request"), func()
 			Expect(body.Code).To(HaveValue(Equal("album_not_found")))
 		})
 
+		It("answers 422 track_not_found and leaves the request pending", func() {
+			app.requests.EXPECT().
+				Approve(mock.Anything, uint32(4), app.memberID, "").
+				Return(nil, fmt.Errorf("%w: rec-1", requestsvc.ErrTrackNotFound)).
+				Once()
+
+			resp := approve("")
+			defer resp.Body.Close()
+			Expect(resp.StatusCode).To(Equal(http.StatusUnprocessableEntity))
+			var body Error
+			Expect(json.NewDecoder(resp.Body).Decode(&body)).To(Succeed())
+			Expect(body.Code).To(HaveValue(Equal("track_not_found")))
+		})
+
 		DescribeTable(
 			"answers 503 with a code when Hardcover cannot serve the add",
 			func(cause error, code string) {

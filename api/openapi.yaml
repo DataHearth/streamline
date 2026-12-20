@@ -7234,8 +7234,13 @@ paths:
         artist is added with monitor `manual` and only that album monitored,
         an artist already in the library keeps its own profile, and a release
         group that is not among the artist's answers 422 `code:
-        album_not_found` with the request left pending. A title already in
-        the library marks the request `available`. Answers 429 (`code: rate_limited`, with `Retry-After`)
+        album_not_found` with the request left pending. A track request
+        resolves its album's artist the same way, fetches the album's tracks
+        and monitors that track alone (on an album nobody monitored, the
+        album with that track only); a recording the album's edition does not
+        list answers 422 `code: track_not_found` with the request left
+        pending. A title already in the library marks the request
+        `available`. Answers 429 (`code: rate_limited`, with `Retry-After`)
         when approving a book or series runs into Hardcover's rate limit or
         daily request budget, and 503 when no Hardcover API key is
         configured; either way the request stays pending.
@@ -7271,8 +7276,9 @@ paths:
         overview and basic metadata for a movie (TMDB) or show (TVDB); the
         MusicBrainz artist lookup for an artist, which costs `1 + ceil(n/100)`
         MusicBrainz requests for `n` release groups and none on a cache hit;
-        for an album, the same artist lookup of the artist MusicBrainz names
-        for the release group, never of the stored `artist_mbid` hint;
+        for an album or a track, the same artist lookup of the artist
+        MusicBrainz names for the album's release group, never of the stored
+        `artist_mbid` hint;
         the Hardcover lookup detail for a book or series, one request for a
         book and two for a series, none on a cache hit. The response is
         `oneOf` with no discriminator: the caller branches on the request's
@@ -18847,7 +18853,7 @@ components:
 
     RequestMediaType:
       type: string
-      enum: [movie, tvshow, artist, album, book, book_series]
+      enum: [movie, tvshow, artist, album, track, book, book_series]
 
     Request:
       type: object
@@ -18865,25 +18871,32 @@ components:
             TMDB id for movies, TVDB id for shows, Hardcover book id for
             books, Hardcover series id for book series (a separate id space,
             which is why `media_type` is part of the uniqueness key); 0 for
-            artists and albums.
+            artists, albums and tracks.
         media_mbid:
           type: string
           description: |
             MusicBrainz id: the artist of an artist request, the release
-            group of an album request; absent for every other type.
+            group of an album request, the recording of a track request;
+            absent for every other type.
+        album_mbid:
+          type: string
+          description: |
+            Track requests only: the release group of the album the track is
+            asked on. Track requests are filed by an extension holding the
+            `music_requests` service; `POST /requests` does not take them.
         artist_mbid:
           type: string
           description: |
-            Album requests only. The requester's hint until the request is
-            approved, the artist MusicBrainz names for the release group
-            after. Display data, never trusted.
+            Album and track requests only. The requester's hint until the
+            request is approved, the artist MusicBrainz names for the
+            release group after. Display data, never trusted.
         artist_name:
           type: string
-          description: Album requests only; the display companion of `artist_mbid`.
+          description: Album and track requests only; the display companion of `artist_mbid`.
         requested_as:
           type: string
           description: |
-            Album requests only. The artist wording the requester typed,
+            Album and track requests only. The artist wording the requester typed,
             verbatim and untrusted; it stays after approval replaces
             `artist_name` with the verified artist, so a client can caption
             "requested as ..." when the two differ.
@@ -18955,7 +18968,8 @@ components:
           type: string
           description: |
             Artist MBID for an artist, release-group MBID for an album;
-            required for both and rejected for every other type.
+            required for both and rejected for every other type. A `track`
+            answers 400: it needs an `album_mbid` this body does not carry.
         artist_mbid:
           type: string
           description: Album only; the artist's MBID (UUID). Rejected for every other type.
@@ -18991,8 +19005,10 @@ components:
       description: |
         Response of `GET /requests/{id}/metadata`. No discriminator: the
         caller branches on the request's `media_type`. A movie or tvshow
-        request answers `RequestMediaDetails`, an artist or album request
-        `MusicArtistLookupDetail` (the hit fields and the detail), and a book
+        request answers `RequestMediaDetails`, an artist, album or track
+        request `MusicArtistLookupDetail` (the hit fields and the detail; for
+        an album or a track, of the artist MusicBrainz names for the
+        album's release group), and a book
         or book_series request `BookLookupDetail` (`type: series` for
         `book_series`).
       oneOf:

@@ -24,15 +24,17 @@ type Request struct {
 	UpdateTime time.Time `json:"update_time,omitempty"`
 	// MediaType holds the value of the "media_type" field.
 	MediaType request.MediaType `json:"media_type,omitempty"`
-	// TMDB ID for movies, TVDB ID for TV shows, Hardcover ID for books and book series (separate id spaces, which is why media_type is in the uniqueness key). Zero for artists and albums.
+	// TMDB ID for movies, TVDB ID for TV shows, Hardcover ID for books and book series (separate id spaces, which is why media_type is in the uniqueness key). Zero for artists, albums and tracks.
 	MediaID uint32 `json:"media_id,omitempty"`
-	// Artist MBID for artist requests, release-group MBID for album requests.
+	// Artist MBID for artist requests, release-group MBID for album requests, recording MBID for track requests.
 	MediaMbid string `json:"media_mbid,omitempty"`
-	// Album requests only: the requester's hint until approval, the verified artist after.
+	// Track requests only: the release group of the album the track is asked on.
+	AlbumMbid string `json:"album_mbid,omitempty"`
+	// Album and track requests only: the requester's hint until approval, the verified artist after.
 	ArtistMbid string `json:"artist_mbid,omitempty"`
-	// Album requests only: display companion of artist_mbid.
+	// Album and track requests only: display companion of artist_mbid.
 	ArtistName string `json:"artist_name,omitempty"`
-	// Album requests only: the artist wording the requester typed, kept after approval overwrites artist_name.
+	// Album and track requests only: the artist wording the requester typed, kept after approval overwrites artist_name.
 	RequestedAs string `json:"requested_as,omitempty"`
 	// Title holds the value of the "title" field.
 	Title string `json:"title,omitempty"`
@@ -90,7 +92,7 @@ func (*Request) scanValues(columns []string) ([]any, error) {
 		switch columns[i] {
 		case request.FieldID, request.FieldMediaID:
 			values[i] = new(sql.NullInt64)
-		case request.FieldMediaType, request.FieldMediaMbid, request.FieldArtistMbid, request.FieldArtistName, request.FieldRequestedAs, request.FieldTitle, request.FieldStatus, request.FieldReason, request.FieldQualityProfile:
+		case request.FieldMediaType, request.FieldMediaMbid, request.FieldAlbumMbid, request.FieldArtistMbid, request.FieldArtistName, request.FieldRequestedAs, request.FieldTitle, request.FieldStatus, request.FieldReason, request.FieldQualityProfile:
 			values[i] = new(sql.NullString)
 		case request.FieldCreateTime, request.FieldUpdateTime:
 			values[i] = new(sql.NullTime)
@@ -148,6 +150,12 @@ func (_m *Request) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field media_mbid", values[i])
 			} else if value.Valid {
 				_m.MediaMbid = value.String
+			}
+		case request.FieldAlbumMbid:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field album_mbid", values[i])
+			} else if value.Valid {
+				_m.AlbumMbid = value.String
 			}
 		case request.FieldArtistMbid:
 			if value, ok := values[i].(*sql.NullString); !ok {
@@ -265,6 +273,9 @@ func (_m *Request) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("media_mbid=")
 	builder.WriteString(_m.MediaMbid)
+	builder.WriteString(", ")
+	builder.WriteString("album_mbid=")
+	builder.WriteString(_m.AlbumMbid)
 	builder.WriteString(", ")
 	builder.WriteString("artist_mbid=")
 	builder.WriteString(_m.ArtistMbid)

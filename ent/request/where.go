@@ -75,6 +75,11 @@ func MediaMbid(v string) predicate.Request {
 	return predicate.Request(sql.FieldEQ(FieldMediaMbid, v))
 }
 
+// AlbumMbid applies equality check predicate on the "album_mbid" field. It's identical to AlbumMbidEQ.
+func AlbumMbid(v string) predicate.Request {
+	return predicate.Request(sql.FieldEQ(FieldAlbumMbid, v))
+}
+
 // ArtistMbid applies equality check predicate on the "artist_mbid" field. It's identical to ArtistMbidEQ.
 func ArtistMbid(v string) predicate.Request {
 	return predicate.Request(sql.FieldEQ(FieldArtistMbid, v))
@@ -328,6 +333,81 @@ func MediaMbidEqualFold(v string) predicate.Request {
 // MediaMbidContainsFold applies the ContainsFold predicate on the "media_mbid" field.
 func MediaMbidContainsFold(v string) predicate.Request {
 	return predicate.Request(sql.FieldContainsFold(FieldMediaMbid, v))
+}
+
+// AlbumMbidEQ applies the EQ predicate on the "album_mbid" field.
+func AlbumMbidEQ(v string) predicate.Request {
+	return predicate.Request(sql.FieldEQ(FieldAlbumMbid, v))
+}
+
+// AlbumMbidNEQ applies the NEQ predicate on the "album_mbid" field.
+func AlbumMbidNEQ(v string) predicate.Request {
+	return predicate.Request(sql.FieldNEQ(FieldAlbumMbid, v))
+}
+
+// AlbumMbidIn applies the In predicate on the "album_mbid" field.
+func AlbumMbidIn(vs ...string) predicate.Request {
+	return predicate.Request(sql.FieldIn(FieldAlbumMbid, vs...))
+}
+
+// AlbumMbidNotIn applies the NotIn predicate on the "album_mbid" field.
+func AlbumMbidNotIn(vs ...string) predicate.Request {
+	return predicate.Request(sql.FieldNotIn(FieldAlbumMbid, vs...))
+}
+
+// AlbumMbidGT applies the GT predicate on the "album_mbid" field.
+func AlbumMbidGT(v string) predicate.Request {
+	return predicate.Request(sql.FieldGT(FieldAlbumMbid, v))
+}
+
+// AlbumMbidGTE applies the GTE predicate on the "album_mbid" field.
+func AlbumMbidGTE(v string) predicate.Request {
+	return predicate.Request(sql.FieldGTE(FieldAlbumMbid, v))
+}
+
+// AlbumMbidLT applies the LT predicate on the "album_mbid" field.
+func AlbumMbidLT(v string) predicate.Request {
+	return predicate.Request(sql.FieldLT(FieldAlbumMbid, v))
+}
+
+// AlbumMbidLTE applies the LTE predicate on the "album_mbid" field.
+func AlbumMbidLTE(v string) predicate.Request {
+	return predicate.Request(sql.FieldLTE(FieldAlbumMbid, v))
+}
+
+// AlbumMbidContains applies the Contains predicate on the "album_mbid" field.
+func AlbumMbidContains(v string) predicate.Request {
+	return predicate.Request(sql.FieldContains(FieldAlbumMbid, v))
+}
+
+// AlbumMbidHasPrefix applies the HasPrefix predicate on the "album_mbid" field.
+func AlbumMbidHasPrefix(v string) predicate.Request {
+	return predicate.Request(sql.FieldHasPrefix(FieldAlbumMbid, v))
+}
+
+// AlbumMbidHasSuffix applies the HasSuffix predicate on the "album_mbid" field.
+func AlbumMbidHasSuffix(v string) predicate.Request {
+	return predicate.Request(sql.FieldHasSuffix(FieldAlbumMbid, v))
+}
+
+// AlbumMbidIsNil applies the IsNil predicate on the "album_mbid" field.
+func AlbumMbidIsNil() predicate.Request {
+	return predicate.Request(sql.FieldIsNull(FieldAlbumMbid))
+}
+
+// AlbumMbidNotNil applies the NotNil predicate on the "album_mbid" field.
+func AlbumMbidNotNil() predicate.Request {
+	return predicate.Request(sql.FieldNotNull(FieldAlbumMbid))
+}
+
+// AlbumMbidEqualFold applies the EqualFold predicate on the "album_mbid" field.
+func AlbumMbidEqualFold(v string) predicate.Request {
+	return predicate.Request(sql.FieldEqualFold(FieldAlbumMbid, v))
+}
+
+// AlbumMbidContainsFold applies the ContainsFold predicate on the "album_mbid" field.
+func AlbumMbidContainsFold(v string) predicate.Request {
+	return predicate.Request(sql.FieldContainsFold(FieldAlbumMbid, v))
 }
 
 // ArtistMbidEQ applies the EQ predicate on the "artist_mbid" field.

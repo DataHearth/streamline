@@ -523,17 +523,20 @@ export type RequestUser = {
 
 export type MediaRequest = {
 	id: number;
-	// artist / album / book / book_series are the music and book requests. An
-	// artist is keyed by its MusicBrainz id and an album by its release group's
-	// (media_mbid, media_id is 0); a book and a series by Hardcover ids, which are
-	// separate spaces. An album request also names its artist, since approving
-	// one adds the artist if the library lacks it.
-	media_type: "movie" | "tvshow" | "artist" | "album" | "book" | "book_series";
+	// artist / album / track / book / book_series are the music and book
+	// requests. An artist is keyed by its MusicBrainz id, an album by its release
+	// group's and a track by its recording's (media_mbid, media_id is 0); a book
+	// and a series by Hardcover ids, which are separate spaces. An album or a
+	// track request also names its artist, since approving one adds the artist
+	// if the library lacks it.
+	media_type: "movie" | "tvshow" | "artist" | "album" | "track" | "book" | "book_series";
 	media_id: number;
 	media_mbid?: string;
+	// Track requests only: the release group of the album the track is asked on.
+	album_mbid?: string;
 	artist_mbid?: string;
 	artist_name?: string;
-	// Album requests only: the requester's own wording, exactly as typed.
+	// Album and track requests only: the requester's own wording, exactly as typed.
 	// Untrusted and display-only, a caption beside the verified artist name when
 	// the two differ.
 	requested_as?: string;

@@ -53,6 +53,10 @@ var (
 	// release group MusicBrainz does not know, or does not list on its artist.
 	// The request stays pending.
 	ErrAlbumNotFound = errors.New("request: album not found on its artist")
+	// ErrTrackNotFound is returned by Approve for a track request whose
+	// recording is not on the edition of the album the library follows. The
+	// request stays pending.
+	ErrTrackNotFound = errors.New("request: track not found on its album")
 	// ErrUnavailable is what an adder returns for a medium the library cannot
 	// hold yet; Approve leaves the request pending.
 	ErrUnavailable = errors.New("request: adding this item is not available yet")
@@ -64,9 +68,9 @@ const (
 	bookMonitor   = "both"
 	seriesMonitor = "all"
 
-	// albumArtistMonitor adds the artist of a requested album with every other
-	// release group unmonitored, so the rest of its discography stays out of
-	// the want list.
+	// albumArtistMonitor adds the artist of a requested album or track with
+	// every other release group unmonitored, so the rest of its discography
+	// stays out of the want list.
 	albumArtistMonitor = "manual"
 
 	artistNameMaxLen = 200
@@ -108,15 +112,21 @@ type ArtistAdder interface {
 	MonitorAll(ctx context.Context, mbid string) (bool, error)
 }
 
-// AlbumMonitor monitors one album of an artist the library already holds. An
-// album the artist's stored release groups lack is looked for once after a
-// refresh and reported as ErrAlbumNotFound when it is still absent; held says
-// the album was already monitored with every track and has its files, so
-// approving it has nothing left to do.
+// AlbumMonitor monitors one album, or one track of it, of an artist the
+// library already holds. An album the artist's stored release groups lack is
+// looked for once after a refresh and reported as ErrAlbumNotFound when it is
+// still absent. MonitorAlbum's held says the album was already monitored with
+// every track and has its files; MonitorTrack fetches the album's tracks first,
+// reports a recording its edition lacks as ErrTrackNotFound, and its held says
+// the track already has its file. Either way approving has nothing left to do.
 type AlbumMonitor interface {
 	MonitorAlbum(
 		ctx context.Context,
 		artistMBID, albumMBID string,
+	) (held bool, err error)
+	MonitorTrack(
+		ctx context.Context,
+		artistMBID, albumMBID, recordingMBID string,
 	) (held bool, err error)
 }
 
@@ -176,23 +186,32 @@ type CreateParams struct {
 	Title          string
 	RequesterID    uint32
 	QualityProfile string
-	// ArtistMBID and ArtistName are an album request's hints: display data
-	// from the requester, never trusted for approval.
+	// ArtistMBID and ArtistName are an album or track request's hints:
+	// display data from the requester, never trusted for approval.
 	ArtistMBID string
 	ArtistName string
+	// AlbumMBID is a track request's release group, the album the track is
+	// asked on.
+	AlbumMBID string
 }
 
 func isMusicType(mediaType string) bool {
-	return mediaType == "artist" || mediaType == "album"
+	return mediaType == "artist" || mediaType == "album" || mediaType == "track"
 }
 
-// validate checks the media identity fits the type: an artist or album is keyed
-// by MBID, every other type by id.
+// validate checks the media identity fits the type: an artist, album or track
+// is keyed by MBID, every other type by id.
 func validate(p CreateParams) error {
-	if p.MediaType != "album" && (p.ArtistMBID != "" || p.ArtistName != "") {
+	hinted := p.MediaType == "album" || p.MediaType == "track"
+	if !hinted && (p.ArtistMBID != "" || p.ArtistName != "") {
 		return fmt.Errorf(
-			"%w: artist_mbid and artist_name only apply to an album",
+			"%w: artist_mbid and artist_name only apply to an album or a track",
 			ErrInvalidRequest,
+		)
+	}
+	if p.MediaType != "track" && p.AlbumMBID != "" {
+		return fmt.Errorf(
+			"%w: album_mbid only applies to a track", ErrInvalidRequest,
 		)
 	}
 	switch p.MediaType {
@@ -202,21 +221,28 @@ func validate(p CreateParams) error {
 				"%w: artist needs a media_mbid and no media_id", ErrInvalidRequest,
 			)
 		}
-	case "album":
+	case "album", "track":
 		if p.MediaMBID == "" || p.MediaID != 0 {
 			return fmt.Errorf(
-				"%w: album needs a media_mbid and no media_id", ErrInvalidRequest,
+				"%w: %s needs a media_mbid and no media_id",
+				ErrInvalidRequest, p.MediaType,
+			)
+		}
+		if p.MediaType == "track" && !mbidRe.MatchString(p.AlbumMBID) {
+			return fmt.Errorf(
+				"%w: track needs an album_mbid that is a UUID", ErrInvalidRequest,
 			)
 		}
 		if !mbidRe.MatchString(p.ArtistMBID) {
 			return fmt.Errorf(
-				"%w: album needs an artist_mbid that is a UUID", ErrInvalidRequest,
+				"%w: %s needs an artist_mbid that is a UUID",
+				ErrInvalidRequest, p.MediaType,
 			)
 		}
 		if n := utf8.RuneCountInString(p.ArtistName); n < 1 || n > artistNameMaxLen {
 			return fmt.Errorf(
-				"%w: album needs an artist_name of 1 to %d characters",
-				ErrInvalidRequest, artistNameMaxLen,
+				"%w: %s needs an artist_name of 1 to %d characters",
+				ErrInvalidRequest, p.MediaType, artistNameMaxLen,
 			)
 		}
 	case "movie", "tvshow", "book", "book_series":
@@ -264,10 +290,10 @@ func (s *Service) Create(
 	if err != nil {
 		return nil, otelx.RecordSpanError(span, err)
 	}
-	// An artist the library holds with another policy than all, or an album it
-	// no longer monitors, can be asked for again, and the one active request
-	// the index allows for it is then the earlier, approved one, which is put
-	// back to pending.
+	// An artist the library holds with another policy than all, or an album or
+	// a track it no longer monitors, can be asked for again, and the one active
+	// request the index allows for it is then the earlier, approved one, which
+	// is put back to pending.
 	renewable := existing != nil && isMusicType(p.MediaType) &&
 		existing.Status != entrequest.StatusPending
 	if existing != nil && !renewable {
@@ -297,6 +323,14 @@ func (s *Service) Create(
 			return nil, otelx.RecordSpanError(span, err)
 		}
 		if monitored {
+			return nil, ErrDuplicate
+		}
+	case "track":
+		in, err := s.db.IsTrackWantedOrHeldByMBID(ctx, p.MediaMBID)
+		if err != nil {
+			return nil, otelx.RecordSpanError(span, err)
+		}
+		if in {
 			return nil, ErrDuplicate
 		}
 	case "book":
@@ -343,6 +377,7 @@ func (s *Service) Create(
 		ArtistMBID:     p.ArtistMBID,
 		ArtistName:     p.ArtistName,
 		RequestedAs:    p.ArtistName,
+		AlbumMBID:      p.AlbumMBID,
 	})
 	if err != nil {
 		// The partial unique indexes over active (media_type, media_id) and
@@ -451,9 +486,29 @@ func (s *Service) Approve(
 			)
 		}
 	case "album":
-		rg, held, err := s.approveAlbum(ctx, req.MediaMbid, qualityProfile)
+		rg, err := s.albumArtist(ctx, req.MediaMbid, qualityProfile)
 		if err != nil {
 			return nil, otelx.RecordSpanError(span, err)
+		}
+		held, err := s.albums.MonitorAlbum(ctx, rg.ArtistMBID, req.MediaMbid)
+		if err != nil {
+			return nil, otelx.RecordSpanError(
+				span, fmt.Errorf("approve: monitor album: %w", err),
+			)
+		}
+		verifiedArtist, alreadyInLibrary = rg, held
+	case "track":
+		rg, err := s.albumArtist(ctx, req.AlbumMbid, qualityProfile)
+		if err != nil {
+			return nil, otelx.RecordSpanError(span, err)
+		}
+		held, err := s.albums.MonitorTrack(
+			ctx, rg.ArtistMBID, req.AlbumMbid, req.MediaMbid,
+		)
+		if err != nil {
+			return nil, otelx.RecordSpanError(
+				span, fmt.Errorf("approve: monitor track: %w", err),
+			)
 		}
 		verifiedArtist, alreadyInLibrary = rg, held
 	case "book":
@@ -507,30 +562,30 @@ func (s *Service) Approve(
 	return s.db.GetRequest(ctx, id)
 }
 
-// approveAlbum makes exactly one album monitored. The artist is the one
-// MusicBrainz names for the release group, never the requester's hint; a
-// missing artist is added with every other album unmonitored, and an artist
-// already held keeps its own profile.
-func (s *Service) approveAlbum(
+// albumArtist makes sure the library holds the artist of a requested album or
+// track. The artist is the one MusicBrainz names for the release group, never
+// the requester's hint; a missing artist is added with every album
+// unmonitored, and an artist already held keeps its own profile.
+func (s *Service) albumArtist(
 	ctx context.Context,
 	albumMBID, qualityProfile string,
-) (*metadata.ReleaseGroupDetails, bool, error) {
+) (*metadata.ReleaseGroupDetails, error) {
 	rg, err := s.musicMeta.GetReleaseGroup(ctx, albumMBID)
 	if errors.Is(err, metadata.ErrNotFound) {
-		return nil, false, fmt.Errorf("%w: %s", ErrAlbumNotFound, albumMBID)
+		return nil, fmt.Errorf("%w: %s", ErrAlbumNotFound, albumMBID)
 	}
 	if err != nil {
-		return nil, false, fmt.Errorf("approve: get release group: %w", err)
+		return nil, fmt.Errorf("approve: get release group: %w", err)
 	}
 	if rg.ArtistMBID == "" {
-		return nil, false, fmt.Errorf(
+		return nil, fmt.Errorf(
 			"%w: %s has no artist",
 			ErrAlbumNotFound,
 			albumMBID,
 		)
 	}
 	if rg.ArtistMBID == library.VariousArtistsMBID {
-		return nil, false, fmt.Errorf(
+		return nil, fmt.Errorf(
 			"%w: %s is credited to Various Artists, which is never added",
 			ErrAlbumNotFound,
 			albumMBID,
@@ -538,21 +593,17 @@ func (s *Service) approveAlbum(
 	}
 	held, err := s.db.FindArtistByMBID(ctx, rg.ArtistMBID)
 	if err != nil {
-		return nil, false, fmt.Errorf("approve: find artist: %w", err)
+		return nil, fmt.Errorf("approve: find artist: %w", err)
 	}
 	if held == nil {
 		err = s.artists.AddArtist(
 			ctx, rg.ArtistMBID, albumArtistMonitor, qualityProfile,
 		)
 		if err != nil && !errors.Is(err, ErrAlreadyInLibrary) {
-			return nil, false, fmt.Errorf("approve: add artist: %w", err)
+			return nil, fmt.Errorf("approve: add artist: %w", err)
 		}
 	}
-	monitoredAndHeld, err := s.albums.MonitorAlbum(ctx, rg.ArtistMBID, albumMBID)
-	if err != nil {
-		return nil, false, fmt.Errorf("approve: monitor album: %w", err)
-	}
-	return rg, monitoredAndHeld, nil
+	return rg, nil
 }
 
 // checkProfile rejects a non-empty profile name that the request's medium
@@ -563,7 +614,7 @@ func checkProfile(mediaType, name string) error {
 	}
 	var ok bool
 	switch mediaType {
-	case "artist", "album":
+	case "artist", "album", "track":
 		_, ok = config.LookupMusicQualityProfile(name)
 	case "book", "book_series":
 		_, ok = config.LookupBookQualityProfile(name)

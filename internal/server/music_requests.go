@@ -36,10 +36,6 @@ const (
 	musicSearchTracks  = 10
 )
 
-// musicTrackRequests is off while Streamline has no track request: the
-// recording search does not run and a track is refused as unsupported.
-const musicTrackRequests = false
-
 const (
 	musicTitleMax      = 500
 	musicArtistNameMax = 200
@@ -109,12 +105,10 @@ func (m musicRequests) Search(
 	if err != nil {
 		fail("albums", err)
 	}
-	var recordings []metadata.RecordingSearchResult
-	if musicTrackRequests {
-		ran++
-		if recordings, err = m.music.SearchRecordings(ctx, query); err != nil {
-			fail("tracks", err)
-		}
+	ran++
+	recordings, err := m.music.SearchRecordings(ctx, query)
+	if err != nil {
+		fail("tracks", err)
 	}
 	if len(failed) == ran {
 		return extension.MusicSearchResult{}, &extension.MusicError{
@@ -306,18 +300,19 @@ func states(mbids []string) map[string]string {
 	return out
 }
 
-// pendingRequests lists the ids among mbids that a pending request of the
-// type asks for.
-func (m musicRequests) pendingRequests(
+// askedFor lists the ids among mbids that a request of the type asks for in
+// one of the statuses.
+func (m musicRequests) askedFor(
 	ctx context.Context,
 	mediaType entrequest.MediaType,
 	mbids []string,
+	statuses ...entrequest.Status,
 ) ([]string, error) {
 	return m.client.Request.Query().
 		Where(
 			entrequest.MediaTypeEQ(mediaType),
 			entrequest.MediaMbidIn(mbids...),
-			entrequest.StatusEQ(entrequest.StatusPending),
+			entrequest.StatusIn(statuses...),
 		).
 		Select(entrequest.FieldMediaMbid).
 		Strings(ctx)
@@ -330,7 +325,9 @@ func (m musicRequests) artistStates(
 	mbids []string,
 ) (map[string]string, error) {
 	out := states(mbids)
-	pending, err := m.pendingRequests(ctx, entrequest.MediaTypeArtist, mbids)
+	pending, err := m.askedFor(
+		ctx, entrequest.MediaTypeArtist, mbids, entrequest.StatusPending,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -351,13 +348,16 @@ func (m musicRequests) artistStates(
 }
 
 // albumStates: library is an album available, requested one monitored or
-// asked for by a pending request; an unmonitored stub is none.
+// asked for by a pending request; an unmonitored stub is none, and so is an
+// album with a track cut, which can still be asked for whole.
 func (m musicRequests) albumStates(
 	ctx context.Context,
 	mbids []string,
 ) (map[string]string, error) {
 	out := states(mbids)
-	pending, err := m.pendingRequests(ctx, entrequest.MediaTypeAlbum, mbids)
+	pending, err := m.askedFor(
+		ctx, entrequest.MediaTypeAlbum, mbids, entrequest.StatusPending,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -368,6 +368,7 @@ func (m musicRequests) albumStates(
 		Where(
 			album.MbidIn(mbids...),
 			album.Or(album.Monitored(true), album.StatusEQ(album.StatusAvailable)),
+			album.Not(album.HasTracksWith(track.Monitored(false))),
 		).
 		Select(album.FieldMbid, album.FieldStatus).
 		All(ctx)
@@ -385,7 +386,8 @@ func (m musicRequests) albumStates(
 }
 
 // trackStates: library is a recording with a file on disk on any album,
-// requested one on a monitored album.
+// requested one monitored on a monitored album or asked for by a pending or
+// approved request.
 func (m musicRequests) trackStates(
 	ctx context.Context,
 	mbids []string,
@@ -394,14 +396,25 @@ func (m musicRequests) trackStates(
 	if len(mbids) == 0 {
 		return out, nil
 	}
+	asked, err := m.askedFor(
+		ctx, entrequest.MediaTypeTrack, mbids,
+		entrequest.StatusPending, entrequest.StatusApproved,
+	)
+	if err != nil {
+		return nil, err
+	}
 	wanted, err := m.client.Track.Query().
-		Where(track.MbidIn(mbids...), track.HasAlbumWith(album.Monitored(true))).
+		Where(
+			track.MbidIn(mbids...),
+			track.Monitored(true),
+			track.HasAlbumWith(album.Monitored(true)),
+		).
 		Select(track.FieldMbid).
 		Strings(ctx)
 	if err != nil {
 		return nil, err
 	}
-	for _, id := range wanted {
+	for _, id := range append(asked, wanted...) {
 		out[id] = extension.MusicStateRequested
 	}
 	held, err := m.client.Track.Query().
@@ -459,12 +472,6 @@ func checkAdd(c *extension.MusicAddCall) error {
 	if artistMBID == library.VariousArtistsMBID {
 		return musicInvalid("Various Artists cannot be added")
 	}
-	if c.Kind == "track" && !musicTrackRequests {
-		return &extension.MusicError{
-			Code:    extension.MusicCodeUnsupported,
-			Message: "adding a single track is not available yet",
-		}
-	}
 	return nil
 }
 
@@ -486,8 +493,11 @@ func (m musicRequests) Add(
 	p := request.CreateParams{
 		MediaType: c.Kind, MediaMBID: c.MBID, Title: c.Title, RequesterID: u.ID,
 	}
-	if c.Kind == "album" {
+	if c.Kind != "artist" {
 		p.ArtistMBID, p.ArtistName = c.ArtistMBID, c.ArtistName
+	}
+	if c.Kind == "track" {
+		p.AlbumMBID = c.AlbumMBID
 	}
 	req, err := m.requests.Create(ctx, p)
 	switch {

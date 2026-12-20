@@ -15,6 +15,7 @@ import (
 	"github.com/datahearth/streamline/ent/album"
 	entartist "github.com/datahearth/streamline/ent/artist"
 	entrequest "github.com/datahearth/streamline/ent/request"
+	"github.com/datahearth/streamline/ent/track"
 	"github.com/datahearth/streamline/ent/user"
 	"github.com/datahearth/streamline/internal/db"
 	"github.com/datahearth/streamline/internal/extension"
@@ -25,7 +26,6 @@ import (
 	postersmocks "github.com/datahearth/streamline/internal/posters/mocks"
 	"github.com/datahearth/streamline/internal/request"
 	"github.com/datahearth/streamline/internal/testutil/configtest"
-	"github.com/datahearth/streamline/internal/testutil/dbtest"
 )
 
 func testMBID(
@@ -81,16 +81,29 @@ var _ = Describe("musicRequests", Label("integration", "server", "music"), func(
 				"music_monitored_types": []string{"album", "ep"},
 			},
 		})
-		client = dbtest.SetupTestDB(ctx)
+		// A file, not the shared-cache memory database: an artist add starts
+		// the hydration worker, whose reads would hit that database's table
+		// locks while an approval writes. A file has the server's WAL and
+		// single writer.
+		var err error
+		client, err = db.Open(ctx, filepath.Join(root, "core.db"))
+		Expect(err).NotTo(HaveOccurred())
 		DeferCleanup(func() { client.Close() })
 		store = db.New(client)
 		mb = metamocks.NewMockMusicProvider(GinkgoT())
 		covers := postersmocks.NewMockManager(GinkgoT())
 		covers.EXPECT().Path(mock.Anything, mock.Anything).
 			Return(filepath.Join(root, "no-cover")).Maybe()
+		// The hydration an artist add starts looks for a cover; there is none.
+		covers.EXPECT().
+			Fetch(mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+			Return(errors.New("no cover")).Maybe()
 		svc := music.NewService(
 			store, mb, covers, nil, nil, nil, nil, nil, nil, nil, nil, nil,
 		)
+		// Registered after client.Close, so it runs first: an add's
+		// background hydration stops while the database stands.
+		DeferCleanup(svc.StopBackground)
 		m = musicRequests{
 			client: client,
 			music:  svc,
@@ -203,6 +216,8 @@ var _ = Describe("musicRequests", Label("integration", "server", "music"), func(
 					mb.EXPECT().SearchArtists(mock.Anything, "artist").
 						Return([]metadata.ArtistResult{{MBID: testMBID(1), Name: "A"}}, nil)
 					mb.EXPECT().SearchReleaseGroupsFreeText(mock.Anything, "artist").
+						Return(nil, nil)
+					mb.EXPECT().SearchRecordings(mock.Anything, "artist").
 						Return(nil, nil)
 
 					res, err := m.Search(ctx, member, "artist")
@@ -336,12 +351,19 @@ var _ = Describe("musicRequests", Label("integration", "server", "music"), func(
 					ArtistName: "Various Artists",
 				},
 				extension.MusicCodeInvalid),
-			Entry("a track, while Streamline has no track request",
+			Entry("a track with no album",
 				extension.MusicAddCall{
-					Kind: "track", MBID: testMBID(20), AlbumMBID: testMBID(10),
+					Kind: "track", MBID: testMBID(20),
 					ArtistMBID: testMBID(1), ArtistName: "A", Title: "Song",
 				},
-				extension.MusicCodeUnsupported),
+				extension.MusicCodeInvalid),
+			Entry("a track of Various Artists",
+				extension.MusicAddCall{
+					Kind: "track", MBID: testMBID(20), AlbumMBID: testMBID(10),
+					ArtistMBID: library.VariousArtistsMBID,
+					ArtistName: "Various Artists", Title: "Song",
+				},
+				extension.MusicCodeInvalid),
 		)
 
 		It("leaves the request pending and says so when approval fails", func() {
@@ -356,6 +378,184 @@ var _ = Describe("musicRequests", Label("integration", "server", "music"), func(
 				HaveField("Status", entrequest.StatusPending),
 			))
 		})
+	})
+
+	Describe("Add a track", func() {
+		var artistMBID, albumMBID, recording string
+
+		BeforeEach(func() {
+			artistMBID, albumMBID, recording = testMBID(
+				1,
+			), testMBID(
+				10,
+			), testMBID(
+				21,
+			)
+		})
+
+		// edition is what MusicBrainz lists for the album, one track per
+		// recording given.
+		edition := func(recordings ...string) *metadata.ReleaseGroupDetails {
+			d := &metadata.ReleaseGroupDetails{
+				MBID: albumMBID, Title: "Studio", Type: metadata.AlbumTypeAlbum,
+				ArtistMBID:  artistMBID,
+				ArtistName:  "A",
+				ReleaseMBID: testMBID(30),
+			}
+			for i, r := range recordings {
+				d.Tracks = append(d.Tracks, metadata.TrackInfo{
+					MBID: r, Title: fmt.Sprintf("Song %d", i+1),
+					Disc: 1, Position: uint16(i + 1),
+				})
+			}
+			return d
+		}
+		knownAlbum := func(d *metadata.ReleaseGroupDetails) {
+			mb.EXPECT().GetReleaseGroup(mock.Anything, albumMBID).
+				Return(d, nil).Maybe()
+			mb.EXPECT().GetArtist(mock.Anything, d.ArtistMBID).
+				Return(&metadata.ArtistDetails{
+					MBID: d.ArtistMBID, Name: d.ArtistName,
+					ReleaseGroups: []metadata.ReleaseGroupInfo{d.ReleaseGroupInfo},
+				}, nil).Maybe()
+		}
+		addTrack := func(userID uint32) (extension.MusicAddResult, error) {
+			return m.Add(ctx, extension.MusicAddCall{
+				UserID:     userID,
+				Kind:       "track",
+				MBID:       recording,
+				AlbumMBID:  albumMBID,
+				ArtistMBID: artistMBID,
+				ArtistName: "A",
+				Title:      "Song 2",
+			})
+		}
+		trackRequests := func() []*ent.Request {
+			return client.Request.Query().
+				Where(entrequest.MediaTypeEQ(entrequest.MediaTypeTrack)).
+				AllX(ctx)
+		}
+		theAlbum := func() *ent.Album {
+			return client.Album.Query().Where(album.Mbid(albumMBID)).
+				WithTracks().OnlyX(ctx)
+		}
+		monitoredTracks := func() []string {
+			var out []string
+			for _, t := range theAlbum().Edges.Tracks {
+				if t.Monitored {
+					out = append(out, t.Mbid)
+				}
+			}
+			return out
+		}
+
+		It("adds an admin's track with that track alone wanted", func() {
+			knownAlbum(edition(testMBID(20), recording, testMBID(22)))
+
+			res, err := addTrack(admin)
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(res.Outcome).To(Equal(extension.MusicOutcomeAdded))
+			reqs := trackRequests()
+			Expect(reqs).To(HaveLen(1))
+			Expect(reqs[0].Status).To(Equal(entrequest.StatusApproved))
+			Expect(reqs[0].MediaMbid).To(Equal(recording))
+			Expect(reqs[0].AlbumMbid).To(Equal(albumMBID))
+			Expect(
+				client.Artist.Query().Where(entartist.Mbid(artistMBID)).
+					OnlyX(ctx).Monitor,
+			).To(Equal(entartist.MonitorManual))
+			al := theAlbum()
+			Expect(al.Monitored).To(BeTrue())
+			Expect(al.TracksPicked).To(BeTrue())
+			Expect(monitoredTracks()).To(ConsistOf(recording))
+		})
+
+		It("leaves a request-only account's track pending and adds nothing", func() {
+			res, err := addTrack(requestOnly)
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(res.Outcome).To(Equal(extension.MusicOutcomeRequested))
+			Expect(trackRequests()).To(ConsistOf(
+				HaveField("Status", entrequest.StatusPending),
+			))
+			Expect(client.Artist.Query().CountX(ctx)).To(BeZero())
+		})
+
+		It("keeps the request pending when the edition lacks the recording", func() {
+			knownAlbum(edition(testMBID(20), testMBID(22)))
+			Expect(addTrack(requestOnly)).
+				To(HaveField("Outcome", extension.MusicOutcomeRequested))
+			id := trackRequests()[0].ID
+
+			_, err := m.requests.Approve(ctx, id, admin, "")
+
+			Expect(err).To(MatchError(request.ErrTrackNotFound))
+			Expect(client.Request.GetX(ctx, id).Status).
+				To(Equal(entrequest.StatusPending))
+			Expect(theAlbum().Monitored).To(BeFalse())
+
+			By("an admin asking answers requested, as for any failed approval")
+			Expect(addTrack(admin)).
+				To(HaveField("Outcome", extension.MusicOutcomeRequested))
+			Expect(trackRequests()).To(HaveLen(1))
+		})
+
+		It("answers asking twice by what the track is now", func() {
+			knownAlbum(edition(testMBID(20), recording))
+			Expect(addTrack(requestOnly)).
+				To(HaveField("Outcome", extension.MusicOutcomeRequested))
+
+			By("a pending request, asked for again by anyone")
+			Expect(addTrack(member)).
+				To(HaveField("Outcome", extension.MusicOutcomeRequested))
+			Expect(trackRequests()).To(HaveLen(1))
+
+			By("the track wanted once the request is approved")
+			_, err := m.requests.Approve(ctx, trackRequests()[0].ID, admin, "")
+			Expect(err).NotTo(HaveOccurred())
+			Expect(addTrack(requestOnly)).
+				To(HaveField("Outcome", extension.MusicOutcomeRequested))
+			Expect(trackRequests()).To(ConsistOf(
+				HaveField("Status", entrequest.StatusApproved),
+			))
+		})
+
+		It("asks nothing for a track of an album already wanted whole", func() {
+			knownAlbum(edition(testMBID(20), recording))
+			_, err := store.CreateArtist(ctx, db.CreateArtistParams{
+				MBID: artistMBID, Name: "A", Monitor: entartist.MonitorManual,
+				Albums: []db.AlbumSeed{{
+					MBID: albumMBID, Title: "Studio", Type: "album", Monitored: true,
+				}},
+			})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(m.music.HydrateAlbum(ctx, theAlbum().ID)).To(Succeed())
+
+			Expect(addTrack(member)).
+				To(HaveField("Outcome", extension.MusicOutcomeRequested))
+
+			Expect(trackRequests()).To(BeEmpty())
+			Expect(theAlbum().TracksPicked).To(BeFalse())
+			Expect(monitoredTracks()).To(ConsistOf(testMBID(20), recording))
+		})
+
+		It(
+			"never adds Various Artists for an album MusicBrainz credits to them",
+			func() {
+				d := edition(recording)
+				d.ArtistMBID, d.ArtistName = library.VariousArtistsMBID, "Various Artists"
+				mb.EXPECT().GetReleaseGroup(mock.Anything, albumMBID).Return(d, nil)
+
+				Expect(addTrack(admin)).
+					To(HaveField("Outcome", extension.MusicOutcomeRequested))
+
+				Expect(trackRequests()).To(ConsistOf(
+					HaveField("Status", entrequest.StatusPending),
+				))
+				Expect(client.Artist.Query().CountX(ctx)).To(BeZero())
+			},
+		)
 	})
 
 	Describe("Search", func() {
@@ -429,6 +629,10 @@ var _ = Describe("musicRequests", Label("integration", "server", "music"), func(
 						rg(testMBID(13), testMBID(3)),
 						dated,
 					}, nil).Once()
+				mb.EXPECT().
+					SearchRecordings(mock.Anything, "q").
+					Return(nil, nil).
+					Once()
 
 				res, err := m.Search(ctx, requestOnly, "q")
 
@@ -477,6 +681,7 @@ var _ = Describe("musicRequests", Label("integration", "server", "music"), func(
 			mb.EXPECT().SearchArtists(mock.Anything, "q").Return(hits, nil).Once()
 			mb.EXPECT().SearchReleaseGroupsFreeText(mock.Anything, "q").
 				Return(nil, nil).Once()
+			mb.EXPECT().SearchRecordings(mock.Anything, "q").Return(nil, nil).Once()
 
 			res, err := m.Search(ctx, member, "q")
 
@@ -493,6 +698,7 @@ var _ = Describe("musicRequests", Label("integration", "server", "music"), func(
 			mb.EXPECT().SearchReleaseGroupsFreeText(mock.Anything, "q").
 				Return(nil, &metadata.RateLimitedError{RetryAfter: time.Minute}).
 				Once()
+			mb.EXPECT().SearchRecordings(mock.Anything, "q").Return(nil, nil).Once()
 
 			res, err := m.Search(ctx, member, "q")
 
@@ -508,10 +714,83 @@ var _ = Describe("musicRequests", Label("integration", "server", "music"), func(
 			mb.EXPECT().SearchReleaseGroupsFreeText(mock.Anything, "q").
 				Return(nil, &metadata.RateLimitedError{RetryAfter: time.Minute}).
 				Once()
+			mb.EXPECT().SearchRecordings(mock.Anything, "q").
+				Return(nil, errors.New("connection refused")).Once()
 
 			_, err := m.Search(ctx, member, "q")
 
 			Expect(codeOf(err)).To(Equal(extension.MusicCodeFailed))
+		})
+
+		It("states each track by its monitoring, its file and its request", func() {
+			_, err := store.CreateArtist(ctx, db.CreateArtistParams{
+				MBID:    testMBID(1),
+				Name:    "A",
+				Monitor: entartist.MonitorManual,
+				Albums: []db.AlbumSeed{
+					{MBID: testMBID(10), Title: "T", Type: "album"},
+				},
+			})
+			Expect(err).NotTo(HaveOccurred())
+			al := client.Album.Query().Where(album.Mbid(testMBID(10))).OnlyIDX(ctx)
+			seeds := make([]db.TrackSeed, 0, 4)
+			for i := range 4 {
+				seeds = append(seeds, db.TrackSeed{
+					MBID: testMBID(20 + i), Title: fmt.Sprintf("S%d", i),
+					Disc: 1, Position: uint16(i + 1),
+				})
+			}
+			Expect(store.SetAlbumHydration(ctx, al, db.HydrationParams{
+				Tracks: seeds,
+			}, time.Now())).To(Succeed())
+			trackOf := func(mbid string) uint32 {
+				return client.Track.Query().Where(track.Mbid(mbid)).OnlyIDX(ctx)
+			}
+			// 20 picked on its album, 21 and 23 cut from it, 22 cut but
+			// holding a file, 24 asked for by a pending request, 25 unknown.
+			Expect(store.SetTrackMonitored(ctx, trackOf(testMBID(20)), true)).
+				To(Succeed())
+			client.MediaFile.Create().SetPath("/m/22.flac").SetSize(1).
+				SetTrackID(trackOf(testMBID(22))).ExecX(ctx)
+			_, err = store.CreateRequest(ctx, db.CreateRequestParams{
+				MediaType: "track", MediaMBID: testMBID(24), Title: "S4",
+				RequesterID: requestOnly, AlbumMBID: testMBID(11),
+				ArtistMBID: testMBID(1), ArtistName: "A",
+			})
+			Expect(err).NotTo(HaveOccurred())
+			mb.EXPECT().SearchArtists(mock.Anything, "q").Return(nil, nil).Once()
+			mb.EXPECT().SearchReleaseGroupsFreeText(mock.Anything, "q").
+				Return(nil, nil).Once()
+			recs := make([]metadata.RecordingSearchResult, 0, 6)
+			for i := range 6 {
+				recs = append(recs, metadata.RecordingSearchResult{
+					MBID: testMBID(20 + i), Title: "S", ArtistMBID: testMBID(1),
+					ArtistName: "A",
+					Releases: []metadata.RecordingRelease{{
+						GroupMBID: testMBID(10), Title: "T",
+						Type: metadata.AlbumTypeAlbum, Official: true,
+					}},
+				})
+			}
+			mb.EXPECT().SearchRecordings(mock.Anything, "q").Return(recs, nil).Once()
+
+			res, err := m.Search(ctx, member, "q")
+
+			Expect(err).NotTo(HaveOccurred())
+			states := map[string]string{}
+			for _, t := range res.Tracks {
+				states[t.MBID] = t.State
+				Expect(t.Album.State).To(Equal(extension.MusicStateNone),
+					"an album wanted for one track can still be asked for whole")
+			}
+			Expect(states).To(Equal(map[string]string{
+				testMBID(20): extension.MusicStateRequested,
+				testMBID(21): extension.MusicStateNone,
+				testMBID(22): extension.MusicStateLibrary,
+				testMBID(23): extension.MusicStateNone,
+				testMBID(24): extension.MusicStateRequested,
+				testMBID(25): extension.MusicStateNone,
+			}))
 		})
 
 		It("refuses a locked account before searching", func() {

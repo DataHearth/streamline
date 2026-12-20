@@ -201,7 +201,7 @@ out, err := sdk.MusicAdd(sdk.MusicAddCall{
 })                                                   // out.Outcome: "added" or "requested"
 ```
 
-Every hit has a `State`: `none`, `requested` or `library`; only `none` can be asked for. "Various Artists" is never offered. An admin's or a member's ask is added at once, a request-only account's waits for an admin; something already asked for answers what it is now rather than an error. A refusal is an `*sdk.MusicError` whose `Code` says why (`errors.As`): `denied`, `unavailable`, `invalid`, `unsupported` (a track, for now), `unknown_user`, `locked`, `failed`, and `busy` when two of your searches are already running, in which case try again shortly. A search can take several seconds: MusicBrainz is asked one request a second.
+Every hit has a `State`: `none`, `requested` or `library`; only `none` can be asked for. "Various Artists" is never offered. An admin's or a member's ask is added at once, a request-only account's waits for an admin; something already asked for answers what it is now rather than an error. A refusal is an `*sdk.MusicError` whose `Code` says why (`errors.As`): `denied`, `unavailable`, `invalid`, `unknown_user`, `locked`, `failed`, and `busy` when two of your searches are already running, in which case try again shortly. A search can take several seconds: MusicBrainz is asked one request a second.
 
 For a cover, answer `sdk.Response{ServeLookupArt: &sdk.ServeLookupArt{Kind: "albums", MBID: releaseGroup}}` (`"artists"` with an artist id); Streamline serves the picture once you have returned, or a bare 404 when it has none. An artist's picture is known only after a search listed that artist.
 

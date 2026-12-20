@@ -265,7 +265,6 @@ const (
 	MusicCodeDenied      = "denied"
 	MusicCodeUnavailable = "unavailable"
 	MusicCodeInvalid     = "invalid"
-	MusicCodeUnsupported = "unsupported"
 	MusicCodeUnknownUser = "unknown_user"
 	MusicCodeLocked      = "locked"
 	MusicCodeBusy        = "busy"

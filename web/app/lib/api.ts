@@ -53,6 +53,7 @@ export type ApiOptions = {
 // through `message`, so showing it would leak internal Go strings as well as
 // English.
 const BY_CODE: Record<string, () => string> = {
+	track_not_found: i18n.err_track_not_found,
 	invalid_credentials: i18n.err_invalid_credentials,
 	current_password_invalid: i18n.err_current_password_invalid,
 	invite_invalid: i18n.err_invite_invalid,

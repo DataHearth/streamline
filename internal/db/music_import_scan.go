@@ -218,6 +218,23 @@ func (db *DB) IsAlbumMonitoredByMBID(
 		Exist(ctx)
 }
 
+func (db *DB) IsTrackWantedOrHeldByMBID(
+	ctx context.Context, mbid string,
+) (bool, error) {
+	return db.client.Track.Query().
+		Where(
+			track.MbidEQ(mbid),
+			track.Or(
+				track.HasMediaFilesWith(entmediafile.MissingSinceIsNil()),
+				track.And(
+					track.Monitored(true),
+					track.HasAlbumWith(album.Monitored(true)),
+				),
+			),
+		).
+		Exist(ctx)
+}
+
 // FindAlbumByMBID returns nil, nil on a miss.
 func (db *DB) FindAlbumByMBID(
 	ctx context.Context, mbid string,

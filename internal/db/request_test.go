@@ -2,11 +2,14 @@ package db
 
 import (
 	"context"
+	"time"
 
 	"github.com/datahearth/streamline/internal/role"
 
 	"github.com/datahearth/streamline/ent"
+	"github.com/datahearth/streamline/ent/artist"
 	"github.com/datahearth/streamline/ent/request"
+	"github.com/datahearth/streamline/ent/track"
 	"github.com/datahearth/streamline/ent/user"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -468,6 +471,81 @@ var _ = Describe("Request store", Label("unit", "db"), func() {
 				Save(ctx)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(artist(mbidA)).To(Succeed())
+		})
+	})
+	Describe("track requests", func() {
+		var albumID uint32
+
+		trackOf := func(mbid string) uint32 {
+			return client.Track.Query().Where(track.Mbid(mbid)).OnlyIDX(ctx)
+		}
+		approvedTrackRequest := func(mbid string) uint32 {
+			GinkgoHelper()
+			r, err := store.CreateRequest(ctx, CreateRequestParams{
+				MediaType: "track", MediaMBID: mbid, Title: mbid,
+				RequesterID: userID, AlbumMBID: "rg", ArtistMBID: "artist",
+				ArtistName: "A",
+			})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(r.AlbumMbid).To(Equal("rg"))
+			Expect(store.ApproveRequest(ctx, r.ID, adminID)).To(Succeed())
+			return r.ID
+		}
+
+		BeforeEach(func() {
+			_, err := store.CreateArtist(ctx, CreateArtistParams{
+				MBID: "artist", Name: "A", Monitor: artist.MonitorManual,
+				Albums: []AlbumSeed{{MBID: "rg", Title: "T", Type: "album"}},
+			})
+			Expect(err).NotTo(HaveOccurred())
+			albumID = client.Album.Query().OnlyIDX(ctx)
+			Expect(store.SetAlbumHydration(ctx, albumID, HydrationParams{
+				Tracks: []TrackSeed{
+					{MBID: "rec-1", Title: "One", Disc: 1, Position: 1},
+					{MBID: "rec-2", Title: "Two", Disc: 1, Position: 2},
+					{MBID: "rec-3", Title: "Three", Disc: 1, Position: 3},
+				},
+			}, time.Now())).To(Succeed())
+		})
+
+		It("flips an approved track request once its track holds a file", func() {
+			withFile := approvedTrackRequest("rec-1")
+			without := approvedTrackRequest("rec-2")
+			missing := approvedTrackRequest("rec-3")
+			client.MediaFile.Create().SetPath("/m/1.flac").SetSize(1).
+				SetTrackID(trackOf("rec-1")).ExecX(ctx)
+			client.MediaFile.Create().SetPath("/m/3.flac").SetSize(1).
+				SetTrackID(trackOf("rec-3")).SetMissingSince(time.Now()).ExecX(ctx)
+
+			Expect(store.MarkTrackRequestsAvailable(ctx, albumID)).To(Succeed())
+
+			Expect(client.Request.GetX(ctx, withFile).Status).
+				To(Equal(request.StatusAvailable))
+			Expect(client.Request.GetX(ctx, without).Status).
+				To(Equal(request.StatusApproved))
+			Expect(client.Request.GetX(ctx, missing).Status).
+				To(Equal(request.StatusApproved))
+		})
+
+		It("tells a track wanted or held from one nobody wants", func() {
+			wanted := func(mbid string) bool {
+				GinkgoHelper()
+				ok, err := store.IsTrackWantedOrHeldByMBID(ctx, mbid)
+				Expect(err).NotTo(HaveOccurred())
+				return ok
+			}
+			Expect(wanted("rec-1")).To(BeFalse(), "its album is not monitored")
+
+			Expect(
+				store.SetTrackMonitored(ctx, trackOf("rec-1"), true),
+			).To(Succeed())
+			client.MediaFile.Create().SetPath("/m/3.flac").SetSize(1).
+				SetTrackID(trackOf("rec-3")).ExecX(ctx)
+
+			Expect(wanted("rec-1")).To(BeTrue(), "picked on its album")
+			Expect(wanted("rec-2")).To(BeFalse(), "cut from its album")
+			Expect(wanted("rec-3")).To(BeTrue(), "holds a file")
+			Expect(wanted("rec-9")).To(BeFalse(), "not in the library")
 		})
 	})
 })

@@ -97,6 +97,26 @@ func (_u *RequestUpdate) ClearMediaMbid() *RequestUpdate {
 	return _u
 }
 
+// SetAlbumMbid sets the "album_mbid" field.
+func (_u *RequestUpdate) SetAlbumMbid(v string) *RequestUpdate {
+	_u.mutation.SetAlbumMbid(v)
+	return _u
+}
+
+// SetNillableAlbumMbid sets the "album_mbid" field if the given value is not nil.
+func (_u *RequestUpdate) SetNillableAlbumMbid(v *string) *RequestUpdate {
+	if v != nil {
+		_u.SetAlbumMbid(*v)
+	}
+	return _u
+}
+
+// ClearAlbumMbid clears the value of the "album_mbid" field.
+func (_u *RequestUpdate) ClearAlbumMbid() *RequestUpdate {
+	_u.mutation.ClearAlbumMbid()
+	return _u
+}
+
 // SetArtistMbid sets the "artist_mbid" field.
 func (_u *RequestUpdate) SetArtistMbid(v string) *RequestUpdate {
 	_u.mutation.SetArtistMbid(v)
@@ -370,6 +390,12 @@ func (_u *RequestUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	if _u.mutation.MediaMbidCleared() {
 		_spec.ClearField(request.FieldMediaMbid, field.TypeString)
 	}
+	if value, ok := _u.mutation.AlbumMbid(); ok {
+		_spec.SetField(request.FieldAlbumMbid, field.TypeString, value)
+	}
+	if _u.mutation.AlbumMbidCleared() {
+		_spec.ClearField(request.FieldAlbumMbid, field.TypeString)
+	}
 	if value, ok := _u.mutation.ArtistMbid(); ok {
 		_spec.SetField(request.FieldArtistMbid, field.TypeString, value)
 	}
@@ -550,6 +576,26 @@ func (_u *RequestUpdateOne) SetNillableMediaMbid(v *string) *RequestUpdateOne {
 // ClearMediaMbid clears the value of the "media_mbid" field.
 func (_u *RequestUpdateOne) ClearMediaMbid() *RequestUpdateOne {
 	_u.mutation.ClearMediaMbid()
+	return _u
+}
+
+// SetAlbumMbid sets the "album_mbid" field.
+func (_u *RequestUpdateOne) SetAlbumMbid(v string) *RequestUpdateOne {
+	_u.mutation.SetAlbumMbid(v)
+	return _u
+}
+
+// SetNillableAlbumMbid sets the "album_mbid" field if the given value is not nil.
+func (_u *RequestUpdateOne) SetNillableAlbumMbid(v *string) *RequestUpdateOne {
+	if v != nil {
+		_u.SetAlbumMbid(*v)
+	}
+	return _u
+}
+
+// ClearAlbumMbid clears the value of the "album_mbid" field.
+func (_u *RequestUpdateOne) ClearAlbumMbid() *RequestUpdateOne {
+	_u.mutation.ClearAlbumMbid()
 	return _u
 }
 
@@ -855,6 +901,12 @@ func (_u *RequestUpdateOne) sqlSave(ctx context.Context) (_node *Request, err er
 	}
 	if _u.mutation.MediaMbidCleared() {
 		_spec.ClearField(request.FieldMediaMbid, field.TypeString)
+	}
+	if value, ok := _u.mutation.AlbumMbid(); ok {
+		_spec.SetField(request.FieldAlbumMbid, field.TypeString, value)
+	}
+	if _u.mutation.AlbumMbidCleared() {
+		_spec.ClearField(request.FieldAlbumMbid, field.TypeString)
 	}
 	if value, ok := _u.mutation.ArtistMbid(); ok {
 		_spec.SetField(request.FieldArtistMbid, field.TypeString, value)

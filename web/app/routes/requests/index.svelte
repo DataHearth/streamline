@@ -49,8 +49,10 @@
 		STATUS_META,
 		KIND_CHIPS,
 		KIND_MEDIA,
+		isMusic,
 		isMusicBook,
 		albumBy,
+		requestAlbum,
 		requestedAs,
 		kindLabel,
 		activeFilterCount,
@@ -192,7 +194,7 @@
 		enabled: isReviewer,
 	}));
 	function profilesFor(t: MediaRequest["media_type"] | undefined): QualityProfile[] {
-		if (t === "artist" || t === "album") return musicProfilesQuery.data ?? [];
+		if (t && isMusic(t)) return musicProfilesQuery.data ?? [];
 		if (t === "book" || t === "book_series") return bookProfilesQuery.data ?? [];
 		return profilesQuery.data ?? [];
 	}
@@ -241,7 +243,7 @@
 	// and reopen only move the request's own status.
 	function invalidateLibrary(mediaType: MediaRequest["media_type"]) {
 		if (isMusicBook(mediaType)) {
-			qc.invalidateQueries({ queryKey: [mediaType === "artist" || mediaType === "album" ? "music" : "books"] });
+			qc.invalidateQueries({ queryKey: [isMusic(mediaType) ? "music" : "books"] });
 			return;
 		}
 		const root = mediaType === "tvshow" ? "series" : "movies";
@@ -481,7 +483,7 @@
 							>
 								{#if r.media_type === "tvshow"}
 									<Tv size={16} aria-hidden="true" />
-								{:else if r.media_type === "artist" || r.media_type === "album"}
+								{:else if isMusic(r.media_type)}
 									<Music size={16} aria-hidden="true" />
 								{:else if r.media_type === "book" || r.media_type === "book_series"}
 									<BookOpen size={16} aria-hidden="true" />
@@ -535,7 +537,7 @@
 											loading={detailQuery.isLoading}
 											showTitle={false}
 											compact
-											markedAlbum={r.media_type === "album" ? r.media_mbid : undefined}
+											markedAlbum={requestAlbum(r)}
 										/>
 										{#if r.media_type === "album" && verifiedArtist}
 											<p class="mt-3 text-[12px] text-fg-muted">
@@ -603,7 +605,7 @@
 
 								{#if isReviewer}
 									{#if r.status === "pending"}
-										{@const profileLocked = r.media_type === "album" && !!expandedMbHit?.held}
+										{@const profileLocked = (r.media_type === "album" || r.media_type === "track") && !!expandedMbHit?.held}
 										{@const keyIssue = hardcoverCode(approveErrors[r.id])}
 										{#if approveErrors[r.id] === "album_not_found" || keyIssue}
 											<div

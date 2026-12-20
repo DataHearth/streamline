@@ -359,6 +359,9 @@ var _ = Describe(
 				storeMk.EXPECT().
 					MarkRequestsAvailableByMBID(mock.Anything, "album", mock.Anything).
 					Return(nil).Maybe()
+				storeMk.EXPECT().
+					MarkTrackRequestsAvailable(mock.Anything, alb.ID).
+					Return(nil).Once()
 				msMk.EXPECT().
 					RefreshAll(mock.Anything, "music", musicDir, mock.Anything).
 					Return(nil).
@@ -389,6 +392,9 @@ var _ = Describe(
 				Return(nil).Once()
 			storeMk.EXPECT().
 				MarkRequestsAvailableByMBID(mock.Anything, "album", mock.Anything).
+				Return(nil).Maybe()
+			storeMk.EXPECT().
+				MarkTrackRequestsAvailable(mock.Anything, mock.Anything).
 				Return(nil).Maybe()
 			msMk.EXPECT().
 				RefreshAll(mock.Anything, "music", musicDir, mock.Anything).
@@ -423,6 +429,9 @@ var _ = Describe(
 			storeMk.EXPECT().
 				MarkRequestsAvailableByMBID(mock.Anything, "album", mock.Anything).
 				Return(nil).Maybe()
+			storeMk.EXPECT().
+				MarkTrackRequestsAvailable(mock.Anything, mock.Anything).
+				Return(nil).Maybe()
 			msMk.EXPECT().
 				RefreshAll(mock.Anything, "music", musicDir, mock.Anything).
 				Return(nil).
@@ -447,6 +456,9 @@ var _ = Describe(
 				Return(nil).Once()
 			storeMk.EXPECT().
 				MarkRequestsAvailableByMBID(mock.Anything, "album", mock.Anything).
+				Return(nil).Maybe()
+			storeMk.EXPECT().
+				MarkTrackRequestsAvailable(mock.Anything, mock.Anything).
 				Return(nil).Maybe()
 			msMk.EXPECT().
 				RefreshAll(mock.Anything, "music", musicDir, mock.Anything).

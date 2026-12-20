@@ -451,6 +451,10 @@ func (w *Worker) importAlbumFiles(
 		w.markRequestsAvailableByMBID(ctx, "artist", co.Mbid)
 	}
 	w.markRequestsAvailableByMBID(ctx, "album", alb.Mbid)
+	if err := w.db.MarkTrackRequestsAvailable(ctx, alb.ID); err != nil {
+		slog.WarnContext(ctx, "mark track requests available failed",
+			"album.id", alb.ID, "error", err)
+	}
 	changed = mediaFilePaths(replaced)
 	for _, r := range rows {
 		changed = append(changed, r.Path)

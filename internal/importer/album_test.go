@@ -171,6 +171,9 @@ var _ = Describe("Worker album import", Label("unit", "importer"), func() {
 		storeMk.EXPECT().
 			MarkRequestsAvailableByMBID(mock.Anything, "album", mock.Anything).
 			Return(nil).Maybe()
+		storeMk.EXPECT().
+			MarkTrackRequestsAvailable(mock.Anything, mock.Anything).
+			Return(nil).Maybe()
 	})
 
 	Describe("uploaded records", func() {

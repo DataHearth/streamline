@@ -3032,6 +3032,7 @@ const (
 	RequestMediaTypeBook       RequestMediaType = "book"
 	RequestMediaTypeBookSeries RequestMediaType = "book_series"
 	RequestMediaTypeMovie      RequestMediaType = "movie"
+	RequestMediaTypeTrack      RequestMediaType = "track"
 	RequestMediaTypeTvshow     RequestMediaType = "tvshow"
 )
 
@@ -3047,6 +3048,8 @@ func (e RequestMediaType) Valid() bool {
 	case RequestMediaTypeBookSeries:
 		return true
 	case RequestMediaTypeMovie:
+		return true
+	case RequestMediaTypeTrack:
 		return true
 	case RequestMediaTypeTvshow:
 		return true
@@ -5903,7 +5906,8 @@ type CreateRequestRequest struct {
 	MediaId *uint32 `json:"media_id,omitempty"`
 
 	// MediaMbid Artist MBID for an artist, release-group MBID for an album;
-	// required for both and rejected for every other type.
+	// required for both and rejected for every other type. A `track`
+	// answers 400: it needs an `album_mbid` this body does not carry.
 	MediaMbid *string          `json:"media_mbid,omitempty"`
 	MediaType RequestMediaType `json:"media_type"`
 
@@ -9763,14 +9767,18 @@ type ReplacePendingRequest struct {
 
 // Request defines model for Request.
 type Request struct {
+	// AlbumMbid Track requests only: the release group of the album the track is
+	// asked on. Track requests are filed by an extension holding the
+	// `music_requests` service; `POST /requests` does not take them.
+	AlbumMbid  *string      `json:"album_mbid,omitempty"`
 	ApprovedBy *RequestUser `json:"approved_by,omitempty"`
 
-	// ArtistMbid Album requests only. The requester's hint until the request is
-	// approved, the artist MusicBrainz names for the release group
-	// after. Display data, never trusted.
+	// ArtistMbid Album and track requests only. The requester's hint until the
+	// request is approved, the artist MusicBrainz names for the
+	// release group after. Display data, never trusted.
 	ArtistMbid *string `json:"artist_mbid,omitempty"`
 
-	// ArtistName Album requests only; the display companion of `artist_mbid`.
+	// ArtistName Album and track requests only; the display companion of `artist_mbid`.
 	ArtistName *string   `json:"artist_name,omitempty"`
 	CreatedAt  time.Time `json:"created_at"`
 	Id         uint32    `json:"id"`
@@ -9778,11 +9786,12 @@ type Request struct {
 	// MediaId TMDB id for movies, TVDB id for shows, Hardcover book id for
 	// books, Hardcover series id for book series (a separate id space,
 	// which is why `media_type` is part of the uniqueness key); 0 for
-	// artists and albums.
+	// artists, albums and tracks.
 	MediaId uint32 `json:"media_id"`
 
 	// MediaMbid MusicBrainz id: the artist of an artist request, the release
-	// group of an album request; absent for every other type.
+	// group of an album request, the recording of a track request;
+	// absent for every other type.
 	MediaMbid *string          `json:"media_mbid,omitempty"`
 	MediaType RequestMediaType `json:"media_type"`
 
@@ -9791,7 +9800,7 @@ type Request struct {
 	QualityProfile *string `json:"quality_profile,omitempty"`
 	Reason         *string `json:"reason,omitempty"`
 
-	// RequestedAs Album requests only. The artist wording the requester typed,
+	// RequestedAs Album and track requests only. The artist wording the requester typed,
 	// verbatim and untrusted; it stays after approval replaces
 	// `artist_name` with the verified artist, so a client can caption
 	// "requested as ..." when the two differ.
@@ -9843,8 +9852,10 @@ type RequestMediaType string
 
 // RequestMetadata Response of `GET /requests/{id}/metadata`. No discriminator: the
 // caller branches on the request's `media_type`. A movie or tvshow
-// request answers `RequestMediaDetails`, an artist or album request
-// `MusicArtistLookupDetail` (the hit fields and the detail), and a book
+// request answers `RequestMediaDetails`, an artist, album or track
+// request `MusicArtistLookupDetail` (the hit fields and the detail; for
+// an album or a track, of the artist MusicBrainz names for the
+// album's release group), and a book
 // or book_series request `BookLookupDetail` (`type: series` for
 // `book_series`).
 type RequestMetadata struct {
@@ -11949,8 +11960,10 @@ type RequestDetail = Request
 
 // RequestMetadataResponse Response of `GET /requests/{id}/metadata`. No discriminator: the
 // caller branches on the request's `media_type`. A movie or tvshow
-// request answers `RequestMediaDetails`, an artist or album request
-// `MusicArtistLookupDetail` (the hit fields and the detail), and a book
+// request answers `RequestMediaDetails`, an artist, album or track
+// request `MusicArtistLookupDetail` (the hit fields and the detail; for
+// an album or a track, of the artist MusicBrainz names for the
+// album's release group), and a book
 // or book_series request `BookLookupDetail` (`type: series` for
 // `book_series`).
 type RequestMetadataResponse = RequestMetadata

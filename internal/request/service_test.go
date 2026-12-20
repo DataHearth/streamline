@@ -731,6 +731,151 @@ var _ = Describe("Request service", Label("unit", "request"), func() {
 		})
 	})
 
+	Describe("Create track requests", func() {
+		const (
+			recMBID = "rec-1"
+			rgUUID  = "8f0e2b51-1c3f-4b2e-9f7a-3d5c2a1b0e94"
+		)
+		params := request.CreateParams{
+			MediaType: "track", MediaMBID: recMBID, Title: "Lithium",
+			AlbumMBID: rgUUID, ArtistMBID: artistUUID, ArtistName: "Nirvana",
+			RequesterID: 9,
+		}
+
+		It("persists the album and the artist hints", func() {
+			storeMk.FindActiveRequestByMBID(mock.Anything, "track", recMBID).
+				Return(nil, nil).Once()
+			storeMk.IsTrackWantedOrHeldByMBID(mock.Anything, recMBID).
+				Return(false, nil).Once()
+			storeMk.CreateRequest(mock.Anything, mock.MatchedBy(func(p db.CreateRequestParams) bool {
+				return p.MediaType == "track" && p.MediaMBID == recMBID &&
+					p.AlbumMBID == rgUUID && p.ArtistMBID == artistUUID &&
+					p.ArtistName == "Nirvana" && p.RequestedAs == "Nirvana"
+			})).
+				Return(&ent.Request{Status: entrequest.StatusPending, ID: 3}, nil).
+				Once()
+
+			_, err := svc.Create(ctx, params)
+			Expect(err).NotTo(HaveOccurred())
+		})
+
+		It("rejects a track already wanted or holding a file", func() {
+			storeMk.FindActiveRequestByMBID(mock.Anything, "track", recMBID).
+				Return(nil, nil).Once()
+			storeMk.IsTrackWantedOrHeldByMBID(mock.Anything, recMBID).
+				Return(true, nil).Once()
+
+			_, err := svc.Create(ctx, params)
+			Expect(err).To(MatchError(request.ErrDuplicate))
+		})
+
+		It("needs the release group of the track's album", func() {
+			p := params
+			p.AlbumMBID = ""
+			_, err := svc.Create(ctx, p)
+			Expect(err).To(MatchError(request.ErrInvalidRequest))
+		})
+
+		It("refuses an album_mbid on any other type", func() {
+			_, err := svc.Create(ctx, request.CreateParams{
+				MediaType: "album", MediaMBID: "rg-1", Title: "Nevermind",
+				AlbumMBID: rgUUID, ArtistMBID: artistUUID, ArtistName: "Nirvana",
+				RequesterID: 9,
+			})
+			Expect(err).To(MatchError(request.ErrInvalidRequest))
+		})
+	})
+
+	Describe("Approve track requests", func() {
+		const (
+			recMBID    = "rec-1"
+			rgMBID     = "rg-1"
+			artistMBID = "artist-1"
+		)
+		trackReq := &ent.Request{
+			Status: entrequest.StatusPending,
+			ID:     3, MediaType: "track", MediaMbid: recMBID, AlbumMbid: rgMBID,
+			ArtistMbid: "liar-mbid", ArtistName: "Liar",
+		}
+		verified := &metadata.ReleaseGroupDetails{
+			ArtistMBID: artistMBID, ArtistName: "Nirvana",
+		}
+
+		It("adds a missing artist as manual and monitors the one track", func() {
+			storeMk.GetRequest(mock.Anything, uint32(3)).
+				Return(trackReq, nil).
+				Twice()
+			metaMk.GetReleaseGroup(mock.Anything, rgMBID).
+				Return(verified, nil).
+				Once()
+			storeMk.FindArtistByMBID(mock.Anything, artistMBID).
+				Return(nil, nil).
+				Once()
+			artistMk.AddArtist(mock.Anything, artistMBID, "manual", "Lossless").
+				Return(nil).Once()
+			albumMk.MonitorTrack(mock.Anything, artistMBID, rgMBID, recMBID).
+				Return(false, nil).Once()
+			storeMk.ApproveAlbumRequest(
+				mock.Anything, uint32(3), uint32(9), artistMBID, "Nirvana",
+			).Return(nil).Once()
+
+			_, err := svc.Approve(ctx, 3, 9, "Lossless")
+			Expect(err).NotTo(HaveOccurred())
+		})
+
+		It(
+			"marks the request available when the track already has its file",
+			func() {
+				storeMk.GetRequest(mock.Anything, uint32(3)).
+					Return(trackReq, nil).
+					Twice()
+				metaMk.GetReleaseGroup(mock.Anything, rgMBID).
+					Return(verified, nil).
+					Once()
+				storeMk.FindArtistByMBID(mock.Anything, artistMBID).
+					Return(&ent.Artist{ID: 4}, nil).Once()
+				albumMk.MonitorTrack(mock.Anything, artistMBID, rgMBID, recMBID).
+					Return(true, nil).Once()
+				storeMk.ApproveAlbumRequest(
+					mock.Anything, uint32(3), uint32(9), artistMBID, "Nirvana",
+				).Return(nil).Once()
+				storeMk.MarkRequestAvailable(mock.Anything, uint32(3)).
+					Return(nil).
+					Once()
+
+				_, err := svc.Approve(ctx, 3, 9, "")
+				Expect(err).NotTo(HaveOccurred())
+			},
+		)
+
+		It(
+			"leaves the request pending when the edition lacks the recording",
+			func() {
+				storeMk.GetRequest(mock.Anything, uint32(3)).
+					Return(trackReq, nil).
+					Once()
+				metaMk.GetReleaseGroup(mock.Anything, rgMBID).
+					Return(verified, nil).
+					Once()
+				storeMk.FindArtistByMBID(mock.Anything, artistMBID).
+					Return(&ent.Artist{ID: 4}, nil).Once()
+				albumMk.MonitorTrack(mock.Anything, artistMBID, rgMBID, recMBID).
+					Return(false, fmt.Errorf("%w: %s", request.ErrTrackNotFound, recMBID)).
+					Once()
+
+				_, err := svc.Approve(ctx, 3, 9, "")
+				Expect(err).To(MatchError(request.ErrTrackNotFound))
+			},
+		)
+
+		It("refuses a video profile before any lookup", func() {
+			storeMk.GetRequest(mock.Anything, uint32(3)).Return(trackReq, nil).Once()
+
+			_, err := svc.Approve(ctx, 3, 9, "hd")
+			Expect(err).To(MatchError(request.ErrUnknownProfile))
+		})
+	})
+
 	Describe("Create book requests", func() {
 		It("persists a book request", func() {
 			storeMk.FindActiveRequest(mock.Anything, "book", uint32(40)).

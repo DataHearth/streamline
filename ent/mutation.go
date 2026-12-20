@@ -43613,6 +43613,7 @@ type RequestMutation struct {
 	media_id           *uint32
 	addmedia_id        *int32
 	media_mbid         *string
+	album_mbid         *string
 	artist_mbid        *string
 	artist_name        *string
 	requested_as       *string
@@ -43959,6 +43960,55 @@ func (m *RequestMutation) MediaMbidCleared() bool {
 func (m *RequestMutation) ResetMediaMbid() {
 	m.media_mbid = nil
 	delete(m.clearedFields, request.FieldMediaMbid)
+}
+
+// SetAlbumMbid sets the "album_mbid" field.
+func (m *RequestMutation) SetAlbumMbid(s string) {
+	m.album_mbid = &s
+}
+
+// AlbumMbid returns the value of the "album_mbid" field in the mutation.
+func (m *RequestMutation) AlbumMbid() (r string, exists bool) {
+	v := m.album_mbid
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldAlbumMbid returns the old "album_mbid" field's value of the Request entity.
+// If the Request object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *RequestMutation) OldAlbumMbid(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldAlbumMbid is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldAlbumMbid requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldAlbumMbid: %w", err)
+	}
+	return oldValue.AlbumMbid, nil
+}
+
+// ClearAlbumMbid clears the value of the "album_mbid" field.
+func (m *RequestMutation) ClearAlbumMbid() {
+	m.album_mbid = nil
+	m.clearedFields[request.FieldAlbumMbid] = struct{}{}
+}
+
+// AlbumMbidCleared returns if the "album_mbid" field was cleared in this mutation.
+func (m *RequestMutation) AlbumMbidCleared() bool {
+	_, ok := m.clearedFields[request.FieldAlbumMbid]
+	return ok
+}
+
+// ResetAlbumMbid resets all changes to the "album_mbid" field.
+func (m *RequestMutation) ResetAlbumMbid() {
+	m.album_mbid = nil
+	delete(m.clearedFields, request.FieldAlbumMbid)
 }
 
 // SetArtistMbid sets the "artist_mbid" field.
@@ -44390,7 +44440,7 @@ func (m *RequestMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *RequestMutation) Fields() []string {
-	fields := make([]string, 0, 12)
+	fields := make([]string, 0, 13)
 	if m.create_time != nil {
 		fields = append(fields, request.FieldCreateTime)
 	}
@@ -44405,6 +44455,9 @@ func (m *RequestMutation) Fields() []string {
 	}
 	if m.media_mbid != nil {
 		fields = append(fields, request.FieldMediaMbid)
+	}
+	if m.album_mbid != nil {
+		fields = append(fields, request.FieldAlbumMbid)
 	}
 	if m.artist_mbid != nil {
 		fields = append(fields, request.FieldArtistMbid)
@@ -44445,6 +44498,8 @@ func (m *RequestMutation) Field(name string) (ent.Value, bool) {
 		return m.MediaID()
 	case request.FieldMediaMbid:
 		return m.MediaMbid()
+	case request.FieldAlbumMbid:
+		return m.AlbumMbid()
 	case request.FieldArtistMbid:
 		return m.ArtistMbid()
 	case request.FieldArtistName:
@@ -44478,6 +44533,8 @@ func (m *RequestMutation) OldField(ctx context.Context, name string) (ent.Value,
 		return m.OldMediaID(ctx)
 	case request.FieldMediaMbid:
 		return m.OldMediaMbid(ctx)
+	case request.FieldAlbumMbid:
+		return m.OldAlbumMbid(ctx)
 	case request.FieldArtistMbid:
 		return m.OldArtistMbid(ctx)
 	case request.FieldArtistName:
@@ -44535,6 +44592,13 @@ func (m *RequestMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetMediaMbid(v)
+		return nil
+	case request.FieldAlbumMbid:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetAlbumMbid(v)
 		return nil
 	case request.FieldArtistMbid:
 		v, ok := value.(string)
@@ -44636,6 +44700,9 @@ func (m *RequestMutation) ClearedFields() []string {
 	if m.FieldCleared(request.FieldMediaMbid) {
 		fields = append(fields, request.FieldMediaMbid)
 	}
+	if m.FieldCleared(request.FieldAlbumMbid) {
+		fields = append(fields, request.FieldAlbumMbid)
+	}
 	if m.FieldCleared(request.FieldArtistMbid) {
 		fields = append(fields, request.FieldArtistMbid)
 	}
@@ -44670,6 +44737,9 @@ func (m *RequestMutation) ClearField(name string) error {
 		return nil
 	case request.FieldMediaMbid:
 		m.ClearMediaMbid()
+		return nil
+	case request.FieldAlbumMbid:
+		m.ClearAlbumMbid()
 		return nil
 	case request.FieldArtistMbid:
 		m.ClearArtistMbid()
@@ -44708,6 +44778,9 @@ func (m *RequestMutation) ResetField(name string) error {
 		return nil
 	case request.FieldMediaMbid:
 		m.ResetMediaMbid()
+		return nil
+	case request.FieldAlbumMbid:
+		m.ResetAlbumMbid()
 		return nil
 	case request.FieldArtistMbid:
 		m.ResetArtistMbid()

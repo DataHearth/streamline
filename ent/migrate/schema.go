@@ -1596,9 +1596,10 @@ var (
 		{Name: "id", Type: field.TypeUint32, Increment: true},
 		{Name: "create_time", Type: field.TypeTime},
 		{Name: "update_time", Type: field.TypeTime},
-		{Name: "media_type", Type: field.TypeEnum, Enums: []string{"movie", "tvshow", "artist", "album", "book", "book_series"}},
+		{Name: "media_type", Type: field.TypeEnum, Enums: []string{"movie", "tvshow", "artist", "album", "track", "book", "book_series"}},
 		{Name: "media_id", Type: field.TypeUint32, Nullable: true, Default: 0},
 		{Name: "media_mbid", Type: field.TypeString, Nullable: true},
+		{Name: "album_mbid", Type: field.TypeString, Nullable: true},
 		{Name: "artist_mbid", Type: field.TypeString, Nullable: true},
 		{Name: "artist_name", Type: field.TypeString, Nullable: true},
 		{Name: "requested_as", Type: field.TypeString, Nullable: true},
@@ -1617,13 +1618,13 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "requests_users_approved_by",
-				Columns:    []*schema.Column{RequestsColumns[13]},
+				Columns:    []*schema.Column{RequestsColumns[14]},
 				RefColumns: []*schema.Column{UsersColumns[0]},
 				OnDelete:   schema.SetNull,
 			},
 			{
 				Symbol:     "requests_users_requests",
-				Columns:    []*schema.Column{RequestsColumns[14]},
+				Columns:    []*schema.Column{RequestsColumns[15]},
 				RefColumns: []*schema.Column{UsersColumns[0]},
 				OnDelete:   schema.Cascade,
 			},
@@ -1648,12 +1649,12 @@ var (
 			{
 				Name:    "request_user_requests",
 				Unique:  false,
-				Columns: []*schema.Column{RequestsColumns[14]},
+				Columns: []*schema.Column{RequestsColumns[15]},
 			},
 			{
 				Name:    "request_request_approved_by",
 				Unique:  false,
-				Columns: []*schema.Column{RequestsColumns[13]},
+				Columns: []*schema.Column{RequestsColumns[14]},
 			},
 		},
 	}

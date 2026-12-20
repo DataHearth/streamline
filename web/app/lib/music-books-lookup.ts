@@ -301,13 +301,20 @@ export function requestHit(
 	meta?: ArtistMeta | BookMeta,
 ): LookupHit {
 	if (meta && r.media_type === "artist" && "mbid" in meta && meta.mbid === r.media_mbid) return artistHit(meta);
-	// An album request is reviewed on its artist: the panel shows the artist and
-	// marks the album asked for.
-	if (meta && r.media_type === "album" && "mbid" in meta && meta.mbid === r.artist_mbid) return artistHit(meta);
+	// An album or a track request is reviewed on its artist: the panel shows the
+	// artist and marks the album asked for.
+	if (
+		meta &&
+		(r.media_type === "album" || r.media_type === "track") &&
+		"mbid" in meta &&
+		meta.mbid === r.artist_mbid
+	)
+		return artistHit(meta);
 	if (
 		meta &&
 		r.media_type !== "artist" &&
 		r.media_type !== "album" &&
+		r.media_type !== "track" &&
 		"hardcover_id" in meta &&
 		meta.hardcover_id === r.media_id &&
 		(meta.type === "series") === (r.media_type === "book_series")
@@ -315,7 +322,7 @@ export function requestHit(
 		return bookHit(meta);
 	return {
 		key: r.media_mbid ?? (r.media_type === "book_series" ? "s" : "b") + r.media_id,
-		kind: r.media_type === "artist" || r.media_type === "album" ? "artist" : "book",
+		kind: r.media_type === "artist" || r.media_type === "album" || r.media_type === "track" ? "artist" : "book",
 		series: r.media_type === "book_series",
 		title: r.title,
 		held: false,

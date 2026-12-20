@@ -179,6 +179,9 @@ var _ = Describe(
 				MarkRequestsAvailableByMBID(mock.Anything, mock.Anything, mock.Anything).
 				Return(nil).
 				Maybe()
+			storeMk.EXPECT().
+				MarkTrackRequestsAvailable(mock.Anything, mock.Anything).
+				Return(nil).Maybe()
 
 			fixture, err := os.ReadFile(
 				filepath.Join(

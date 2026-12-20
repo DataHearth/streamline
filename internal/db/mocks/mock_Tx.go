@@ -13004,6 +13004,72 @@ func (_c *MockTx_IsAlbumMonitoredByMBID_Call) RunAndReturn(run func(ctx context.
 	return _c
 }
 
+// IsTrackWantedOrHeldByMBID provides a mock function for the type MockTx
+func (_mock *MockTx) IsTrackWantedOrHeldByMBID(ctx context.Context, mbid string) (bool, error) {
+	ret := _mock.Called(ctx, mbid)
+
+	if len(ret) == 0 {
+		panic("no return value specified for IsTrackWantedOrHeldByMBID")
+	}
+
+	var r0 bool
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) (bool, error)); ok {
+		return returnFunc(ctx, mbid)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) bool); ok {
+		r0 = returnFunc(ctx, mbid)
+	} else {
+		r0 = ret.Get(0).(bool)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string) error); ok {
+		r1 = returnFunc(ctx, mbid)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockTx_IsTrackWantedOrHeldByMBID_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'IsTrackWantedOrHeldByMBID'
+type MockTx_IsTrackWantedOrHeldByMBID_Call struct {
+	*mock.Call
+}
+
+// IsTrackWantedOrHeldByMBID is a helper method to define mock.On call
+//   - ctx context.Context
+//   - mbid string
+func (_e *MockTx_Expecter) IsTrackWantedOrHeldByMBID(ctx any, mbid any) *MockTx_IsTrackWantedOrHeldByMBID_Call {
+	return &MockTx_IsTrackWantedOrHeldByMBID_Call{Call: _e.mock.On("IsTrackWantedOrHeldByMBID", ctx, mbid)}
+}
+
+func (_c *MockTx_IsTrackWantedOrHeldByMBID_Call) Run(run func(ctx context.Context, mbid string)) *MockTx_IsTrackWantedOrHeldByMBID_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockTx_IsTrackWantedOrHeldByMBID_Call) Return(b bool, err error) *MockTx_IsTrackWantedOrHeldByMBID_Call {
+	_c.Call.Return(b, err)
+	return _c
+}
+
+func (_c *MockTx_IsTrackWantedOrHeldByMBID_Call) RunAndReturn(run func(ctx context.Context, mbid string) (bool, error)) *MockTx_IsTrackWantedOrHeldByMBID_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // KeepChange provides a mock function for the type MockTx
 func (_mock *MockTx) KeepChange(ctx context.Context, id uint32) error {
 	ret := _mock.Called(ctx, id)
@@ -20545,6 +20611,63 @@ func (_c *MockTx_MarkSeriesRefreshed_Call) Return(err error) *MockTx_MarkSeriesR
 }
 
 func (_c *MockTx_MarkSeriesRefreshed_Call) RunAndReturn(run func(ctx context.Context, id uint32, at time.Time) error) *MockTx_MarkSeriesRefreshed_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// MarkTrackRequestsAvailable provides a mock function for the type MockTx
+func (_mock *MockTx) MarkTrackRequestsAvailable(ctx context.Context, albumID uint32) error {
+	ret := _mock.Called(ctx, albumID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for MarkTrackRequestsAvailable")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32) error); ok {
+		r0 = returnFunc(ctx, albumID)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MockTx_MarkTrackRequestsAvailable_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'MarkTrackRequestsAvailable'
+type MockTx_MarkTrackRequestsAvailable_Call struct {
+	*mock.Call
+}
+
+// MarkTrackRequestsAvailable is a helper method to define mock.On call
+//   - ctx context.Context
+//   - albumID uint32
+func (_e *MockTx_Expecter) MarkTrackRequestsAvailable(ctx any, albumID any) *MockTx_MarkTrackRequestsAvailable_Call {
+	return &MockTx_MarkTrackRequestsAvailable_Call{Call: _e.mock.On("MarkTrackRequestsAvailable", ctx, albumID)}
+}
+
+func (_c *MockTx_MarkTrackRequestsAvailable_Call) Run(run func(ctx context.Context, albumID uint32)) *MockTx_MarkTrackRequestsAvailable_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 uint32
+		if args[1] != nil {
+			arg1 = args[1].(uint32)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockTx_MarkTrackRequestsAvailable_Call) Return(err error) *MockTx_MarkTrackRequestsAvailable_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockTx_MarkTrackRequestsAvailable_Call) RunAndReturn(run func(ctx context.Context, albumID uint32) error) *MockTx_MarkTrackRequestsAvailable_Call {
 	_c.Call.Return(run)
 	return _c
 }

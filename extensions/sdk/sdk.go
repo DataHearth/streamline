@@ -445,9 +445,7 @@ const (
 	MusicCodeUnavailable = "unavailable"
 	// MusicCodeInvalid: a bad query length, kind, MBID or field, or "Various
 	// Artists".
-	MusicCodeInvalid = "invalid"
-	// MusicCodeUnsupported: a kind the host cannot take yet (track).
-	MusicCodeUnsupported = "unsupported"
+	MusicCodeInvalid     = "invalid"
 	MusicCodeUnknownUser = "unknown_user"
 	MusicCodeLocked      = "locked"
 	// MusicCodeBusy: MusicSearch only, two searches of this extension are

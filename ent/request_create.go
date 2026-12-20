@@ -83,6 +83,20 @@ func (_c *RequestCreate) SetNillableMediaMbid(v *string) *RequestCreate {
 	return _c
 }
 
+// SetAlbumMbid sets the "album_mbid" field.
+func (_c *RequestCreate) SetAlbumMbid(v string) *RequestCreate {
+	_c.mutation.SetAlbumMbid(v)
+	return _c
+}
+
+// SetNillableAlbumMbid sets the "album_mbid" field if the given value is not nil.
+func (_c *RequestCreate) SetNillableAlbumMbid(v *string) *RequestCreate {
+	if v != nil {
+		_c.SetAlbumMbid(*v)
+	}
+	return _c
+}
+
 // SetArtistMbid sets the "artist_mbid" field.
 func (_c *RequestCreate) SetArtistMbid(v string) *RequestCreate {
 	_c.mutation.SetArtistMbid(v)
@@ -348,6 +362,10 @@ func (_c *RequestCreate) createSpec() (*Request, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.MediaMbid(); ok {
 		_spec.SetField(request.FieldMediaMbid, field.TypeString, value)
 		_node.MediaMbid = value
+	}
+	if value, ok := _c.mutation.AlbumMbid(); ok {
+		_spec.SetField(request.FieldAlbumMbid, field.TypeString, value)
+		_node.AlbumMbid = value
 	}
 	if value, ok := _c.mutation.ArtistMbid(); ok {
 		_spec.SetField(request.FieldArtistMbid, field.TypeString, value)

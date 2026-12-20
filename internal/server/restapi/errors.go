@@ -252,6 +252,16 @@ func errAlbumNotFound(msg string) UnprocessableEntityJSONResponse {
 	return UnprocessableEntityJSONResponse{Message: msg, Code: &code}
 }
 
+// codeTrackNotFound marks a 422 from approving a track request whose recording
+// is not on the edition of its album the library follows; the request stays
+// pending.
+const codeTrackNotFound = "track_not_found"
+
+func errTrackNotFound(msg string) UnprocessableEntityJSONResponse {
+	code := codeTrackNotFound
+	return UnprocessableEntityJSONResponse{Message: msg, Code: &code}
+}
+
 // codeRateLimited marks a 429 raised because Hardcover's rate limit or daily
 // request budget is spent. Retry-After carries the wait; the message names the
 // provider, which the SPA cannot otherwise tell from a rate-limited login.

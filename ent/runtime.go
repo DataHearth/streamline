@@ -779,7 +779,7 @@ func init() {
 	// request.DefaultMediaID holds the default value on creation for the media_id field.
 	request.DefaultMediaID = requestDescMediaID.Default.(uint32)
 	// requestDescTitle is the schema descriptor for title field.
-	requestDescTitle := requestFields[6].Descriptor()
+	requestDescTitle := requestFields[7].Descriptor()
 	// request.TitleValidator is a validator for the "title" field. It is called by the builders before save.
 	request.TitleValidator = requestDescTitle.Validators[0].(func(string) error)
 	scheduledjobFields := schema.ScheduledJob{}.Fields()
