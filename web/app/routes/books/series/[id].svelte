@@ -41,6 +41,7 @@
 	} from "@lib/music-books";
 	import { toast } from "@lib/toast";
 	import { m as i18n } from "@lib/paraglide/messages.js";
+	import { documentTitle } from "@lib/page-title.svelte";
 
 	// Where a stacked BD or manga card leads: monitoring and edition are set
 	// once for the whole series, and the volumes sit in a grid.
@@ -70,6 +71,7 @@
 		refetchInterval: (q) => (q.state.data?.hydrating ? 10_000 : false),
 	}));
 	let s = $derived(seriesQuery.data);
+	$effect(() => documentTitle.claim(`/books/series/${id}`, [s?.title]));
 	let canEdit = $derived(auth.canAddDirectly);
 	// A series has no art of its own: the hero fans its first volumes, and the
 	// backdrop is the front one.

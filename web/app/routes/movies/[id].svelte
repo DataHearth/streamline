@@ -32,6 +32,7 @@
 	import DeleteTitleDialog from "@components/shared/DeleteTitleDialog.svelte";
 	import ReidentifyDialog from "@components/shared/ReidentifyDialog.svelte";
 	import { m as i18n } from "@lib/paraglide/messages.js";
+	import { documentTitle } from "@lib/page-title.svelte";
 
 	type Tab = "overview" | "history" | "cast";
 	const TABS: { key: Tab; label: string }[] = [
@@ -82,6 +83,7 @@
 	}));
 
 	let movie = $derived(movieQuery.data);
+	$effect(() => documentTitle.claim(`/movies/${movieId}`, [movie?.title]));
 	let hasFiles = $derived((movie?.media_files?.length ?? 0) > 0);
 	let defaultQpName = $derived(
 		defaultProfileName(qpQuery.data, "movie"),

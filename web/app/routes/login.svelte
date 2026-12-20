@@ -16,6 +16,7 @@
 	} from "@lib/auth_api";
 	import { errorText } from "@lib/api";
 	import { m as i18n } from "@lib/paraglide/messages.js";
+	import { documentTitle } from "@lib/page-title.svelte";
 	import { loadPref, savePref } from "@lib/prefs";
 	import { email as emailSchema } from "@lib/schemas";
 	import TextField from "@components/forms/TextField.svelte";
@@ -113,9 +114,9 @@
 	let hasSSO = $derived(providers.length > 0);
 	let title = i18n.auth_login_title();
 	let subtitle = i18n.auth_login_subtitle();
-</script>
 
-<svelte:head><title>{i18n.auth_login_page_title()}</title></svelte:head>
+	$effect(() => documentTitle.claim("/login", [i18n.auth_login_page_title()]));
+</script>
 
 {#snippet loginForm()}
 	<form

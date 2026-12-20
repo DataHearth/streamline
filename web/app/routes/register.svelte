@@ -13,6 +13,7 @@
 	} from "@lib/auth_api";
 	import { errorText } from "@lib/api";
 	import { m as i18n } from "@lib/paraglide/messages.js";
+	import { documentTitle } from "@lib/page-title.svelte";
 	import { email as emailSchema, password as passwordSchema } from "@lib/schemas";
 	import TextField from "@components/forms/TextField.svelte";
 	import AuthCard from "@components/auth/AuthCard.svelte";
@@ -100,9 +101,9 @@
 		token ? i18n.auth_accept_invite_title() : i18n.auth_register_title(),
 	);
 	let subtitle = i18n.auth_register_subtitle();
-</script>
 
-<svelte:head><title>{i18n.auth_register_page_title()}</title></svelte:head>
+	$effect(() => documentTitle.claim("/register", [i18n.auth_register_page_title()]));
+</script>
 
 <AuthCard {title} {subtitle} eyebrow="Streamline">
 	{#if blocked}
