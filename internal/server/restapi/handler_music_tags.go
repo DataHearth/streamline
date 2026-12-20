@@ -185,20 +185,31 @@ func (s *Server) PatchMusicTrack(
 			ForbiddenJSONResponse: requestOnlyResp,
 		}, nil
 	}
-	if request.Body == nil {
+	b := request.Body
+	if b == nil || (b.TagOverrides == nil && b.Monitored == nil) {
 		return PatchMusicTrack422JSONResponse{
 			UnprocessableEntityJSONResponse: errUnprocessable(
-				"tag_overrides is required",
+				"tag_overrides or monitored is required",
 			),
 		}, nil
 	}
-	overrides, err := tagOverrides(request.Body.TagOverrides)
-	if err != nil {
-		return PatchMusicTrack422JSONResponse{
-			UnprocessableEntityJSONResponse: errUnprocessable(err.Error()),
-		}, nil
+	var (
+		overrides map[string][]string
+		err       error
+	)
+	if b.TagOverrides != nil {
+		if overrides, err = tagOverrides(*b.TagOverrides); err != nil {
+			return PatchMusicTrack422JSONResponse{
+				UnprocessableEntityJSONResponse: errUnprocessable(err.Error()),
+			}, nil
+		}
 	}
-	err = s.music.SetTrackTagOverrides(ctx, request.Id, overrides)
+	if b.Monitored != nil {
+		err = s.music.SetTrackMonitored(ctx, request.Id, *b.Monitored)
+	}
+	if err == nil && b.TagOverrides != nil {
+		err = s.music.SetTrackTagOverrides(ctx, request.Id, overrides)
+	}
 	switch {
 	case errors.Is(err, music.ErrTrackNotFound):
 		return PatchMusicTrack404JSONResponse{

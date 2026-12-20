@@ -67,6 +67,43 @@ var _ = Describe("AlbumReleaseFiles", Label("unit", "integration", "music"), fun
 		}))
 	})
 
+	It("marks a track cut from a monitored album as unmonitored", func() {
+		_, albums := e.seedArtist("Avatar",
+			albumSeed{
+				mbid: "rg-ff", title: "Feathers & Flesh", monitored: true,
+				tracks: []string{"Regret", "Pray the Sun Away"},
+			},
+			albumSeed{
+				mbid: "rg-hta", title: "Hail the Apocalypse",
+				tracks: []string{"Death of Sound"},
+			},
+		)
+		pray := e.client.Track.Query().
+			Where(track.TitleEQ("Pray the Sun Away")).OnlyX(e.ctx)
+		e.client.Track.UpdateOne(pray).SetMonitored(false).ExecX(e.ctx)
+		death := e.client.Track.Query().
+			Where(track.TitleEQ("Death of Sound")).OnlyX(e.ctx)
+		e.client.Track.UpdateOne(death).SetMonitored(false).ExecX(e.ctx)
+		e.dl.EXPECT().ReleaseFiles(mock.Anything, release).
+			Return([]download.ReleaseFile{{Path: "01 - Regret.flac"}}, nil).Twice()
+
+		v, err := e.svc.AlbumReleaseFiles(e.ctx, albums[0].ID, release)
+		Expect(err).NotTo(HaveOccurred())
+		got := map[string]bool{}
+		for _, t := range v.Tracks {
+			got[t.Title] = t.Monitored
+		}
+		Expect(got).To(Equal(map[string]bool{
+			"Regret":            true,
+			"Pray the Sun Away": false,
+		}))
+
+		v, err = e.svc.AlbumReleaseFiles(e.ctx, albums[1].ID, release)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(v.Tracks[0].Monitored).To(BeTrue(),
+			"an unmonitored album imports every track")
+	})
+
 	It("counts WAV files only when they convert", func() {
 		_, albums := e.seedArtist("Ado", albumSeed{
 			mbid: "rg-k", title: "狂言", tracks: []string{"レディメイド", "踊"},

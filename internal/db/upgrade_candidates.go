@@ -13,21 +13,24 @@ import (
 	"github.com/datahearth/streamline/ent/track"
 )
 
-// ListUpgradeCandidateAlbums returns the monitored albums that already hold at
-// least one file and that no live download record covers, with the artist and
-// every track's files loaded: the music twin of ListUpgradeCandidateShows. The
-// feed scanner compares an incoming release's tier against the worst tier on
-// disk.
+// ListUpgradeCandidateAlbums returns the monitored albums whose monitored
+// tracks already hold at least one file and that no live download record
+// covers, with the artist and the monitored tracks' files loaded: the music
+// twin of ListUpgradeCandidateShows. The feed scanner compares an incoming
+// release's tier against the worst tier on disk, so a cut track's file never
+// makes an album an upgrade target.
 func (db *DB) ListUpgradeCandidateAlbums(ctx context.Context) ([]*ent.Album, error) {
 	return db.client.Album.Query().
 		Where(
 			album.Monitored(true),
-			album.HasTracksWith(track.HasMediaFiles()),
+			album.HasTracksWith(track.Monitored(true), track.HasMediaFiles()),
 			album.Not(album.HasDownloadRecordsWith(liveRecord())),
 			album.Not(album.HasPackRecordsWith(liveRecord())),
 		).
 		WithArtist().
-		WithTracks(func(q *ent.TrackQuery) { q.WithMediaFiles() }).
+		WithTracks(func(q *ent.TrackQuery) {
+			q.Where(track.Monitored(true)).WithMediaFiles()
+		}).
 		All(ctx)
 }
 

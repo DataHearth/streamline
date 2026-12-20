@@ -140,6 +140,20 @@ func (_c *TrackCreate) SetNillableBonus(v *bool) *TrackCreate {
 	return _c
 }
 
+// SetMonitored sets the "monitored" field.
+func (_c *TrackCreate) SetMonitored(v bool) *TrackCreate {
+	_c.mutation.SetMonitored(v)
+	return _c
+}
+
+// SetNillableMonitored sets the "monitored" field if the given value is not nil.
+func (_c *TrackCreate) SetNillableMonitored(v *bool) *TrackCreate {
+	if v != nil {
+		_c.SetMonitored(*v)
+	}
+	return _c
+}
+
 // SetArtistCredit sets the "artist_credit" field.
 func (_c *TrackCreate) SetArtistCredit(v string) *TrackCreate {
 	_c.mutation.SetArtistCredit(v)
@@ -277,6 +291,10 @@ func (_c *TrackCreate) defaults() {
 		v := track.DefaultBonus
 		_c.mutation.SetBonus(v)
 	}
+	if _, ok := _c.mutation.Monitored(); !ok {
+		v := track.DefaultMonitored
+		_c.mutation.SetMonitored(v)
+	}
 }
 
 // check runs all checks and user-defined validators on the builder.
@@ -303,6 +321,9 @@ func (_c *TrackCreate) check() error {
 	}
 	if _, ok := _c.mutation.Bonus(); !ok {
 		return &ValidationError{Name: "bonus", err: errors.New(`ent: missing required field "Track.bonus"`)}
+	}
+	if _, ok := _c.mutation.Monitored(); !ok {
+		return &ValidationError{Name: "monitored", err: errors.New(`ent: missing required field "Track.monitored"`)}
 	}
 	if len(_c.mutation.AlbumIDs()) == 0 {
 		return &ValidationError{Name: "album", err: errors.New(`ent: missing required edge "Track.album"`)}
@@ -378,6 +399,10 @@ func (_c *TrackCreate) createSpec() (*Track, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.Bonus(); ok {
 		_spec.SetField(track.FieldBonus, field.TypeBool, value)
 		_node.Bonus = value
+	}
+	if value, ok := _c.mutation.Monitored(); ok {
+		_spec.SetField(track.FieldMonitored, field.TypeBool, value)
+		_node.Monitored = value
 	}
 	if value, ok := _c.mutation.ArtistCredit(); ok {
 		_spec.SetField(track.FieldArtistCredit, field.TypeString, value)

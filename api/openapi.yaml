@@ -2347,11 +2347,20 @@ paths:
       - $ref: "#/components/parameters/ResourceID"
     patch:
       operationId: patchMusicTrack
-      summary: Set a track's own tags
+      summary: Set a track's own tags or its monitoring
       description: |
-        Replaces the track's `tag_overrides`, written over the album's and the library's tags for
-        the track's files (an empty object clears them), and queues the album's files unless tagging
-        is off. A key that is not a tag name answers 422.
+        `tag_overrides` replaces the track's hand-set tags, written over the album's and the
+        library's tags for the track's files (an empty object clears them), and queues the album's
+        files unless tagging is off. A key that is not a tag name answers 422.
+
+        `monitored` monitors or cuts the track and settles the album's status between `wanted`,
+        `failed` and `available` (an album in flight keeps its own). Monitoring a track of an
+        unmonitored album monitors the album with that track alone; cutting the album's last
+        monitored track unmonitors the album and leaves the track's own flag set. A cut track
+        keeps its file, but does not keep its album wanted and is left out of automatic imports
+        and upgrades.
+
+        A body with neither field answers 422.
       tags: [music]
       requestBody:
         required: true
@@ -11086,7 +11095,18 @@ components:
     MusicAlbumSummary:
       type: object
       required:
-        [id, artist_id, title, type, status, monitored, track_count, tracks_have, tracks_pending]
+        [
+          id,
+          artist_id,
+          title,
+          type,
+          status,
+          monitored,
+          track_count,
+          tracks_have,
+          tracks_missing,
+          tracks_pending,
+        ]
       properties:
         id:
           type: integer
@@ -11117,6 +11137,14 @@ components:
           type: integer
           x-go-type: uint32
           description: Tracks with at least one media file.
+        tracks_missing:
+          type: integer
+          x-go-type: uint32
+          description: |
+            Tracks without a media file that an import would fill: every
+            one of an unmonitored album, the monitored ones of a monitored
+            album. A cut track of a monitored album is never missing, so a
+            monitored album is complete at 0.
         progress:
           type: number
           minimum: 0
@@ -11189,7 +11217,7 @@ components:
 
     MusicTrack:
       type: object
-      required: [id, disc, number, title, duration, has_file]
+      required: [id, disc, number, title, duration, has_file, monitored]
       properties:
         missing_from_disk:
           type: boolean
@@ -11236,6 +11264,9 @@ components:
           description: Set only when MusicBrainz says so; never guessed.
         has_file:
           type: boolean
+        monitored:
+          type: boolean
+          description: The album is monitored and the track is not cut from it.
 
     MusicArtistCounts:
       type: object
@@ -11830,10 +11861,11 @@ components:
 
     PatchMusicTrackRequest:
       type: object
-      required: [tag_overrides]
       properties:
         tag_overrides:
           $ref: "#/components/schemas/TagOverrides"
+        monitored:
+          type: boolean
 
     TagOverrides:
       type: object
@@ -13252,7 +13284,7 @@ components:
 
     ReleaseTrack:
       type: object
-      required: [id, disc, number, title, has_file, in_release]
+      required: [id, disc, number, title, has_file, in_release, monitored]
       properties:
         id:
           type: integer
@@ -13272,6 +13304,12 @@ components:
         in_release:
           type: boolean
           description: A file of the release is named for this track.
+        monitored:
+          type: boolean
+          description: |
+            False only for a track cut from a monitored album, which the
+            import leaves out. Every track of an unmonitored album is
+            imported.
 
     SearchResult:
       type: object

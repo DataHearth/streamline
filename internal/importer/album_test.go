@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"time"
 
@@ -888,6 +889,157 @@ var _ = Describe("Worker album import", Label("unit", "importer"), func() {
 			expectFind(rec)
 
 			Expect(w.runImport(context.Background(), 1)).To(MatchError(ErrCueImage))
+		})
+	})
+
+	Describe("unmonitored tracks", func() {
+		// monitorAlbum monitors the album and every track but the cut ones.
+		monitorAlbum := func(cut ...uint32) {
+			alb.Monitored = true
+			for _, t := range alb.Edges.Tracks {
+				t.Monitored = !slices.Contains(cut, t.ID)
+			}
+		}
+		seedAll := func() []string {
+			paths := make([]string, 0, len(albumTracks))
+			for i, t := range albumTracks {
+				paths = append(paths, seedTrackFile(
+					dlDir,
+					string(rune('a'+i))+".mp3",
+					"tagged.mp3",
+					t.position,
+					t.title,
+				))
+			}
+			return paths
+		}
+		expectImport := func() *db.RecordAlbumImportSuccessParams {
+			var got db.RecordAlbumImportSuccessParams
+			storeMk.EXPECT().
+				RecordAlbumImportSuccess(mock.Anything, mock.Anything).
+				Run(func(_ context.Context, p db.RecordAlbumImportSuccessParams) { got = p }).
+				Return(nil).Once()
+			msMk.EXPECT().
+				RefreshAll(mock.Anything, "music", musicDir, mock.Anything).
+				Return(nil).
+				Once()
+			return &got
+		}
+
+		It("leaves a cut track's file out and holds nothing for its gap", func() {
+			monitorAlbum(13)
+			seedAll()
+			rec := fixtureAlbumRecord(dlDir, alb)
+			expectFind(rec)
+			got := expectImport()
+
+			Expect(w.runImport(context.Background(), 1)).To(Succeed())
+
+			Expect(got.Files).To(ConsistOf(
+				HaveField("TrackID", uint32(11)),
+				HaveField("TrackID", uint32(12)),
+			))
+			Expect(destOf(3, albumTracks[2].title, "mp3")).NotTo(BeAnExistingFile())
+			Expect(logs.String()).NotTo(ContainSubstring("tracks still missing"))
+		})
+
+		It("keeps a cut track's file under replace mode all", func() {
+			monitorAlbum(11)
+			existing := destOf(1, albumTracks[0].title, "mp3")
+			Expect(os.MkdirAll(filepath.Dir(existing), 0o755)).To(Succeed())
+			Expect(os.WriteFile(existing, []byte("old"), 0o600)).To(Succeed())
+			alb.Edges.Tracks[0].Edges.MediaFiles = []*ent.MediaFile{
+				{ID: 77, Path: existing},
+			}
+			seedAll()
+			rec := fixtureAlbumRecord(dlDir, alb)
+			rec.ReplaceMode = downloadrecord.ReplaceModeAll
+			expectFind(rec)
+			got := expectImport()
+
+			Expect(w.runImport(context.Background(), 1)).To(Succeed())
+
+			Expect(got.Files).To(ConsistOf(
+				HaveField("TrackID", uint32(12)),
+				HaveField("TrackID", uint32(13)),
+			))
+			Expect(os.ReadFile(existing)).To(Equal([]byte("old")))
+		})
+
+		It("imports every track of an unmonitored album", func() {
+			for _, t := range alb.Edges.Tracks {
+				t.Monitored = t.ID == 12
+			}
+			seedAll()
+			rec := fixtureAlbumRecord(dlDir, alb)
+			expectFind(rec)
+			got := expectImport()
+
+			Expect(w.runImport(context.Background(), 1)).To(Succeed())
+
+			Expect(got.Files).To(HaveLen(3))
+		})
+
+		It("fails terminally when the release holds only cut tracks", func() {
+			monitorAlbum(11, 12)
+			seedTrackFile(dlDir, "a.mp3", "tagged.mp3", 1, albumTracks[0].title)
+			seedTrackFile(dlDir, "b.mp3", "tagged.mp3", 2, albumTracks[1].title)
+			rec := fixtureAlbumRecord(dlDir, alb)
+			expectFind(rec)
+
+			err := w.runImport(context.Background(), 1)
+
+			Expect(err).To(MatchError(ErrNoAlbumTracks))
+			Expect(classify(err)).To(Equal(terminal))
+		})
+
+		Describe("placed by hand", func() {
+			BeforeEach(func() {
+				monitorAlbum(13)
+			})
+
+			It("imports an album upload's cut track", func() {
+				seedAll()
+				rec := fixtureAlbumRecord(dlDir, alb)
+				rec.DownloadClientName = ""
+				rec.Uploaded = true
+				rec.VerificationBypassed = true
+				expectFind(rec)
+				got := expectImport()
+
+				Expect(w.runImport(context.Background(), 1)).To(Succeed())
+
+				Expect(got.Files).To(HaveLen(3))
+			})
+
+			It("imports a track upload onto a cut track", func() {
+				seedTrackFile(dlDir, "c.mp3", "tagged.mp3", 3, albumTracks[2].title)
+				rec := fixtureAlbumRecord(dlDir, alb)
+				rec.DownloadClientName = ""
+				rec.Uploaded = true
+				rec.Edges.Track = alb.Edges.Tracks[2]
+				expectFind(rec)
+				got := expectImport()
+
+				Expect(w.runImport(context.Background(), 1)).To(Succeed())
+
+				Expect(got.Files).To(ConsistOf(HaveField("TrackID", uint32(13))))
+			})
+
+			It("imports a file someone placed on a cut track", func() {
+				paths := seedAll()
+				rec := fixtureAlbumRecord(dlDir, alb)
+				rec.VerificationBypassed = true
+				rec.TrackAssignments = map[string]uint32{
+					paths[0]: 11, paths[1]: 12, paths[2]: 13,
+				}
+				expectFind(rec)
+				got := expectImport()
+
+				Expect(w.runImport(context.Background(), 1)).To(Succeed())
+
+				Expect(got.Files).To(HaveLen(3))
+			})
 		})
 	})
 

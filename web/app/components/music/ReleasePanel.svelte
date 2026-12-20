@@ -26,6 +26,8 @@
 		monitorPending = false,
 		onManualSearchTrack,
 		onDeleteTrack,
+		onMonitorTrack,
+		monitorTrackPending = null,
 		onTags,
 		onUpload,
 		onUploadTrack,
@@ -43,6 +45,9 @@
 		// releases of its album.
 		onManualSearchTrack?: () => void;
 		onDeleteTrack?: (t: Track) => void;
+		onMonitorTrack?: (t: Track) => void;
+		// The track whose monitor write is in flight.
+		monitorTrackPending?: number | null;
 		// The release's tag panel, for a release holding files.
 		onTags?: () => void;
 		// Files onto the release, or onto one of its tracks (a file may come with a drop).
@@ -178,6 +183,8 @@
 				{canEdit}
 				onManualSearch={onManualSearchTrack ? () => onManualSearchTrack() : undefined}
 				onDeleteFile={onDeleteTrack}
+				onMonitor={onMonitorTrack}
+				monitorPendingId={monitorTrackPending}
 				onUpload={onUploadTrack}
 			/>
 		{:else if r.tracks_pending}

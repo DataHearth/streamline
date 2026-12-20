@@ -16,6 +16,7 @@ import (
 	"github.com/datahearth/streamline/ent/downloadrecord"
 	"github.com/datahearth/streamline/ent/mediaevent"
 	"github.com/datahearth/streamline/ent/metadatachange"
+	"github.com/datahearth/streamline/ent/track"
 	"github.com/datahearth/streamline/internal/config"
 	"github.com/datahearth/streamline/internal/db"
 	"github.com/datahearth/streamline/internal/events"
@@ -496,6 +497,54 @@ var _ = Describe("Music service", Label("unit", "integration", "music"), func() 
 			Expect(
 				e.svc.SetAlbumMonitored(e.ctx, 999, false),
 			).To(MatchError(ErrAlbumNotFound))
+		})
+	})
+
+	Describe("SetTrackMonitored", func() {
+		It("cuts the track and records the change against its album", func() {
+			events.Register(e.client)
+			_, albums := e.seedArtist("Nirvana", albumSeed{
+				mbid: "rg-1", title: "Nevermind", monitored: true,
+				tracks: []string{"Breed", "Polly"},
+			})
+			polly := e.client.Track.Query().
+				Where(track.TitleEQ("Polly")).OnlyX(e.ctx)
+
+			Expect(e.svc.SetTrackMonitored(e.ctx, polly.ID, false)).To(Succeed())
+
+			Expect(e.client.Track.GetX(e.ctx, polly.ID).Monitored).To(BeFalse())
+			rows := e.client.MediaEvent.Query().
+				Where(mediaevent.TypeEQ(mediaevent.TypeMonitoringChanged)).
+				WithAlbum().AllX(e.ctx)
+			Expect(rows).To(HaveLen(1))
+			Expect(rows[0].Edges.Album.ID).To(Equal(albums[0].ID))
+			Expect(rows[0].Payload).To(And(
+				HaveKeyWithValue("monitored", false),
+				HaveKeyWithValue("track", "Polly"),
+			))
+		})
+
+		It("records nothing when cutting a track of an unmonitored album", func() {
+			events.Register(e.client)
+			e.seedArtist("Nirvana", albumSeed{
+				mbid: "rg-1", title: "Nevermind",
+				tracks: []string{"Breed", "Polly"},
+			})
+			polly := e.client.Track.Query().
+				Where(track.TitleEQ("Polly")).OnlyX(e.ctx)
+
+			Expect(e.svc.SetTrackMonitored(e.ctx, polly.ID, false)).To(Succeed())
+
+			Expect(e.client.Track.GetX(e.ctx, polly.ID).Monitored).To(BeTrue())
+			Expect(e.client.MediaEvent.Query().
+				Where(mediaevent.TypeEQ(mediaevent.TypeMonitoringChanged)).
+				CountX(e.ctx)).To(BeZero())
+		})
+
+		It("maps a missing track to ErrTrackNotFound", func() {
+			Expect(
+				e.svc.SetTrackMonitored(e.ctx, 999, true),
+			).To(MatchError(ErrTrackNotFound))
 		})
 	})
 
