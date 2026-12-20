@@ -9,31 +9,24 @@ import (
 
 	"go.opentelemetry.io/otel/attribute"
 
+	"github.com/datahearth/streamline/ent"
 	"github.com/datahearth/streamline/ent/downloadrecord"
 	"github.com/datahearth/streamline/internal/config"
 	"github.com/datahearth/streamline/internal/library"
 	"github.com/datahearth/streamline/internal/otelx"
 )
 
-// cueImageFor reports a release whose files are disc images of the album:
-// what the album importer refuses. An album that cannot be read is given the
-// benefit of the doubt, since the importer still checks it.
-func (d *download) cueImageFor(
-	ctx context.Context,
-	albumID uint32,
-	paths []string,
-) bool {
-	if !slices.ContainsFunc(paths, func(p string) bool {
+// hasCueSheet reports a CUE sheet among paths: without one no file is a disc
+// image, so the album need not be loaded to check.
+func hasCueSheet(paths []string) bool {
+	return slices.ContainsFunc(paths, func(p string) bool {
 		return strings.EqualFold(path.Ext(p), ".cue")
-	}) {
-		return false
-	}
-	alb, err := d.db.FindAlbumByID(ctx, albumID)
-	if err != nil {
-		slog.WarnContext(ctx, "cue image check: album lookup failed",
-			"album.id", albumID, "error", err)
-		return false
-	}
+	})
+}
+
+// cueImageFor reports a release whose files are disc images of alb: what the
+// album importer refuses.
+func cueImageFor(alb *ent.Album, paths []string) bool {
 	return library.CueImage(paths, len(alb.Edges.Tracks))
 }
 
@@ -81,7 +74,18 @@ func (d *download) RejectCueImages(ctx context.Context) error {
 		for i, f := range files {
 			paths[i] = f.Path
 		}
-		if !d.cueImageFor(ctx, rec.Edges.Album.ID, paths) {
+		if !hasCueSheet(paths) {
+			continue
+		}
+		// An album that cannot be read is given the benefit of the doubt, since
+		// the importer still checks it.
+		alb, err := d.db.FindAlbumByID(ctx, rec.Edges.Album.ID)
+		if err != nil {
+			slog.WarnContext(ctx, "cue image check: album lookup failed",
+				"album.id", rec.Edges.Album.ID, "error", err)
+			continue
+		}
+		if !cueImageFor(alb, paths) {
 			continue
 		}
 		slog.InfoContext(ctx, "rejecting a CUE disc image download",

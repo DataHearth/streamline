@@ -86,11 +86,11 @@ var (
 	// client that has no notion of per-file selection.
 	ErrNotSupported = errors.New("file selection not supported")
 	// ErrNoWantedFiles is returned by grab when a selective download's
-	// keep-set resolves to zero matched episodes — the release's file names
-	// share nothing with the wanted episodes, so grabbing it would waste
-	// bandwidth on a torrent that can never fill the gap. Raised before the
-	// download client is contacted.
-	ErrNoWantedFiles = errors.New("release contains no wanted episode file")
+	// keep-set matches nothing: no file of an episode grab names a wanted
+	// episode, or no folder of a discography pack matches a linked album that
+	// still wants a track. Grabbing it would waste bandwidth on a torrent that
+	// can never fill the gap. Raised before the download client is contacted.
+	ErrNoWantedFiles = errors.New("release contains no wanted file")
 	// ErrClientFull is returned by a download client that holds as many
 	// torrents as it will take. The builtin engine is the one that says so.
 	ErrClientFull = errors.New(
@@ -1077,6 +1077,69 @@ type pendingSelection struct {
 	bytes int64
 }
 
+// episodeSelection is Flow A's keep-set for an episode grab. Nil means take the
+// torrent whole; ErrNoWantedFiles means the release serves no wanted episode.
+func (d *download) episodeSelection(
+	ctx context.Context,
+	files []metaFile,
+	episodeID uint32,
+	wantedEpisodes []uint32,
+) (*pendingSelection, error) {
+	show, err := d.db.TVShowForEpisode(ctx, episodeID)
+	if err != nil {
+		slog.DebugContext(ctx, "grab: tv show lookup failed; whole-torrent grab",
+			"episode.id", episodeID, "error", err)
+		return nil, nil
+	}
+	keep, keptBytes, matched := computeKeepSet(files, show, wantedEpisodes)
+	switch {
+	case matched == 0:
+		return nil, ErrNoWantedFiles
+	case len(keep) == len(files) || matched == countVideoCandidates(files):
+		// Every candidate serves a wanted episode: not selective.
+		return nil, nil
+	}
+	return &pendingSelection{files: keep, bytes: keptBytes}, nil
+}
+
+// musicSelection is Flow A's keep-set for an album or a discography pack grab.
+// Nil means take the torrent whole; ErrNoWantedFiles means no folder of a pack
+// matches a linked album that still wants a track. alb is the album grab's
+// album, nil when it could not be loaded.
+func (d *download) musicSelection(
+	ctx context.Context,
+	files []metaFile,
+	t grabTarget,
+	albumID uint32,
+	alb *ent.Album,
+) (*pendingSelection, error) {
+	switch {
+	case albumID != 0:
+		if alb == nil {
+			return nil, nil
+		}
+		return albumKeepSet(files, alb, t.replaceMode), nil
+	case t.artistID != 0:
+		albums := make([]*ent.Album, 0, len(t.packAlbumIDs))
+		for _, id := range t.packAlbumIDs {
+			alb, err := d.db.FindAlbumByID(ctx, id)
+			if err != nil {
+				slog.DebugContext(ctx,
+					"grab: pack album lookup failed; whole-torrent grab",
+					"album.id", id, "error", err)
+				return nil, nil
+			}
+			albums = append(albums, alb)
+		}
+		sel, matched := packKeepSet(files, albums, t.replaceMode)
+		if matched == 0 {
+			return nil, ErrNoWantedFiles
+		}
+		return sel, nil
+	}
+	return nil, nil
+}
+
 // grabTarget carries what the positional ids of grab cannot: a discography
 // pack's artist and the albums it links, and the replace mode the record is
 // created with.
@@ -1237,6 +1300,20 @@ func (d *download) grabWith(
 		}
 	}
 
+	// The CUE check and the album keep-set both read the album: it is loaded
+	// once, and only when one of them needs it. A lookup failure lets the grab
+	// through whole, since the importer still checks the files.
+	album := sync.OnceValue(func() *ent.Album {
+		alb, err := d.db.FindAlbumByID(ctx, albumID)
+		if err != nil {
+			slog.WarnContext(ctx,
+				"grab: album lookup failed; no CUE image check or keep-set",
+				"album.id", albumID, "error", err)
+			return nil
+		}
+		return alb
+	})
+
 	// A magnet's files are unknown until a client fetches them; the monitor's
 	// RejectCueImages pass catches those once they are.
 	if albumID != 0 && len(src.Bytes) > 0 {
@@ -1245,11 +1322,13 @@ func (d *download) grabWith(
 			for i, f := range files {
 				paths[i] = f.Path
 			}
-			if d.cueImageFor(ctx, albumID, paths) {
-				outcome = "cue_image"
-				return nil, otelx.RecordSpanError(
-					span, fmt.Errorf("%w: %s", ErrCueImage, result.Title),
-				)
+			if hasCueSheet(paths) {
+				if alb := album(); alb != nil && cueImageFor(alb, paths) {
+					outcome = "cue_image"
+					return nil, otelx.RecordSpanError(
+						span, fmt.Errorf("%w: %s", ErrCueImage, result.Title),
+					)
+				}
 			}
 		}
 	}
@@ -1321,14 +1400,15 @@ func (d *download) grabWith(
 	}
 
 	// Flow A (spec §4.2): resolve which files the release actually needs to
-	// serve wantedEpisodes before the torrent is ever added. Decode/lookup
-	// errors fall through to a whole-torrent grab — selection is an
-	// optimization, never the reason a grab fails; only a zero match is (it
-	// means the release cannot fill the gap at all, so grabbing it wastes
-	// bandwidth with zero client contact).
+	// serve wantedEpisodes, or an album's or a pack's wanted tracks, before the
+	// torrent is ever added. Decode/lookup errors fall through to a
+	// whole-torrent grab — selection is an optimization, never the reason a
+	// grab fails; only a zero match is (it means the release cannot fill the
+	// gap at all, so grabbing it wastes bandwidth with zero client contact).
 	var selection *pendingSelection
 	selectivePending := false
-	if config.Get().Download.SelectiveFiles && len(wantedEpisodes) > 0 {
+	if config.Get().Download.SelectiveFiles &&
+		(len(wantedEpisodes) > 0 || albumID != 0 || target.artistID != 0) {
 		// A client that can resolve a magnet's metainfo without admitting the
 		// torrent (spec §4.2) lets a selective magnet grab take the exact
 		// .torrent path below instead of the pending fallback. Prefetch failure
@@ -1359,34 +1439,31 @@ func (d *download) grabWith(
 					ferr,
 				)
 			} else {
-				show, serr := d.db.TVShowForEpisode(ctx, episodeID)
-				if serr != nil {
-					slog.DebugContext(
-						ctx,
-						"grab: tv show lookup failed; whole-torrent grab",
-						"episode.id",
-						episodeID,
-						"error",
-						serr,
+				var serr error
+				if len(wantedEpisodes) > 0 {
+					selection, serr = d.episodeSelection(
+						ctx, files, episodeID, wantedEpisodes,
 					)
 				} else {
-					keep, keptBytes, matched := computeKeepSet(
-						files,
-						show,
-						wantedEpisodes,
-					)
-					videoTotal := countVideoCandidates(files)
-					switch {
-					case matched == 0:
-						outcome = "no_wanted_files"
-						return nil, otelx.RecordSpanError(span, fmt.Errorf(
-							"%w: %s", ErrNoWantedFiles, result.Title))
-					case len(keep) == len(files) || matched == videoTotal:
-						// Every candidate serves a wanted episode: not selective.
-					default:
-						src.WantedFiles, src.Selective = keep, true
-						selection = &pendingSelection{files: keep, bytes: keptBytes}
+					var alb *ent.Album
+					if albumID != 0 {
+						alb = album()
 					}
+					selection, serr = d.musicSelection(
+						ctx,
+						files,
+						target,
+						albumID,
+						alb,
+					)
+				}
+				if serr != nil {
+					outcome = "no_wanted_files"
+					return nil, otelx.RecordSpanError(span, fmt.Errorf(
+						"%w: %s", serr, result.Title))
+				}
+				if selection != nil {
+					src.WantedFiles, src.Selective = selection.files, true
 				}
 			}
 		default:

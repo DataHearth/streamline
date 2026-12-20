@@ -7,7 +7,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -1656,6 +1658,280 @@ var _ = Describe("GrabEpisode selective files", Label("unit", "downloads"), func
 		},
 	)
 })
+
+type fakeSpaceSelectiveClient struct {
+	fakeSelectiveClient
+	space spaceClient
+}
+
+func (f *fakeSpaceSelectiveClient) FreeSpace(ctx context.Context) (int64, error) {
+	return f.space.FreeSpace(ctx)
+}
+
+func (f *fakeSpaceSelectiveClient) ListTorrents(
+	ctx context.Context,
+) ([]Torrent, error) {
+	return f.space.ListTorrents(ctx)
+}
+
+var _ = Describe("GrabAlbum and GrabArtistPack selective files",
+	Label("unit", "downloads"), func() {
+		var (
+			ctx    context.Context
+			store  *dbmocks.MockStore
+			mgr    Downloader
+			client *fakeSelectiveClient
+		)
+
+		// serve hands out a .torrent of info over an httptest server addressed
+		// by one enabled indexer, with a builtin client and download settings.
+		serve := func(
+			download map[string]any, info metainfo.Info,
+		) indexer.SearchResult {
+			GinkgoHelper()
+			raw := buildTorrentBytes(info)
+			srv := httptest.NewServer(http.HandlerFunc(
+				func(w http.ResponseWriter, _ *http.Request) {
+					defer GinkgoRecover()
+					_, err := w.Write(raw)
+					Expect(err).NotTo(HaveOccurred())
+				},
+			))
+			DeferCleanup(srv.Close)
+			endpoint, err := url.Parse(srv.URL)
+			Expect(err).NotTo(HaveOccurred())
+			port, err := strconv.Atoi(endpoint.Port())
+			Expect(err).NotTo(HaveOccurred())
+			configtest.Setup(map[string]any{
+				"download": download,
+				"indexers": []map[string]any{{
+					"name": "tracker", "host": endpoint.Hostname(), "port": port,
+					"api_key": "k", "protocol": "torznab", "enabled": true,
+				}},
+				"download_clients": []map[string]any{{
+					"name": "embedded", "client_type": "builtin",
+					"download_dir": "/downloads", "enabled": true,
+				}},
+			})
+			return indexer.SearchResult{
+				Title: info.Name, Size: 1 << 30, Download: srv.URL + "/dl",
+			}
+		}
+		selective := map[string]any{"selective_files": true}
+
+		albumInfo := func() metainfo.Info {
+			info := metainfo.Info{Name: strings.TrimSuffix(folder, "/")}
+			for _, f := range fortitudeFiles() {
+				info.Files = append(info.Files, metainfo.FileInfo{
+					Path:   []string{strings.TrimPrefix(f.Path, folder)},
+					Length: f.Size,
+				})
+			}
+			return info
+		}
+
+		packInfo := func() metainfo.Info {
+			file := func(size int64, path ...string) metainfo.FileInfo {
+				return metainfo.FileInfo{Path: path, Length: size}
+			}
+			return metainfo.Info{
+				Name: "Gojira - Discography",
+				Files: []metainfo.FileInfo{
+					file(10<<20, "2016 - Magma", "01 - The Shooting Star.flac"),
+					file(30<<20, "2021 - Fortitude", "01 - Born for One Thing.flac"),
+					file(40<<20, "2021 - Fortitude", "02 - Amazonia.flac"),
+					file(35<<20, "2021 - Fortitude", "03 - Another World.flac"),
+					file(1<<20, "Scans", "front.jpg"),
+				},
+			}
+		}
+
+		BeforeEach(func() {
+			ctx = context.Background()
+			store = dbmocks.NewMockStore(GinkgoT())
+			client = &fakeSelectiveClient{addHash: "abc123"}
+			mgr = New(store, client)
+			store.EXPECT().
+				FindLiveDownloadRecordByHash(mock.Anything, mock.Anything).
+				Return(nil, nil).Maybe()
+			store.EXPECT().
+				FindWidenableDownloadRecordByHash(mock.Anything, mock.Anything).
+				Return(nil, nil).Maybe()
+		})
+
+		It("adds an album .torrent with only the wanted track selected", func() {
+			result := serve(selective, albumInfo())
+			store.EXPECT().FindAlbumByID(mock.Anything, uint32(1)).
+				Return(fortitude(), nil).Once()
+			store.EXPECT().CreateDownloadRecord(mock.Anything, mock.MatchedBy(
+				func(p db.CreateDownloadRecordParams) bool {
+					return p.AlbumID == 1 &&
+						p.SelectionState == downloadrecord.SelectionStateApplied &&
+						slices.Equal(p.SelectedFiles, []int{1}) &&
+						p.SelectedBytes == 40<<20
+				},
+			)).Return(&ent.DownloadRecord{ID: 42}, nil).Once()
+			store.EXPECT().SetDownloadRecordSelection(
+				mock.Anything, uint32(42), downloadrecord.SelectionStateApplied,
+				[]int{1}, int64(40<<20),
+			).Return(nil).Once()
+
+			_, err := mgr.GrabAlbum(ctx, result, 1, downloadrecord.ReplaceModeNone)
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(client.addTorrentSrc.Selective).To(BeTrue())
+			Expect(client.addTorrentSrc.WantedFiles).To(Equal([]int{1}))
+			Expect(client.setWantedFiles).To(Equal([]int{1}))
+		})
+
+		It(
+			"adds an album .torrent whole when the wanted track has no file by name",
+			func() {
+				info := albumInfo()
+				info.Files[1].Path = []string{"Track Two.flac"}
+				result := serve(selective, info)
+				store.EXPECT().FindAlbumByID(mock.Anything, uint32(1)).
+					Return(fortitude(), nil).Once()
+				store.EXPECT().CreateDownloadRecord(mock.Anything, mock.MatchedBy(
+					func(p db.CreateDownloadRecordParams) bool {
+						return p.SelectionState == "" && p.SelectedFiles == nil
+					},
+				)).Return(&ent.DownloadRecord{ID: 42}, nil).Once()
+
+				_, err := mgr.GrabAlbum(
+					ctx, result, 1, downloadrecord.ReplaceModeNone,
+				)
+
+				Expect(err).NotTo(HaveOccurred())
+				Expect(client.addTorrentSrc.Selective).To(BeFalse())
+				Expect(client.addTorrentSrc.WantedFiles).To(BeNil())
+				Expect(client.setWantedCalls).To(BeZero())
+			},
+		)
+
+		It("refuses a pack .torrent no folder of which names a linked album",
+			func() {
+				result := serve(selective, packInfo())
+				store.EXPECT().ListPackAlbums(mock.Anything, uint32(3)).
+					Return([]*ent.Album{{ID: 2}}, nil).Once()
+				store.EXPECT().FindAlbumByID(mock.Anything, uint32(2)).Return(
+					albumOf(2, "Mobile Infantry", 2000,
+						trackOf(9, 1, 1, "X", true)),
+					nil,
+				).Once()
+
+				_, err := mgr.GrabArtistPack(
+					ctx, result, 3, downloadrecord.ReplaceModeNone,
+				)
+
+				Expect(errors.Is(err, ErrNoWantedFiles)).To(BeTrue())
+				Expect(client.addTorrentCalls).To(BeZero())
+			})
+
+		It("adds a pack .torrent with only the linked albums' wanted files",
+			func() {
+				result := serve(selective, packInfo())
+				store.EXPECT().ListPackAlbums(mock.Anything, uint32(3)).
+					Return([]*ent.Album{{ID: 1}}, nil).Once()
+				store.EXPECT().FindAlbumByID(mock.Anything, uint32(1)).
+					Return(fortitude(), nil).Once()
+				store.EXPECT().CreateDownloadRecord(mock.Anything, mock.MatchedBy(
+					func(p db.CreateDownloadRecordParams) bool {
+						return p.ArtistID == 3 &&
+							p.SelectionState == downloadrecord.SelectionStateApplied &&
+							slices.Equal(p.SelectedFiles, []int{2}) &&
+							p.SelectedBytes == 40<<20
+					},
+				)).Return(&ent.DownloadRecord{ID: 44}, nil).Once()
+				store.EXPECT().SetDownloadRecordSelection(
+					mock.Anything, uint32(44), downloadrecord.SelectionStateApplied,
+					[]int{2}, int64(40<<20),
+				).Return(nil).Once()
+				store.EXPECT().SetAlbumStatus(
+					mock.Anything, uint32(1), mock.Anything, album.StatusDownloading,
+				).Return(true, nil).Once()
+
+				_, err := mgr.GrabArtistPack(
+					ctx, result, 3, downloadrecord.ReplaceModeNone,
+				)
+
+				Expect(err).NotTo(HaveOccurred())
+				Expect(client.addTorrentSrc.Selective).To(BeTrue())
+				Expect(client.addTorrentSrc.WantedFiles).To(Equal([]int{2}))
+			})
+
+		It("parks an album magnet pending", func() {
+			configtest.Setup(map[string]any{
+				"download": selective,
+				"download_clients": []map[string]any{{
+					"name": "embedded", "client_type": "builtin",
+					"download_dir": "/downloads", "enabled": true,
+				}},
+			})
+			result := indexer.SearchResult{
+				Title:    "Gojira - Fortitude",
+				Download: "magnet:?xt=urn:btih:deadbeef",
+			}
+			store.EXPECT().CreateDownloadRecord(mock.Anything, mock.MatchedBy(
+				func(p db.CreateDownloadRecordParams) bool {
+					return p.AlbumID == 1 &&
+						p.SelectionState == downloadrecord.SelectionStatePending
+				},
+			)).Return(&ent.DownloadRecord{ID: 43}, nil).Once()
+
+			_, err := mgr.GrabAlbum(ctx, result, 1, downloadrecord.ReplaceModeNone)
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(client.addTorrentSrc.Selective).To(BeTrue())
+			Expect(client.addTorrentSrc.WantedFiles).To(BeNil())
+			Expect(client.setWantedCalls).To(BeZero())
+		})
+
+		It("grabs whole with selective_files off", func() {
+			// No .cue in this release: the CUE-image check would load the
+			// album too, and FindAlbumByID must stay uncalled here.
+			info := albumInfo()
+			info.Files = info.Files[:4]
+			result := serve(map[string]any{"selective_files": false}, info)
+			store.EXPECT().CreateDownloadRecord(mock.Anything, mock.MatchedBy(
+				func(p db.CreateDownloadRecordParams) bool {
+					return p.AlbumID == 1 && p.SelectionState == ""
+				},
+			)).Return(&ent.DownloadRecord{ID: 42}, nil).Once()
+
+			_, err := mgr.GrabAlbum(ctx, result, 1, downloadrecord.ReplaceModeNone)
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(client.addTorrentSrc.Selective).To(BeFalse())
+			Expect(client.addTorrentSrc.WantedFiles).To(BeNil())
+			Expect(client.setWantedCalls).To(BeZero())
+		})
+
+		It("checks free space against the selected bytes", func() {
+			spacer := &fakeSpaceSelectiveClient{space: spaceClient{free: 100 << 20}}
+			spacer.addHash = "abc123"
+			mgr = New(store, spacer)
+			result := serve(map[string]any{
+				"selective_files":  true,
+				"space_check":      true,
+				"space_reserve_gb": 0,
+			}, albumInfo())
+			store.EXPECT().FindAlbumByID(mock.Anything, uint32(1)).
+				Return(fortitude(), nil).Once()
+			store.EXPECT().
+				CreateDownloadRecord(mock.Anything, mock.Anything).
+				Return(&ent.DownloadRecord{ID: 42}, nil).Once()
+			store.EXPECT().SetDownloadRecordSelection(
+				mock.Anything, uint32(42), downloadrecord.SelectionStateApplied,
+				[]int{1}, int64(40<<20),
+			).Return(nil).Once()
+
+			_, err := mgr.GrabAlbum(ctx, result, 1, downloadrecord.ReplaceModeNone)
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(spacer.addTorrentCalls).To(Equal(1))
+		})
+	})
 
 // fakePrefetchClient adds a MagnetMetadataFetcher implementation on top of
 // fakeSelectiveClient. It is a separate type (rather than a method on
