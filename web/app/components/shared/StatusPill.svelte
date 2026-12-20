@@ -15,6 +15,7 @@
 		| "fetching"
 		| "stalled"
 		| "checking"
+		| "restoring"
 		| "unaired"
 		| "skipped"
 		// Transcode job states. Each aliases an existing --status-* hue in
@@ -42,6 +43,7 @@
 		fetching: i18n.status_fetching_metadata(),
 		stalled: i18n.status_stalled(),
 		checking: i18n.status_checking(),
+		restoring: i18n.status_restoring(),
 		unaired: i18n.status_unaired(),
 		skipped: i18n.status_skipped(),
 		queued: i18n.status_queued(),

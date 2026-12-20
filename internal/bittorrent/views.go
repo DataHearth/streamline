@@ -24,6 +24,9 @@ type Manager interface {
 	ResumeTorrent(ctx context.Context, hash string) error
 	RemoveTorrent(ctx context.Context, hash string, deleteFiles bool) error
 	ListViews(ctx context.Context) []TorrentView
+	// RestoreProgress reports how far the boot restore of the persisted
+	// sessions has got; ok is false once it has ended.
+	RestoreProgress() (progress RestoreProgress, ok bool)
 	// PendingRemovals lists the removed torrents whose files are still on
 	// disk, oldest first.
 	PendingRemovals() []PendingRemoval
@@ -117,7 +120,14 @@ type FilePriority struct {
 	Priority string
 }
 
+// ListViews lists the engine's torrents. While boot restores the sessions it
+// answers from the session rows (restoringViews) and leaves the client alone:
+// each re-add holds the client lock for a whole torrent's piece completion
+// read, and a listing that takes that lock waits one such read per torrent.
 func (e *Engine) ListViews(ctx context.Context) []TorrentView {
+	if e.isRestoring() {
+		return e.restoringViews(ctx)
+	}
 	live := e.client.Torrents()
 	hashes := make([]string, 0, len(live))
 	for _, t := range live {

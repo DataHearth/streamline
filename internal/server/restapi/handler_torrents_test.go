@@ -28,6 +28,8 @@ var _ = Describe("Handler: Torrents", Label("unit", "server", "torrents"), func(
 	})
 
 	It("lists torrents with live stats", func() {
+		app.torrents.EXPECT().RestoreProgress().
+			Return(bittorrent.RestoreProgress{}, false).Once()
 		app.torrents.EXPECT().ListViews(mock.Anything).Return(
 			[]bittorrent.TorrentView{{
 				Hash: testHash,
@@ -51,6 +53,8 @@ var _ = Describe("Handler: Torrents", Label("unit", "server", "torrents"), func(
 
 	It("lists the removed torrents whose files are still on disk", func() {
 		since := time.Date(2026, 3, 1, 10, 0, 0, 0, time.UTC)
+		app.torrents.EXPECT().RestoreProgress().
+			Return(bittorrent.RestoreProgress{}, false).Once()
 		app.torrents.EXPECT().ListViews(mock.Anything).
 			Return(nil).Once()
 		app.torrents.EXPECT().PendingRemovals().Return(
@@ -74,6 +78,8 @@ var _ = Describe("Handler: Torrents", Label("unit", "server", "torrents"), func(
 	})
 
 	It("names the library title a tracked torrent is for", func() {
+		app.torrents.EXPECT().RestoreProgress().
+			Return(bittorrent.RestoreProgress{}, false).Once()
 		app.torrents.EXPECT().ListViews(mock.Anything).Return(
 			[]bittorrent.TorrentView{{
 				Hash: testHash, Name: "Lamb Of God", Status: download.StatusSeeding,
@@ -94,6 +100,47 @@ var _ = Describe("Handler: Torrents", Label("unit", "server", "torrents"), func(
 		Expect(list.Items[0].Media).To(Equal(&TorrentMedia{
 			Kind: TorrentMediaKindAlbum, Id: 7, ArtistId: &artist,
 		}))
+	})
+
+	It(
+		"leaves the restore out of a list from an engine holding its torrents",
+		func() {
+			app.torrents.EXPECT().RestoreProgress().
+				Return(bittorrent.RestoreProgress{}, false).Once()
+			app.torrents.EXPECT().ListViews(mock.Anything).Return(nil).Once()
+			app.torrents.EXPECT().PendingRemovals().Return(nil).Once()
+
+			resp, err := http.Get(app.srv.URL + "/api/v1/torrents")
+			Expect(err).NotTo(HaveOccurred())
+			defer resp.Body.Close()
+			var raw map[string]json.RawMessage
+			Expect(json.NewDecoder(resp.Body).Decode(&raw)).To(Succeed())
+			Expect(raw).NotTo(HaveKey("restoring"))
+		},
+	)
+
+	It("reports the restore and its rows while the engine restores", func() {
+		app.torrents.EXPECT().RestoreProgress().
+			Return(bittorrent.RestoreProgress{Done: 120, Total: 450}, true).Once()
+		app.torrents.EXPECT().ListViews(mock.Anything).Return(
+			[]bittorrent.TorrentView{{
+				Hash: testHash, Name: "Test",
+				Status: bittorrent.StatusRestoring, Progress: 1,
+			}},
+		).Once()
+		app.torrents.EXPECT().PendingRemovals().Return(nil).Once()
+
+		resp, err := http.Get(app.srv.URL + "/api/v1/torrents")
+		Expect(err).NotTo(HaveOccurred())
+		defer resp.Body.Close()
+		Expect(resp.StatusCode).To(Equal(http.StatusOK))
+		var list TorrentList
+		Expect(json.NewDecoder(resp.Body).Decode(&list)).To(Succeed())
+		Expect(list.Restoring).To(Equal(
+			&TorrentRestoreProgress{Done: 120, Total: 450},
+		))
+		Expect(list.Items).To(HaveLen(1))
+		Expect(list.Items[0].Status).To(Equal(TorrentInfoStatusRestoring))
 	})
 
 	It("adds a torrent from a magnet link", func() {

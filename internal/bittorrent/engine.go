@@ -128,6 +128,9 @@ type Engine struct {
 	// "removed by hand" and purges the record: every method that looks a
 	// torrent up waits on it (awaitRestore). nil means nothing to restore.
 	restoring chan struct{}
+	// restored is what the restore has to re-add and how far it got; the
+	// torrent list answers from it while restoring is open.
+	restored restoreState
 
 	stop chan struct{}
 	wg   sync.WaitGroup
@@ -236,12 +239,13 @@ func New(ctx context.Context, store db.Store) (*Engine, error) {
 		return nil, err
 	}
 	e.registerEngineGauges(ctx)
+	e.restored.begin(sessions)
 	e.wg.Go(func() {
 		started := time.Now()
 		if !e.restore(ctx, sessions) {
 			return
 		}
-		close(e.restoring)
+		e.finishRestore()
 		slog.InfoContext(ctx, "torrent sessions restored",
 			"sessions", len(sessions), "elapsed", time.Since(started))
 		// After restore: a name a restored torrent claimed is that torrent's,
@@ -641,12 +645,14 @@ func pieceMarkInFlight(t *antorrent.Torrent) bool {
 // re-add keeps its row — that can be transient, a download mount not ready
 // yet, and deleting on it would lose the torrent for good.
 func (e *Engine) restore(ctx context.Context, sessions []*ent.TorrentSession) bool {
-	for _, s := range sessions {
+	for i, s := range sessions {
 		select {
 		case <-e.stop:
 			return false
 		default:
 		}
+		// Every session before this one is settled: re-added, or skipped.
+		e.restored.done.Store(int64(i))
 		spec, _, _, err := specFromSource(download.TorrentSource{
 			Magnet: s.SourceMagnet,
 			Bytes:  s.SourceTorrent,
@@ -717,6 +723,7 @@ func (e *Engine) restore(ctx context.Context, sessions []*ent.TorrentSession) bo
 		// pieces. Data stays gated by the Disallow calls above until resumed.
 		e.startWhenReady(t, s.SeedStopped, s.SourceMagnet != "")
 	}
+	e.restored.done.Store(int64(len(sessions)))
 	return true
 }
 

@@ -14289,7 +14289,12 @@ components:
             `checking` means the engine is hashing data already on disk, which
             it does for every unfinished file after a restart; nothing is
             requested from peers meanwhile and `download_speed` is 0.
-          enum: [downloading, seeding, completed, paused, fetching, stalled, checking]
+            `restoring` is a torrent listed while the engine re-adds its
+            torrents after a start (see `TorrentList.restoring`): the row comes
+            from what was stored about it, so `size`, `ratio`, the speeds and
+            the peer counts are 0 and `progress` is 1 or 0. Only the list
+            reports it.
+          enum: [downloading, seeding, completed, paused, fetching, stalled, checking, restoring]
         progress:
           type: number
           format: double
@@ -14466,9 +14471,28 @@ components:
             start; an entry goes once its files are gone.
           items:
             $ref: "#/components/schemas/TorrentPendingRemoval"
+        restoring:
+          $ref: "#/components/schemas/TorrentRestoreProgress"
         refreshed_at:
           type: string
           format: date-time
+
+    TorrentRestoreProgress:
+      type: object
+      description: |
+        Present while the engine re-adds its torrents after a start, absent
+        once it holds them all. Meanwhile every item has the status
+        `restoring`, and any request about one torrent (details, pause,
+        resume, removal, file priorities) and an add wait for the restore to
+        end before they answer.
+      required: [done, total]
+      properties:
+        done:
+          type: integer
+          description: Torrents re-added so far, or skipped as unrestorable.
+        total:
+          type: integer
+          description: Torrents the engine had stored when it started.
 
     TorrentPendingRemoval:
       type: object

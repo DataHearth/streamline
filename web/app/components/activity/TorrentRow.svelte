@@ -36,6 +36,10 @@
 	// max-w-0) then absorbs everything left over instead of overflowing.
 	const pad = "w-px whitespace-nowrap py-3";
 	let fetching = $derived(torrent.status === "fetching");
+	// A restoring row comes from what the engine stored: it has no live
+	// figures, and its details wait server-side until the restore ends.
+	let restoring = $derived(torrent.status === "restoring");
+	let unmeasured = $derived(fetching || restoring);
 	let active = $derived(
 		torrent.status === "downloading" ||
 			torrent.status === "seeding" ||
@@ -46,11 +50,14 @@
 
 <tr
 	class={twMerge(
-		"group cursor-pointer border-b border-border text-sm transition hover:bg-surface",
+		"group border-b border-border text-sm transition",
+		!restoring && "cursor-pointer hover:bg-surface",
 		selected && "bg-bg-card",
 		checked && "bg-accent-soft",
 	)}
-	onclick={() => onOpen(torrent.hash)}
+	onclick={() => {
+		if (!restoring) onOpen(torrent.hash);
+	}}
 >
 	{#if checked !== undefined}
 		<td class={twMerge("pl-4 pr-1", pad)}>
@@ -106,7 +113,7 @@
 		<div class="flex items-center gap-2">
 			<div class="w-14 sm:w-20">
 				<ProgressBar
-					value={fetching ? undefined : torrent.progress}
+					value={unmeasured ? undefined : torrent.progress}
 					status={torrent.status}
 					height={4}
 					shimmer={torrent.status === "downloading"}
@@ -114,7 +121,7 @@
 			</div>
 			<div class="flex flex-col leading-tight">
 				<span class="font-mono tabular-nums text-xs text-fg-muted">
-					{fetching ? "—" : `${percentDone(torrent.progress)}%`}
+					{unmeasured ? "—" : `${percentDone(torrent.progress)}%`}
 				</span>
 				{#if torrent.status === "downloading" && torrent.eta > 0}
 					<span class="font-mono tabular-nums text-[10px] text-fg-subtle">
@@ -150,7 +157,7 @@
 		{formatBytes(torrent.size)}
 	</td>
 	<td class={twMerge("hidden px-2 text-fg-muted @4xl:table-cell", num, pad)}>
-		{fetching ? "—" : formatRatio(torrent.ratio)}
+		{unmeasured ? "—" : formatRatio(torrent.ratio)}
 	</td>
 	<td class={twMerge("hidden px-2 text-fg-muted @4xl:table-cell", num, pad)}>
 		<!-- seeds/peers are connections, so an idle swarm and an unreachable
@@ -178,6 +185,7 @@
 
 	<td class={twMerge("pr-4 pl-2 text-right", pad)}>
 		<span
+			class:invisible={restoring}
 			class="inline-flex h-7 w-7 items-center justify-center rounded-md text-fg-faint transition group-hover:text-fg"
 			aria-hidden="true"
 		>

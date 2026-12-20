@@ -401,7 +401,7 @@ Built-in custom formats are listed alongside user-defined ones (`builtin: true`)
 
 | Method | Path | What it does | Auth |
 | --- | --- | --- | --- |
-| `GET` | `/torrents` · `/torrents/{hash}` | List / fetch a torrent (files, trackers, peers). The list also carries `pending_removals`: removed torrents whose files could not be deleted yet, each with its path and the last error. Every `/torrents` endpoint answers `404` without a built-in client | 🔒 Admin |
+| `GET` | `/torrents` · `/torrents/{hash}` | List / fetch a torrent (files, trackers, peers). The list also carries `pending_removals`: removed torrents whose files could not be deleted yet, each with its path and the last error. While the engine loads its torrents back after a start the list also carries `restoring` (`done`, `total`) and every item has the status `restoring`, with `size`, the speeds and the peer counts at 0; the field is absent afterwards. Meanwhile every other `/torrents` request about a torrent, and an add, waits for the restore to end before it answers. Every `/torrents` endpoint answers `404` without a built-in client | 🔒 Admin |
 | `POST` | `/torrents` | Add a torrent by magnet link or base64 `.torrent` (body cap 24 MiB, `413` past it) | 🔒 Admin |
 | `DELETE` | `/torrents/{hash}` | Remove a torrent, with its data under `?delete_files=true` (`409` `code: files_unknown` for a torrent whose metadata was never fetched, which is left in place). Also drops the download record tracking it and puts its media back to wanted at once, without waiting for the monitor's orphan sweep; `?blocklist=true` keeps the record, rejected, so the automatic searches skip that release for the title | 🔒 Admin |
 | `POST` | `/torrents/{hash}/pause` · `/resume` | Pause / resume | 🔒 Admin |

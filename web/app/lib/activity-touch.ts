@@ -125,6 +125,7 @@ export function ringReading(status: StatusKind): RingReading {
 		case "importing":
 			return { mode: "spin", glyph: "down" };
 		case "fetching":
+		case "restoring":
 			return { mode: "spin", glyph: "dots" };
 		case "paused":
 			return { mode: "arc", glyph: "pause" };
@@ -256,6 +257,9 @@ export function torrentMeta(t: Torrent): MetaLine {
 			text: joinDot([i18n.lc_stalled(), swarm || i18n.torrent_meta_no_peers()]),
 			color: "var(--status-stalled)",
 		};
+	}
+	if (t.status === "restoring") {
+		return { text: i18n.lc_restoring(), color: "var(--status-restoring)" };
 	}
 	if (t.status === "checking") {
 		return {

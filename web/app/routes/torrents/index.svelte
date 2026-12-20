@@ -45,6 +45,7 @@
 	import ActivityFilterSheet from "@components/activity/ActivityFilterSheet.svelte";
 	import TouchStatLine from "@components/activity/TouchStatLine.svelte";
 	import TorrentPendingRemovals from "@components/activity/TorrentPendingRemovals.svelte";
+	import TorrentRestoring from "@components/activity/TorrentRestoring.svelte";
 	import TorrentTable from "@components/activity/TorrentTable.svelte";
 	import TorrentTouchList from "@components/activity/TorrentTouchList.svelte";
 	import TorrentDrawer from "@components/activity/TorrentDrawer.svelte";
@@ -146,13 +147,20 @@
 		refetchInterval: (q) => (engineDisabled(q.state.error) ? false : 2000),
 		refetchOnWindowFocus: (q) => !engineDisabled(q.state.error),
 	}));
+	// While the engine re-adds its torrents after a start, the list is what it
+	// stored about them, and every request about one torrent (details, pause,
+	// resume, removal, priorities) and an add waits server-side for the end of
+	// it. Nothing that would sit on that wait is offered meanwhile.
+	let restoring = $derived(torrents.data?.restoring ?? null);
 	// The list stays light — files / peers / trackers come from a per-torrent
 	// detail query that polls only while the drawer is open (2 s), per the
 	// reconciled contract.
 	const torrentDetail = createQuery<TorrentDetails>(() => ({
 		queryKey: ["torrents", "detail", selectedHash],
 		queryFn: () => api<TorrentDetails>(`/torrents/${selectedHash}`),
-		enabled: !!selectedHash,
+		// Not before the list has answered: until then nothing says whether the
+		// engine is restoring, and a detail request would wait on it.
+		enabled: !!selectedHash && torrents.isSuccess && !restoring,
 		refetchInterval: 2000,
 	}));
 	function invalidateTorrents() {
@@ -225,6 +233,9 @@
 	}));
 
 	let torrentItems = $derived<Torrent[]>(torrents.data?.items ?? []);
+	// Before the first answer, and while restoring, the counts and rates are
+	// not zero but unknown.
+	let statsUnknown = $derived(torrents.isPending || restoring !== null);
 	let torrentsNotConfigured = $derived(engineDisabled(torrents.error));
 	let filteredRows = $derived.by<Torrent[]>(() => {
 		let out = torrentItems;
@@ -254,7 +265,9 @@
 		statusFilter.length + (search.trim() ? 1 : 0) + (sortChanged ? 1 : 0),
 	);
 	let selectedTorrent = $derived(
-		torrentItems.find((t) => t.hash === selectedHash) ?? null,
+		restoring
+			? null
+			: (torrentItems.find((t) => t.hash === selectedHash) ?? null),
 	);
 	// A torrent that is not in a fresh listing has nothing to open: a stale
 	// link, or one removed elsewhere while its drawer was up. Waiting for a
@@ -265,6 +278,7 @@
 			selectedHash &&
 			torrents.isSuccess &&
 			!torrents.isFetching &&
+			!restoring &&
 			!selectedTorrent
 		)
 			selectedHash = null;
@@ -309,7 +323,8 @@
 	// press and hold on a row starts selecting, and the selection bar takes the
 	// toolbar's line.
 	const selection = new Selection<string>();
-	let selecting = $derived(auth.isAdmin && selection.selecting);
+	let canSelect = $derived(auth.isAdmin && !restoring);
+	let selecting = $derived(canSelect && selection.selecting);
 	// A selection made under one filter is meaningless under the next, and the
 	// bar would keep acting on rows the user can no longer see.
 	$effect(() => {
@@ -344,7 +359,11 @@
 	// the bar, and the pill reserves no band of its own. The on-screen keyboard
 	// takes its place, as it does AddButton's.
 	let showAddPill = $derived(
-		compact && !torrentsNotConfigured && !selecting && !keyboardUp(),
+		compact &&
+			!torrentsNotConfigured &&
+			!restoring &&
+			!selecting &&
+			!keyboardUp(),
 	);
 </script>
 
@@ -373,6 +392,8 @@
 			<p class="text-sm text-fg-muted">
 				{#if torrentsNotConfigured}
 					{i18n.torrent_engine_disabled()}
+				{:else if torrents.isPending}
+					{i18n.common_loading()}
 				{:else}
 					{(torrentItems.length === 1
 						? i18n.torrent_engine_count_one
@@ -427,6 +448,7 @@
 		{/if}
 	</header>
 
+	<TorrentRestoring {restoring} />
 	<TorrentPendingRemovals removals={torrents.data?.pending_removals ?? []} />
 
 	{#if torrentsNotConfigured}
@@ -456,9 +478,12 @@
 	{:else}
 		<TouchStatLine
 			stats={[
-				{ value: String(torrentDownloading), label: i18n.torrent_down() },
 				{
-					value: String(torrentSeeding),
+					value: statsUnknown ? "—" : String(torrentDownloading),
+					label: i18n.torrent_down(),
+				},
+				{
+					value: statsUnknown ? "—" : String(torrentSeeding),
 					label: i18n.status_seeding(),
 					color: "var(--status-seeding)",
 				},
@@ -480,7 +505,7 @@
 		>
 			<div>
 				<div class="text-2xl font-bold tabular-nums text-fg">
-					{torrentDownloading}
+					{statsUnknown ? "—" : torrentDownloading}
 				</div>
 				<div
 					class="mt-0.5 text-[10px] font-medium uppercase tracking-[0.12em] text-fg-subtle"
@@ -490,7 +515,7 @@
 			</div>
 			<div>
 				<div class="text-2xl font-bold tabular-nums text-status-seeding">
-					{torrentSeeding}
+					{statsUnknown ? "—" : torrentSeeding}
 				</div>
 				<div
 					class="mt-0.5 text-[10px] font-medium uppercase tracking-[0.12em] text-fg-subtle"
@@ -540,7 +565,7 @@
 			onStatusFilterChange={(s) => (statusFilter = s)}
 			onSearchChange={(q) => (search = q)}
 			onAddTorrent={() => (addOpen = true)}
-			canAddTorrent={auth.isAdmin}
+			canAddTorrent={auth.isAdmin && !restoring}
 		/>
 
 		<TorrentTable
@@ -556,7 +581,7 @@
 				order = o;
 			}}
 			onOpen={(h) => (selectedHash = h)}
-			selected={auth.isAdmin ? selection.keys : undefined}
+			selected={canSelect ? selection.keys : undefined}
 			onToggle={(h, v) => selection.toggle(h, v)}
 			onToggleAll={(v) =>
 				v
@@ -569,17 +594,17 @@
 			loading={torrents.isPending}
 			error={torrents.error ?? null}
 			canControl={auth.isAdmin}
-			selected={auth.isAdmin ? selection.keys : undefined}
+			selected={canSelect ? selection.keys : undefined}
 			{selecting}
 			onToggle={(h) => selection.toggle(h)}
-			onBeginSelect={auth.isAdmin ? (h) => selection.begin(h) : undefined}
+			onBeginSelect={canSelect ? (h) => selection.begin(h) : undefined}
 			onOpen={(h) => (selectedHash = h)}
 			onPause={(h) => pauseTorrent.mutate(h)}
 			onResume={(h) => resumeTorrent.mutate(h)}
 			onRemove={(t) => (swipeRemoveHash = t.hash)}
 		/>
 
-		{#if auth.isAdmin}
+		{#if canSelect}
 			<TorrentBulkActions
 				torrents={torrentRows}
 				selected={selection.keys}
