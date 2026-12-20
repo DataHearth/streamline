@@ -268,6 +268,31 @@ var _ = Describe("Provider changes", Label("unit", "integration", "music"), func
 			Expect(e.client.Album.Query().CountX(e.ctx)).To(BeZero())
 		})
 
+		It("removes the album when the caller hangs up as the files go", func() {
+			root := config.Get().Library.MusicPath
+			tracks := tracksOf(e, alb.ID)
+			paths := make([]string, 0, len(tracks))
+			for _, t := range tracks {
+				f := filepath.Join(root, "gone", t.Title+".flac")
+				Expect(os.MkdirAll(filepath.Dir(f), 0o755)).To(Succeed())
+				Expect(os.WriteFile(f, []byte("x"), 0o600)).To(Succeed())
+				e.client.MediaFile.Update().
+					Where(mediafile.HasTrackWith(track.ID(t.ID))).
+					SetPath(f).ExecX(e.ctx)
+				paths = append(paths, f)
+			}
+			e.provider.EXPECT().GetReleaseGroup(mock.Anything, "rg-1").
+				Return(nil, metadata.ErrNotFound).Once()
+			e.posters.EXPECT().Remove("albums", alb.ID).Return(nil).Once()
+
+			Expect(e.svc.DeleteAlbum(e.hangUpAtDelete(), alb.ID, true)).
+				To(Succeed())
+			for _, f := range paths {
+				Expect(f).NotTo(BeAnExistingFile())
+			}
+			Expect(e.client.Album.Query().CountX(e.ctx)).To(BeZero())
+		})
+
 		It("answers not found for an unknown album", func() {
 			Expect(e.svc.DeleteAlbum(e.ctx, alb.ID+100, false)).
 				To(MatchError(ErrAlbumNotFound))

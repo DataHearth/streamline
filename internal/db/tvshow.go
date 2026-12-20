@@ -26,6 +26,11 @@ type EpisodeSeed struct {
 	Title          string
 	Overview       string
 	AirDate        *time.Time
+	// Monitored, when set, is the flag CreateTVShow writes for the episode,
+	// whatever its season's flag and whether it is still TBA: the monitoring
+	// preset of an add decides each episode on its own. Nil derives the flag
+	// from those two. ReconcileEpisodes does not read it.
+	Monitored *bool
 }
 
 // tba reports that the provider has announced the episode without publishing
@@ -33,6 +38,14 @@ type EpisodeSeed struct {
 // episodes that never materialise — so they start unmonitored and only become
 // monitored once a refresh fills in one of the two.
 func (e EpisodeSeed) tba() bool { return e.Title == "" && e.AirDate == nil }
+
+// monitored is the flag a new episode of season s is created with.
+func (e EpisodeSeed) monitored(s SeasonSeed) bool {
+	if e.Monitored != nil {
+		return *e.Monitored
+	}
+	return !s.Unmonitored && !e.tba()
+}
 
 type SeasonSeed struct {
 	Number uint16
@@ -408,7 +421,7 @@ func (db *DB) CreateTVShow(
 				SetAbsoluteNumber(e.AbsoluteNumber).
 				SetTitle(e.Title).
 				SetOverview(e.Overview).
-				SetMonitored(!s.Unmonitored && !e.tba()).
+				SetMonitored(e.monitored(s)).
 				SetSeasonID(seasonRow.ID)
 			if e.AirDate != nil {
 				b = b.SetAirDate(*e.AirDate)
@@ -432,7 +445,10 @@ func (db *DB) CreateTVShow(
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
-	return db.FindTVShowByID(ctx, show.ID)
+	// The show is committed: a caller that hung up must still get the row
+	// back, or the add reports a failure for a show that exists and its
+	// poster and people are never fetched.
+	return db.FindTVShowByID(context.WithoutCancel(ctx), show.ID)
 }
 
 func (db *DB) FindTVShowByID(ctx context.Context, id uint32) (*ent.TVShow, error) {

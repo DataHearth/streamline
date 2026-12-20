@@ -104,6 +104,20 @@ var _ = Describe("Book lifecycle", Label("unit", "integration", "books"), func()
 			Consistently(done, "50ms").ShouldNot(Receive())
 		})
 
+		// Files gone with the rows still there is the one state a delete
+		// must not leave: the missing-file pass would download the book again.
+		It("removes the book when the caller hangs up as the files go", func() {
+			b := f.addBook(1, "Elantris", "")
+			epub := write(filepath.Join(f.dir, "ebooks", "x.epub"))
+			attach(b, mediafile.BookKindEbook, epub)
+
+			Expect(f.svc.DeleteBook(f.hangUpAtDelete(), b.ID, true)).To(Succeed())
+
+			Expect(epub).NotTo(BeAnExistingFile())
+			Expect(f.client.Book.Query().CountX(f.ctx)).To(BeZero())
+			Expect(f.client.MediaFile.Query().CountX(f.ctx)).To(BeZero())
+		})
+
 		It("keeps the files unless asked", func() {
 			b := f.addBook(1, "Elantris", "")
 			epub := write(filepath.Join(f.dir, "ebooks", "x.epub"))
@@ -215,6 +229,21 @@ var _ = Describe("Book lifecycle", Label("unit", "integration", "books"), func()
 				db.TorrentRef{Client: "qb", Hash: "H2"},
 			))
 			Expect(f.client.DownloadRecord.Query().CountX(f.ctx)).To(Equal(2))
+		})
+
+		It("removes the series when the caller hangs up as the files go", func() {
+			s := addSeries(2)
+			cbz := write(
+				filepath.Join(f.dir, "ebooks", "Oda", "One Piece", "v1.cbz"),
+			)
+			attach(s.Edges.Volumes[0], mediafile.BookKindEbook, cbz)
+
+			Expect(f.svc.DeleteSeries(f.hangUpAtDelete(), s.ID, true)).
+				To(Succeed())
+
+			Expect(cbz).NotTo(BeAnExistingFile())
+			Expect(f.client.BookSeries.Query().CountX(f.ctx)).To(BeZero())
+			Expect(f.client.Book.Query().CountX(f.ctx)).To(BeZero())
 		})
 
 		It("answers a series that does not exist", func() {

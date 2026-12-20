@@ -610,6 +610,11 @@ func (s *Service) Delete(ctx context.Context, id uint32, deleteFiles bool) error
 	if deleteFiles {
 		// Before DeleteArtist: the records name no artist or album after it.
 		torrents = s.download.TitleTorrents(ctx, db.TitleArtist, id)
+		// From the first file on, the delete runs to its end whatever becomes
+		// of the caller: a client that hung up mid-way would otherwise leave
+		// the files gone and the rows that track them in place, and the
+		// missing-file pass would download the title again.
+		ctx = context.WithoutCancel(ctx)
 		root := config.Get().Library.MusicPath
 		var removed []string
 		defer func() {
@@ -753,6 +758,11 @@ func (s *Service) DeleteAlbum(
 		}
 		// Before DeleteAlbum: the records name no album after it.
 		torrents = s.download.TitleTorrents(ctx, db.TitleAlbum, id)
+		// From the first file on, the delete runs to its end whatever becomes
+		// of the caller: a client that hung up mid-way would otherwise leave
+		// the files gone and the rows that track them in place, and the
+		// missing-file pass would download the title again.
+		ctx = context.WithoutCancel(ctx)
 		removed := make([]string, 0, len(files))
 		for _, f := range files {
 			removed = append(removed, f.Path)

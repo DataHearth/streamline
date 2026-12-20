@@ -479,7 +479,7 @@ func (s *Service) resolveShow(
 		return found, true, "", "", 0
 	}
 
-	created, err := s.seriesAdder.Add(ctx, tvdbID, "")
+	created, err := s.seriesAdder.Add(ctx, tvdbID, "", "")
 	if err != nil {
 		o, m, id := commitShowFail("add show", err, 0)
 		return nil, false, o, m, id

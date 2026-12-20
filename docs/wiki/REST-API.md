@@ -316,7 +316,7 @@ Two sources, two shapes of gap:
 
 `birthday` and `deathday` are the provider's own strings, normally `YYYY-MM-DD`. They are not `date`-typed: both providers return partial and malformed values ("1984", ""), and they are passed through as given rather than dropped.
 
-The fetch happens **once per person, ever**. An actor credited on thirty titles costs one provider call, not thirty, and the pass runs after the title's write has committed, so it can never fail an add or a refresh. A lookup that errors leaves the person unenriched and the next metadata refresh of a title crediting them retries — which is why a person can be listed with none of these fields for a while.
+The fetch happens **once per person, ever**. An actor credited on thirty titles costs one provider call, not thirty, and the pass runs after the title's write has committed, so it can never fail an add or a refresh; after an add it runs in the background, once the add has answered. A lookup that errors leaves the person unenriched and the next metadata refresh of a title crediting them retries — which is why a person can be listed with none of these fields for a while.
 
 ```jsonc
 // GET /api/v1/people/42

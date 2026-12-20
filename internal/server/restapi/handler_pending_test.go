@@ -122,7 +122,7 @@ var _ = Describe("Handler: Pending", Label("unit", "server", "activity"), func()
 				FindTVShowByTVDBID(mock.Anything, uint32(359569)).
 				Return(nil, nil).Once()
 			app.tvshows.EXPECT().
-				Add(mock.Anything, uint32(359569), "").
+				Add(mock.Anything, uint32(359569), "", "").
 				Return(&ent.TVShow{ID: 40}, nil).Once()
 			app.tvshows.EXPECT().
 				Get(mock.Anything, uint32(40)).Return(goodOmens(), nil).Once()

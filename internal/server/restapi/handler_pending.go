@@ -294,7 +294,7 @@ func (s *Server) identifySeries(
 	if existing != nil {
 		id = existing.ID
 	} else {
-		added, aerr := s.tvshows.Add(ctx, tvdbID, "")
+		added, aerr := s.tvshows.Add(ctx, tvdbID, "", "")
 		if aerr != nil {
 			return seriesFiling{}, IdentifyPending422JSONResponse{
 				UnprocessableEntityJSONResponse: errUnprocessable(

@@ -51,8 +51,8 @@ func (_m *MockManager) EXPECT() *MockManager_Expecter {
 }
 
 // Add provides a mock function for the type MockManager
-func (_mock *MockManager) Add(ctx context.Context, tvdbID uint32, qualityProfile string) (*ent.TVShow, error) {
-	ret := _mock.Called(ctx, tvdbID, qualityProfile)
+func (_mock *MockManager) Add(ctx context.Context, tvdbID uint32, qualityProfile string, preset string) (*ent.TVShow, error) {
+	ret := _mock.Called(ctx, tvdbID, qualityProfile, preset)
 
 	if len(ret) == 0 {
 		panic("no return value specified for Add")
@@ -60,18 +60,18 @@ func (_mock *MockManager) Add(ctx context.Context, tvdbID uint32, qualityProfile
 
 	var r0 *ent.TVShow
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32, string) (*ent.TVShow, error)); ok {
-		return returnFunc(ctx, tvdbID, qualityProfile)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32, string, string) (*ent.TVShow, error)); ok {
+		return returnFunc(ctx, tvdbID, qualityProfile, preset)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32, string) *ent.TVShow); ok {
-		r0 = returnFunc(ctx, tvdbID, qualityProfile)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32, string, string) *ent.TVShow); ok {
+		r0 = returnFunc(ctx, tvdbID, qualityProfile, preset)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).(*ent.TVShow)
 		}
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, uint32, string) error); ok {
-		r1 = returnFunc(ctx, tvdbID, qualityProfile)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, uint32, string, string) error); ok {
+		r1 = returnFunc(ctx, tvdbID, qualityProfile, preset)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -87,11 +87,12 @@ type MockManager_Add_Call struct {
 //   - ctx context.Context
 //   - tvdbID uint32
 //   - qualityProfile string
-func (_e *MockManager_Expecter) Add(ctx any, tvdbID any, qualityProfile any) *MockManager_Add_Call {
-	return &MockManager_Add_Call{Call: _e.mock.On("Add", ctx, tvdbID, qualityProfile)}
+//   - preset string
+func (_e *MockManager_Expecter) Add(ctx any, tvdbID any, qualityProfile any, preset any) *MockManager_Add_Call {
+	return &MockManager_Add_Call{Call: _e.mock.On("Add", ctx, tvdbID, qualityProfile, preset)}
 }
 
-func (_c *MockManager_Add_Call) Run(run func(ctx context.Context, tvdbID uint32, qualityProfile string)) *MockManager_Add_Call {
+func (_c *MockManager_Add_Call) Run(run func(ctx context.Context, tvdbID uint32, qualityProfile string, preset string)) *MockManager_Add_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -105,10 +106,15 @@ func (_c *MockManager_Add_Call) Run(run func(ctx context.Context, tvdbID uint32,
 		if args[2] != nil {
 			arg2 = args[2].(string)
 		}
+		var arg3 string
+		if args[3] != nil {
+			arg3 = args[3].(string)
+		}
 		run(
 			arg0,
 			arg1,
 			arg2,
+			arg3,
 		)
 	})
 	return _c
@@ -119,7 +125,7 @@ func (_c *MockManager_Add_Call) Return(tVShow *ent.TVShow, err error) *MockManag
 	return _c
 }
 
-func (_c *MockManager_Add_Call) RunAndReturn(run func(ctx context.Context, tvdbID uint32, qualityProfile string) (*ent.TVShow, error)) *MockManager_Add_Call {
+func (_c *MockManager_Add_Call) RunAndReturn(run func(ctx context.Context, tvdbID uint32, qualityProfile string, preset string) (*ent.TVShow, error)) *MockManager_Add_Call {
 	_c.Call.Return(run)
 	return _c
 }

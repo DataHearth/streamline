@@ -145,7 +145,14 @@ func (s *Server) AddSeries(
 	if request.Body.QualityProfile != nil {
 		qp = *request.Body.QualityProfile
 	}
-	show, err := s.tvshows.Add(ctx, request.Body.TvdbId, qp)
+	// The preset goes in with the add, which writes it in the transaction
+	// that creates the show: applied in a call of its own, a request ending
+	// in between would leave a "future only" show monitored whole.
+	preset := ""
+	if request.Body.Preset != nil {
+		preset = string(*request.Body.Preset)
+	}
+	show, err := s.tvshows.Add(ctx, request.Body.TvdbId, qp, preset)
 	switch {
 	case err == nil:
 	case ent.IsConstraintError(err):
@@ -160,17 +167,6 @@ func (s *Server) AddSeries(
 		return AddSeries500JSONResponse{
 			InternalErrorJSONResponse: errInternal(ctx, err),
 		}, nil
-	}
-	if request.Body.Preset != nil && *request.Body.Preset != "" {
-		updated, uerr := s.tvshows.Update(ctx, show.ID, tvshow.UpdateParams{
-			Preset: string(*request.Body.Preset),
-		})
-		if uerr != nil {
-			return AddSeries500JSONResponse{
-				InternalErrorJSONResponse: errInternal(ctx, uerr),
-			}, nil
-		}
-		show = updated
 	}
 	return AddSeries201JSONResponse{
 		SeriesCreatedJSONResponse: SeriesCreatedJSONResponse(tvShowToAPI(show)),
