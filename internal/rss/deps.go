@@ -125,6 +125,7 @@ type AlbumGrabber interface {
 		ctx context.Context,
 		albumID uint32,
 		result indexer.SearchResult,
+		mode downloadrecord.ReplaceMode,
 	) error
 }
 

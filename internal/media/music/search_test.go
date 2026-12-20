@@ -318,28 +318,28 @@ var _ = Describe("Music searches", Label("unit", "integration", "music"), func()
 		})
 
 		It("hands the pack to the download manager", func() {
-			e.dl.EXPECT().GrabArtistPack(mock.Anything, result, a.ID).
-				Return(&ent.DownloadRecord{}, nil).Once()
+			e.dl.EXPECT().
+				GrabArtistPack(mock.Anything, result, a.ID, downloadrecord.ReplaceModeNone).
+				Return(&ent.DownloadRecord{}, nil).
+				Once()
 			Expect(e.svc.GrabArtistRelease(e.ctx, a.ID, result, false)).To(Succeed())
 		})
 
-		It("flags the record to replace what the albums already hold", func() {
-			rec := e.client.DownloadRecord.Create().
-				SetTitle("t").
-				SetArtistID(a.ID).
-				SaveX(e.ctx)
+		It("grabs the pack as replace mode all when asked", func() {
 			e.dl.EXPECT().
-				GrabArtistPack(mock.Anything, result, a.ID).
-				Return(rec, nil).
+				GrabArtistPack(
+					mock.Anything, result, a.ID, downloadrecord.ReplaceModeAll,
+				).
+				Return(&ent.DownloadRecord{}, nil).
 				Once()
 			Expect(e.svc.GrabArtistRelease(e.ctx, a.ID, result, true)).To(Succeed())
-			Expect(e.client.DownloadRecord.GetX(e.ctx, rec.ID).ReplaceMode).
-				To(Equal(downloadrecord.ReplaceModeAll))
 		})
 
 		It("passes a refusal through", func() {
-			e.dl.EXPECT().GrabArtistPack(mock.Anything, result, a.ID).
-				Return(nil, download.ErrNoWantedFiles).Once()
+			e.dl.EXPECT().
+				GrabArtistPack(mock.Anything, result, a.ID, downloadrecord.ReplaceModeNone).
+				Return(nil, download.ErrNoWantedFiles).
+				Once()
 			err := e.svc.GrabArtistRelease(e.ctx, a.ID, result, false)
 			Expect(err).To(MatchError(download.ErrNoWantedFiles))
 		})
@@ -370,11 +370,16 @@ var _ = Describe("Music searches", Label("unit", "integration", "music"), func()
 				SearchAlbum(mock.Anything, "Nirvana", title, mock.Anything).
 				Return([]indexer.SearchResult{release}, nil).
 				Once()
-			e.dl.EXPECT().GrabAlbum(mock.Anything, release, albumID).
-				Run(func(_ context.Context, _ indexer.SearchResult, _ uint32) {
+			e.dl.EXPECT().
+				GrabAlbum(mock.Anything, release, albumID, downloadrecord.ReplaceModeNone).
+				Run(func(
+					_ context.Context, _ indexer.SearchResult, _ uint32,
+					_ downloadrecord.ReplaceMode,
+				) {
 					done <- struct{}{}
 				}).
-				Return(&ent.DownloadRecord{}, nil).Once()
+				Return(&ent.DownloadRecord{}, nil).
+				Once()
 		}
 
 		Describe("SearchAlbumNow", func() {

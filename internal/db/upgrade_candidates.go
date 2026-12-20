@@ -34,29 +34,8 @@ func (db *DB) ListUpgradeCandidateAlbums(ctx context.Context) ([]*ent.Album, err
 		All(ctx)
 }
 
-// SetLiveAlbumRecordReplaceMode flags the album's newest downloading record so
-// the importer replaces per track. A grab hands back no record id through the
-// music service, so the scanner finds the one it just created by its album.
-func (db *DB) SetLiveAlbumRecordReplaceMode(
-	ctx context.Context,
-	albumID uint32,
-	mode downloadrecord.ReplaceMode,
-) error {
-	id, err := db.client.DownloadRecord.Query().
-		Where(
-			downloadrecord.HasAlbumWith(album.ID(albumID)),
-			downloadrecord.StatusEQ(downloadrecord.StatusDownloading),
-		).
-		Order(ent.Desc(downloadrecord.FieldID)).
-		FirstID(ctx)
-	if err != nil {
-		return err
-	}
-	return db.SetDownloadRecordReplaceMode(ctx, id, mode)
-}
-
 // SetLiveArtistRecordReplaceMode flags the artist's newest downloading
-// discography record, the pack twin of SetLiveAlbumRecordReplaceMode.
+// discography record.
 func (db *DB) SetLiveArtistRecordReplaceMode(
 	ctx context.Context,
 	artistID uint32,
@@ -108,7 +87,7 @@ func (db *DB) ListUpgradeCandidateBooks(ctx context.Context) ([]*ent.Book, error
 }
 
 // SetLiveBookRecordReplaceMode flags the newest downloading record of one book
-// slot, as SetLiveAlbumRecordReplaceMode does for an album.
+// slot.
 func (db *DB) SetLiveBookRecordReplaceMode(
 	ctx context.Context,
 	bookID uint32,

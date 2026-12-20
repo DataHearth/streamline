@@ -113,6 +113,7 @@ type Manager interface {
 		ctx context.Context,
 		albumID uint32,
 		result indexer.SearchResult,
+		mode downloadrecord.ReplaceMode,
 	) error
 	GrabAlbum(
 		ctx context.Context,
@@ -875,49 +876,30 @@ func albumNotFound(err error) error {
 
 // GrabAlbumRelease grabs one release as the album's single download record and
 // marks the album downloading. A failed grab touches no status, and a failed
-// status write is only logged, since the torrent is already added.
+// status write is only logged, since the torrent is already added. The mode is
+// the record's replace mode from the start: the importer reads it.
 func (s *Service) GrabAlbumRelease(
 	ctx context.Context,
 	albumID uint32,
 	result indexer.SearchResult,
-) error {
-	return s.GrabAlbum(ctx, albumID, result, false)
-}
-
-// GrabAlbum is GrabAlbumRelease for a manual grab: replace flags the record
-// so the importer, once the new files are placed and verified, removes the old
-// file of every track the release matched.
-func (s *Service) GrabAlbum(
-	ctx context.Context,
-	albumID uint32,
-	result indexer.SearchResult,
-	replace bool,
+	mode downloadrecord.ReplaceMode,
 ) error {
 	ctx, span := tracer.Start(ctx, "music.grab_album",
 		trace.WithAttributes(
 			attribute.Int("album.id", int(albumID)),
 			attribute.String("release.title", result.Title),
-			attribute.Bool("replace_existing", replace),
+			attribute.String("replace_mode", string(mode)),
 		))
 	defer span.End()
 
 	if _, err := s.db.FindAlbumByID(ctx, albumID); err != nil {
 		return otelx.RecordSpanError(span, albumNotFound(err))
 	}
-	rec, err := s.download.GrabAlbum(ctx, result, albumID)
-	if err != nil {
+	if _, err := s.download.GrabAlbum(ctx, result, albumID, mode); err != nil {
 		return otelx.RecordSpanError(span, fmt.Errorf("grab album: %w", err))
 	}
-	if replace {
-		if err := s.db.SetDownloadRecordReplaceMode(
-			ctx, rec.ID, downloadrecord.ReplaceModeAll,
-		); err != nil {
-			slog.WarnContext(ctx, "grab album: set replace mode failed",
-				"download_record.id", rec.ID, "error", err)
-		}
-	}
 
-	_, err = s.db.SetAlbumStatus(
+	_, err := s.db.SetAlbumStatus(
 		ctx, albumID,
 		[]album.Status{album.StatusWanted, album.StatusPaused, album.StatusFailed},
 		album.StatusDownloading,
@@ -929,4 +911,20 @@ func (s *Service) GrabAlbum(
 	slog.InfoContext(ctx, "album grabbed",
 		"album.id", albumID, "release", result.Title, "indexer", result.Indexer)
 	return nil
+}
+
+// GrabAlbum is GrabAlbumRelease for a manual grab: replace flags the record
+// so the importer, once the new files are placed and verified, removes the old
+// file of every track the release matched.
+func (s *Service) GrabAlbum(
+	ctx context.Context,
+	albumID uint32,
+	result indexer.SearchResult,
+	replace bool,
+) error {
+	mode := downloadrecord.ReplaceModeNone
+	if replace {
+		mode = downloadrecord.ReplaceModeAll
+	}
+	return s.GrabAlbumRelease(ctx, albumID, result, mode)
 }

@@ -1081,14 +1081,50 @@ var _ = Describe("GrabAlbum and GrabBook", Label("unit", "downloads"), func() {
 			},
 		)).Return(&ent.DownloadRecord{ID: 42}, nil).Once()
 
-		rec, err := mgr.GrabAlbum(ctx, result, 7)
+		rec, err := mgr.GrabAlbum(ctx, result, 7, downloadrecord.ReplaceModeNone)
 
 		Expect(err).NotTo(HaveOccurred())
 		Expect(rec.ID).To(BeEquivalentTo(42))
 		Expect(client.addTorrentCalls).To(Equal(1))
 	})
 
+	It("stores the album grab's replace mode on the record at create", func() {
+		store.EXPECT().CreateDownloadRecord(mock.Anything, mock.MatchedBy(
+			func(p db.CreateDownloadRecordParams) bool {
+				return p.AlbumID == 7 &&
+					p.ReplaceMode == downloadrecord.ReplaceModeUpgrades
+			},
+		)).Return(&ent.DownloadRecord{ID: 42}, nil).Once()
+
+		_, err := mgr.GrabAlbum(ctx, result, 7, downloadrecord.ReplaceModeUpgrades)
+
+		Expect(err).NotTo(HaveOccurred())
+	})
+
 	Describe("GrabArtistPack", func() {
+		It("stores the pack grab's replace mode on the record at create", func() {
+			store.EXPECT().ListPackAlbums(mock.Anything, uint32(3)).
+				Return([]*ent.Album{{ID: 10}}, nil).Once()
+			store.EXPECT().CreateDownloadRecord(mock.Anything, mock.MatchedBy(
+				func(p db.CreateDownloadRecordParams) bool {
+					return p.ArtistID == 3 &&
+						p.ReplaceMode == downloadrecord.ReplaceModeAll
+				},
+			)).Return(&ent.DownloadRecord{ID: 44}, nil).Once()
+			store.EXPECT().SetAlbumStatus(
+				mock.Anything, uint32(10), mock.Anything, album.StatusDownloading,
+			).Return(true, nil).Once()
+
+			_, err := mgr.GrabArtistPack(
+				ctx,
+				result,
+				3,
+				downloadrecord.ReplaceModeAll,
+			)
+
+			Expect(err).NotTo(HaveOccurred())
+		})
+
 		It(
 			"files the record under the artist and links the linkable albums",
 			func() {
@@ -1114,7 +1150,12 @@ var _ = Describe("GrabAlbum and GrabBook", Label("unit", "downloads"), func() {
 					).Return(true, nil).Once()
 				}
 
-				rec, err := mgr.GrabArtistPack(ctx, result, 3)
+				rec, err := mgr.GrabArtistPack(
+					ctx,
+					result,
+					3,
+					downloadrecord.ReplaceModeNone,
+				)
 
 				Expect(err).NotTo(HaveOccurred())
 				Expect(rec.ID).To(BeEquivalentTo(44))
@@ -1128,7 +1169,12 @@ var _ = Describe("GrabAlbum and GrabBook", Label("unit", "downloads"), func() {
 				store.EXPECT().ListPackAlbums(mock.Anything, uint32(3)).
 					Return(nil, nil).Once()
 
-				_, err := mgr.GrabArtistPack(ctx, result, 3)
+				_, err := mgr.GrabArtistPack(
+					ctx,
+					result,
+					3,
+					downloadrecord.ReplaceModeNone,
+				)
 
 				Expect(err).To(MatchError(ErrNoWantedFiles))
 				Expect(client.addTorrentCalls).To(BeZero())
@@ -1140,7 +1186,12 @@ var _ = Describe("GrabAlbum and GrabBook", Label("unit", "downloads"), func() {
 				Return([]*ent.Album{{ID: 10}}, nil).Once()
 			client.addErr = errors.New("client refused")
 
-			_, err := mgr.GrabArtistPack(ctx, result, 3)
+			_, err := mgr.GrabArtistPack(
+				ctx,
+				result,
+				3,
+				downloadrecord.ReplaceModeNone,
+			)
 
 			Expect(err).To(MatchError(ContainSubstring("client refused")))
 		})
@@ -1155,14 +1206,24 @@ var _ = Describe("GrabAlbum and GrabBook", Label("unit", "downloads"), func() {
 				Return(false, errors.New("locked")).
 				Once()
 
-			_, err := mgr.GrabArtistPack(ctx, result, 3)
+			_, err := mgr.GrabArtistPack(
+				ctx,
+				result,
+				3,
+				downloadrecord.ReplaceModeNone,
+			)
 			Expect(err).NotTo(HaveOccurred())
 		})
 
 		It("surfaces a failed album listing", func() {
 			store.EXPECT().ListPackAlbums(mock.Anything, uint32(3)).
 				Return(nil, errors.New("locked")).Once()
-			_, err := mgr.GrabArtistPack(ctx, result, 3)
+			_, err := mgr.GrabArtistPack(
+				ctx,
+				result,
+				3,
+				downloadrecord.ReplaceModeNone,
+			)
 			Expect(err).To(MatchError(ContainSubstring("list pack albums")))
 		})
 	})

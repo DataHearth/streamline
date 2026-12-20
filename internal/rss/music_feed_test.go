@@ -124,16 +124,20 @@ var _ = Describe("FeedScanner music pass", Label("unit", "rss"), func() {
 
 	It("grabs a matching release once and records the success", func() {
 		item := flacItem
-		albums.EXPECT().GrabAlbumRelease(mock.Anything, uint32(1), item).
-			Return(nil).Once()
+		albums.EXPECT().
+			GrabAlbumRelease(mock.Anything, uint32(1), item, downloadrecord.ReplaceModeNone).
+			Return(nil).
+			Once()
 		expectBookkeeping(1)
 		// Same release again (second indexer, repeated item): no second grab.
 		run([]*ent.Album{wantedAlbum()}, item, item)
 	})
 
 	It("matches case- and punctuation-insensitively", func() {
-		albums.EXPECT().GrabAlbumRelease(mock.Anything, uint32(1), mock.Anything).
-			Return(nil).Once()
+		albums.EXPECT().
+			GrabAlbumRelease(mock.Anything, uint32(1), mock.Anything, downloadrecord.ReplaceModeNone).
+			Return(nil).
+			Once()
 		expectBookkeeping(1)
 		run(
 			[]*ent.Album{wantedAlbum()},
@@ -167,8 +171,10 @@ var _ = Describe("FeedScanner music pass", Label("unit", "rss"), func() {
 				Title:    "Bjork - Album Title (2020) [FLAC]",
 				Category: "3040",
 			}
-			albums.EXPECT().GrabAlbumRelease(mock.Anything, uint32(1), item).
-				Return(nil).Once()
+			albums.EXPECT().
+				GrabAlbumRelease(mock.Anything, uint32(1), item, downloadrecord.ReplaceModeNone).
+				Return(nil).
+				Once()
 			expectBookkeeping(1)
 			run([]*ent.Album{a}, item)
 		},
@@ -182,8 +188,10 @@ var _ = Describe("FeedScanner music pass", Label("unit", "rss"), func() {
 		a := wantedAlbum()
 		recent := time.Now()
 		a.LastSearchAt = &recent
-		albums.EXPECT().GrabAlbumRelease(mock.Anything, uint32(1), mock.Anything).
-			Return(nil).Once()
+		albums.EXPECT().
+			GrabAlbumRelease(mock.Anything, uint32(1), mock.Anything, downloadrecord.ReplaceModeNone).
+			Return(nil).
+			Once()
 		expectBookkeeping(1)
 		run([]*ent.Album{a}, flacItem)
 	})
@@ -213,16 +221,20 @@ var _ = Describe("FeedScanner music pass", Label("unit", "rss"), func() {
 	)
 
 	It("bumps grab_failures on a release failure", func() {
-		albums.EXPECT().GrabAlbumRelease(mock.Anything, uint32(1), mock.Anything).
-			Return(fmt.Errorf("add torrent: %w", download.ErrNoWantedFiles)).Once()
+		albums.EXPECT().
+			GrabAlbumRelease(mock.Anything, uint32(1), mock.Anything, downloadrecord.ReplaceModeNone).
+			Return(fmt.Errorf("add torrent: %w", download.ErrNoWantedFiles)).
+			Once()
 		store.EXPECT().IncrementAlbumGrabFailures(mock.Anything, uint32(1)).
 			Return(nil).Once()
 		run([]*ent.Album{wantedAlbum()}, flacItem)
 	})
 
 	It("does not bump grab_failures on a transport failure", func() {
-		albums.EXPECT().GrabAlbumRelease(mock.Anything, uint32(1), mock.Anything).
-			Return(fmt.Errorf("grab: %w", download.ErrUnreachable)).Once()
+		albums.EXPECT().
+			GrabAlbumRelease(mock.Anything, uint32(1), mock.Anything, downloadrecord.ReplaceModeNone).
+			Return(fmt.Errorf("grab: %w", download.ErrUnreachable)).
+			Once()
 		run([]*ent.Album{wantedAlbum()}, flacItem)
 	})
 
@@ -242,23 +254,21 @@ var _ = Describe("FeedScanner music pass", Label("unit", "rss"), func() {
 			Category: "3010",
 		}
 
-		It("grabs a better tier and flags the record to replace per track", func() {
+		It("grabs a better tier with replace mode upgrades", func() {
 			upgradeAlbums = []*ent.Album{heldAlbum("high", "high")}
-			albums.EXPECT().GrabAlbumRelease(mock.Anything, uint32(1), flacItem).
-				Return(nil).Once()
-			store.EXPECT().SetLiveAlbumRecordReplaceMode(
-				mock.Anything, uint32(1), downloadrecord.ReplaceModeUpgrades,
-			).Return(nil).Once()
+			albums.EXPECT().
+				GrabAlbumRelease(mock.Anything, uint32(1), flacItem, downloadrecord.ReplaceModeUpgrades).
+				Return(nil).
+				Once()
 			run(nil, flacItem, flacItem)
 		})
 
 		It("compares against the worst tier on disk", func() {
 			upgradeAlbums = []*ent.Album{heldAlbum("lossless", "high")}
-			albums.EXPECT().GrabAlbumRelease(mock.Anything, uint32(1), flacItem).
-				Return(nil).Once()
-			store.EXPECT().SetLiveAlbumRecordReplaceMode(
-				mock.Anything, uint32(1), downloadrecord.ReplaceModeUpgrades,
-			).Return(nil).Once()
+			albums.EXPECT().
+				GrabAlbumRelease(mock.Anything, uint32(1), flacItem, downloadrecord.ReplaceModeUpgrades).
+				Return(nil).
+				Once()
 			run(nil, flacItem)
 		})
 
@@ -323,8 +333,10 @@ var _ = Describe("FeedScanner music pass", Label("unit", "rss"), func() {
 
 		It("bumps grab_failures when the upgrade grab fails", func() {
 			upgradeAlbums = []*ent.Album{heldAlbum("high")}
-			albums.EXPECT().GrabAlbumRelease(mock.Anything, uint32(1), flacItem).
-				Return(fmt.Errorf("add: %w", download.ErrNoWantedFiles)).Once()
+			albums.EXPECT().
+				GrabAlbumRelease(mock.Anything, uint32(1), flacItem, downloadrecord.ReplaceModeUpgrades).
+				Return(fmt.Errorf("add: %w", download.ErrNoWantedFiles)).
+				Once()
 			store.EXPECT().IncrementAlbumGrabFailures(mock.Anything, uint32(1)).
 				Return(nil).Once()
 			run(nil, flacItem)

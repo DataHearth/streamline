@@ -8,6 +8,7 @@ import (
 	"context"
 
 	"github.com/datahearth/streamline/ent"
+	"github.com/datahearth/streamline/ent/downloadrecord"
 	"github.com/datahearth/streamline/ent/mediafile"
 	"github.com/datahearth/streamline/internal/download"
 	"github.com/datahearth/streamline/internal/indexer"
@@ -250,8 +251,8 @@ func (_c *MockDownloader_Grab_Call) RunAndReturn(run func(ctx context.Context, r
 }
 
 // GrabAlbum provides a mock function for the type MockDownloader
-func (_mock *MockDownloader) GrabAlbum(ctx context.Context, result indexer.SearchResult, albumID uint32) (*ent.DownloadRecord, error) {
-	ret := _mock.Called(ctx, result, albumID)
+func (_mock *MockDownloader) GrabAlbum(ctx context.Context, result indexer.SearchResult, albumID uint32, mode downloadrecord.ReplaceMode) (*ent.DownloadRecord, error) {
+	ret := _mock.Called(ctx, result, albumID, mode)
 
 	if len(ret) == 0 {
 		panic("no return value specified for GrabAlbum")
@@ -259,18 +260,18 @@ func (_mock *MockDownloader) GrabAlbum(ctx context.Context, result indexer.Searc
 
 	var r0 *ent.DownloadRecord
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, indexer.SearchResult, uint32) (*ent.DownloadRecord, error)); ok {
-		return returnFunc(ctx, result, albumID)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, indexer.SearchResult, uint32, downloadrecord.ReplaceMode) (*ent.DownloadRecord, error)); ok {
+		return returnFunc(ctx, result, albumID, mode)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, indexer.SearchResult, uint32) *ent.DownloadRecord); ok {
-		r0 = returnFunc(ctx, result, albumID)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, indexer.SearchResult, uint32, downloadrecord.ReplaceMode) *ent.DownloadRecord); ok {
+		r0 = returnFunc(ctx, result, albumID, mode)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).(*ent.DownloadRecord)
 		}
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, indexer.SearchResult, uint32) error); ok {
-		r1 = returnFunc(ctx, result, albumID)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, indexer.SearchResult, uint32, downloadrecord.ReplaceMode) error); ok {
+		r1 = returnFunc(ctx, result, albumID, mode)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -286,11 +287,12 @@ type MockDownloader_GrabAlbum_Call struct {
 //   - ctx context.Context
 //   - result indexer.SearchResult
 //   - albumID uint32
-func (_e *MockDownloader_Expecter) GrabAlbum(ctx any, result any, albumID any) *MockDownloader_GrabAlbum_Call {
-	return &MockDownloader_GrabAlbum_Call{Call: _e.mock.On("GrabAlbum", ctx, result, albumID)}
+//   - mode downloadrecord.ReplaceMode
+func (_e *MockDownloader_Expecter) GrabAlbum(ctx any, result any, albumID any, mode any) *MockDownloader_GrabAlbum_Call {
+	return &MockDownloader_GrabAlbum_Call{Call: _e.mock.On("GrabAlbum", ctx, result, albumID, mode)}
 }
 
-func (_c *MockDownloader_GrabAlbum_Call) Run(run func(ctx context.Context, result indexer.SearchResult, albumID uint32)) *MockDownloader_GrabAlbum_Call {
+func (_c *MockDownloader_GrabAlbum_Call) Run(run func(ctx context.Context, result indexer.SearchResult, albumID uint32, mode downloadrecord.ReplaceMode)) *MockDownloader_GrabAlbum_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -304,10 +306,15 @@ func (_c *MockDownloader_GrabAlbum_Call) Run(run func(ctx context.Context, resul
 		if args[2] != nil {
 			arg2 = args[2].(uint32)
 		}
+		var arg3 downloadrecord.ReplaceMode
+		if args[3] != nil {
+			arg3 = args[3].(downloadrecord.ReplaceMode)
+		}
 		run(
 			arg0,
 			arg1,
 			arg2,
+			arg3,
 		)
 	})
 	return _c
@@ -318,14 +325,14 @@ func (_c *MockDownloader_GrabAlbum_Call) Return(downloadRecord *ent.DownloadReco
 	return _c
 }
 
-func (_c *MockDownloader_GrabAlbum_Call) RunAndReturn(run func(ctx context.Context, result indexer.SearchResult, albumID uint32) (*ent.DownloadRecord, error)) *MockDownloader_GrabAlbum_Call {
+func (_c *MockDownloader_GrabAlbum_Call) RunAndReturn(run func(ctx context.Context, result indexer.SearchResult, albumID uint32, mode downloadrecord.ReplaceMode) (*ent.DownloadRecord, error)) *MockDownloader_GrabAlbum_Call {
 	_c.Call.Return(run)
 	return _c
 }
 
 // GrabArtistPack provides a mock function for the type MockDownloader
-func (_mock *MockDownloader) GrabArtistPack(ctx context.Context, result indexer.SearchResult, artistID uint32) (*ent.DownloadRecord, error) {
-	ret := _mock.Called(ctx, result, artistID)
+func (_mock *MockDownloader) GrabArtistPack(ctx context.Context, result indexer.SearchResult, artistID uint32, mode downloadrecord.ReplaceMode) (*ent.DownloadRecord, error) {
+	ret := _mock.Called(ctx, result, artistID, mode)
 
 	if len(ret) == 0 {
 		panic("no return value specified for GrabArtistPack")
@@ -333,18 +340,18 @@ func (_mock *MockDownloader) GrabArtistPack(ctx context.Context, result indexer.
 
 	var r0 *ent.DownloadRecord
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, indexer.SearchResult, uint32) (*ent.DownloadRecord, error)); ok {
-		return returnFunc(ctx, result, artistID)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, indexer.SearchResult, uint32, downloadrecord.ReplaceMode) (*ent.DownloadRecord, error)); ok {
+		return returnFunc(ctx, result, artistID, mode)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, indexer.SearchResult, uint32) *ent.DownloadRecord); ok {
-		r0 = returnFunc(ctx, result, artistID)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, indexer.SearchResult, uint32, downloadrecord.ReplaceMode) *ent.DownloadRecord); ok {
+		r0 = returnFunc(ctx, result, artistID, mode)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).(*ent.DownloadRecord)
 		}
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, indexer.SearchResult, uint32) error); ok {
-		r1 = returnFunc(ctx, result, artistID)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, indexer.SearchResult, uint32, downloadrecord.ReplaceMode) error); ok {
+		r1 = returnFunc(ctx, result, artistID, mode)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -360,11 +367,12 @@ type MockDownloader_GrabArtistPack_Call struct {
 //   - ctx context.Context
 //   - result indexer.SearchResult
 //   - artistID uint32
-func (_e *MockDownloader_Expecter) GrabArtistPack(ctx any, result any, artistID any) *MockDownloader_GrabArtistPack_Call {
-	return &MockDownloader_GrabArtistPack_Call{Call: _e.mock.On("GrabArtistPack", ctx, result, artistID)}
+//   - mode downloadrecord.ReplaceMode
+func (_e *MockDownloader_Expecter) GrabArtistPack(ctx any, result any, artistID any, mode any) *MockDownloader_GrabArtistPack_Call {
+	return &MockDownloader_GrabArtistPack_Call{Call: _e.mock.On("GrabArtistPack", ctx, result, artistID, mode)}
 }
 
-func (_c *MockDownloader_GrabArtistPack_Call) Run(run func(ctx context.Context, result indexer.SearchResult, artistID uint32)) *MockDownloader_GrabArtistPack_Call {
+func (_c *MockDownloader_GrabArtistPack_Call) Run(run func(ctx context.Context, result indexer.SearchResult, artistID uint32, mode downloadrecord.ReplaceMode)) *MockDownloader_GrabArtistPack_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -378,10 +386,15 @@ func (_c *MockDownloader_GrabArtistPack_Call) Run(run func(ctx context.Context, 
 		if args[2] != nil {
 			arg2 = args[2].(uint32)
 		}
+		var arg3 downloadrecord.ReplaceMode
+		if args[3] != nil {
+			arg3 = args[3].(downloadrecord.ReplaceMode)
+		}
 		run(
 			arg0,
 			arg1,
 			arg2,
+			arg3,
 		)
 	})
 	return _c
@@ -392,7 +405,7 @@ func (_c *MockDownloader_GrabArtistPack_Call) Return(downloadRecord *ent.Downloa
 	return _c
 }
 
-func (_c *MockDownloader_GrabArtistPack_Call) RunAndReturn(run func(ctx context.Context, result indexer.SearchResult, artistID uint32) (*ent.DownloadRecord, error)) *MockDownloader_GrabArtistPack_Call {
+func (_c *MockDownloader_GrabArtistPack_Call) RunAndReturn(run func(ctx context.Context, result indexer.SearchResult, artistID uint32, mode downloadrecord.ReplaceMode) (*ent.DownloadRecord, error)) *MockDownloader_GrabArtistPack_Call {
 	_c.Call.Return(run)
 	return _c
 }

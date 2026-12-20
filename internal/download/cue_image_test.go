@@ -99,7 +99,7 @@ var _ = Describe(
 			store.EXPECT().FindAlbumByID(mock.Anything, uint32(7)).
 				Return(albumWithTracks(10), nil).Once()
 
-			_, err := mgr.GrabAlbum(ctx, result, 7)
+			_, err := mgr.GrabAlbum(ctx, result, 7, downloadrecord.ReplaceModeNone)
 
 			Expect(err).To(MatchError(ErrCueImage))
 			Expect(client.addTorrentCalls).To(BeZero())
@@ -116,7 +116,7 @@ var _ = Describe(
 				func(p db.CreateDownloadRecordParams) bool { return p.AlbumID == 7 },
 			)).Return(&ent.DownloadRecord{ID: 42}, nil).Once()
 
-			_, err := mgr.GrabAlbum(ctx, result, 7)
+			_, err := mgr.GrabAlbum(ctx, result, 7, downloadrecord.ReplaceModeNone)
 
 			Expect(err).NotTo(HaveOccurred())
 			Expect(client.addTorrentCalls).To(Equal(1))

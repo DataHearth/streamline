@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/datahearth/streamline/ent"
+	"github.com/datahearth/streamline/ent/downloadrecord"
 	"github.com/datahearth/streamline/internal/config"
 	"github.com/datahearth/streamline/internal/db"
 	"github.com/datahearth/streamline/internal/indexer"
@@ -159,7 +160,9 @@ func (s *FeedScanner) processMusicItems(
 			continue
 		}
 		pass.grabbed[a.ID] = struct{}{}
-		if err := s.albums.GrabAlbumRelease(ctx, a.ID, item); err != nil {
+		if err := s.albums.GrabAlbumRelease(
+			ctx, a.ID, item, downloadrecord.ReplaceModeNone,
+		); err != nil {
 			slog.WarnContext(ctx, "feed-scan: album grab failed",
 				"album", a.Title, "release", item.Title, "error", err)
 			if !searchwindow.ReleaseBlameless(err) {

@@ -302,6 +302,7 @@ type Downloader interface {
 		ctx context.Context,
 		result indexer.SearchResult,
 		albumID uint32,
+		mode downloadrecord.ReplaceMode,
 	) (*ent.DownloadRecord, error)
 	// GrabArtistPack grabs a discography pack for the artist. The record is
 	// filed under the artist and linked to every album of it that is
@@ -312,6 +313,7 @@ type Downloader interface {
 		ctx context.Context,
 		result indexer.SearchResult,
 		artistID uint32,
+		mode downloadrecord.ReplaceMode,
 	) (*ent.DownloadRecord, error)
 	GrabBook(
 		ctx context.Context,
@@ -998,13 +1000,18 @@ func (d *download) GrabEpisode(
 }
 
 // GrabAlbum mirrors Grab for a music album: one record for the album's
-// tracks. Album status transitions are owned by the caller.
+// tracks, created with the replace mode the importer will apply. Album status
+// transitions are owned by the caller.
 func (d *download) GrabAlbum(
 	ctx context.Context,
 	result indexer.SearchResult,
 	albumID uint32,
+	mode downloadrecord.ReplaceMode,
 ) (*ent.DownloadRecord, error) {
-	return d.grab(ctx, result, 0, 0, albumID, 0, "", nil)
+	return d.grabWith(
+		ctx, result, 0, 0, albumID, 0, "", nil,
+		grabTarget{replaceMode: mode},
+	)
 }
 
 // GrabBook mirrors Grab for one slot of a book: the record carries the slot
@@ -1023,6 +1030,7 @@ func (d *download) GrabArtistPack(
 	ctx context.Context,
 	result indexer.SearchResult,
 	artistID uint32,
+	mode downloadrecord.ReplaceMode,
 ) (*ent.DownloadRecord, error) {
 	albums, err := d.db.ListPackAlbums(ctx, artistID)
 	if err != nil {
@@ -1039,7 +1047,7 @@ func (d *download) GrabArtistPack(
 	rec, err := d.grabTarget(
 		ctx,
 		result,
-		grabTarget{artistID: artistID, packAlbumIDs: ids},
+		grabTarget{artistID: artistID, packAlbumIDs: ids, replaceMode: mode},
 	)
 	if err != nil {
 		return nil, err
@@ -1069,11 +1077,13 @@ type pendingSelection struct {
 	bytes int64
 }
 
-// grabTarget names what a grab is for when it is not one of the four ids grab
-// takes positionally: a discography pack's artist and the albums it links.
+// grabTarget carries what the positional ids of grab cannot: a discography
+// pack's artist and the albums it links, and the replace mode the record is
+// created with.
 type grabTarget struct {
 	artistID     uint32
 	packAlbumIDs []uint32
+	replaceMode  downloadrecord.ReplaceMode
 }
 
 // grabTarget is grab for a target the positional ids cannot name.
@@ -1426,6 +1436,7 @@ func (d *download) grabWith(
 		EpisodeID:          episodeID,
 		AlbumID:            albumID,
 		ArtistID:           target.artistID,
+		ReplaceMode:        target.replaceMode,
 		AlbumIDs:           target.packAlbumIDs,
 		BookID:             bookID,
 		BookKind:           downloadrecord.BookKind(bookKind),

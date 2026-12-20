@@ -272,17 +272,12 @@ func (s *Service) GrabArtistRelease(
 	if _, ok := config.ResolveMusicQualityProfile(a.QualityProfile); !ok {
 		return otelx.RecordSpanError(span, ErrNoQualityProfile)
 	}
-	rec, err := s.download.GrabArtistPack(ctx, result, artistID)
-	if err != nil {
-		return otelx.RecordSpanError(span, fmt.Errorf("grab artist pack: %w", err))
-	}
+	mode := downloadrecord.ReplaceModeNone
 	if replace {
-		if err := s.db.SetDownloadRecordReplaceMode(
-			ctx, rec.ID, downloadrecord.ReplaceModeAll,
-		); err != nil {
-			slog.WarnContext(ctx, "grab artist pack: set replace mode failed",
-				"download_record.id", rec.ID, "error", err)
-		}
+		mode = downloadrecord.ReplaceModeAll
+	}
+	if _, err := s.download.GrabArtistPack(ctx, result, artistID, mode); err != nil {
+		return otelx.RecordSpanError(span, fmt.Errorf("grab artist pack: %w", err))
 	}
 	slog.InfoContext(ctx, "discography pack grabbed",
 		"artist.id", artistID, "release", result.Title, "indexer", result.Indexer)
@@ -353,7 +348,9 @@ func (s *Service) searchAlbum(ctx context.Context, a *ent.Album) (bool, error) {
 	// ponytail: the image is fetched again next pass; blocklist it if those
 	// requests ever matter against a rate-limited tracker.
 	for _, r := range accepted {
-		if err = s.GrabAlbumRelease(ctx, a.ID, r.Result); !errors.Is(
+		if err = s.GrabAlbumRelease(
+			ctx, a.ID, r.Result, downloadrecord.ReplaceModeNone,
+		); !errors.Is(
 			err, download.ErrCueImage,
 		) {
 			break

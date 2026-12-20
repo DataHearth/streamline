@@ -171,46 +171,6 @@ var _ = Describe("Upgrade candidates", Label("integration", "db"), func() {
 			Expect(err).NotTo(HaveOccurred())
 			Expect(got).To(BeEmpty())
 		})
-
-		It(
-			"flags the newest downloading record of the album and nothing else",
-			func() {
-				a := albumByMBID("rg-1")
-				old := client.DownloadRecord.Create().
-					SetTitle("old").
-					SetAlbumID(a.ID).
-					SetSavePath("/dl").
-					SetStatus(downloadrecord.StatusCompleted).
-					SaveX(ctx)
-				live := client.DownloadRecord.Create().
-					SetTitle("live").
-					SetAlbumID(a.ID).
-					SetSavePath("/dl").
-					SetStatus(downloadrecord.StatusDownloading).
-					SaveX(ctx)
-				other := client.DownloadRecord.Create().SetTitle("other").
-					SetAlbumID(albumByMBID("rg-2").ID).SetSavePath("/dl").
-					SetStatus(downloadrecord.StatusDownloading).SaveX(ctx)
-
-				Expect(store.SetLiveAlbumRecordReplaceMode(
-					ctx, a.ID, downloadrecord.ReplaceModeUpgrades,
-				)).To(Succeed())
-
-				Expect(client.DownloadRecord.GetX(ctx, live.ID).ReplaceMode).
-					To(Equal(downloadrecord.ReplaceModeUpgrades))
-				Expect(client.DownloadRecord.GetX(ctx, old.ID).ReplaceMode).
-					To(Equal(downloadrecord.ReplaceModeNone))
-				Expect(client.DownloadRecord.GetX(ctx, other.ID).ReplaceMode).
-					To(Equal(downloadrecord.ReplaceModeNone))
-			},
-		)
-
-		It("reports an album with no downloading record", func() {
-			err := store.SetLiveAlbumRecordReplaceMode(
-				ctx, albumByMBID("rg-1").ID, downloadrecord.ReplaceModeUpgrades,
-			)
-			Expect(ent.IsNotFound(err)).To(BeTrue())
-		})
 	})
 
 	Describe("books", func() {

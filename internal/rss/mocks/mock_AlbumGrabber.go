@@ -7,6 +7,7 @@ package mocks
 import (
 	"context"
 
+	"github.com/datahearth/streamline/ent/downloadrecord"
 	"github.com/datahearth/streamline/internal/indexer"
 	mock "github.com/stretchr/testify/mock"
 )
@@ -48,16 +49,16 @@ func (_m *MockAlbumGrabber) EXPECT() *MockAlbumGrabber_Expecter {
 }
 
 // GrabAlbumRelease provides a mock function for the type MockAlbumGrabber
-func (_mock *MockAlbumGrabber) GrabAlbumRelease(ctx context.Context, albumID uint32, result indexer.SearchResult) error {
-	ret := _mock.Called(ctx, albumID, result)
+func (_mock *MockAlbumGrabber) GrabAlbumRelease(ctx context.Context, albumID uint32, result indexer.SearchResult, mode downloadrecord.ReplaceMode) error {
+	ret := _mock.Called(ctx, albumID, result, mode)
 
 	if len(ret) == 0 {
 		panic("no return value specified for GrabAlbumRelease")
 	}
 
 	var r0 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32, indexer.SearchResult) error); ok {
-		r0 = returnFunc(ctx, albumID, result)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32, indexer.SearchResult, downloadrecord.ReplaceMode) error); ok {
+		r0 = returnFunc(ctx, albumID, result, mode)
 	} else {
 		r0 = ret.Error(0)
 	}
@@ -73,11 +74,12 @@ type MockAlbumGrabber_GrabAlbumRelease_Call struct {
 //   - ctx context.Context
 //   - albumID uint32
 //   - result indexer.SearchResult
-func (_e *MockAlbumGrabber_Expecter) GrabAlbumRelease(ctx any, albumID any, result any) *MockAlbumGrabber_GrabAlbumRelease_Call {
-	return &MockAlbumGrabber_GrabAlbumRelease_Call{Call: _e.mock.On("GrabAlbumRelease", ctx, albumID, result)}
+//   - mode downloadrecord.ReplaceMode
+func (_e *MockAlbumGrabber_Expecter) GrabAlbumRelease(ctx any, albumID any, result any, mode any) *MockAlbumGrabber_GrabAlbumRelease_Call {
+	return &MockAlbumGrabber_GrabAlbumRelease_Call{Call: _e.mock.On("GrabAlbumRelease", ctx, albumID, result, mode)}
 }
 
-func (_c *MockAlbumGrabber_GrabAlbumRelease_Call) Run(run func(ctx context.Context, albumID uint32, result indexer.SearchResult)) *MockAlbumGrabber_GrabAlbumRelease_Call {
+func (_c *MockAlbumGrabber_GrabAlbumRelease_Call) Run(run func(ctx context.Context, albumID uint32, result indexer.SearchResult, mode downloadrecord.ReplaceMode)) *MockAlbumGrabber_GrabAlbumRelease_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -91,10 +93,15 @@ func (_c *MockAlbumGrabber_GrabAlbumRelease_Call) Run(run func(ctx context.Conte
 		if args[2] != nil {
 			arg2 = args[2].(indexer.SearchResult)
 		}
+		var arg3 downloadrecord.ReplaceMode
+		if args[3] != nil {
+			arg3 = args[3].(downloadrecord.ReplaceMode)
+		}
 		run(
 			arg0,
 			arg1,
 			arg2,
+			arg3,
 		)
 	})
 	return _c
@@ -105,7 +112,7 @@ func (_c *MockAlbumGrabber_GrabAlbumRelease_Call) Return(err error) *MockAlbumGr
 	return _c
 }
 
-func (_c *MockAlbumGrabber_GrabAlbumRelease_Call) RunAndReturn(run func(ctx context.Context, albumID uint32, result indexer.SearchResult) error) *MockAlbumGrabber_GrabAlbumRelease_Call {
+func (_c *MockAlbumGrabber_GrabAlbumRelease_Call) RunAndReturn(run func(ctx context.Context, albumID uint32, result indexer.SearchResult, mode downloadrecord.ReplaceMode) error) *MockAlbumGrabber_GrabAlbumRelease_Call {
 	_c.Call.Return(run)
 	return _c
 }

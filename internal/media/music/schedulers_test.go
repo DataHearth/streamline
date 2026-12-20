@@ -114,7 +114,7 @@ var _ = Describe("Music schedulers", Label("unit", "integration", "music"), func
 					flac,
 				}, nil).Once()
 			e.dl.EXPECT().
-				GrabAlbum(mock.MatchedBy(download.IsAutomatic), flac, al.ID).
+				GrabAlbum(mock.MatchedBy(download.IsAutomatic), flac, al.ID, downloadrecord.ReplaceModeNone).
 				Return(&ent.DownloadRecord{}, nil).
 				Once()
 
@@ -192,8 +192,10 @@ var _ = Describe("Music schedulers", Label("unit", "integration", "music"), func
 			e.idx.EXPECT().
 				SearchAlbum(mock.Anything, "Nirvana", "Nevermind", uint16(0)).
 				Return([]indexer.SearchResult{flac}, nil).Once()
-			e.dl.EXPECT().GrabAlbum(mock.Anything, flac, al.ID).
-				Return(nil, errors.New("bad torrent")).Once()
+			e.dl.EXPECT().
+				GrabAlbum(mock.Anything, flac, al.ID, downloadrecord.ReplaceModeNone).
+				Return(nil, errors.New("bad torrent")).
+				Once()
 
 			Expect(e.svc.SearchMissing(e.ctx)).To(Succeed())
 
@@ -214,10 +216,14 @@ var _ = Describe("Music schedulers", Label("unit", "integration", "music"), func
 				e.idx.EXPECT().
 					SearchAlbum(mock.Anything, "Nirvana", "Nevermind", uint16(0)).
 					Return([]indexer.SearchResult{mp3, flac}, nil).Once()
-				e.dl.EXPECT().GrabAlbum(mock.Anything, flac, al.ID).
-					Return(nil, fmt.Errorf("%w: x", download.ErrCueImage)).Once()
-				e.dl.EXPECT().GrabAlbum(mock.Anything, mp3, al.ID).
-					Return(&ent.DownloadRecord{}, nil).Once()
+				e.dl.EXPECT().
+					GrabAlbum(mock.Anything, flac, al.ID, downloadrecord.ReplaceModeNone).
+					Return(nil, fmt.Errorf("%w: x", download.ErrCueImage)).
+					Once()
+				e.dl.EXPECT().
+					GrabAlbum(mock.Anything, mp3, al.ID, downloadrecord.ReplaceModeNone).
+					Return(&ent.DownloadRecord{}, nil).
+					Once()
 
 				Expect(e.svc.SearchMissing(e.ctx)).To(Succeed())
 
@@ -232,8 +238,10 @@ var _ = Describe("Music schedulers", Label("unit", "integration", "music"), func
 			e.idx.EXPECT().
 				SearchAlbum(mock.Anything, "Nirvana", "Nevermind", uint16(0)).
 				Return([]indexer.SearchResult{flac}, nil).Once()
-			e.dl.EXPECT().GrabAlbum(mock.Anything, flac, al.ID).
-				Return(nil, fmt.Errorf("%w: x", download.ErrCueImage)).Once()
+			e.dl.EXPECT().
+				GrabAlbum(mock.Anything, flac, al.ID, downloadrecord.ReplaceModeNone).
+				Return(nil, fmt.Errorf("%w: x", download.ErrCueImage)).
+				Once()
 
 			Expect(e.svc.SearchMissing(e.ctx)).To(Succeed())
 
@@ -247,8 +255,10 @@ var _ = Describe("Music schedulers", Label("unit", "integration", "music"), func
 			e.idx.EXPECT().
 				SearchAlbum(mock.Anything, "Nirvana", "Nevermind", uint16(0)).
 				Return([]indexer.SearchResult{flac}, nil).Once()
-			e.dl.EXPECT().GrabAlbum(mock.Anything, flac, al.ID).
-				Return(nil, fmt.Errorf("add: %w", download.ErrUnreachable)).Once()
+			e.dl.EXPECT().
+				GrabAlbum(mock.Anything, flac, al.ID, downloadrecord.ReplaceModeNone).
+				Return(nil, fmt.Errorf("add: %w", download.ErrUnreachable)).
+				Once()
 
 			Expect(e.svc.SearchMissing(e.ctx)).To(Succeed())
 			Expect(e.client.Album.GetX(e.ctx, al.ID).GrabFailures).To(BeZero())
@@ -267,8 +277,10 @@ var _ = Describe("Music schedulers", Label("unit", "integration", "music"), func
 			e.idx.EXPECT().
 				SearchAlbum(mock.Anything, "Nirvana", "In Utero", uint16(0)).
 				Return([]indexer.SearchResult{inUtero}, nil).Once()
-			e.dl.EXPECT().GrabAlbum(mock.Anything, inUtero, albums[1].ID).
-				Return(&ent.DownloadRecord{}, nil).Once()
+			e.dl.EXPECT().
+				GrabAlbum(mock.Anything, inUtero, albums[1].ID, downloadrecord.ReplaceModeNone).
+				Return(&ent.DownloadRecord{}, nil).
+				Once()
 
 			Expect(e.svc.SearchMissing(e.ctx)).To(Succeed())
 

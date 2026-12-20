@@ -395,12 +395,6 @@ type Store interface {
 	// tracks hold a file and that have no live record, those tracks and their
 	// files loaded.
 	ListUpgradeCandidateAlbums(ctx context.Context) ([]*ent.Album, error)
-	// SetLiveAlbumRecordReplaceMode flags the album's newest downloading record.
-	SetLiveAlbumRecordReplaceMode(
-		ctx context.Context,
-		albumID uint32,
-		mode downloadrecord.ReplaceMode,
-	) error
 	// SetLiveArtistRecordReplaceMode flags the artist's newest downloading
 	// discography record.
 	SetLiveArtistRecordReplaceMode(

@@ -27283,69 +27283,6 @@ func (_c *MockTx_SetHeldRecordReasons_Call) RunAndReturn(run func(ctx context.Co
 	return _c
 }
 
-// SetLiveAlbumRecordReplaceMode provides a mock function for the type MockTx
-func (_mock *MockTx) SetLiveAlbumRecordReplaceMode(ctx context.Context, albumID uint32, mode downloadrecord.ReplaceMode) error {
-	ret := _mock.Called(ctx, albumID, mode)
-
-	if len(ret) == 0 {
-		panic("no return value specified for SetLiveAlbumRecordReplaceMode")
-	}
-
-	var r0 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32, downloadrecord.ReplaceMode) error); ok {
-		r0 = returnFunc(ctx, albumID, mode)
-	} else {
-		r0 = ret.Error(0)
-	}
-	return r0
-}
-
-// MockTx_SetLiveAlbumRecordReplaceMode_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'SetLiveAlbumRecordReplaceMode'
-type MockTx_SetLiveAlbumRecordReplaceMode_Call struct {
-	*mock.Call
-}
-
-// SetLiveAlbumRecordReplaceMode is a helper method to define mock.On call
-//   - ctx context.Context
-//   - albumID uint32
-//   - mode downloadrecord.ReplaceMode
-func (_e *MockTx_Expecter) SetLiveAlbumRecordReplaceMode(ctx any, albumID any, mode any) *MockTx_SetLiveAlbumRecordReplaceMode_Call {
-	return &MockTx_SetLiveAlbumRecordReplaceMode_Call{Call: _e.mock.On("SetLiveAlbumRecordReplaceMode", ctx, albumID, mode)}
-}
-
-func (_c *MockTx_SetLiveAlbumRecordReplaceMode_Call) Run(run func(ctx context.Context, albumID uint32, mode downloadrecord.ReplaceMode)) *MockTx_SetLiveAlbumRecordReplaceMode_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		var arg0 context.Context
-		if args[0] != nil {
-			arg0 = args[0].(context.Context)
-		}
-		var arg1 uint32
-		if args[1] != nil {
-			arg1 = args[1].(uint32)
-		}
-		var arg2 downloadrecord.ReplaceMode
-		if args[2] != nil {
-			arg2 = args[2].(downloadrecord.ReplaceMode)
-		}
-		run(
-			arg0,
-			arg1,
-			arg2,
-		)
-	})
-	return _c
-}
-
-func (_c *MockTx_SetLiveAlbumRecordReplaceMode_Call) Return(err error) *MockTx_SetLiveAlbumRecordReplaceMode_Call {
-	_c.Call.Return(err)
-	return _c
-}
-
-func (_c *MockTx_SetLiveAlbumRecordReplaceMode_Call) RunAndReturn(run func(ctx context.Context, albumID uint32, mode downloadrecord.ReplaceMode) error) *MockTx_SetLiveAlbumRecordReplaceMode_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
 // SetLiveArtistRecordReplaceMode provides a mock function for the type MockTx
 func (_mock *MockTx) SetLiveArtistRecordReplaceMode(ctx context.Context, artistID uint32, mode downloadrecord.ReplaceMode) error {
 	ret := _mock.Called(ctx, artistID, mode)

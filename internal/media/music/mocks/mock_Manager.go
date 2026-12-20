@@ -8,6 +8,7 @@ import (
 	"context"
 
 	"github.com/datahearth/streamline/ent"
+	"github.com/datahearth/streamline/ent/downloadrecord"
 	"github.com/datahearth/streamline/internal/config"
 	"github.com/datahearth/streamline/internal/db"
 	"github.com/datahearth/streamline/internal/download"
@@ -1388,16 +1389,16 @@ func (_c *MockManager_GrabAlbum_Call) RunAndReturn(run func(ctx context.Context,
 }
 
 // GrabAlbumRelease provides a mock function for the type MockManager
-func (_mock *MockManager) GrabAlbumRelease(ctx context.Context, albumID uint32, result indexer.SearchResult) error {
-	ret := _mock.Called(ctx, albumID, result)
+func (_mock *MockManager) GrabAlbumRelease(ctx context.Context, albumID uint32, result indexer.SearchResult, mode downloadrecord.ReplaceMode) error {
+	ret := _mock.Called(ctx, albumID, result, mode)
 
 	if len(ret) == 0 {
 		panic("no return value specified for GrabAlbumRelease")
 	}
 
 	var r0 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32, indexer.SearchResult) error); ok {
-		r0 = returnFunc(ctx, albumID, result)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32, indexer.SearchResult, downloadrecord.ReplaceMode) error); ok {
+		r0 = returnFunc(ctx, albumID, result, mode)
 	} else {
 		r0 = ret.Error(0)
 	}
@@ -1413,11 +1414,12 @@ type MockManager_GrabAlbumRelease_Call struct {
 //   - ctx context.Context
 //   - albumID uint32
 //   - result indexer.SearchResult
-func (_e *MockManager_Expecter) GrabAlbumRelease(ctx any, albumID any, result any) *MockManager_GrabAlbumRelease_Call {
-	return &MockManager_GrabAlbumRelease_Call{Call: _e.mock.On("GrabAlbumRelease", ctx, albumID, result)}
+//   - mode downloadrecord.ReplaceMode
+func (_e *MockManager_Expecter) GrabAlbumRelease(ctx any, albumID any, result any, mode any) *MockManager_GrabAlbumRelease_Call {
+	return &MockManager_GrabAlbumRelease_Call{Call: _e.mock.On("GrabAlbumRelease", ctx, albumID, result, mode)}
 }
 
-func (_c *MockManager_GrabAlbumRelease_Call) Run(run func(ctx context.Context, albumID uint32, result indexer.SearchResult)) *MockManager_GrabAlbumRelease_Call {
+func (_c *MockManager_GrabAlbumRelease_Call) Run(run func(ctx context.Context, albumID uint32, result indexer.SearchResult, mode downloadrecord.ReplaceMode)) *MockManager_GrabAlbumRelease_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -1431,10 +1433,15 @@ func (_c *MockManager_GrabAlbumRelease_Call) Run(run func(ctx context.Context, a
 		if args[2] != nil {
 			arg2 = args[2].(indexer.SearchResult)
 		}
+		var arg3 downloadrecord.ReplaceMode
+		if args[3] != nil {
+			arg3 = args[3].(downloadrecord.ReplaceMode)
+		}
 		run(
 			arg0,
 			arg1,
 			arg2,
+			arg3,
 		)
 	})
 	return _c
@@ -1445,7 +1452,7 @@ func (_c *MockManager_GrabAlbumRelease_Call) Return(err error) *MockManager_Grab
 	return _c
 }
 
-func (_c *MockManager_GrabAlbumRelease_Call) RunAndReturn(run func(ctx context.Context, albumID uint32, result indexer.SearchResult) error) *MockManager_GrabAlbumRelease_Call {
+func (_c *MockManager_GrabAlbumRelease_Call) RunAndReturn(run func(ctx context.Context, albumID uint32, result indexer.SearchResult, mode downloadrecord.ReplaceMode) error) *MockManager_GrabAlbumRelease_Call {
 	_c.Call.Return(run)
 	return _c
 }

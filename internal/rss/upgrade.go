@@ -93,7 +93,9 @@ func (s *FeedScanner) tryAlbumUpgrade(
 	}
 
 	pass.grabbed[a.ID] = struct{}{}
-	if err := s.albums.GrabAlbumRelease(ctx, a.ID, item); err != nil {
+	if err := s.albums.GrabAlbumRelease(
+		ctx, a.ID, item, downloadrecord.ReplaceModeUpgrades,
+	); err != nil {
 		slog.WarnContext(ctx, "feed-scan: album upgrade grab failed",
 			"album", a.Title, "release", item.Title, "error", err)
 		if !searchwindow.ReleaseBlameless(err) {
@@ -106,14 +108,6 @@ func (s *FeedScanner) tryAlbumUpgrade(
 			}
 		}
 		return false
-	}
-	// Without the flag the importer leaves every track that holds a file alone,
-	// so the upgrade this run just grabbed can never land.
-	if err := s.store.SetLiveAlbumRecordReplaceMode(
-		ctx, a.ID, downloadrecord.ReplaceModeUpgrades,
-	); err != nil {
-		slog.ErrorContext(ctx, "feed-scan: set replace mode failed",
-			"album", a.Title, "error", err)
 	}
 	slog.InfoContext(ctx, "feed-scan: grabbed album upgrade",
 		"album", a.Title, "release", item.Title,

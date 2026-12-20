@@ -717,29 +717,32 @@ var _ = Describe("Music service", Label("unit", "integration", "music"), func() 
 				"Nirvana",
 				albumSeed{mbid: "rg-1", title: "Nevermind"},
 			)
-			e.dl.EXPECT().GrabAlbum(mock.Anything, result, albums[0].ID).
-				Return(&ent.DownloadRecord{}, nil).Once()
+			e.dl.EXPECT().
+				GrabAlbum(mock.Anything, result, albums[0].ID, downloadrecord.ReplaceModeNone).
+				Return(&ent.DownloadRecord{}, nil).
+				Once()
 
-			Expect(e.svc.GrabAlbumRelease(e.ctx, albums[0].ID, result)).To(Succeed())
+			Expect(e.svc.GrabAlbumRelease(
+				e.ctx, albums[0].ID, result, downloadrecord.ReplaceModeNone,
+			)).To(Succeed())
 			Expect(e.client.Album.GetX(e.ctx, albums[0].ID).Status).
 				To(Equal(album.StatusDownloading))
 		})
 
-		It("flags the record to replace the old files when asked", func() {
+		It("grabs a manual replace as replace mode all", func() {
 			_, albums := e.seedArtist(
 				"Nirvana",
 				albumSeed{mbid: "rg-1", title: "Nevermind"},
 			)
-			rec := e.client.DownloadRecord.Create().SetTitle("t").
-				SetAlbumID(albums[0].ID).SaveX(e.ctx)
 			e.dl.EXPECT().
-				GrabAlbum(mock.Anything, result, albums[0].ID).
-				Return(rec, nil).
+				GrabAlbum(
+					mock.Anything, result, albums[0].ID,
+					downloadrecord.ReplaceModeAll,
+				).
+				Return(&ent.DownloadRecord{}, nil).
 				Once()
 
 			Expect(e.svc.GrabAlbum(e.ctx, albums[0].ID, result, true)).To(Succeed())
-			Expect(e.client.DownloadRecord.GetX(e.ctx, rec.ID).ReplaceMode).
-				To(Equal(downloadrecord.ReplaceModeAll))
 		})
 
 		It(
@@ -751,11 +754,16 @@ var _ = Describe("Music service", Label("unit", "integration", "music"), func() 
 				)
 				boom := errors.New("client unreachable")
 				e.dl.EXPECT().
-					GrabAlbum(mock.Anything, result, albums[0].ID).
+					GrabAlbum(mock.Anything, result, albums[0].ID, downloadrecord.ReplaceModeNone).
 					Return(nil, boom).
 					Once()
 
-				err := e.svc.GrabAlbumRelease(e.ctx, albums[0].ID, result)
+				err := e.svc.GrabAlbumRelease(
+					e.ctx,
+					albums[0].ID,
+					result,
+					downloadrecord.ReplaceModeNone,
+				)
 				Expect(err).To(MatchError(boom))
 				Expect(err).To(MatchError(ContainSubstring("grab album")))
 				after := e.client.Album.GetX(e.ctx, albums[0].ID)
@@ -766,7 +774,12 @@ var _ = Describe("Music service", Label("unit", "integration", "music"), func() 
 
 		It("maps a missing album to ErrAlbumNotFound", func() {
 			Expect(
-				e.svc.GrabAlbumRelease(e.ctx, 999, result),
+				e.svc.GrabAlbumRelease(
+					e.ctx,
+					999,
+					result,
+					downloadrecord.ReplaceModeNone,
+				),
 			).To(MatchError(ErrAlbumNotFound))
 		})
 	})
