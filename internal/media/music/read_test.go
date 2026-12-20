@@ -169,6 +169,34 @@ var _ = Describe(
 				Expect(byTitle["Coming"].Progress).To(BeNil())
 			})
 
+			It("does not read the queue with no album downloading", func() {
+				a, albums := seedLibrary()
+				e.client.Album.UpdateOneID(albums[1].ID).
+					SetStatus(album.StatusAvailable).
+					ExecX(e.ctx)
+
+				_, err := e.svc.List(e.ctx, db.ListArtistsParams{})
+				Expect(err).NotTo(HaveOccurred())
+				_, err = e.svc.Detail(e.ctx, a.ID, "en")
+				Expect(err).NotTo(HaveOccurred())
+				_, err = e.svc.AlbumDetail(e.ctx, albums[0].ID)
+				Expect(err).NotTo(HaveOccurred())
+
+				e.dl.AssertNotCalled(GinkgoT(), "Queue", mock.Anything)
+			})
+
+			It("reads the queue once for a page with an album downloading", func() {
+				_, albums := seedLibrary()
+				e.client.Album.UpdateOneID(albums[0].ID).
+					SetStatus(album.StatusDownloading).
+					ExecX(e.ctx)
+				e.dl.EXPECT().Queue(mock.Anything).
+					Return(download.QueueSnapshot{}, nil).Once()
+
+				_, err := e.svc.List(e.ctx, db.ListArtistsParams{})
+				Expect(err).NotTo(HaveOccurred())
+			})
+
 			It("reports no progress when the queue cannot be read", func() {
 				_, albums := seedLibrary()
 				e.client.Album.UpdateOneID(albums[0].ID).

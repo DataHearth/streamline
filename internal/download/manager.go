@@ -18,6 +18,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/anacrolix/torrent/metainfo"
@@ -530,6 +531,24 @@ type QueueSnapshot struct {
 	RefreshedAt time.Time
 }
 
+// queueClientTimeout bounds one client read of a queue refresh. The refresh
+// runs under qmu, so every reader of the queue waits at most this long behind
+// a client that does not answer. A variable so a spec can shorten it.
+var queueClientTimeout = 2 * time.Second
+
+// Restorer is implemented by a client that starts answering before it holds
+// every torrent it had (the builtin engine re-adds its sessions in the
+// background at boot, and each of its lookups waits for that to end). The
+// queue refresh skips a restoring client instead of waiting on it.
+type Restorer interface {
+	Restoring() bool
+}
+
+// errClientRestoring is the queue refresh's reason for not reading a client
+// that is still restoring. It is never ErrTorrentNotFound: the torrent may be
+// one the client has yet to re-add.
+var errClientRestoring = errors.New("download client is restoring its torrents")
+
 // Queue returns the live download queue from a short-TTL cached snapshot.
 // Concurrent callers collapse onto one refresh (double-checked under qmu);
 // a failed refresh degrades to the last good snapshot instead of erroring.
@@ -538,7 +557,7 @@ func (d *download) Queue(ctx context.Context) (QueueSnapshot, error) {
 	defer d.qmu.Unlock()
 
 	if d.qAt.IsZero() || time.Since(d.qAt) >= queueRefreshTTL {
-		snap, err := d.refreshQueue(ctx)
+		snap, err := d.refreshQueue(ctx, d.qSnap)
 		if err != nil {
 			if d.qAt.IsZero() {
 				return QueueSnapshot{}, err
@@ -553,7 +572,18 @@ func (d *download) Queue(ctx context.Context) (QueueSnapshot, error) {
 	return QueueSnapshot{Items: d.qSnap, RefreshedAt: d.qAt}, nil
 }
 
-func (d *download) refreshQueue(ctx context.Context) ([]QueueEntry, error) {
+// refreshQueue builds the queue from the active records and one bounded read
+// of each downloading record's client. A client that is restoring, does not
+// answer within queueClientTimeout or fails leaves its entry with the status
+// and progress prev held for that record (the record's own status and no
+// progress when prev has none); only a client answering that it does not have
+// the torrent drops them. The snapshot is shared by every reader, so the
+// client reads are detached from the triggering request's cancellation: a
+// caller that hung up must not cache a queue without progress for the next.
+func (d *download) refreshQueue(
+	ctx context.Context,
+	prev []QueueEntry,
+) ([]QueueEntry, error) {
 	ctx, span := tracer.Start(ctx, "download.queue")
 	defer span.End()
 
@@ -561,8 +591,20 @@ func (d *download) refreshQueue(ctx context.Context) ([]QueueEntry, error) {
 	if err != nil {
 		return nil, otelx.RecordSpanError(span, err)
 	}
+	last := make(map[uint32]QueueEntry, len(prev))
+	for _, e := range prev {
+		last[e.RecordID] = e
+	}
+	readCtx, cancel := context.WithTimeout(
+		context.WithoutCancel(ctx), queueClientTimeout)
+	defer cancel()
+
 	entries := make([]QueueEntry, len(records))
-	var wg sync.WaitGroup
+	var (
+		wg      sync.WaitGroup
+		unread  atomic.Int64
+		pending atomic.Int64
+	)
 	for i, rec := range records {
 		entries[i] = baseQueueEntry(rec)
 		dc, ok := config.FindDownloadClient(rec.DownloadClientName)
@@ -572,22 +614,25 @@ func (d *download) refreshQueue(ctx context.Context) ([]QueueEntry, error) {
 		}
 		i, rec, dc := i, rec, dc
 		wg.Go(func() {
-			client, err := d.buildClient(dc)
-			if err != nil {
-				slog.WarnContext(ctx, "queue: build client failed",
-					"client", dc.Name, "error", err)
-				return
-			}
-			t, err := client.GetTorrent(ctx, rec.TorrentHash)
+			t, err := d.queueTorrent(readCtx, dc, rec.TorrentHash)
 			if err != nil {
 				if errors.Is(err, ErrTorrentNotFound) {
 					slog.WarnContext(ctx,
 						"queue: torrent gone from client",
 						"hash", rec.TorrentHash, "error", err)
-				} else {
-					slog.DebugContext(ctx,
-						"queue: get torrent failed",
-						"hash", rec.TorrentHash, "error", err)
+					return
+				}
+				slog.DebugContext(ctx,
+					"queue: get torrent failed",
+					"client", dc.Name, "hash", rec.TorrentHash,
+					"error", err)
+				unread.Add(1)
+				if errors.Is(err, errClientRestoring) {
+					pending.Add(1)
+				}
+				if e, ok := last[rec.ID]; ok && liveQueueEntry(e.Status) {
+					entries[i].Progress = e.Progress
+					entries[i].Status = e.Status
 				}
 				return
 			}
@@ -598,8 +643,40 @@ func (d *download) refreshQueue(ctx context.Context) ([]QueueEntry, error) {
 		})
 	}
 	wg.Wait()
+	span.SetAttributes(
+		attribute.Int("queue.entries", len(entries)),
+		attribute.Int64("queue.unread", unread.Load()),
+		attribute.Int64("queue.restoring", pending.Load()),
+	)
 	sortQueue(entries)
 	return entries, nil
+}
+
+// queueTorrent is one client read of a queue refresh: no read at all of a
+// client that is restoring, a read cut at ctx's deadline otherwise.
+func (d *download) queueTorrent(
+	ctx context.Context,
+	dc config.DownloadClientEntry,
+	hash string,
+) (*Torrent, error) {
+	client, err := d.buildClient(dc)
+	if err != nil {
+		return nil, fmt.Errorf("build client: %w", err)
+	}
+	if r, ok := client.(Restorer); ok && r.Restoring() {
+		return nil, errClientRestoring
+	}
+	return client.GetTorrent(ctx, hash)
+}
+
+// liveQueueEntry reports whether status is one a client read gives a
+// downloading record, the only ones an unread client's entry carries over.
+func liveQueueEntry(status string) bool {
+	switch status {
+	case "downloading", "stalled", "paused", "error":
+		return true
+	}
+	return false
 }
 
 // sortQueue orders the queue by how close an entry is to the library: an
