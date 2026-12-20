@@ -1,6 +1,6 @@
 <script lang="ts">
 	import Button from "@components/shared/Button.svelte";
-	import { BookOpen, Eye, Headphones, Info, Search } from "@lucide/svelte";
+	import { BookOpen, Eye, Headphones, Info, Radar, Search } from "@lucide/svelte";
 	import { formatBytes } from "@lib/format";
 	import LabelPill from "@components/shared/LabelPill.svelte";
 	import LangChip from "./LangChip.svelte";
@@ -8,7 +8,10 @@
 	import { m as i18n } from "@lib/paraglide/messages.js";
 
 	// What the book has in one format: the edition it follows, the file if
-	// there is one, and the one or two things to do about it.
+	// there is one, and the few things to do about it. A wanted format offers
+	// both searches for itself alone: the automatic one (onSearchNow, which
+	// grabs on its own) and the manual one (onManualSearch, which lists the
+	// releases to pick from).
 	let {
 		slot,
 		edition,
@@ -16,7 +19,8 @@
 		preferred,
 		noLocal = false,
 		canEdit = false,
-		onSearch,
+		onSearchNow,
+		onManualSearch,
 		onChangeEdition,
 		onMonitor,
 	}: {
@@ -26,7 +30,8 @@
 		preferred: string;
 		noLocal?: boolean;
 		canEdit?: boolean;
-		onSearch: () => void;
+		onSearchNow: () => void;
+		onManualSearch: () => void;
 		onChangeEdition: () => void;
 		onMonitor: () => void;
 	} = $props();
@@ -108,13 +113,14 @@
 		{#if canEdit}
 			<div class="mt-4 flex flex-wrap gap-2">
 				{#if slot.state === "wanted"}
-					<Button
-						type="button"
-						onclick={onSearch}
-					>
-						<Search size={15} aria-hidden="true" />
-						{i18n.action_manual_search()}
+					<Button type="button" onclick={onSearchNow}>
+						<Radar size={15} aria-hidden="true" />
+						{i18n.books_search_now()}
 					</Button>
+					<button type="button" onclick={onManualSearch} class={ghost}>
+						<Search size={15} class="text-fg-subtle" aria-hidden="true" />
+						{i18n.action_manual_search()}
+					</button>
 				{/if}
 				{#if editionCount > 1}
 					<button type="button" onclick={onChangeEdition} class={ghost}>{i18n.books_change_edition()}</button>

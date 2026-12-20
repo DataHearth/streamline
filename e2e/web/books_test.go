@@ -4,8 +4,12 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"net/url"
+	"strings"
+	"sync"
 	"time"
 
+	"github.com/go-rod/rod"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
@@ -96,4 +100,87 @@ var _ = Describe("Book series covers", Label("e2e"), func() {
 			).To(BeEmpty())
 		},
 	)
+})
+
+// bookSearches records the search requests a book page sends, answering them
+// itself: the suite has no indexer, and the spec is about which endpoint a
+// button calls. Each entry is the path below /books/{id} with its query.
+type bookSearches struct {
+	mu    sync.Mutex
+	calls []string
+}
+
+func (b *bookSearches) seen() []string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return append([]string(nil), b.calls...)
+}
+
+func (b *bookSearches) stub(page *rod.Page) {
+	GinkgoHelper()
+	router := page.HijackRequests()
+	router.MustAdd("*/api/v1/books/*/search*", func(h *rod.Hijack) {
+		u, err := url.Parse(h.Request.URL().String())
+		if err != nil {
+			h.Response.Fail("Failed")
+			return
+		}
+		call := u.Path[strings.LastIndex(u.Path, "/")+1:]
+		if u.RawQuery != "" {
+			call += "?" + u.RawQuery
+		}
+		b.mu.Lock()
+		b.calls = append(b.calls, call)
+		b.mu.Unlock()
+		h.Response.SetHeader("Content-Type", "application/json")
+		if strings.HasPrefix(call, "search-now") {
+			h.Response.Payload().ResponseCode = http.StatusAccepted
+			h.Response.SetBody(`{"queued": 1}`)
+			return
+		}
+		h.Response.SetBody(`[]`)
+	})
+	go router.Run()
+	DeferCleanup(func() { Expect(router.Stop()).To(Succeed()) })
+}
+
+var _ = Describe("Book format card searches", Label("e2e"), func() {
+	var (
+		searches *bookSearches
+		page     *rod.Page
+	)
+
+	BeforeEach(func() {
+		searches = &bookSearches{}
+		page = openInLocale(
+			"en",
+			fmt.Sprintf("/books/%d", seedBook()),
+			searches.stub,
+		)
+	})
+
+	It("opens the releases modal for its own format on Manual search", func() {
+		visibleElement(page, "#book-formats .lucide-search").
+			MustParent().
+			MustClick()
+
+		dialog := visibleElement(page, `[role="dialog"]`)
+		Expect(dialog.MustText()).
+			To(ContainSubstring("Manual search · Volume 1 · Ebook"))
+		Eventually(searches.seen).
+			WithTimeout(5 * time.Second).
+			WithPolling(50 * time.Millisecond).
+			Should(Equal([]string{"search?kind=ebook"}))
+		Expect(page.MustElements(`[data-sonner-toast]`)).To(BeEmpty())
+	})
+
+	It("runs the automatic search for its own format on Search now", func() {
+		visibleElement(page, "#book-formats .lucide-radar").
+			MustParent().
+			MustClick()
+
+		expectToast(page, "Searching for the ebook of Volume 1")
+		Expect(searches.seen()).To(Equal([]string{"search-now?kind=ebook"}))
+		Expect(page.MustElements(`[role="dialog"]`)).To(BeEmpty())
+	})
 })
