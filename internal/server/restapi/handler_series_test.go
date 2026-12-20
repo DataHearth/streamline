@@ -466,11 +466,11 @@ var _ = Describe("Handler: Series", Label("unit", "server", "series"), func() {
 	})
 
 	Describe("BrowseSeasonReleases", func() {
-		It("returns ranked season-pack results", func() {
+		It("lists only compatible season packs for a same-title series", func() {
 			app.tvshows.EXPECT().Get(mock.Anything, uint32(3)).
 				Return(&ent.TVShow{
 					ID: 3, Title: "Breaking Bad",
-					OriginalTitle: "Breaking Bad (US)", TvdbID: 81189,
+					OriginalTitle: "Breaking Bad (US)", TvdbID: 81189, Year: 2008,
 				}, nil).
 				Once()
 			app.indexers.EXPECT().
@@ -478,6 +478,8 @@ var _ = Describe("Handler: Series", Label("unit", "server", "series"), func() {
 					uint32(81189), "", uint16(1)).
 				Return([]indexer.SearchResult{
 					{Title: "BB S01 1080p", Download: "magnet:x", Seeders: 20},
+					{Title: "Breaking Bad 2024 S01 1080p", Download: "magnet:y", Seeders: 40},
+					{Title: "Breaking Bad S01 1080p", Download: "magnet:z", Seeders: 30, TVDBID: 11111},
 				}, nil).Once()
 			app.store.EXPECT().
 				ListReleaseGrabs(mock.Anything, uint32(0), uint32(3), mock.Anything, mock.Anything).

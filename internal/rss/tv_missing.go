@@ -365,6 +365,7 @@ func (s *EpisodeMissingSearcher) grabSeasonPack(
 	if episodes < 1 {
 		episodes = singleRelease
 	}
+	packs = indexer.FilterTVReleaseIdentity(packs, show)
 	ranked := rankAccepted(
 		profile, dropRejected(ctx, packs, blocklist.Show, show.ID), episodes,
 	)
@@ -530,6 +531,7 @@ func (s *EpisodeMissingSearcher) grabEpisode(
 		return false, otelx.RecordSpanError(span, err)
 	}
 
+	results = indexer.FilterTVReleaseIdentity(results, show)
 	ranked := rankAccepted(
 		profile, dropRejected(ctx, results, blocklist.Show, show.ID), singleRelease,
 	)

@@ -197,7 +197,7 @@ func (s *TVFeedScanner) processItems(
 		// Both indexes hold the same row for a show with wanted *and* on-disk
 		// episodes, so the profile is one lookup either way.
 		show := indexedShow(ws, us)
-		if show == nil {
+		if show == nil || !indexer.MatchesTVReleaseIdentity(item, show) {
 			continue
 		}
 		// Both branches below grab for this show, wanted and upgrade alike.
