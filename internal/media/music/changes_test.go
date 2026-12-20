@@ -10,6 +10,7 @@ import (
 
 	"github.com/datahearth/streamline/ent"
 	"github.com/datahearth/streamline/ent/album"
+	"github.com/datahearth/streamline/ent/mediaevent"
 	"github.com/datahearth/streamline/ent/mediafile"
 	"github.com/datahearth/streamline/ent/metadatachange"
 	"github.com/datahearth/streamline/ent/track"
@@ -295,6 +296,85 @@ var _ = Describe("Provider changes", Label("unit", "integration", "music"), func
 		none()
 		Expect(e.client.Album.GetX(e.ctx, alb.ID).ReleaseMbid).To(Equal("rel-jp"))
 		Expect(tracksOf(e, alb.ID)).To(HaveLen(3))
+	})
+
+	Describe("an album holding no files that MusicBrainz merged", func() {
+		var other *ent.Album
+
+		BeforeEach(func() {
+			e.client.MediaFile.Delete().Where(mediafile.HasTrackWith(
+				track.HasAlbumWith(album.ID(alb.ID)))).ExecX(e.ctx)
+			other = e.client.Album.Create().
+				SetMbid("rg-2").
+				SetTitle("Train of Thought").
+				SetArtistID(alb.QueryArtist().OnlyIDX(e.ctx)).
+				SaveX(e.ctx)
+		})
+		merged := func() {
+			d := release("rel-us", "A", "B")
+			d.MBID = "rg-2"
+			e.provider.EXPECT().GetReleaseGroup(mock.Anything, "rg-1").
+				Return(d, nil).Once()
+		}
+		use := func(id uint32) {
+			e.client.MediaEvent.Create().SetType(mediaevent.TypeImported).
+				SetAlbumID(id).ExecX(e.ctx)
+		}
+
+		It("leaves the library when the other album is in use", func() {
+			use(alb.ID)
+			use(other.ID)
+			Expect(e.store.ReportChange(e.ctx, albumOwner(alb.ID),
+				metadatachange.KindAlbumRemoved, "rg-1", nil)).To(Succeed())
+			merged()
+			e.posters.EXPECT().Remove("albums", alb.ID).Return(nil).Once()
+			refresh()
+
+			none()
+			Expect(e.client.Album.Query().Where(album.ID(alb.ID)).ExistX(e.ctx)).
+				To(BeFalse())
+			Expect(e.client.Album.GetX(e.ctx, other.ID).Mbid).To(Equal("rg-2"))
+		})
+
+		It("takes the group over from a stub nothing was done with", func() {
+			use(alb.ID)
+			merged()
+			e.posters.EXPECT().Remove("albums", other.ID).Return(nil).Once()
+			refresh()
+
+			none()
+			Expect(e.client.Album.GetX(e.ctx, alb.ID).Mbid).To(Equal("rg-2"))
+			Expect(e.client.Album.Query().Where(album.ID(other.ID)).ExistX(e.ctx)).
+				To(BeFalse())
+		})
+
+		It("stays while a download is under way", func() {
+			use(other.ID)
+			e.client.Album.UpdateOneID(alb.ID).
+				SetStatus(album.StatusDownloading).ExecX(e.ctx)
+			merged()
+			refresh()
+
+			Expect(e.client.Album.GetX(e.ctx, alb.ID).Mbid).To(Equal("rg-1"))
+			Expect(e.client.Album.Query().Where(album.ID(other.ID)).ExistX(e.ctx)).
+				To(BeTrue())
+		})
+
+		It(
+			"leaves when its emptied group is gone and its release sits in the other",
+			func() {
+				use(other.ID)
+				e.provider.EXPECT().GetReleaseGroup(mock.Anything, "rg-1").
+					Return(nil, metadata.ErrNotFound).Once()
+				e.provider.EXPECT().ReleaseGroupOf(mock.Anything, "rel-us").
+					Return("rg-2", "Train of Thought", nil).Once()
+				e.posters.EXPECT().Remove("albums", alb.ID).Return(nil).Once()
+				refresh()
+
+				Expect(e.client.Album.Query().Where(album.ID(alb.ID)).ExistX(e.ctx)).
+					To(BeFalse())
+			},
+		)
 	})
 
 	Describe("following", func() {

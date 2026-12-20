@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"slices"
 	"strconv"
 	"strings"
@@ -13,6 +14,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/datahearth/streamline/ent"
+	"github.com/datahearth/streamline/ent/album"
 	"github.com/datahearth/streamline/ent/metadatachange"
 	"github.com/datahearth/streamline/internal/config"
 	"github.com/datahearth/streamline/internal/db"
@@ -132,6 +134,62 @@ func (s *Service) reportAlbumMerged(
 		mbid,
 		map[string]any{"files": countFiles(a), "target": target},
 	)
+}
+
+// followMergedAlbum moves an album holding no files to the release group
+// MusicBrainz files it under. The library's unused stub for that group gives
+// way to it; when the library already uses that group's album, this one is
+// the duplicate and is removed with its pending changes, which reports gone.
+// An album with a download under way is left as it is.
+func (s *Service) followMergedAlbum(
+	ctx context.Context,
+	a *ent.Album,
+	mbid string,
+) (gone bool, _ error) {
+	if a.Status == album.StatusDownloading || a.Status == album.StatusPaused {
+		return false, nil
+	}
+	dropped, err := s.db.RepointAlbum(ctx, a.ID, mbid)
+	switch {
+	case errors.Is(err, db.ErrAlbumInUse):
+		if err := s.db.DeleteAlbum(ctx, a.ID); err != nil {
+			return false, err
+		}
+		slog.InfoContext(ctx, "removed an album MusicBrainz merged into one in use",
+			"album.id", a.ID, "album.title", a.Title, "target.mbid", mbid)
+		return true, s.posters.Remove(coverKind, a.ID)
+	case err != nil:
+		return false, err
+	}
+	a.Mbid = mbid
+	if dropped != 0 {
+		return false, s.posters.Remove(coverKind, dropped)
+	}
+	return false, nil
+}
+
+// followMovedAlbum is followMergedAlbum for an album holding no files whose
+// release group answers not found: the release it follows names the group it
+// sits in now. A release that is gone too, or still names this group, leaves
+// the album as it is.
+func (s *Service) followMovedAlbum(
+	ctx context.Context,
+	a *ent.Album,
+) (gone bool, _ error) {
+	release := cmpOr(a.EditionMbid, a.ReleaseMbid)
+	if release == "" {
+		return false, nil
+	}
+	mbid, _, err := s.metadata.ReleaseGroupOf(ctx, release)
+	switch {
+	case errors.Is(err, metadata.ErrNotFound):
+		return false, nil
+	case err != nil:
+		return false, err
+	case mbid == "" || mbid == a.Mbid:
+		return false, nil
+	}
+	return s.followMergedAlbum(ctx, a, mbid)
 }
 
 // reportAlbumGone records an album holding files whose release group

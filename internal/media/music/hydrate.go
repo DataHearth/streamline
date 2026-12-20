@@ -409,6 +409,8 @@ func (s *Service) hydrateAlbum(
 		d = storedDetails(a)
 		if held {
 			err = s.reportAlbumGone(ctx, a)
+		} else if gone, ferr := s.followMovedAlbum(ctx, a); gone || ferr != nil {
+			return detailsOnly, otelx.RecordSpanError(span, ferr)
 		} else {
 			err = nil
 		}
@@ -416,6 +418,14 @@ func (s *Service) hydrateAlbum(
 		// Stamp it, or the sweep would ask for it forever.
 		d, err = &metadata.ReleaseGroupDetails{}, nil
 	case err != nil:
+	case !held && d.MBID != "" && d.MBID != a.Mbid:
+		// The album holds no files, so nothing is asked: it takes the group
+		// MusicBrainz files it under, or leaves when the library already
+		// uses that group's album.
+		gone, ferr := s.followMergedAlbum(ctx, a, d.MBID)
+		if gone || ferr != nil {
+			return detailsOnly, otelx.RecordSpanError(span, ferr)
+		}
 	case held:
 		var apply bool
 		apply, err = s.reviewAlbum(ctx, a, d)
