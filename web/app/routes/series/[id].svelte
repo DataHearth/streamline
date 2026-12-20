@@ -65,6 +65,7 @@
 	import PlayOnMenu from "@components/shared/PlayOnMenu.svelte";
 	import type { SeriesAction } from "@components/series/SeriesKebabMenu.svelte";
 	import { m as i18n } from "@lib/paraglide/messages.js";
+	import { documentTitle } from "@lib/page-title.svelte";
 	import HeroBackdrop from "@components/shared/HeroBackdrop.svelte";
 	import { provideHeroHold } from "@lib/hero-hold.svelte";
 	import type {
@@ -159,6 +160,7 @@
 	}));
 
 	let show = $derived(seriesQuery.data);
+	$effect(() => documentTitle.claim(`/series/${seriesId}`, [show?.title]));
 	provideHeroHold();
 	let seasons = $derived<Season[]>(show?.seasons ?? []);
 	// Specials are a season of the show but not of its run: every headline

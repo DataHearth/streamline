@@ -3,6 +3,7 @@
 	import { House, LogOut, ShieldX } from "@lucide/svelte";
 	import AuthCard from "@components/auth/AuthCard.svelte";
 	import { m as i18n } from "@lib/paraglide/messages.js";
+	import { documentTitle } from "@lib/page-title.svelte";
 
 	async function signOut() {
 		try {
@@ -15,9 +16,9 @@
 		}
 		window.location.assign("/login");
 	}
-</script>
 
-<svelte:head><title>{i18n.error_403_page_title()}</title></svelte:head>
+	$effect(() => documentTitle.claim("/forbidden", [i18n.error_403_page_title()]));
+</script>
 
 <AuthCard
 	title={i18n.error_403_title()}

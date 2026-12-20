@@ -16,6 +16,7 @@
 	import SearchResultRow from "@components/layout/SearchResultRow.svelte";
 	import LookupStrip from "@components/layout/LookupStrip.svelte";
 	import { m as i18n } from "@lib/paraglide/messages.js";
+	import { documentTitle } from "@lib/page-title.svelte";
 
 	// The phone's and the tablet's search, a page of its own: the top bar's
 	// search button links here below md, where the command palette has no
@@ -101,6 +102,9 @@
 	}
 
 	let typed = $derived(query.trim().length > 0);
+	$effect(() =>
+		documentTitle.claim("/search", typed ? [i18n.search_query_title({ query: query.trim() }), i18n.common_search()] : []),
+	);
 
 	syncRouteQuery(
 		"/search",

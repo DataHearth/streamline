@@ -61,6 +61,7 @@
 		withTrackCredits,
 	} from "@lib/music-books";
 	import { m as i18n } from "@lib/paraglide/messages.js";
+	import { documentTitle } from "@lib/page-title.svelte";
 
 	let id = $state("");
 	let selectedId = $state<number | null>(null);
@@ -131,6 +132,14 @@
 		artist ? (artist.albums.find((r) => r.id === selectedId) ?? defaultRelease(artist.albums)) : undefined,
 	);
 	let open = $derived(openId === null ? selected?.id : openId);
+	// An album is named only while the URL carries it (?release= on the
+	// discography), not for the release the discography opens on by default.
+	$effect(() =>
+		documentTitle.claim(`/music/${id}`, [
+			tab === "discography" && selected?.id === selectedId ? selected?.title : null,
+			artist?.name,
+		]),
+	);
 	// Only the Discography tab shows these. Every track's credits load behind the
 	// page, and the release being looked at does not wait for them. Megabytes for
 	// a large discography and only hydration changes them, so the key stays out of

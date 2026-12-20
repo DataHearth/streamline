@@ -13,6 +13,7 @@
 	import PosterCard from "@components/shared/PosterCard.svelte";
 	import type { Movie, PersonDetail, TVShow } from "@lib/types";
 	import { m as i18n } from "@lib/paraglide/messages.js";
+	import { documentTitle } from "@lib/page-title.svelte";
 	import Img from "@components/shared/Img.svelte";
 	import HeroBackdrop from "@components/shared/HeroBackdrop.svelte";
 
@@ -30,6 +31,7 @@
 	}));
 
 	let person = $derived(personQuery.data);
+	$effect(() => documentTitle.claim(`/people/${personID}`, [person?.name]));
 	let notFound = $derived(
 		personQuery.error instanceof ApiError && personQuery.error.status === 404,
 	);

@@ -4,6 +4,7 @@
 	import { auth } from "@lib/auth.svelte.js";
 	import { config } from "@lib/config.svelte.js";
 	import AppShell from "@components/layout/AppShell.svelte";
+	import DocumentTitle from "@components/layout/DocumentTitle.svelte";
 
 	// Auth + error pages are full-bleed: no sidebar, no nav, no user hydration.
 	// Anything else gets the shell.
@@ -42,6 +43,7 @@
 	AppShell itself uses runes + `{@render children?.()}` because we
 	instantiate it directly with `<AppShell>…</AppShell>` from this file.
 -->
+<DocumentTitle />
 {#if bare}
 	<!-- svelte-ignore slot_element_deprecated -->
 	<slot />

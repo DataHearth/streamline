@@ -3,10 +3,12 @@ package web
 import (
 	"fmt"
 
+	"github.com/go-rod/rod"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
 	"github.com/datahearth/streamline/e2e/apptest"
+	"github.com/datahearth/streamline/e2e/fakes"
 )
 
 var _ = Describe("Shell navigation", Label("e2e"), func() {
@@ -104,5 +106,30 @@ var _ = Describe("Shell navigation", Label("e2e"), func() {
 		body := page.MustElement(`main`).MustText()
 		Expect(body).To(ContainSubstring("/no-such-page"))
 		Expect(body).To(ContainSubstring("Back to dashboard"))
+	})
+})
+
+var _ = Describe("Document title", Label("e2e"), func() {
+	title := func(page *rod.Page) func() string {
+		return func() string { return page.MustInfo().Title }
+	}
+
+	It("names the section, then the settings page, as the route changes", func() {
+		page := newSessionPage("/calendar")
+		Eventually(title(page)).Should(Equal("Calendar · Streamline"))
+
+		page.MustElement(
+			`aside[aria-label="Primary navigation"] a[href="/activity"]`,
+		).MustClick()
+		Eventually(title(page)).Should(Equal("Queue & History · Streamline"))
+
+		page = newSessionPage("/settings/library")
+		Eventually(title(page)).Should(Equal("Settings › Library · Streamline"))
+	})
+
+	It("names the record on a detail page", func() {
+		id := seedMovie()
+		page := newSessionPage(fmt.Sprintf("/movies/%d", id))
+		Eventually(title(page)).Should(Equal(fakes.MovieTitle + " · Streamline"))
 	})
 })

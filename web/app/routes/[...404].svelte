@@ -4,6 +4,7 @@
 	import { Compass, House, Film } from "@lucide/svelte";
 	import AuthCard from "@components/auth/AuthCard.svelte";
 	import { m as i18n } from "@lib/paraglide/messages.js";
+	import { documentTitle } from "@lib/page-title.svelte";
 
 	// Legacy paths of torrents, transcoding and imports under /activity and
 	// /library; bookmarks and an installed app's history still hold those URLs.
@@ -32,9 +33,9 @@
 		}
 		path = pathname;
 	});
-</script>
 
-<svelte:head><title>{i18n.error_404_page_title()}</title></svelte:head>
+	$effect(() => documentTitle.claim(null, [i18n.error_404_page_title()]));
+</script>
 
 {#if !target}
 	<AuthCard

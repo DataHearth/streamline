@@ -49,6 +49,7 @@
 		type Edition,
 	} from "@lib/music-books";
 	import { m as i18n } from "@lib/paraglide/messages.js";
+	import { documentTitle } from "@lib/page-title.svelte";
 
 	let id = $state("");
 	const TABS = ["overview", "history"] as const;
@@ -79,6 +80,7 @@
 		enabled: !!id,
 	}));
 	let book = $derived(bookQuery.data);
+	$effect(() => documentTitle.claim(`/books/${id}`, [book?.title]));
 	let canEdit = $derived(auth.canAddDirectly);
 	let filter = $state<"all" | BookFormat>("all");
 	let editionsEl = $state<HTMLElement | null>(null);
