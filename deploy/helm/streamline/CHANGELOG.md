@@ -5,6 +5,16 @@ All notable changes to the Streamline Helm chart are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this chart adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.2.0] - 2026-12-20
+
+### Added
+
+- auth: Give OIDC providers an id and a label (#393)
+
+### Changed
+
+- deps: Update helm charts (#380)
+
 ## [3.1.0] - 2026-11-29
 
 ### Changed
@@ -92,6 +102,7 @@ and this chart adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.h
 
 - Initial commit
 
+[3.2.0]: https://github.com/datahearth/streamline/compare/chart-v3.1.0..chart-v3.2.0
 [3.1.0]: https://github.com/datahearth/streamline/compare/chart-v3.0.0..chart-v3.1.0
 [3.0.0]: https://github.com/datahearth/streamline/compare/chart-v2.4.0..chart-v3.0.0
 [2.4.0]: https://github.com/datahearth/streamline/compare/chart-v2.3.0..chart-v2.4.0
