@@ -111,10 +111,13 @@
 		retry: false,
 	}));
 
-	type Health = "healthy" | "degraded" | "down";
+	type Health = "healthy" | "degraded" | "down" | "unknown";
+	// Without an answer from /system/info nothing was measured, so the chip says
+	// so: `unknown` covers the first load and a failed one alike. An answer kept
+	// from an earlier fetch still counts.
 	let health = $derived.by<Health>(() => {
 		const info = systemQuery.data;
-		if (!info) return "healthy";
+		if (!info) return "unknown";
 		const kinds = [info.data_usage?.kind, info.db_usage?.kind];
 		if (kinds.includes("err")) return "down";
 		if (kinds.includes("warn") || info.https_warn || info.ffmpeg_warn || info.hardcover_auth_warn || info.library_offline?.length) return "degraded";
@@ -127,8 +130,17 @@
 		healthy: i18n.lc_healthy(),
 		degraded: i18n.lc_degraded(),
 		down: i18n.lc_down(),
+		unknown: i18n.lc_unknown(),
 	};
 	let healthLabel = $derived(HEALTH_LABELS[health]);
+	// The unknown chip's tooltip tells a read still under way from one that failed.
+	let healthTitle = $derived(
+		health !== "unknown"
+			? i18n.health_system({ state: healthLabel })
+			: systemQuery.isError
+				? i18n.health_unreadable()
+				: i18n.health_checking(),
+	);
 
 	// Shared by the search bar's two forms (link and palette button); each adds
 	// the display that shows it for its pointer.
@@ -402,7 +414,7 @@
 		{#if auth.isAdmin}
 			<div
 				class={`health-pill health-${health} hidden items-center gap-2 rounded-full px-3 py-1.5 font-mono text-[11px] uppercase tracking-[0.08em] md:inline-flex`}
-				title={i18n.health_system({ state: healthLabel })}
+				title={healthTitle}
 			>
 				<span aria-hidden="true" class="health-dot h-1.5 w-1.5 rounded-full"></span>
 				<span>{healthLabel}</span>
@@ -526,6 +538,16 @@
 		background-color: rgb(239 68 68 / 0.1);
 		border: 1px solid rgb(239 68 68 / 0.22);
 		color: var(--status-failed);
+	}
+	/* No hue of its own: the paused grey of the status palette, and text one
+	   grey up since it sits on a translucent fill. */
+	.health-pill.health-unknown {
+		background-color: color-mix(in srgb, var(--status-paused) 15%, transparent);
+		border: 1px solid color-mix(in srgb, var(--status-paused) 25%, transparent);
+		color: var(--fg-muted);
+	}
+	.health-pill.health-unknown .health-dot {
+		background-color: var(--status-paused);
 	}
 	.health-pill.health-healthy .health-dot {
 		background-color: var(--status-available);
