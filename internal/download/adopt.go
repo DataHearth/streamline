@@ -292,7 +292,7 @@ func adoptionScope(
 	// parsed.Season is 0 — which is the *specials* season, not "unknown".
 	// Anchoring there filed a six-season Kaamelott integrale against
 	// S00E01 and pointed its import at the specials.
-	return numberedSeasonsFirst(show)
+	return NumberedSeasonsFirst(show)
 }
 
 // AdoptionEpisodes is every episode an adopted release is for: the one it
@@ -362,9 +362,10 @@ func seasonNumbered(show *ent.TVShow, season uint16) []*ent.Season {
 	return nil
 }
 
-// numberedSeasonsFirst orders the show's seasons ascending with the specials
+// NumberedSeasonsFirst orders the show's seasons ascending with the specials
 // last, so a whole-series pack anchors in the numbered seasons it is about.
-func numberedSeasonsFirst(show *ent.TVShow) []*ent.Season {
+// Exported because a whole-series grab by hand picks its anchor the same way.
+func NumberedSeasonsFirst(show *ent.TVShow) []*ent.Season {
 	out := slices.Clone(show.Edges.Seasons)
 	slices.SortStableFunc(out, func(a, b *ent.Season) int {
 		return cmp.Compare(specialsLast(a.Number), specialsLast(b.Number))

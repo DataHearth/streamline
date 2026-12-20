@@ -1144,6 +1144,70 @@ var _ = Describe("TVShow service", Label("unit", "series"), func() {
 				Expect(err).NotTo(HaveOccurred())
 			},
 		)
+
+		It("files the pack under a numbered season when a special is wanted too", func() {
+			past := time.Now().Add(-24 * time.Hour)
+			wanted := func(id uint32) *ent.Episode {
+				return &ent.Episode{
+					ID: id, Number: 1, Status: episode.StatusWanted, AirDate: past,
+				}
+			}
+			season := func(number uint16, id uint32) *ent.Season {
+				return &ent.Season{Number: number, Edges: ent.SeasonEdges{
+					Episodes: []*ent.Episode{wanted(id)},
+				}}
+			}
+			// The seasons arrive in number order, the specials first.
+			show := &ent.TVShow{ID: 3, Edges: ent.TVShowEdges{
+				Seasons: []*ent.Season{season(0, 5), season(1, 10), season(2, 20)},
+			}}
+			storeMk.FindTVShowByID(mock.Anything, uint32(3)).
+				Return(show, nil).
+				Once()
+			dlMk.GrabEpisode(mock.Anything,
+				mock.AnythingOfType("indexer.SearchResult"), uint32(10),
+				[]uint32{10, 20, 5}).
+				Return(&ent.DownloadRecord{ID: 1}, nil).Once()
+			for _, id := range []uint32{5, 10, 20} {
+				storeMk.SetEpisodeStatus(mock.Anything, id, episode.StatusDownloading).
+					Return(nil).
+					Once()
+			}
+
+			err := svc.GrabSeriesRelease(ctx, 3,
+				indexer.SearchResult{Title: "BB INTEGRALE", Download: "magnet:y"},
+				false)
+			Expect(err).NotTo(HaveOccurred())
+		})
+
+		It("files the pack under a special when nothing else is wanted", func() {
+			past := time.Now().Add(-24 * time.Hour)
+			show := &ent.TVShow{ID: 3, Edges: ent.TVShowEdges{
+				Seasons: []*ent.Season{
+					{Number: 0, Edges: ent.SeasonEdges{Episodes: []*ent.Episode{{
+						ID: 5, Number: 1, Status: episode.StatusWanted, AirDate: past,
+					}}}},
+					{Number: 1, Edges: ent.SeasonEdges{Episodes: []*ent.Episode{{
+						ID: 10, Number: 1, Status: episode.StatusAvailable, AirDate: past,
+					}}}},
+				},
+			}}
+			storeMk.FindTVShowByID(mock.Anything, uint32(3)).
+				Return(show, nil).
+				Once()
+			dlMk.GrabEpisode(mock.Anything,
+				mock.AnythingOfType("indexer.SearchResult"), uint32(5),
+				[]uint32{5}).
+				Return(&ent.DownloadRecord{ID: 1}, nil).Once()
+			storeMk.SetEpisodeStatus(mock.Anything, uint32(5), episode.StatusDownloading).
+				Return(nil).
+				Once()
+
+			err := svc.GrabSeriesRelease(ctx, 3,
+				indexer.SearchResult{Title: "BB INTEGRALE", Download: "magnet:y"},
+				false)
+			Expect(err).NotTo(HaveOccurred())
+		})
 	})
 
 	Describe("Reidentify", func() {

@@ -888,7 +888,9 @@ func (s *Service) GrabSeasonRelease(
 
 // GrabSeriesRelease dispatches a chosen whole-series (integral / multi-season)
 // release against the first wanted episode of the series and flips every wanted, aired
-// episode across all seasons to "downloading".
+// episode across all seasons to "downloading". The numbered seasons come
+// first, so the record is filed under a special only when nothing else is
+// wanted.
 func (s *Service) GrabSeriesRelease(
 	ctx context.Context,
 	seriesID uint32,
@@ -907,7 +909,7 @@ func (s *Service) GrabSeriesRelease(
 		return otelx.RecordSpanError(span, err)
 	}
 	var eps []*ent.Episode
-	for _, se := range show.Edges.Seasons {
+	for _, se := range download.NumberedSeasonsFirst(show) {
 		eps = append(eps, se.Edges.Episodes...)
 	}
 	if len(eps) == 0 {
