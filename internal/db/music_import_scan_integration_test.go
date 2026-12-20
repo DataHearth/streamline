@@ -298,6 +298,84 @@ var _ = Describe("Music import scan store", Label("integration", "db"), func() {
 			Expect(got.Status).To(Equal(album.StatusDownloading))
 		})
 
+		It(
+			"monitors every track of an unmonitored album with a picked track",
+			func() {
+				a := seedAlbum()
+				t1, t2 := a.Edges.Tracks[0].ID, a.Edges.Tracks[1].ID
+				client.Track.UpdateOneID(t1).SetMonitored(false).ExecX(ctx)
+				client.Album.UpdateOneID(a.ID).SetTracksPicked(true).ExecX(ctx)
+
+				Expect(store.AdoptAlbumFiles(ctx, a.ID, []AdoptAlbumFile{
+					{TrackID: t2, Path: "/music/02.flac", Format: "flac", Size: 1},
+				})).To(Succeed())
+
+				got := client.Album.GetX(ctx, a.ID)
+				Expect(got.Monitored).To(BeTrue())
+				Expect(got.TracksPicked).To(BeFalse())
+				Expect(got.Status).To(Equal(album.StatusWanted))
+				Expect(client.Track.GetX(ctx, t1).Monitored).To(BeTrue())
+			},
+		)
+
+		It(
+			"sends an available album back to wanted when the tracks it monitors again lack a file",
+			func() {
+				seedAlbum()
+				hydrateAlbum(
+					ctx,
+					store,
+					"rg-1",
+					TrackSeed{
+						MBID:     "t-1",
+						Title:    "Smells Like Teen Spirit",
+						Disc:     1,
+						Position: 1,
+					},
+					TrackSeed{MBID: "t-2", Title: "In Bloom", Disc: 1, Position: 2},
+					TrackSeed{
+						MBID:     "t-3",
+						Title:    "Come as You Are",
+						Disc:     1,
+						Position: 3,
+					},
+				)
+				a, err := store.FindAlbumByMBID(ctx, "rg-1")
+				Expect(err).NotTo(HaveOccurred())
+				t1, t2, t3 := a.Edges.Tracks[0].ID, a.Edges.Tracks[1].ID, a.Edges.Tracks[2].ID
+				client.Track.UpdateOneID(t1).SetMonitored(false).ExecX(ctx)
+				client.Track.UpdateOneID(t3).SetMonitored(false).ExecX(ctx)
+				client.MediaFile.Create().SetPath("/music/02.flac").SetSize(1).
+					SetTrackID(t2).ExecX(ctx)
+				client.Album.UpdateOneID(a.ID).
+					SetStatus(album.StatusAvailable).ExecX(ctx)
+
+				Expect(store.AdoptAlbumFiles(ctx, a.ID, []AdoptAlbumFile{
+					{TrackID: t1, Path: "/music/01.flac", Format: "flac", Size: 1},
+				})).To(Succeed())
+
+				got := client.Album.GetX(ctx, a.ID)
+				Expect(got.Monitored).To(BeTrue())
+				Expect(got.Status).To(Equal(album.StatusWanted))
+				Expect(client.Track.GetX(ctx, t3).Monitored).To(BeTrue())
+			},
+		)
+
+		It("keeps a monitored album's cut track out of its completeness", func() {
+			a := seedAlbum()
+			t1, t2 := a.Edges.Tracks[0].ID, a.Edges.Tracks[1].ID
+			client.Album.UpdateOneID(a.ID).SetMonitored(true).ExecX(ctx)
+			client.Track.UpdateOneID(t2).SetMonitored(false).ExecX(ctx)
+
+			Expect(store.AdoptAlbumFiles(ctx, a.ID, []AdoptAlbumFile{
+				{TrackID: t1, Path: "/music/01.flac", Format: "flac", Size: 1},
+			})).To(Succeed())
+
+			Expect(client.Album.GetX(ctx, a.ID).Status).
+				To(Equal(album.StatusAvailable))
+			Expect(client.Track.GetX(ctx, t2).Monitored).To(BeFalse())
+		})
+
 		It("rolls everything back when one file fails", func() {
 			a := seedAlbum()
 			err := store.AdoptAlbumFiles(ctx, a.ID, []AdoptAlbumFile{

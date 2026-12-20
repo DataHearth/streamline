@@ -55,7 +55,7 @@ func toMusicPeople(in []music.PersonView) *[]MusicPerson {
 	return &out
 }
 
-func toMusicTrack(t music.TrackView) MusicTrack {
+func toMusicTrack(t music.TrackView, albumMonitored bool) MusicTrack {
 	out := MusicTrack{
 		Artists:   toMusicPeople(t.Artists),
 		Disc:      t.Track.Disc,
@@ -64,6 +64,7 @@ func toMusicTrack(t music.TrackView) MusicTrack {
 		HasFile:   t.HasFile,
 		Id:        t.Track.ID,
 		Mbid:      optString(t.Track.Mbid),
+		Monitored: albumMonitored && t.Track.Monitored,
 		Number:    t.Track.Position,
 		Title:     t.Track.Title,
 		Writers:   toMusicPeople(t.Writers),
@@ -127,6 +128,7 @@ func toMusicAlbumSummary(a music.AlbumView, artistID uint32) MusicAlbumSummary {
 		Title:         a.Album.Title,
 		TrackCount:    a.TrackCount,
 		TracksHave:    a.TracksHave,
+		TracksMissing: a.TracksMissing,
 		TracksPending: a.TracksPending,
 		Type:          MusicAlbumType(a.Album.Type),
 	}
@@ -155,6 +157,7 @@ func toMusicAlbum(a music.AlbumView, artistID uint32) MusicAlbum {
 		TrackCount:    a.TrackCount,
 		Tracks:        make([]MusicTrack, 0, len(a.Tracks)),
 		TracksHave:    a.TracksHave,
+		TracksMissing: a.TracksMissing,
 		TracksPending: a.TracksPending,
 		Type:          MusicAlbumType(row.Type),
 	}
@@ -195,7 +198,7 @@ func toMusicAlbum(a music.AlbumView, artistID uint32) MusicAlbum {
 		})
 	}
 	for _, t := range a.Tracks {
-		out.Tracks = append(out.Tracks, toMusicTrack(t))
+		out.Tracks = append(out.Tracks, toMusicTrack(t, row.Monitored))
 	}
 	return out
 }

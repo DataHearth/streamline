@@ -520,6 +520,11 @@ func (w *Worker) planAlbumImport(
 			})
 			continue
 		}
+		if skipsTrack(rec, alb, tr) {
+			slog.InfoContext(ctx, "album import: leaving out an unmonitored track",
+				"track.id", tr.ID, "file", filepath.Base(path))
+			continue
+		}
 		if _, dup := claimed[tr.ID]; dup {
 			slog.WarnContext(
 				ctx,
@@ -548,6 +553,19 @@ func (w *Worker) planAlbumImport(
 	return plan, skippedCovered, unplaced
 }
 
+// skipsTrack reports whether the import leaves tr out: a track cut from a
+// monitored album, unless someone put the file there by hand, through an
+// upload or by placing it in the resolve prompt.
+func skipsTrack(rec *ent.DownloadRecord, alb *ent.Album, tr *ent.Track) bool {
+	return cutTrack(alb, tr) && !rec.Uploaded && rec.TrackAssignments == nil
+}
+
+// cutTrack reports whether tr is left out of a monitored album. Every track of
+// an unmonitored album is wanted by whoever imports into it.
+func cutTrack(alb *ent.Album, tr *ent.Track) bool {
+	return alb.Monitored && !tr.Monitored
+}
+
 func assignedTrack(tracks []*ent.Track, id uint32) *ent.Track {
 	if i := slices.IndexFunc(tracks, func(t *ent.Track) bool {
 		return t.ID == id
@@ -557,7 +575,8 @@ func assignedTrack(tracks []*ent.Track, id uint32) *ent.Track {
 	return nil
 }
 
-// missingTracks counts the album's tracks that hold no file once rows landed.
+// missingTracks counts the album's tracks that hold no file once rows landed,
+// cut tracks aside.
 func missingTracks(alb *ent.Album, rows []db.AdoptAlbumFile) int {
 	filled := map[uint32]struct{}{}
 	for _, r := range rows {
@@ -566,7 +585,7 @@ func missingTracks(alb *ent.Album, rows []db.AdoptAlbumFile) int {
 	missing := 0
 	for _, t := range alb.Edges.Tracks {
 		_, got := filled[t.ID]
-		if !got && len(t.Edges.MediaFiles) == 0 {
+		if !got && len(t.Edges.MediaFiles) == 0 && !cutTrack(alb, t) {
 			missing++
 		}
 	}

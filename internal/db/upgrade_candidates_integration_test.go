@@ -10,6 +10,7 @@ import (
 	"github.com/datahearth/streamline/ent/album"
 	"github.com/datahearth/streamline/ent/downloadrecord"
 	"github.com/datahearth/streamline/ent/mediafile"
+	"github.com/datahearth/streamline/ent/track"
 )
 
 var _ = Describe("Upgrade candidates", Label("integration", "db"), func() {
@@ -120,6 +121,40 @@ var _ = Describe("Upgrade candidates", Label("integration", "db"), func() {
 				Expect(got).To(BeEmpty())
 			},
 		)
+
+		It("leaves cut tracks out, and an album only they hold files of", func() {
+			hydrateAlbum(ctx, store, "rg-1",
+				TrackSeed{MBID: "t-1", Title: "Drain You", Disc: 1, Position: 1},
+				TrackSeed{MBID: "t-3", Title: "Lounge Act", Disc: 1, Position: 2})
+			hydrateAlbum(
+				ctx,
+				store,
+				"rg-2",
+				TrackSeed{
+					MBID:     "t-2",
+					Title:    "Heart-Shaped Box",
+					Disc:     1,
+					Position: 1,
+				},
+				TrackSeed{MBID: "t-4", Title: "Rape Me", Disc: 1, Position: 2},
+			)
+			for _, mbid := range []string{"t-1", "t-3", "t-2"} {
+				tr := client.Track.Query().Where(track.Mbid(mbid)).OnlyX(ctx)
+				client.MediaFile.Create().SetPath("/x/" + mbid + ".mp3").SetSize(1).
+					SetQuality("high").SetFormat("mp3").SetTrackID(tr.ID).SaveX(ctx)
+			}
+			client.Track.Update().
+				Where(track.MbidIn("t-3", "t-2")).
+				SetMonitored(false).
+				ExecX(ctx)
+
+			got, err := store.ListUpgradeCandidateAlbums(ctx)
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(got).To(HaveLen(1))
+			Expect(got[0].Mbid).To(Equal("rg-1"))
+			Expect(got[0].Edges.Tracks).To(ConsistOf(HaveField("Mbid", "t-1")))
+		})
 
 		It("drops an album a held record already covers", func() {
 			a := albumByMBID("rg-1")

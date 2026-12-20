@@ -33,10 +33,10 @@ var _ = Describe(
 
 		It("marks a track only when the view says its file is missing", func() {
 			track := music.TrackView{Track: &ent.Track{ID: 1}, HasFile: true}
-			Expect(toMusicTrack(track).MissingFromDisk).To(BeNil())
+			Expect(toMusicTrack(track, true).MissingFromDisk).To(BeNil())
 
 			track.MissingFromDisk = true
-			Expect(toMusicTrack(track).MissingFromDisk).To(HaveValue(BeTrue()))
+			Expect(toMusicTrack(track, true).MissingFromDisk).To(HaveValue(BeTrue()))
 		})
 
 		It(
@@ -102,7 +102,7 @@ var _ = Describe(
 				Artists: []music.PersonView{
 					{Name: "311", MBID: "a-311", ArtistID: 2},
 				},
-			})
+			}, true)
 			Expect(got.Artists).NotTo(BeNil())
 			Expect(*got.Artists).To(Equal([]MusicPerson{
 				{Name: "311", Mbid: str("a-311"), ArtistId: u32(2)},

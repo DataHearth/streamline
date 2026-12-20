@@ -79,16 +79,20 @@ func init() {
 	albumDescMonitorPinned := albumFields[12].Descriptor()
 	// album.DefaultMonitorPinned holds the default value on creation for the monitor_pinned field.
 	album.DefaultMonitorPinned = albumDescMonitorPinned.Default.(bool)
+	// albumDescTracksPicked is the schema descriptor for tracks_picked field.
+	albumDescTracksPicked := albumFields[13].Descriptor()
+	// album.DefaultTracksPicked holds the default value on creation for the tracks_picked field.
+	album.DefaultTracksPicked = albumDescTracksPicked.Default.(bool)
 	// albumDescTagsManaged is the schema descriptor for tags_managed field.
-	albumDescTagsManaged := albumFields[13].Descriptor()
+	albumDescTagsManaged := albumFields[14].Descriptor()
 	// album.DefaultTagsManaged holds the default value on creation for the tags_managed field.
 	album.DefaultTagsManaged = albumDescTagsManaged.Default.(bool)
 	// albumDescGrabFailures is the schema descriptor for grab_failures field.
-	albumDescGrabFailures := albumFields[16].Descriptor()
+	albumDescGrabFailures := albumFields[17].Descriptor()
 	// album.DefaultGrabFailures holds the default value on creation for the grab_failures field.
 	album.DefaultGrabFailures = albumDescGrabFailures.Default.(uint8)
 	// albumDescCreditsVersion is the schema descriptor for credits_version field.
-	albumDescCreditsVersion := albumFields[27].Descriptor()
+	albumDescCreditsVersion := albumFields[28].Descriptor()
 	// album.DefaultCreditsVersion holds the default value on creation for the credits_version field.
 	album.DefaultCreditsVersion = albumDescCreditsVersion.Default.(uint8)
 	apikeyMixin := schema.ApiKey{}.Mixin()
@@ -931,6 +935,10 @@ func init() {
 	trackDescBonus := trackFields[7].Descriptor()
 	// track.DefaultBonus holds the default value on creation for the bonus field.
 	track.DefaultBonus = trackDescBonus.Default.(bool)
+	// trackDescMonitored is the schema descriptor for monitored field.
+	trackDescMonitored := trackFields[8].Descriptor()
+	// track.DefaultMonitored holds the default value on creation for the monitored field.
+	track.DefaultMonitored = trackDescMonitored.Default.(bool)
 	transcodejobMixin := schema.TranscodeJob{}.Mixin()
 	transcodejobMixinFields1 := transcodejobMixin[1].Fields()
 	_ = transcodejobMixinFields1

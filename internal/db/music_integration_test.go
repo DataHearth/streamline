@@ -485,7 +485,7 @@ var _ = Describe("Music persistence", Label("integration", "db"), func() {
 			},
 		)
 
-		It("never touches an album's status", func() {
+		It("leaves the status of an album whose tracks are all monitored", func() {
 			client.Album.Update().Where(album.MbidEQ("past")).
 				SetStatus(album.StatusAvailable).ExecX(ctx)
 			Expect(
@@ -493,6 +493,190 @@ var _ = Describe("Music persistence", Label("integration", "db"), func() {
 			).Error().To(Succeed())
 			Expect(albumByMBID("past").Status).To(Equal(album.StatusAvailable))
 		})
+
+		It("monitors every track again under any policy but manual", func() {
+			hydrateAlbum(ctx, store, "past",
+				TrackSeed{MBID: "t-1", Title: "One", Disc: 1, Position: 1},
+				TrackSeed{MBID: "t-2", Title: "Two", Disc: 1, Position: 2},
+			)
+			t1 := client.Track.Query().Where(track.MbidEQ("t-1")).OnlyX(ctx)
+			t2 := client.Track.Query().Where(track.MbidEQ("t-2")).OnlyX(ctx)
+			client.MediaFile.Create().SetPath("/m/1.flac").SetSize(10).
+				SetTrackID(t1.ID).ExecX(ctx)
+			client.Track.UpdateOneID(t2.ID).SetMonitored(false).ExecX(ctx)
+			client.Album.Update().Where(album.MbidEQ("past")).
+				SetStatus(album.StatusAvailable).ExecX(ctx)
+
+			Expect(
+				store.SetArtistMonitor(
+					ctx,
+					a.ID,
+					entartist.MonitorManual,
+					types,
+					now,
+				),
+			).Error().To(Succeed())
+			Expect(client.Track.GetX(ctx, t2.ID).Monitored).To(BeFalse())
+			Expect(albumByMBID("past").Status).To(Equal(album.StatusAvailable))
+
+			Expect(
+				store.SetArtistMonitor(ctx, a.ID, entartist.MonitorAll, types, now),
+			).Error().To(Succeed())
+			Expect(client.Track.GetX(ctx, t2.ID).Monitored).To(BeTrue())
+			Expect(albumByMBID("past").Status).To(Equal(album.StatusWanted))
+		})
+	})
+
+	Describe("SetTrackMonitored", func() {
+		var (
+			al     *ent.Album
+			tracks []*ent.Track
+		)
+
+		seedTracks := func(monitored bool) {
+			GinkgoHelper()
+			_, err := store.CreateArtist(ctx, CreateArtistParams{
+				MBID: "a-1", Name: "X",
+				Albums: []AlbumSeed{{MBID: "rg", Title: "R", Monitored: monitored}},
+			})
+			Expect(err).NotTo(HaveOccurred())
+			hydrateAlbum(ctx, store, "rg",
+				TrackSeed{MBID: "t-1", Title: "One", Disc: 1, Position: 1},
+				TrackSeed{MBID: "t-2", Title: "Two", Disc: 1, Position: 2},
+				TrackSeed{MBID: "t-3", Title: "Three", Disc: 1, Position: 3},
+			)
+			al = albumByMBID("rg")
+			tracks = client.Track.Query().
+				Where(track.HasAlbumWith(album.ID(al.ID))).
+				Order(ent.Asc(track.FieldPosition)).
+				AllX(ctx)
+		}
+
+		flags := func() []bool {
+			GinkgoHelper()
+			rows := client.Track.Query().
+				Where(track.HasAlbumWith(album.ID(al.ID))).
+				Order(ent.Asc(track.FieldPosition)).
+				AllX(ctx)
+			out := make([]bool, len(rows))
+			for i, t := range rows {
+				out[i] = t.Monitored
+			}
+			return out
+		}
+
+		giveFiles := func(ts ...*ent.Track) {
+			GinkgoHelper()
+			for _, t := range ts {
+				client.MediaFile.Create().
+					SetPath(fmt.Sprintf("/m/%d.flac", t.ID)).SetSize(10).
+					SetTrackID(t.ID).ExecX(ctx)
+			}
+		}
+
+		It(
+			"settles the album as a track without a file is cut and monitored again",
+			func() {
+				seedTracks(true)
+				giveFiles(tracks[0], tracks[1])
+
+				Expect(
+					store.SetTrackMonitored(ctx, tracks[2].ID, false),
+				).To(Succeed())
+				got := client.Album.GetX(ctx, al.ID)
+				Expect(got.Status).To(Equal(album.StatusAvailable))
+				Expect(got.MonitorPinned).To(BeTrue())
+				Expect(flags()).To(Equal([]bool{true, true, false}))
+
+				Expect(
+					store.SetTrackMonitored(ctx, tracks[2].ID, true),
+				).To(Succeed())
+				Expect(
+					client.Album.GetX(ctx, al.ID).Status,
+				).To(Equal(album.StatusWanted))
+				Expect(flags()).To(Equal([]bool{true, true, true}))
+			},
+		)
+
+		It("monitors an unmonitored album with only the track picked", func() {
+			seedTracks(false)
+
+			By("picking a track of the unmonitored album")
+			Expect(store.SetTrackMonitored(ctx, tracks[1].ID, true)).To(Succeed())
+			got := client.Album.GetX(ctx, al.ID)
+			Expect(got.Monitored).To(BeTrue())
+			Expect(got.TracksPicked).To(BeTrue())
+			Expect(flags()).To(Equal([]bool{false, true, false}))
+
+			By("cutting the last monitored track")
+			Expect(store.SetTrackMonitored(ctx, tracks[1].ID, false)).To(Succeed())
+			Expect(client.Album.GetX(ctx, al.ID).Monitored).To(BeFalse())
+			Expect(flags()).To(Equal([]bool{false, true, false}))
+
+			By("monitoring the whole album")
+			Expect(store.SetAlbumMonitored(ctx, al.ID, true)).To(Succeed())
+			Expect(flags()).To(Equal([]bool{true, true, true}))
+			Expect(client.Album.GetX(ctx, al.ID).TracksPicked).To(BeFalse())
+		})
+
+		It("leaves a downloading album's status alone", func() {
+			seedTracks(true)
+			giveFiles(tracks[0], tracks[1])
+			client.Album.UpdateOneID(al.ID).
+				SetStatus(album.StatusDownloading).ExecX(ctx)
+
+			Expect(store.SetTrackMonitored(ctx, tracks[2].ID, false)).To(Succeed())
+			Expect(client.Album.GetX(ctx, al.ID).Status).
+				To(Equal(album.StatusDownloading))
+		})
+
+		It("reports an unknown track as not found", func() {
+			Expect(ent.IsNotFound(store.SetTrackMonitored(ctx, 999, true))).
+				To(BeTrue())
+		})
+	})
+
+	Describe("DeleteAlbumTracks", func() {
+		It(
+			"unmonitors the album, monitors every track and returns it to wanted when the only monitored one goes",
+			func() {
+				_, err := store.CreateArtist(ctx, CreateArtistParams{
+					MBID: "a-1", Name: "X",
+					Albums: []AlbumSeed{{MBID: "rg", Title: "R", Monitored: true}},
+				})
+				Expect(err).NotTo(HaveOccurred())
+				hydrateAlbum(ctx, store, "rg",
+					TrackSeed{MBID: "t-1", Title: "One", Disc: 1, Position: 1},
+					TrackSeed{MBID: "t-2", Title: "Two", Disc: 1, Position: 2},
+					TrackSeed{MBID: "t-3", Title: "Three", Disc: 1, Position: 3},
+				)
+				al := albumByMBID("rg")
+				t2 := client.Track.Query().Where(track.MbidEQ("t-2")).OnlyX(ctx)
+				client.Track.Update().
+					Where(track.HasAlbumWith(album.ID(al.ID)), track.IDNEQ(t2.ID)).
+					SetMonitored(false).
+					ExecX(ctx)
+				client.Album.UpdateOneID(al.ID).
+					SetTracksPicked(true).SetStatus(album.StatusAvailable).
+					ExecX(ctx)
+
+				Expect(
+					store.DeleteAlbumTracks(ctx, al.ID, []uint32{t2.ID}),
+				).To(Succeed())
+
+				got := client.Album.GetX(ctx, al.ID)
+				Expect(got.Monitored).To(BeFalse())
+				Expect(got.TracksPicked).To(BeFalse())
+				Expect(got.Status).To(Equal(album.StatusWanted))
+				left := client.Track.Query().
+					Where(track.HasAlbumWith(album.ID(al.ID))).
+					AllX(ctx)
+				Expect(left).To(HaveLen(2))
+				for _, t := range left {
+					Expect(t.Monitored).To(BeTrue(), t.Title)
+				}
+			},
+		)
 	})
 
 	Describe("RefreshArtist", func() {
@@ -869,6 +1053,101 @@ var _ = Describe("Music persistence", Label("integration", "db"), func() {
 			},
 		)
 
+		Context("with tracks cut", func() {
+			byMBID := func(mbid string) *ent.Track {
+				GinkgoHelper()
+				return client.Track.Query().Where(
+					track.MbidEQ(mbid),
+					track.HasAlbumWith(album.IDEQ(rg2.ID)),
+				).OnlyX(ctx)
+			}
+			cut := func(mbid string) {
+				GinkgoHelper()
+				client.Track.UpdateOne(byMBID(mbid)).SetMonitored(false).ExecX(ctx)
+			}
+			withBonus := func() HydrationParams {
+				p := heavy()
+				p.Tracks = append(p.Tracks, TrackSeed{
+					MBID: "r-3", Title: "Bonus", Disc: 1, Position: 3,
+				})
+				return p
+			}
+
+			BeforeEach(func() {
+				Expect(
+					store.SetAlbumHydration(ctx, rg2.ID, heavy(), now),
+				).To(Succeed())
+				client.Album.UpdateOneID(rg2.ID).SetMonitored(true).ExecX(ctx)
+			})
+
+			It("keeps a recognized track cut", func() {
+				cut("r-1")
+				p := heavy()
+				p.Tracks[0].Title = "Serve the Servants (2013)"
+
+				Expect(store.SetAlbumHydration(ctx, rg2.ID, p, now)).To(Succeed())
+
+				Expect(byMBID("r-1").Monitored).To(BeFalse())
+				Expect(byMBID("r-2").Monitored).To(BeTrue())
+			})
+
+			It("monitors a new track", func() {
+				cut("r-1")
+
+				Expect(
+					store.SetAlbumHydration(ctx, rg2.ID, withBonus(), now),
+				).To(Succeed())
+
+				Expect(byMBID("r-3").Monitored).To(BeTrue())
+				Expect(byMBID("r-1").Monitored).To(BeFalse())
+			})
+
+			It(
+				"leaves a new track cut when the album was picked by a track",
+				func() {
+					cut("r-1")
+					client.Album.UpdateOneID(rg2.ID).
+						SetTracksPicked(true).
+						ExecX(ctx)
+
+					Expect(
+						store.SetAlbumHydration(ctx, rg2.ID, withBonus(), now),
+					).To(Succeed())
+
+					Expect(byMBID("r-3").Monitored).To(BeFalse())
+					Expect(byMBID("r-2").Monitored).To(BeTrue())
+				},
+			)
+
+			It(
+				"unmonitors the album and monitors every track when an edition drops the only monitored one",
+				func() {
+					cut("r-1")
+					client.Album.UpdateOneID(rg2.ID).SetTracksPicked(true).ExecX(ctx)
+					p := heavy()
+					p.Tracks = []TrackSeed{
+						p.Tracks[0],
+						{MBID: "r-3", Title: "Bonus", Disc: 1, Position: 3},
+					}
+
+					Expect(
+						store.SetAlbumHydration(ctx, rg2.ID, p, now),
+					).To(Succeed())
+
+					got := client.Album.GetX(ctx, rg2.ID)
+					Expect(got.Monitored).To(BeFalse())
+					Expect(got.TracksPicked).To(BeFalse())
+					left := client.Track.Query().
+						Where(track.HasAlbumWith(album.IDEQ(rg2.ID))).
+						AllX(ctx)
+					Expect(left).To(HaveLen(2))
+					for _, t := range left {
+						Expect(t.Monitored).To(BeTrue(), t.Title)
+					}
+				},
+			)
+		})
+
 		Context("when the new track list completes the album", func() {
 			// Two tracks of the heavy listing plus a bonus one: the files are
 			// of the standard edition, so only the first two hold one.
@@ -960,6 +1239,42 @@ var _ = Describe("Music persistence", Label("integration", "db"), func() {
 				Expect(got.Status).To(Equal(album.StatusFailed))
 				Expect(got.FailureReason).To(Equal("boom"))
 			})
+
+			It("returns an available album to wanted when a track is added", func() {
+				Expect(
+					store.SetAlbumHydration(ctx, rg2.ID, heavy(), now),
+				).To(Succeed())
+				holdListed()
+				client.Album.UpdateOneID(rg2.ID).
+					SetStatus(album.StatusAvailable).ExecX(ctx)
+
+				Expect(
+					store.SetAlbumHydration(ctx, rg2.ID, pressing(), now),
+				).To(Succeed())
+
+				Expect(client.Album.GetX(ctx, rg2.ID).Status).
+					To(Equal(album.StatusWanted))
+			})
+
+			It(
+				"keeps an available album whose added track is not monitored",
+				func() {
+					Expect(
+						store.SetAlbumHydration(ctx, rg2.ID, heavy(), now),
+					).To(Succeed())
+					holdListed()
+					client.Album.UpdateOneID(rg2.ID).
+						SetStatus(album.StatusAvailable).SetTracksPicked(true).
+						ExecX(ctx)
+
+					Expect(
+						store.SetAlbumHydration(ctx, rg2.ID, pressing(), now),
+					).To(Succeed())
+
+					Expect(client.Album.GetX(ctx, rg2.ID).Status).
+						To(Equal(album.StatusAvailable))
+				},
+			)
 		})
 
 		Context("when a re-pick lays the album out differently", func() {
@@ -1924,7 +2239,8 @@ var _ = Describe("Music persistence", Label("integration", "db"), func() {
 				got, err := store.AlbumRollups(ctx, []uint32{a.ID})
 				Expect(err).NotTo(HaveOccurred())
 				Expect(got[rg1.ID]).To(Equal(AlbumRollup{
-					TrackCount: 2, TracksHave: 1, Size: 1500, Duration: 150,
+					TrackCount: 2, TracksHave: 1, TracksMissing: 1,
+					Size: 1500, Duration: 150,
 				}))
 				Expect(
 					got,
@@ -1932,10 +2248,46 @@ var _ = Describe("Music persistence", Label("integration", "db"), func() {
 			},
 		)
 
+		It("leaves a cut track without a file out of the missing ones", func() {
+			a := seed()
+			rg1 := albumByMBID("rg-1")
+			hydrateAlbum(ctx, store, "rg-1",
+				TrackSeed{MBID: "t-1", Title: "A", Disc: 1, Position: 1},
+				TrackSeed{MBID: "t-2", Title: "B", Disc: 1, Position: 2},
+				TrackSeed{MBID: "t-3", Title: "C", Disc: 1, Position: 3},
+			)
+			one := client.Track.Query().Where(track.MbidEQ("t-1")).OnlyX(ctx)
+			client.MediaFile.Create().SetPath("/m/1.flac").SetSize(1000).
+				SetTrackID(one.ID).ExecX(ctx)
+			client.Track.Update().Where(track.MbidEQ("t-2")).
+				SetMonitored(false).ExecX(ctx)
+
+			got, err := store.AlbumRollups(ctx, []uint32{a.ID})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(got[rg1.ID].TrackCount).To(Equal(uint32(3)))
+			Expect(got[rg1.ID].TracksHave).To(Equal(uint32(1)))
+			Expect(got[rg1.ID].TracksMissing).To(Equal(uint32(1)))
+		})
+
 		It("is empty for no artists", func() {
 			got, err := store.AlbumRollups(ctx, nil)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(got).To(BeEmpty())
+		})
+	})
+
+	Describe("IsAlbumMonitoredByMBID", func() {
+		It("is false for a monitored album with a cut track", func() {
+			seed()
+			ok, err := store.IsAlbumMonitoredByMBID(ctx, "rg-1")
+			Expect(err).NotTo(HaveOccurred())
+			Expect(ok).To(BeTrue())
+
+			client.Track.Update().Where(track.MbidEQ("t-2")).
+				SetMonitored(false).ExecX(ctx)
+			ok, err = store.IsAlbumMonitoredByMBID(ctx, "rg-1")
+			Expect(err).NotTo(HaveOccurred())
+			Expect(ok).To(BeFalse())
 		})
 	})
 

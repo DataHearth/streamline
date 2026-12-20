@@ -865,6 +865,49 @@ var _ = Describe("MediaFile store", Label("integration", "db"), func() {
 		Entry("paused", episode.StatusPaused),
 	)
 
+	Describe("DeleteMediaFileAndRevertAlbum", func() {
+		var (
+			al                *ent.Album
+			keptFile, cutFile *ent.MediaFile
+		)
+
+		BeforeEach(func() {
+			artist := client.Artist.Create().
+				SetMbid("a").SetName("Artist").SaveX(ctx)
+			al = client.Album.Create().
+				SetMbid("rg").SetTitle("Album").SetArtist(artist).
+				SetMonitored(true).SetStatus(album.StatusAvailable).
+				SetMetadataFetchedAt(time.Now()).SaveX(ctx)
+			kept := client.Track.Create().
+				SetTitle("One").SetPosition(1).SetAlbum(al).SaveX(ctx)
+			cut := client.Track.Create().
+				SetTitle("Two").SetPosition(2).SetMonitored(false).
+				SetAlbum(al).SaveX(ctx)
+			keptFile = client.MediaFile.Create().SetPath("/m/1.flac").SetSize(1).
+				SetTrackID(kept.ID).SaveX(ctx)
+			cutFile = client.MediaFile.Create().SetPath("/m/2.flac").SetSize(1).
+				SetTrackID(cut.ID).SaveX(ctx)
+		})
+
+		It("keeps the album available when the track is not monitored", func() {
+			Expect(
+				store.DeleteMediaFileAndRevertAlbum(ctx, cutFile.ID, al.ID),
+			).To(Succeed())
+
+			Expect(client.Album.GetX(ctx, al.ID).Status).
+				To(Equal(album.StatusAvailable))
+		})
+
+		It("sends the album to wanted when the track is monitored", func() {
+			Expect(
+				store.DeleteMediaFileAndRevertAlbum(ctx, keptFile.ID, al.ID),
+			).To(Succeed())
+
+			Expect(client.Album.GetX(ctx, al.ID).Status).
+				To(Equal(album.StatusWanted))
+		})
+	})
+
 	Describe("DeleteMediaFileAndRevertEpisode", func() {
 		It("deletes the media_file row and reverts the episode to wanted", func() {
 			ad := time.Now()

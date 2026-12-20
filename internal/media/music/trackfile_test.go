@@ -9,6 +9,7 @@ import (
 
 	"github.com/datahearth/streamline/ent"
 	"github.com/datahearth/streamline/ent/album"
+	"github.com/datahearth/streamline/ent/track"
 	"github.com/datahearth/streamline/internal/config"
 )
 
@@ -49,6 +50,21 @@ var _ = Describe("DeleteTrackFile", Label("unit", "integration", "music"), func(
 		Expect(
 			e.client.Album.GetX(e.ctx, albums[0].ID).Status,
 		).To(Equal(album.StatusWanted))
+	})
+
+	It("keeps the album available when the track is not monitored", func() {
+		other := albums[0].QueryTracks().Where(track.IDNEQ(tr.ID)).OnlyX(e.ctx)
+		e.addFile(other, filepath.Join(root(), "Nirvana", "02.flac"), "lossless")
+		e.client.Track.UpdateOne(tr).SetMonitored(false).ExecX(e.ctx)
+		path := filepath.Join(root(), "Nirvana", "01.flac")
+		write(path)
+		e.addFile(tr, path, "lossless")
+
+		Expect(e.svc.DeleteTrackFile(e.ctx, tr.ID)).To(Succeed())
+
+		Expect(path).NotTo(BeAnExistingFile())
+		Expect(e.client.Album.GetX(e.ctx, albums[0].ID).Status).
+			To(Equal(album.StatusAvailable))
 	})
 
 	It("removes every file of the track", func() {
