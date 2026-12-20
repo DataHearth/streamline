@@ -126,7 +126,11 @@ type FilePriority struct {
 // read, and a listing that takes that lock waits one such read per torrent.
 func (e *Engine) ListViews(ctx context.Context) []TorrentView {
 	if e.isRestoring() {
-		return e.restoringViews(ctx)
+		// nil once the restore has released its rows, an instant before or
+		// after the check above: the client is the list again.
+		if rows := e.restored.rows(); rows != nil {
+			return e.restoringViews(ctx, rows)
+		}
 	}
 	live := e.client.Torrents()
 	hashes := make([]string, 0, len(live))

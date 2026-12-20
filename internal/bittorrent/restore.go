@@ -116,8 +116,10 @@ func (e *Engine) RestoreProgress() (RestoreProgress, bool) {
 // figures stay zero, and progress is all or nothing on whether the row was
 // ever completed. A magnet that never resolved has no name and is listed by
 // its hash.
-func (e *Engine) restoringViews(ctx context.Context) []TorrentView {
-	rows := e.restored.rows()
+func (e *Engine) restoringViews(
+	ctx context.Context,
+	rows []restoredSession,
+) []TorrentView {
 	hashes := make([]string, 0, len(rows))
 	for _, r := range rows {
 		hashes = append(hashes, r.hash)
