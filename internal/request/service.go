@@ -105,8 +105,8 @@ type ArtistAdder interface {
 // AlbumMonitor monitors one album of an artist the library already holds. An
 // album the artist's stored release groups lack is looked for once after a
 // refresh and reported as ErrAlbumNotFound when it is still absent; held says
-// the album was already monitored and has its files, so approving it has
-// nothing left to do.
+// the album was already monitored with every track and has its files, so
+// approving it has nothing left to do.
 type AlbumMonitor interface {
 	MonitorAlbum(
 		ctx context.Context,

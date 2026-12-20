@@ -7784,6 +7784,12 @@ type MusicAlbum struct {
 	// TracksHave Tracks with at least one media file.
 	TracksHave uint32 `json:"tracks_have"`
 
+	// TracksMissing Tracks without a media file that an import would fill: every
+	// one of an unmonitored album, the monitored ones of a monitored
+	// album. A cut track of a monitored album is never missing, so a
+	// monitored album is complete at 0.
+	TracksMissing uint32 `json:"tracks_missing"`
+
 	// TracksPending True until the album's tracks have been fetched.
 	TracksPending bool           `json:"tracks_pending"`
 	Type          MusicAlbumType `json:"type"`
@@ -7849,6 +7855,12 @@ type MusicAlbumSummary struct {
 
 	// TracksHave Tracks with at least one media file.
 	TracksHave uint32 `json:"tracks_have"`
+
+	// TracksMissing Tracks without a media file that an import would fill: every
+	// one of an unmonitored album, the monitored ones of a monitored
+	// album. A cut track of a monitored album is never missing, so a
+	// monitored album is complete at 0.
+	TracksMissing uint32 `json:"tracks_missing"`
 
 	// TracksPending True until the album's tracks have been fetched.
 	TracksPending bool           `json:"tracks_pending"`
@@ -8488,6 +8500,9 @@ type MusicTrack struct {
 	// MissingFromDisk The file is confirmed missing from disk. Absent otherwise.
 	MissingFromDisk *bool `json:"missing_from_disk,omitempty"`
 
+	// Monitored The album is monitored and the track is not cut from it.
+	Monitored bool `json:"monitored"`
+
 	// Number Position on the disc.
 	Number uint16 `json:"number"`
 	Title  string `json:"title"`
@@ -8682,11 +8697,13 @@ type PatchMusicArtistRequest struct {
 
 // PatchMusicTrackRequest defines model for PatchMusicTrackRequest.
 type PatchMusicTrackRequest struct {
+	Monitored *bool `json:"monitored,omitempty"`
+
 	// TagOverrides Tags set by hand, tag name (upper case, Picard's names: `GENRE`, `MOOD`, …) to values,
 	// written over what the library would write; an empty list removes the key from the files.
 	// At most 64 keys, 32 values a key, 1024 characters a value. `library.music_tags.preserve`
 	// still wins.
-	TagOverrides TagOverrides `json:"tag_overrides"`
+	TagOverrides *TagOverrides `json:"tag_overrides,omitempty"`
 }
 
 // PatchSeriesRequest defines model for PatchSeriesRequest.
@@ -9267,6 +9284,11 @@ type ReleaseTrack struct {
 
 	// InRelease A file of the release is named for this track.
 	InRelease bool `json:"in_release"`
+
+	// Monitored False only for a track cut from a monitored album, which the
+	// import leaves out. Every track of an unmonitored album is
+	// imported.
+	Monitored bool `json:"monitored"`
 
 	// Number Position on the disc.
 	Number uint16 `json:"number"`
@@ -13484,7 +13506,7 @@ type ServerInterface interface {
 	// ListMusicTracks Search the library's tracks by title
 	// (GET /music/tracks)
 	ListMusicTracks(w http.ResponseWriter, r *http.Request, params ListMusicTracksParams)
-	// PatchMusicTrack Set a track's own tags
+	// PatchMusicTrack Set a track's own tags or its monitoring
 	// (PATCH /music/tracks/{id})
 	PatchMusicTrack(w http.ResponseWriter, r *http.Request, id ResourceID)
 	// DeleteMusicTrackFile Delete a track's media file
@@ -14960,7 +14982,7 @@ func (_ Unimplemented) ListMusicTracks(w http.ResponseWriter, r *http.Request, p
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
-// PatchMusicTrack Set a track's own tags
+// PatchMusicTrack Set a track's own tags or its monitoring
 // (PATCH /music/tracks/{id})
 func (_ Unimplemented) PatchMusicTrack(w http.ResponseWriter, r *http.Request, id ResourceID) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -46433,7 +46455,7 @@ type StrictServerInterface interface {
 	// ListMusicTracks Search the library's tracks by title
 	// (GET /music/tracks)
 	ListMusicTracks(ctx context.Context, request ListMusicTracksRequestObject) (ListMusicTracksResponseObject, error)
-	// PatchMusicTrack Set a track's own tags
+	// PatchMusicTrack Set a track's own tags or its monitoring
 	// (PATCH /music/tracks/{id})
 	PatchMusicTrack(ctx context.Context, request PatchMusicTrackRequestObject) (PatchMusicTrackResponseObject, error)
 	// DeleteMusicTrackFile Delete a track's media file

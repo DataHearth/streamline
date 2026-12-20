@@ -689,6 +689,7 @@ func toReleaseTracks(tracks []music.ReleaseTrackView) []ReleaseTrack {
 			Title:     t.Title,
 			HasFile:   t.HasFile,
 			InRelease: t.InRelease,
+			Monitored: t.Monitored,
 		})
 	}
 	return out

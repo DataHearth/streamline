@@ -49,6 +49,8 @@ type Album struct {
 	Monitored bool `json:"monitored,omitempty"`
 	// MonitorPinned holds the value of the "monitor_pinned" field.
 	MonitorPinned bool `json:"monitor_pinned,omitempty"`
+	// TracksPicked holds the value of the "tracks_picked" field.
+	TracksPicked bool `json:"tracks_picked,omitempty"`
 	// TagsManaged holds the value of the "tags_managed" field.
 	TagsManaged bool `json:"tags_managed,omitempty"`
 	// ArtSidecarHash holds the value of the "art_sidecar_hash" field.
@@ -190,7 +192,7 @@ func (*Album) scanValues(columns []string) ([]any, error) {
 		switch columns[i] {
 		case album.FieldGenres, album.FieldAliases, album.FieldTagOverrides:
 			values[i] = new([]byte)
-		case album.FieldMonitored, album.FieldMonitorPinned, album.FieldTagsManaged:
+		case album.FieldMonitored, album.FieldMonitorPinned, album.FieldTracksPicked, album.FieldTagsManaged:
 			values[i] = new(sql.NullBool)
 		case album.FieldID, album.FieldGrabFailures, album.FieldCreditsVersion:
 			values[i] = new(sql.NullInt64)
@@ -315,6 +317,12 @@ func (_m *Album) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field monitor_pinned", values[i])
 			} else if value.Valid {
 				_m.MonitorPinned = value.Bool
+			}
+		case album.FieldTracksPicked:
+			if value, ok := values[i].(*sql.NullBool); !ok {
+				return fmt.Errorf("unexpected type %T for field tracks_picked", values[i])
+			} else if value.Valid {
+				_m.TracksPicked = value.Bool
 			}
 		case album.FieldTagsManaged:
 			if value, ok := values[i].(*sql.NullBool); !ok {
@@ -540,6 +548,9 @@ func (_m *Album) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("monitor_pinned=")
 	builder.WriteString(fmt.Sprintf("%v", _m.MonitorPinned))
+	builder.WriteString(", ")
+	builder.WriteString("tracks_picked=")
+	builder.WriteString(fmt.Sprintf("%v", _m.TracksPicked))
 	builder.WriteString(", ")
 	builder.WriteString("tags_managed=")
 	builder.WriteString(fmt.Sprintf("%v", _m.TagsManaged))

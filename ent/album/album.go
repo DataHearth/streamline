@@ -45,6 +45,8 @@ const (
 	FieldMonitored = "monitored"
 	// FieldMonitorPinned holds the string denoting the monitor_pinned field in the database.
 	FieldMonitorPinned = "monitor_pinned"
+	// FieldTracksPicked holds the string denoting the tracks_picked field in the database.
+	FieldTracksPicked = "tracks_picked"
 	// FieldTagsManaged holds the string denoting the tags_managed field in the database.
 	FieldTagsManaged = "tags_managed"
 	// FieldArtSidecarHash holds the string denoting the art_sidecar_hash field in the database.
@@ -165,6 +167,7 @@ var Columns = []string{
 	FieldAliases,
 	FieldMonitored,
 	FieldMonitorPinned,
+	FieldTracksPicked,
 	FieldTagsManaged,
 	FieldArtSidecarHash,
 	FieldTagOverrides,
@@ -227,6 +230,8 @@ var (
 	DefaultMonitored bool
 	// DefaultMonitorPinned holds the default value on creation for the "monitor_pinned" field.
 	DefaultMonitorPinned bool
+	// DefaultTracksPicked holds the default value on creation for the "tracks_picked" field.
+	DefaultTracksPicked bool
 	// DefaultTagsManaged holds the default value on creation for the "tags_managed" field.
 	DefaultTagsManaged bool
 	// DefaultGrabFailures holds the default value on creation for the "grab_failures" field.
@@ -366,6 +371,11 @@ func ByMonitored(opts ...sql.OrderTermOption) OrderOption {
 // ByMonitorPinned orders the results by the monitor_pinned field.
 func ByMonitorPinned(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldMonitorPinned, opts...).ToFunc()
+}
+
+// ByTracksPicked orders the results by the tracks_picked field.
+func ByTracksPicked(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldTracksPicked, opts...).ToFunc()
 }
 
 // ByTagsManaged orders the results by the tags_managed field.
