@@ -145,7 +145,7 @@ var _ = Describe("TVFeedScanner.Run", Label("unit", "rss"), func() {
 		feeder.EXPECT().Feed(mock.Anything, "a").
 			Return([]indexer.SearchResult{{Title: acceptableEp}}, nil).Once()
 		grabber.EXPECT().
-			GrabEpisode(mock.Anything, mock.Anything, uint32(11), mock.Anything).
+			GrabEpisode(scopedCtx(downloadrecord.ScopeEpisode), mock.Anything, uint32(11), mock.Anything).
 			Return(&ent.DownloadRecord{}, nil).Once()
 		store.EXPECT().ResetEpisodeGrabFailures(mock.Anything, uint32(11)).
 			Return(nil).Once()
@@ -166,7 +166,7 @@ var _ = Describe("TVFeedScanner.Run", Label("unit", "rss"), func() {
 				Return([]indexer.SearchResult{{Title: acceptablePack}}, nil).Once()
 			// One record, against the first wanted episode.
 			grabber.EXPECT().
-				GrabEpisode(mock.Anything, mock.Anything, uint32(11), mock.Anything).
+				GrabEpisode(scopedCtx(downloadrecord.ScopeSeason), mock.Anything, uint32(11), mock.Anything).
 				Return(&ent.DownloadRecord{ID: 55}, nil).Once()
 			store.EXPECT().
 				SetDownloadRecordReplaceMode(
@@ -239,7 +239,7 @@ var _ = Describe("TVFeedScanner.Run", Label("unit", "rss"), func() {
 			feeder.EXPECT().Feed(mock.Anything, "a").
 				Return([]indexer.SearchResult{{Title: title}}, nil).Once()
 			grabber.EXPECT().
-				GrabEpisode(mock.Anything, mock.Anything, uint32(12), []uint32{12}).
+				GrabEpisode(scopedCtx(downloadrecord.ScopeEpisode), mock.Anything, uint32(12), []uint32{12}).
 				Return(&ent.DownloadRecord{}, nil).Once()
 			store.EXPECT().ResetEpisodeGrabFailures(mock.Anything, uint32(12)).
 				Return(nil).Once()
@@ -413,7 +413,7 @@ var _ = Describe("TVFeedScanner.Run", Label("unit", "rss"), func() {
 			feeder.EXPECT().Feed(mock.Anything, "a").
 				Return([]indexer.SearchResult{{Title: betterEp}}, nil).Once()
 			grabber.EXPECT().
-				GrabEpisode(mock.Anything, mock.Anything, uint32(11), mock.Anything).
+				GrabEpisode(scopedCtx(downloadrecord.ScopeEpisode), mock.Anything, uint32(11), mock.Anything).
 				Return(&ent.DownloadRecord{ID: 55}, nil).Once()
 			store.EXPECT().
 				SetDownloadRecordReplaceMode(
@@ -462,7 +462,7 @@ var _ = Describe("TVFeedScanner.Run", Label("unit", "rss"), func() {
 				}, nil).Once()
 			// One record, against the first episode of the season.
 			grabber.EXPECT().
-				GrabEpisode(mock.Anything, mock.Anything, uint32(11), mock.Anything).
+				GrabEpisode(scopedCtx(downloadrecord.ScopeSeason), mock.Anything, uint32(11), mock.Anything).
 				Return(&ent.DownloadRecord{ID: 55}, nil).Once()
 			store.EXPECT().
 				SetDownloadRecordReplaceMode(

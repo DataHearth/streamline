@@ -24,9 +24,10 @@ const joinDot = (parts: (string | undefined | null)[]) =>
 const pct = (v: number | undefined | null) =>
 	`${Math.round(Math.min(1, Math.max(0, v ?? 0)) * 100)}%`;
 
-// Episode records carry no movie; a season pack names no specific episode, so
-// its linked episode is just the season's first — label it as the season rather
-// than a misleading SxxE01.
+// An episode record carries no movie. Its scope says what to name: the
+// episode, the season, or the whole series, whose pack is filed under one
+// episode like any other. A record without a scope is read from its release
+// name: an SxxExx token is an episode, anything else the season.
 export function entryHeading(item: QueueEntry | HistoryEntry): string {
 	// A single-track upload names its track; entryRelease puts the album under it.
 	if (item.album) return joinDot([item.album.artist_name, item.track?.title ?? item.album.title]);
@@ -45,7 +46,9 @@ export function entryHeading(item: QueueEntry | HistoryEntry): string {
 	// A movie record names its movie. Anything else the API does not describe
 	// still has its release name, which beats a blank heading.
 	if (!ep) return item.movie.title || item.title;
-	if (episodeTokenRe.test(item.title)) {
+	const scope = ep.scope ?? (episodeTokenRe.test(item.title) ? "episode" : "season");
+	if (scope === "series") return `${ep.show_title} · ${i18n.series_whole_series()}`;
+	if (scope === "episode") {
 		return `${ep.show_title} · S${pad2(ep.season)}E${pad2(ep.episode)}`;
 	}
 	const season = ep.season === 0 ? i18n.series_specials() : i18n.season_number({ number: pad2(ep.season) });

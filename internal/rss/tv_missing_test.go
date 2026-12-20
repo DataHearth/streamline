@@ -159,7 +159,7 @@ var _ = Describe("EpisodeMissingSearcher.Run", Label("unit", "rss"), func() {
 				// Grabbed once, against the first wanted episode, carrying both
 				// wanted episode IDs.
 				dlM.EXPECT().
-					GrabEpisode(mock.Anything, mock.AnythingOfType("indexer.SearchResult"),
+					GrabEpisode(scopedCtx(downloadrecord.ScopeSeason), mock.AnythingOfType("indexer.SearchResult"),
 						uint32(11), []uint32{11, 12}).
 					Return(&ent.DownloadRecord{ID: 55}, nil).Once()
 				expectReplaceMode(55)
@@ -193,7 +193,7 @@ var _ = Describe("EpisodeMissingSearcher.Run", Label("unit", "rss"), func() {
 				Return([]indexer.SearchResult{{Title: acceptableEp, Seeders: 10}}, 0, nil).
 				Once()
 			dlM.EXPECT().
-				GrabEpisode(mock.Anything, mock.AnythingOfType("indexer.SearchResult"),
+				GrabEpisode(scopedCtx(downloadrecord.ScopeEpisode), mock.AnythingOfType("indexer.SearchResult"),
 					uint32(11), []uint32{11}).
 				Return(&ent.DownloadRecord{}, nil).Once()
 			store.EXPECT().

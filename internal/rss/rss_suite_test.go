@@ -1,13 +1,17 @@
 package rss
 
 import (
+	"context"
 	"testing"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	"github.com/stretchr/testify/mock"
 
 	"github.com/datahearth/streamline/ent"
+	"github.com/datahearth/streamline/ent/downloadrecord"
 	"github.com/datahearth/streamline/internal/db"
+	"github.com/datahearth/streamline/internal/download"
 	"github.com/datahearth/streamline/internal/testutil"
 	"github.com/datahearth/streamline/internal/testutil/configtest"
 )
@@ -91,4 +95,11 @@ func newTestSearcher(
 	downloads Downloader,
 ) *MissingSearcher {
 	return NewMissingSearcher(db.New(client), indexers, downloads)
+}
+
+// scopedCtx matches a context marked with the scope a TV grab is for.
+func scopedCtx(scope downloadrecord.Scope) any {
+	return mock.MatchedBy(func(ctx context.Context) bool {
+		return download.ScopeOf(ctx) == scope
+	})
 }

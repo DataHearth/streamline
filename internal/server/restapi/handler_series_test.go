@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/mock"
 
 	"github.com/datahearth/streamline/ent"
+	"github.com/datahearth/streamline/ent/downloadrecord"
 	"github.com/datahearth/streamline/internal/db"
 	"github.com/datahearth/streamline/internal/download"
 	"github.com/datahearth/streamline/internal/indexer"
@@ -766,7 +767,7 @@ var _ = Describe("Handler: Series", Label("unit", "server", "series"), func() {
 					"BB S01E01",
 				)
 				app.downloads.EXPECT().
-					GrabEpisode(mock.Anything, mock.AnythingOfType("indexer.SearchResult"),
+					GrabEpisode(scopedCtx(downloadrecord.ScopeEpisode), mock.AnythingOfType("indexer.SearchResult"),
 						uint32(5), mock.Anything).
 					Return(nil, grabErr).Once()
 
@@ -1294,3 +1295,10 @@ var _ = Describe("Handler: Series", Label("unit", "server", "series"), func() {
 		})
 	})
 })
+
+// scopedCtx matches a context marked with the scope a TV grab is for.
+func scopedCtx(scope downloadrecord.Scope) any {
+	return mock.MatchedBy(func(ctx context.Context) bool {
+		return download.ScopeOf(ctx) == scope
+	})
+}

@@ -61,6 +61,50 @@ var _ = Describe("Download record store", Label("integration", "db"), func() {
 	}
 
 	Describe("CreateDownloadRecord media edges", func() {
+		It("stores the scope a TV record is created and identified with", func() {
+			show, err := store.CreateTVShow(ctx, CreateTVShowParams{
+				Title: "Mob Land", Year: 2025, TvdbID: 42,
+				SeriesStatus: "continuing", Type: "standard",
+				Seasons: []SeasonSeed{{
+					Number:   2,
+					Episodes: []EpisodeSeed{{Number: 9, Title: "Nine"}},
+				}},
+			})
+			Expect(err).NotTo(HaveOccurred())
+			ep := show.Edges.Seasons[0].Edges.Episodes[0].ID
+
+			grabbed, err := store.CreateDownloadRecord(
+				ctx,
+				CreateDownloadRecordParams{
+					Title: "Mob.Land.INTEGRALE", TorrentHash: "s1",
+					Status:    downloadrecord.StatusDownloading,
+					EpisodeID: ep, Scope: downloadrecord.ScopeSeries,
+					DownloadClientName: clientName,
+				},
+			)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(client.DownloadRecord.GetX(ctx, grabbed.ID).Scope).
+				To(Equal(downloadrecord.ScopeSeries))
+
+			proposal, err := store.CreateDownloadRecord(
+				ctx,
+				CreateDownloadRecordParams{
+					Title: "Mob.Land.S02", TorrentHash: "s2",
+					Status:             downloadrecord.StatusPending,
+					DownloadClientName: clientName,
+				},
+			)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(client.DownloadRecord.GetX(ctx, proposal.ID).Scope).To(BeEmpty())
+
+			Expect(store.IdentifyDownloadRecord(
+				ctx, proposal.ID, 0, ep, []uint32{ep},
+				downloadrecord.ScopeSeason, "identified",
+			)).To(Succeed())
+			Expect(client.DownloadRecord.GetX(ctx, proposal.ID).Scope).
+				To(Equal(downloadrecord.ScopeSeason))
+		})
+
 		It("links the album edge and no movie or anchor episode", func() {
 			a, err := store.CreateArtist(ctx, CreateArtistParams{
 				MBID: "a-1",

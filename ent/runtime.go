@@ -342,11 +342,11 @@ func init() {
 	// downloadrecord.DefaultVerificationBypassed holds the default value on creation for the verification_bypassed field.
 	downloadrecord.DefaultVerificationBypassed = downloadrecordDescVerificationBypassed.Default.(bool)
 	// downloadrecordDescRejected is the schema descriptor for rejected field.
-	downloadrecordDescRejected := downloadrecordFields[23].Descriptor()
+	downloadrecordDescRejected := downloadrecordFields[24].Descriptor()
 	// downloadrecord.DefaultRejected holds the default value on creation for the rejected field.
 	downloadrecord.DefaultRejected = downloadrecordDescRejected.Default.(bool)
 	// downloadrecordDescUploaded is the schema descriptor for uploaded field.
-	downloadrecordDescUploaded := downloadrecordFields[24].Descriptor()
+	downloadrecordDescUploaded := downloadrecordFields[25].Descriptor()
 	// downloadrecord.DefaultUploaded holds the default value on creation for the uploaded field.
 	downloadrecord.DefaultUploaded = downloadrecordDescUploaded.Default.(bool)
 	episodeMixin := schema.Episode{}.Mixin()

@@ -727,6 +727,7 @@ type Store interface {
 		ctx context.Context,
 		id, movieID, episodeID uint32,
 		episodeIDs []uint32,
+		scope downloadrecord.Scope,
 		reason string,
 	) error
 	// IdentifyAlbumDownloadRecord files a proposal that matched nothing under

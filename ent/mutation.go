@@ -15948,6 +15948,7 @@ type DownloadRecordMutation struct {
 	addselected_bytes        *int64
 	selection_state          *downloadrecord.SelectionState
 	book_kind                *downloadrecord.BookKind
+	scope                    *downloadrecord.Scope
 	rejected                 *bool
 	uploaded                 *bool
 	clearedFields            map[string]struct{}
@@ -17309,6 +17310,55 @@ func (m *DownloadRecordMutation) ResetBookKind() {
 	delete(m.clearedFields, downloadrecord.FieldBookKind)
 }
 
+// SetScope sets the "scope" field.
+func (m *DownloadRecordMutation) SetScope(d downloadrecord.Scope) {
+	m.scope = &d
+}
+
+// Scope returns the value of the "scope" field in the mutation.
+func (m *DownloadRecordMutation) Scope() (r downloadrecord.Scope, exists bool) {
+	v := m.scope
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldScope returns the old "scope" field's value of the DownloadRecord entity.
+// If the DownloadRecord object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DownloadRecordMutation) OldScope(ctx context.Context) (v downloadrecord.Scope, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldScope is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldScope requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldScope: %w", err)
+	}
+	return oldValue.Scope, nil
+}
+
+// ClearScope clears the value of the "scope" field.
+func (m *DownloadRecordMutation) ClearScope() {
+	m.scope = nil
+	m.clearedFields[downloadrecord.FieldScope] = struct{}{}
+}
+
+// ScopeCleared returns if the "scope" field was cleared in this mutation.
+func (m *DownloadRecordMutation) ScopeCleared() bool {
+	_, ok := m.clearedFields[downloadrecord.FieldScope]
+	return ok
+}
+
+// ResetScope resets all changes to the "scope" field.
+func (m *DownloadRecordMutation) ResetScope() {
+	m.scope = nil
+	delete(m.clearedFields, downloadrecord.FieldScope)
+}
+
 // SetRejected sets the "rejected" field.
 func (m *DownloadRecordMutation) SetRejected(b bool) {
 	m.rejected = &b
@@ -17757,7 +17807,7 @@ func (m *DownloadRecordMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *DownloadRecordMutation) Fields() []string {
-	fields := make([]string, 0, 27)
+	fields := make([]string, 0, 28)
 	if m.create_time != nil {
 		fields = append(fields, downloadrecord.FieldCreateTime)
 	}
@@ -17833,6 +17883,9 @@ func (m *DownloadRecordMutation) Fields() []string {
 	if m.book_kind != nil {
 		fields = append(fields, downloadrecord.FieldBookKind)
 	}
+	if m.scope != nil {
+		fields = append(fields, downloadrecord.FieldScope)
+	}
 	if m.rejected != nil {
 		fields = append(fields, downloadrecord.FieldRejected)
 	}
@@ -17897,6 +17950,8 @@ func (m *DownloadRecordMutation) Field(name string) (ent.Value, bool) {
 		return m.SelectionState()
 	case downloadrecord.FieldBookKind:
 		return m.BookKind()
+	case downloadrecord.FieldScope:
+		return m.Scope()
 	case downloadrecord.FieldRejected:
 		return m.Rejected()
 	case downloadrecord.FieldUploaded:
@@ -17960,6 +18015,8 @@ func (m *DownloadRecordMutation) OldField(ctx context.Context, name string) (ent
 		return m.OldSelectionState(ctx)
 	case downloadrecord.FieldBookKind:
 		return m.OldBookKind(ctx)
+	case downloadrecord.FieldScope:
+		return m.OldScope(ctx)
 	case downloadrecord.FieldRejected:
 		return m.OldRejected(ctx)
 	case downloadrecord.FieldUploaded:
@@ -18148,6 +18205,13 @@ func (m *DownloadRecordMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetBookKind(v)
 		return nil
+	case downloadrecord.FieldScope:
+		v, ok := value.(downloadrecord.Scope)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetScope(v)
+		return nil
 	case downloadrecord.FieldRejected:
 		v, ok := value.(bool)
 		if !ok {
@@ -18282,6 +18346,9 @@ func (m *DownloadRecordMutation) ClearedFields() []string {
 	if m.FieldCleared(downloadrecord.FieldBookKind) {
 		fields = append(fields, downloadrecord.FieldBookKind)
 	}
+	if m.FieldCleared(downloadrecord.FieldScope) {
+		fields = append(fields, downloadrecord.FieldScope)
+	}
 	return fields
 }
 
@@ -18346,6 +18413,9 @@ func (m *DownloadRecordMutation) ClearField(name string) error {
 		return nil
 	case downloadrecord.FieldBookKind:
 		m.ClearBookKind()
+		return nil
+	case downloadrecord.FieldScope:
+		m.ClearScope()
 		return nil
 	}
 	return fmt.Errorf("unknown DownloadRecord nullable field %s", name)
@@ -18429,6 +18499,9 @@ func (m *DownloadRecordMutation) ResetField(name string) error {
 		return nil
 	case downloadrecord.FieldBookKind:
 		m.ResetBookKind()
+		return nil
+	case downloadrecord.FieldScope:
+		m.ResetScope()
 		return nil
 	case downloadrecord.FieldRejected:
 		m.ResetRejected()

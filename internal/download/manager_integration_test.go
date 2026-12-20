@@ -244,6 +244,55 @@ var _ = Describe("Manager.Grab", Label("integration", "downloads"), func() {
 			Expect(records()).To(Equal(1))
 		})
 
+		DescribeTable(
+			"files an episode grab with the scope its context carries",
+			func(mark func(context.Context) context.Context, want downloadrecord.Scope) {
+				show, err := db.New(dbClient).
+					CreateTVShow(ctx, db.CreateTVShowParams{
+						Title: "Mob Land", Year: 2025, TvdbID: 42,
+						SeriesStatus: "continuing", Type: "standard",
+						Seasons: []db.SeasonSeed{{
+							Number:   2,
+							Episodes: []db.EpisodeSeed{{Number: 9, Title: "Nine"}},
+						}},
+					})
+				Expect(err).NotTo(HaveOccurred())
+				ep := show.Edges.Seasons[0].Edges.Episodes[0].ID
+
+				rec, err := mgr.GrabEpisode(mark(ctx), first, ep, []uint32{ep})
+				Expect(err).NotTo(HaveOccurred())
+
+				stored, err := dbClient.DownloadRecord.Get(ctx, rec.ID)
+				Expect(err).NotTo(HaveOccurred())
+				Expect(stored.Scope).To(Equal(want))
+			},
+			Entry("an episode", func(ctx context.Context) context.Context {
+				return Scoped(ctx, downloadrecord.ScopeEpisode)
+			}, downloadrecord.ScopeEpisode),
+			Entry("a season pack", func(ctx context.Context) context.Context {
+				return Scoped(ctx, downloadrecord.ScopeSeason)
+			}, downloadrecord.ScopeSeason),
+			Entry("a whole-series pack", func(ctx context.Context) context.Context {
+				return Scoped(ctx, downloadrecord.ScopeSeries)
+			}, downloadrecord.ScopeSeries),
+			Entry("an unmarked context", func(ctx context.Context) context.Context {
+				return ctx
+			}, downloadrecord.Scope("")),
+		)
+
+		It("leaves a movie record without a scope", func() {
+			rec, err := mgr.Grab(
+				Scoped(ctx, downloadrecord.ScopeSeries),
+				first,
+				m.ID,
+			)
+			Expect(err).NotTo(HaveOccurred())
+
+			stored, err := dbClient.DownloadRecord.Get(ctx, rec.ID)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(stored.Scope).To(BeEmpty())
+		})
+
 		It("lets a grab by hand take a second release", func() {
 			_, err := mgr.Grab(ctx, first, m.ID)
 			Expect(err).NotTo(HaveOccurred())

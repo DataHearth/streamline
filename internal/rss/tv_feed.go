@@ -339,7 +339,10 @@ func (s *TVFeedScanner) grabPack(
 	for i, e := range wanted {
 		wantedIDs[i] = e.ID
 	}
-	rec, err := s.downloads.GrabEpisode(ctx, item, wanted[0].ID, wantedIDs)
+	rec, err := s.downloads.GrabEpisode(
+		download.Scoped(ctx, downloadrecord.ScopeSeason),
+		item, wanted[0].ID, wantedIDs,
+	)
 	if err != nil {
 		slog.WarnContext(ctx, "tv feed-scan: season-pack grab failed",
 			"show", ws.show.Title, "season", season,
@@ -418,7 +421,13 @@ func (s *TVFeedScanner) grabUpgrade(
 	for i, e := range selected {
 		selectedIDs[i] = e.ID
 	}
-	rec, err := s.downloads.GrabEpisode(ctx, item, selected[0].ID, selectedIDs)
+	scope := downloadrecord.ScopeEpisode
+	if parsed.SeasonPack {
+		scope = downloadrecord.ScopeSeason
+	}
+	rec, err := s.downloads.GrabEpisode(
+		download.Scoped(ctx, scope), item, selected[0].ID, selectedIDs,
+	)
 	if err != nil {
 		slog.WarnContext(ctx, "tv feed-scan: upgrade grab failed",
 			"show", us.show.Title, "release", item.Title, "error", err)
@@ -468,7 +477,7 @@ func (s *TVFeedScanner) grabOne(
 	item indexer.SearchResult,
 ) bool {
 	if _, err := s.downloads.GrabEpisode(
-		ctx,
+		download.Scoped(ctx, downloadrecord.ScopeEpisode),
 		item,
 		e.ID,
 		[]uint32{e.ID},

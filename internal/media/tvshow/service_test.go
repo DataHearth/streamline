@@ -15,6 +15,7 @@ import (
 	"github.com/datahearth/streamline/internal/config"
 	"github.com/datahearth/streamline/internal/db"
 	dbmocks "github.com/datahearth/streamline/internal/db/mocks"
+	"github.com/datahearth/streamline/internal/download"
 	mockdownload "github.com/datahearth/streamline/internal/download/mocks"
 	"github.com/datahearth/streamline/internal/indexer"
 	"github.com/datahearth/streamline/internal/library"
@@ -905,7 +906,7 @@ var _ = Describe("TVShow service", Label("unit", "series"), func() {
 			storeMk.FindTVShowByID(mock.Anything, uint32(3)).Return(show, nil).Once()
 			// Anchored on the first wanted episode; the wanted set carries only
 			// the wanted+aired one (11 is available, 12 hasn't aired).
-			dlMk.GrabEpisode(mock.Anything,
+			dlMk.GrabEpisode(scopedCtx(downloadrecord.ScopeSeason),
 				mock.AnythingOfType("indexer.SearchResult"), uint32(10),
 				[]uint32{10}).
 				Return(&ent.DownloadRecord{ID: 1}, nil).Once()
@@ -1127,7 +1128,7 @@ var _ = Describe("TVShow service", Label("unit", "series"), func() {
 					Return(show, nil).
 					Once()
 				// Both episodes are wanted+aired, across both seasons.
-				dlMk.GrabEpisode(mock.Anything,
+				dlMk.GrabEpisode(scopedCtx(downloadrecord.ScopeSeries),
 					mock.AnythingOfType("indexer.SearchResult"), uint32(10),
 					[]uint32{10, 20}).
 					Return(&ent.DownloadRecord{ID: 1}, nil).Once()
@@ -1145,57 +1146,83 @@ var _ = Describe("TVShow service", Label("unit", "series"), func() {
 			},
 		)
 
-		It("files the pack under a numbered season when a special is wanted too", func() {
-			past := time.Now().Add(-24 * time.Hour)
-			wanted := func(id uint32) *ent.Episode {
-				return &ent.Episode{
-					ID: id, Number: 1, Status: episode.StatusWanted, AirDate: past,
+		It(
+			"files the pack under a numbered season when a special is wanted too",
+			func() {
+				past := time.Now().Add(-24 * time.Hour)
+				wanted := func(id uint32) *ent.Episode {
+					return &ent.Episode{
+						ID:      id,
+						Number:  1,
+						Status:  episode.StatusWanted,
+						AirDate: past,
+					}
 				}
-			}
-			season := func(number uint16, id uint32) *ent.Season {
-				return &ent.Season{Number: number, Edges: ent.SeasonEdges{
-					Episodes: []*ent.Episode{wanted(id)},
+				season := func(number uint16, id uint32) *ent.Season {
+					return &ent.Season{Number: number, Edges: ent.SeasonEdges{
+						Episodes: []*ent.Episode{wanted(id)},
+					}}
+				}
+				// The seasons arrive in number order, the specials first.
+				show := &ent.TVShow{ID: 3, Edges: ent.TVShowEdges{
+					Seasons: []*ent.Season{
+						season(0, 5),
+						season(1, 10),
+						season(2, 20),
+					},
 				}}
-			}
-			// The seasons arrive in number order, the specials first.
-			show := &ent.TVShow{ID: 3, Edges: ent.TVShowEdges{
-				Seasons: []*ent.Season{season(0, 5), season(1, 10), season(2, 20)},
-			}}
-			storeMk.FindTVShowByID(mock.Anything, uint32(3)).
-				Return(show, nil).
-				Once()
-			dlMk.GrabEpisode(mock.Anything,
-				mock.AnythingOfType("indexer.SearchResult"), uint32(10),
-				[]uint32{10, 20, 5}).
-				Return(&ent.DownloadRecord{ID: 1}, nil).Once()
-			for _, id := range []uint32{5, 10, 20} {
-				storeMk.SetEpisodeStatus(mock.Anything, id, episode.StatusDownloading).
-					Return(nil).
+				storeMk.FindTVShowByID(mock.Anything, uint32(3)).
+					Return(show, nil).
 					Once()
-			}
+				dlMk.GrabEpisode(scopedCtx(downloadrecord.ScopeSeries),
+					mock.AnythingOfType("indexer.SearchResult"), uint32(10),
+					[]uint32{10, 20, 5}).
+					Return(&ent.DownloadRecord{ID: 1}, nil).Once()
+				for _, id := range []uint32{5, 10, 20} {
+					storeMk.SetEpisodeStatus(mock.Anything, id, episode.StatusDownloading).
+						Return(nil).
+						Once()
+				}
 
-			err := svc.GrabSeriesRelease(ctx, 3,
-				indexer.SearchResult{Title: "BB INTEGRALE", Download: "magnet:y"},
-				false)
-			Expect(err).NotTo(HaveOccurred())
-		})
+				err := svc.GrabSeriesRelease(
+					ctx,
+					3,
+					indexer.SearchResult{
+						Title:    "BB INTEGRALE",
+						Download: "magnet:y",
+					},
+					false,
+				)
+				Expect(err).NotTo(HaveOccurred())
+			},
+		)
 
 		It("files the pack under a special when nothing else is wanted", func() {
 			past := time.Now().Add(-24 * time.Hour)
 			show := &ent.TVShow{ID: 3, Edges: ent.TVShowEdges{
 				Seasons: []*ent.Season{
-					{Number: 0, Edges: ent.SeasonEdges{Episodes: []*ent.Episode{{
-						ID: 5, Number: 1, Status: episode.StatusWanted, AirDate: past,
-					}}}},
-					{Number: 1, Edges: ent.SeasonEdges{Episodes: []*ent.Episode{{
-						ID: 10, Number: 1, Status: episode.StatusAvailable, AirDate: past,
-					}}}},
+					{Number: 0, Edges: ent.SeasonEdges{Episodes: []*ent.Episode{
+						{
+							ID:      5,
+							Number:  1,
+							Status:  episode.StatusWanted,
+							AirDate: past,
+						},
+					}}},
+					{Number: 1, Edges: ent.SeasonEdges{Episodes: []*ent.Episode{
+						{
+							ID:      10,
+							Number:  1,
+							Status:  episode.StatusAvailable,
+							AirDate: past,
+						},
+					}}},
 				},
 			}}
 			storeMk.FindTVShowByID(mock.Anything, uint32(3)).
 				Return(show, nil).
 				Once()
-			dlMk.GrabEpisode(mock.Anything,
+			dlMk.GrabEpisode(scopedCtx(downloadrecord.ScopeSeries),
 				mock.AnythingOfType("indexer.SearchResult"), uint32(5),
 				[]uint32{5}).
 				Return(&ent.DownloadRecord{ID: 1}, nil).Once()
@@ -1400,4 +1427,11 @@ func withWantedEpisodes(n int) *ent.TVShow {
 	}
 	season := &ent.Season{ID: 1, Number: 1, Edges: ent.SeasonEdges{Episodes: eps}}
 	return &ent.TVShow{ID: 1, Edges: ent.TVShowEdges{Seasons: []*ent.Season{season}}}
+}
+
+// scopedCtx matches a context marked with the scope a TV grab is for.
+func scopedCtx(scope downloadrecord.Scope) any {
+	return mock.MatchedBy(func(ctx context.Context) bool {
+		return download.ScopeOf(ctx) == scope
+	})
 }

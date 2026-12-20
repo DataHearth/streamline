@@ -501,8 +501,11 @@ type QueueEntry struct {
 	PackAlbumIDs    []uint32
 	PackAlbumTitles []string
 	// Episode is set for TV download records (with season + show eager-loaded);
-	// nil for movie records. Drives the "<show> · SxxExx" row title.
-	Episode        *ent.Episode
+	// nil for movie records. With Scope it titles the row.
+	Episode *ent.Episode
+	// Scope mirrors download_record.scope: what a TV record covers, empty
+	// when the record carries none.
+	Scope          string
 	Indexer        string
 	DownloadClient string
 	// TorrentHash is the record's info hash in DownloadClient, empty when it
@@ -653,6 +656,7 @@ func baseQueueEntry(rec *ent.DownloadRecord) QueueEntry {
 		BookKind:       string(rec.BookKind),
 		Uploaded:       rec.Uploaded,
 		Episode:        rec.Edges.AnchorEpisode,
+		Scope:          string(rec.Scope),
 		Size:           rec.Size,
 		FailureReason:  rec.FailureReason,
 		CreatedAt:      rec.CreateTime,
@@ -839,11 +843,27 @@ func (d *download) Grab(
 	return d.grab(ctx, result, movieID, 0, 0, 0, "", nil)
 }
 
+type scopeKey struct{}
+
+// Scoped marks ctx with what the TV release about to be grabbed covers: one
+// episode, a season pack or a whole-series pack. GrabEpisode stores it on the
+// record it creates, which is filed under one episode whatever it covers.
+func Scoped(ctx context.Context, scope downloadrecord.Scope) context.Context {
+	return context.WithValue(ctx, scopeKey{}, scope)
+}
+
+// ScopeOf is the scope ctx was marked with, empty when it carries none.
+func ScopeOf(ctx context.Context) downloadrecord.Scope {
+	scope, _ := ctx.Value(scopeKey{}).(downloadrecord.Scope)
+	return scope
+}
+
 // GrabEpisode mirrors Grab for a TV episode. Episode status transitions are
 // owned by the caller (the TV missing searcher), so this does not touch episode
 // rows. wantedEpisodes is the set of episode IDs this release is grabbed to
 // fill/replace — nil or empty means non-selective (grab everything). It
-// gates the Flow A keep-set resolution in grab.
+// gates the Flow A keep-set resolution in grab. The record takes the scope
+// ctx carries (Scoped), and none when the caller set none.
 func (d *download) GrabEpisode(
 	ctx context.Context,
 	result indexer.SearchResult,
@@ -1278,6 +1298,9 @@ func (d *download) grabWith(
 		DownloadClientName: dc.Name,
 		IndexerName:        result.Indexer,
 		EpisodeIDs:         wantedEpisodes,
+	}
+	if episodeID != 0 {
+		recordParams.Scope = ScopeOf(ctx)
 	}
 	switch {
 	case selection != nil:

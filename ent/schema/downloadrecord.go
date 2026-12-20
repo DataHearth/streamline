@@ -84,6 +84,11 @@ func (DownloadRecord) Fields() []ent.Field {
 			Values("pending", "applied", "unsupported", "skipped").
 			Default("skipped"),
 		field.Enum("book_kind").Values("ebook", "audiobook").Optional(),
+		// What a TV record covers: one episode, a season pack or a whole-series
+		// pack. The anchor episode alone cannot say, a pack being filed under
+		// one of its own episodes. Unset on every other record, and on a TV
+		// record written before the field existed.
+		field.Enum("scope").Values("episode", "season", "series").Optional(),
 		// Set when the user rejected the release from the held-download
 		// dialog. The automatic grab paths skip a release matching a rejected
 		// record of the same item (by info hash, else by title), so the next

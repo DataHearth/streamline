@@ -466,6 +466,26 @@ func (_u *DownloadRecordUpdate) ClearBookKind() *DownloadRecordUpdate {
 	return _u
 }
 
+// SetScope sets the "scope" field.
+func (_u *DownloadRecordUpdate) SetScope(v downloadrecord.Scope) *DownloadRecordUpdate {
+	_u.mutation.SetScope(v)
+	return _u
+}
+
+// SetNillableScope sets the "scope" field if the given value is not nil.
+func (_u *DownloadRecordUpdate) SetNillableScope(v *downloadrecord.Scope) *DownloadRecordUpdate {
+	if v != nil {
+		_u.SetScope(*v)
+	}
+	return _u
+}
+
+// ClearScope clears the value of the "scope" field.
+func (_u *DownloadRecordUpdate) ClearScope() *DownloadRecordUpdate {
+	_u.mutation.ClearScope()
+	return _u
+}
+
 // SetRejected sets the "rejected" field.
 func (_u *DownloadRecordUpdate) SetRejected(v bool) *DownloadRecordUpdate {
 	_u.mutation.SetRejected(v)
@@ -784,6 +804,11 @@ func (_u *DownloadRecordUpdate) check() error {
 			return &ValidationError{Name: "book_kind", err: fmt.Errorf(`ent: validator failed for field "DownloadRecord.book_kind": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.Scope(); ok {
+		if err := downloadrecord.ScopeValidator(v); err != nil {
+			return &ValidationError{Name: "scope", err: fmt.Errorf(`ent: validator failed for field "DownloadRecord.scope": %w`, err)}
+		}
+	}
 	return nil
 }
 
@@ -951,6 +976,12 @@ func (_u *DownloadRecordUpdate) sqlSave(ctx context.Context) (_node int, err err
 	}
 	if _u.mutation.BookKindCleared() {
 		_spec.ClearField(downloadrecord.FieldBookKind, field.TypeEnum)
+	}
+	if value, ok := _u.mutation.Scope(); ok {
+		_spec.SetField(downloadrecord.FieldScope, field.TypeEnum, value)
+	}
+	if _u.mutation.ScopeCleared() {
+		_spec.ClearField(downloadrecord.FieldScope, field.TypeEnum)
 	}
 	if value, ok := _u.mutation.Rejected(); ok {
 		_spec.SetField(downloadrecord.FieldRejected, field.TypeBool, value)
@@ -1673,6 +1704,26 @@ func (_u *DownloadRecordUpdateOne) ClearBookKind() *DownloadRecordUpdateOne {
 	return _u
 }
 
+// SetScope sets the "scope" field.
+func (_u *DownloadRecordUpdateOne) SetScope(v downloadrecord.Scope) *DownloadRecordUpdateOne {
+	_u.mutation.SetScope(v)
+	return _u
+}
+
+// SetNillableScope sets the "scope" field if the given value is not nil.
+func (_u *DownloadRecordUpdateOne) SetNillableScope(v *downloadrecord.Scope) *DownloadRecordUpdateOne {
+	if v != nil {
+		_u.SetScope(*v)
+	}
+	return _u
+}
+
+// ClearScope clears the value of the "scope" field.
+func (_u *DownloadRecordUpdateOne) ClearScope() *DownloadRecordUpdateOne {
+	_u.mutation.ClearScope()
+	return _u
+}
+
 // SetRejected sets the "rejected" field.
 func (_u *DownloadRecordUpdateOne) SetRejected(v bool) *DownloadRecordUpdateOne {
 	_u.mutation.SetRejected(v)
@@ -2004,6 +2055,11 @@ func (_u *DownloadRecordUpdateOne) check() error {
 			return &ValidationError{Name: "book_kind", err: fmt.Errorf(`ent: validator failed for field "DownloadRecord.book_kind": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.Scope(); ok {
+		if err := downloadrecord.ScopeValidator(v); err != nil {
+			return &ValidationError{Name: "scope", err: fmt.Errorf(`ent: validator failed for field "DownloadRecord.scope": %w`, err)}
+		}
+	}
 	return nil
 }
 
@@ -2188,6 +2244,12 @@ func (_u *DownloadRecordUpdateOne) sqlSave(ctx context.Context) (_node *Download
 	}
 	if _u.mutation.BookKindCleared() {
 		_spec.ClearField(downloadrecord.FieldBookKind, field.TypeEnum)
+	}
+	if value, ok := _u.mutation.Scope(); ok {
+		_spec.SetField(downloadrecord.FieldScope, field.TypeEnum, value)
+	}
+	if _u.mutation.ScopeCleared() {
+		_spec.ClearField(downloadrecord.FieldScope, field.TypeEnum)
 	}
 	if value, ok := _u.mutation.Rejected(); ok {
 		_spec.SetField(downloadrecord.FieldRejected, field.TypeBool, value)

@@ -75,6 +75,8 @@ type DownloadRecord struct {
 	SelectionState downloadrecord.SelectionState `json:"selection_state,omitempty"`
 	// BookKind holds the value of the "book_kind" field.
 	BookKind downloadrecord.BookKind `json:"book_kind,omitempty"`
+	// Scope holds the value of the "scope" field.
+	Scope downloadrecord.Scope `json:"scope,omitempty"`
 	// Rejected holds the value of the "rejected" field.
 	Rejected bool `json:"rejected,omitempty"`
 	// Uploaded holds the value of the "uploaded" field.
@@ -209,7 +211,7 @@ func (*DownloadRecord) scanValues(columns []string) ([]any, error) {
 			values[i] = new(sql.NullBool)
 		case downloadrecord.FieldID, downloadrecord.FieldSize, downloadrecord.FieldImportAttempts, downloadrecord.FieldSelectedBytes:
 			values[i] = new(sql.NullInt64)
-		case downloadrecord.FieldTitle, downloadrecord.FieldQuality, downloadrecord.FieldStatus, downloadrecord.FieldTorrentHash, downloadrecord.FieldReleaseGroup, downloadrecord.FieldSavePath, downloadrecord.FieldFailureReason, downloadrecord.FieldIndexerName, downloadrecord.FieldDownloadClientName, downloadrecord.FieldReplaceMode, downloadrecord.FieldHeldBuild, downloadrecord.FieldSelectionState, downloadrecord.FieldBookKind:
+		case downloadrecord.FieldTitle, downloadrecord.FieldQuality, downloadrecord.FieldStatus, downloadrecord.FieldTorrentHash, downloadrecord.FieldReleaseGroup, downloadrecord.FieldSavePath, downloadrecord.FieldFailureReason, downloadrecord.FieldIndexerName, downloadrecord.FieldDownloadClientName, downloadrecord.FieldReplaceMode, downloadrecord.FieldHeldBuild, downloadrecord.FieldSelectionState, downloadrecord.FieldBookKind, downloadrecord.FieldScope:
 			values[i] = new(sql.NullString)
 		case downloadrecord.FieldCreateTime, downloadrecord.FieldUpdateTime, downloadrecord.FieldImportedAt:
 			values[i] = new(sql.NullTime)
@@ -406,6 +408,12 @@ func (_m *DownloadRecord) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field book_kind", values[i])
 			} else if value.Valid {
 				_m.BookKind = downloadrecord.BookKind(value.String)
+			}
+		case downloadrecord.FieldScope:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field scope", values[i])
+			} else if value.Valid {
+				_m.Scope = downloadrecord.Scope(value.String)
 			}
 		case downloadrecord.FieldRejected:
 			if value, ok := values[i].(*sql.NullBool); !ok {
@@ -613,6 +621,9 @@ func (_m *DownloadRecord) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("book_kind=")
 	builder.WriteString(fmt.Sprintf("%v", _m.BookKind))
+	builder.WriteString(", ")
+	builder.WriteString("scope=")
+	builder.WriteString(fmt.Sprintf("%v", _m.Scope))
 	builder.WriteString(", ")
 	builder.WriteString("rejected=")
 	builder.WriteString(fmt.Sprintf("%v", _m.Rejected))

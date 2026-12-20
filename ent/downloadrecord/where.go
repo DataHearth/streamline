@@ -1230,6 +1230,36 @@ func BookKindNotNil() predicate.DownloadRecord {
 	return predicate.DownloadRecord(sql.FieldNotNull(FieldBookKind))
 }
 
+// ScopeEQ applies the EQ predicate on the "scope" field.
+func ScopeEQ(v Scope) predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldEQ(FieldScope, v))
+}
+
+// ScopeNEQ applies the NEQ predicate on the "scope" field.
+func ScopeNEQ(v Scope) predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldNEQ(FieldScope, v))
+}
+
+// ScopeIn applies the In predicate on the "scope" field.
+func ScopeIn(vs ...Scope) predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldIn(FieldScope, vs...))
+}
+
+// ScopeNotIn applies the NotIn predicate on the "scope" field.
+func ScopeNotIn(vs ...Scope) predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldNotIn(FieldScope, vs...))
+}
+
+// ScopeIsNil applies the IsNil predicate on the "scope" field.
+func ScopeIsNil() predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldIsNull(FieldScope))
+}
+
+// ScopeNotNil applies the NotNil predicate on the "scope" field.
+func ScopeNotNil() predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldNotNull(FieldScope))
+}
+
 // RejectedEQ applies the EQ predicate on the "rejected" field.
 func RejectedEQ(v bool) predicate.DownloadRecord {
 	return predicate.DownloadRecord(sql.FieldEQ(FieldRejected, v))

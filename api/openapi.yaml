@@ -17467,12 +17467,22 @@ components:
       type: object
       required: [show_title, season, episode]
       description: |
-        Show + S/E context for a TV download record (queue/history rows render
-        "<show> · SxxExx" from it). Absent on movie records.
+        Show + S/E context for a TV download record (queue/history rows are
+        titled from it). Absent on movie records. `season` and `episode` are
+        those of the one episode the record is filed under; `scope` says what
+        the record covers.
       properties:
         show_title: { type: string }
         season: { type: integer, x-go-type: uint16 }
         episode: { type: integer, x-go-type: uint16 }
+        scope:
+          type: string
+          enum: [episode, season, series]
+          description: |
+            What the download is: one episode, a season pack or a whole-series
+            pack. Absent on a record written before the field existed, which
+            a client titles from the release name: an `SxxExx` token reads as
+            the episode, anything else as the season.
         series_id:
           type: integer
           x-go-type: uint32
