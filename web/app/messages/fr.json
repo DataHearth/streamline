@@ -3053,6 +3053,8 @@
 	"dash_unit_releases_other": "sorties",
 	"dash_unit_titles_one": "titre",
 	"dash_unit_titles_other": "titres",
+	"dash_ledger_load_failed": "Chargement impossible",
+	"dash_ledger_retry": "Réessayer de charger {name}",
 	"dash_open_library": "Ouvrir {name}",
 	"account_device_title": "Envoyer vers Kindle / liseuse",
 	"account_device_help": "Envoyez vos livres EPUB et PDF par courriel vers votre appareil.",

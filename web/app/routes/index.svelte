@@ -21,7 +21,7 @@
 	import LiveQueuePanel from "@components/dashboard/LiveQueuePanel.svelte";
 	import UpcomingList from "@components/shared/UpcomingList.svelte";
 	import { next30Range, upcomingEvents } from "@lib/calendar";
-	import { booksRow, freeSpace, movieRow, musicRow, seriesRow, type LedgerRow } from "@lib/dashboard";
+	import { freeSpace, ledgerEntries } from "@lib/dashboard";
 	import { entryHeading } from "@lib/activity-touch";
 	import { KIND_CHIPS, KIND_MEDIA } from "@lib/requests-touch";
 	import { changeCountsQuery } from "@lib/metadata-changes";
@@ -29,7 +29,8 @@
 
 	// Nothing on the dashboard raises the global loading bar (`meta.silent`):
 	// it is a glance, every panel has its own skeleton, and the queue below
-	// polls on a timer nobody asked for.
+	// polls on a timer nobody asked for. A ledger list that fails says so on
+	// its own line.
 
 	// What landed, across the four media. Polled slowly: an import is not an
 	// event anyone waits on from here.
@@ -119,17 +120,10 @@
 	let arrivals = $derived(arrivalsQuery.data?.items ?? []);
 	let upcoming = $derived(upcomingEvents(upcomingQuery.data));
 
-	// A medium whose list failed drops out rather than reading as empty.
-	let ledger = $derived<LedgerRow[]>(
-		[
-			moviesQuery.data && movieRow(moviesQuery.data.items),
-			seriesQuery.data && seriesRow(seriesQuery.data.items),
-			artistsQuery.data && musicRow(artistsQuery.data.items),
-			shelfQuery.data && booksRow(shelfQuery.data.items),
-		].filter((r): r is LedgerRow => !!r),
-	);
-	let ledgerLoading = $derived(
-		moviesQuery.isLoading || seriesQuery.isLoading || artistsQuery.isLoading || shelfQuery.isLoading,
+	// The four libraries, each in its own state: a list still on its way or
+	// one that failed keeps its line rather than dropping out.
+	let ledger = $derived(
+		ledgerEntries({ movies: moviesQuery, series: seriesQuery, music: artistsQuery, books: shelfQuery }),
 	);
 
 	const word = (count: number, one: () => string, other: () => string) => (count === 1 ? one : other)();
@@ -235,8 +229,7 @@
 
 	<div class="mx-auto w-full max-w-7xl px-4 md:px-8">
 		<LibraryLedger
-			rows={ledger}
-			loading={ledgerLoading && ledger.length === 0}
+			entries={ledger}
 			free={auth.isAdmin ? freeSpace(systemQuery.data) || undefined : undefined}
 		/>
 	</div>

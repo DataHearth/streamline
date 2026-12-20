@@ -3053,6 +3053,8 @@
 	"dash_unit_releases_other": "releases",
 	"dash_unit_titles_one": "title",
 	"dash_unit_titles_other": "titles",
+	"dash_ledger_load_failed": "Could not be loaded",
+	"dash_ledger_retry": "Retry loading {name}",
 	"dash_open_library": "Open {name}",
 	"account_device_title": "Send to Kindle / e-reader",
 	"account_device_help": "Email EPUB and PDF books to your device.",
