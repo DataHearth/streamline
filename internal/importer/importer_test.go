@@ -17,7 +17,9 @@ import (
 
 	"github.com/datahearth/streamline/ent"
 	"github.com/datahearth/streamline/ent/downloadrecord"
+	"github.com/datahearth/streamline/ent/episode"
 	"github.com/datahearth/streamline/ent/mediaevent"
+	"github.com/datahearth/streamline/ent/mediafile"
 	"github.com/datahearth/streamline/ent/schema"
 	"github.com/datahearth/streamline/ent/tvshow"
 	"github.com/datahearth/streamline/internal/config"
@@ -2211,11 +2213,13 @@ var _ = Describe("Worker", Label("unit", "importer"), func() {
 		storeMk.EXPECT().
 			RecordEpisodeImportSuccess(mock.Anything, mock.MatchedBy(func(p db.RecordEpisodeImportSuccessParams) bool {
 				recorded[p.EpisodeID] = true
-				return p.RecordID == 2 && !p.QueueTranscode
+				return p.RecordID == 2 && !p.QueueTranscode && p.KeepRecord
 			})).
 			Return(nil).Twice()
 		storeMk.EXPECT().
 			MarkRequestsAvailable(mock.Anything, mock.Anything, mock.Anything).
+			Return(nil).Once()
+		storeMk.EXPECT().CompleteSeasonPackRecord(mock.Anything, mock.Anything).
 			Return(nil).Once()
 		msMk.EXPECT().
 			RefreshAll(mock.Anything, mock.Anything, libDir, mock.Anything).
@@ -2253,6 +2257,8 @@ var _ = Describe("Worker", Label("unit", "importer"), func() {
 		storeMk.EXPECT().
 			MarkRequestsAvailable(mock.Anything, mock.Anything, mock.Anything).
 			Return(nil).Once()
+		storeMk.EXPECT().CompleteSeasonPackRecord(mock.Anything, mock.Anything).
+			Return(nil).Once()
 		msMk.EXPECT().
 			RefreshAll(mock.Anything, mock.Anything, libDir, mock.Anything).
 			Return(nil).
@@ -2289,6 +2295,8 @@ var _ = Describe("Worker", Label("unit", "importer"), func() {
 		storeMk.EXPECT().
 			MarkRequestsAvailable(mock.Anything, mock.Anything, mock.Anything).
 			Return(nil).Once()
+		storeMk.EXPECT().CompleteSeasonPackRecord(mock.Anything, mock.Anything).
+			Return(nil).Once()
 		msMk.EXPECT().
 			RefreshAll(mock.Anything, mock.Anything, libDir, mock.Anything).
 			Return(nil).
@@ -2323,6 +2331,8 @@ var _ = Describe("Worker", Label("unit", "importer"), func() {
 		storeMk.EXPECT().
 			MarkRequestsAvailable(mock.Anything, mock.Anything, mock.Anything).
 			Return(nil).Once()
+		storeMk.EXPECT().CompleteSeasonPackRecord(mock.Anything, mock.Anything).
+			Return(nil).Once()
 		msMk.EXPECT().
 			RefreshAll(mock.Anything, mock.Anything, libDir, mock.Anything).
 			Return(nil).
@@ -2331,23 +2341,38 @@ var _ = Describe("Worker", Label("unit", "importer"), func() {
 		Expect(w.runImport(context.Background(), 8)).To(Succeed())
 	})
 
-	It(
-		"a pack whose later episode fails to record is not retried over its anchor",
-		func() {
-			ctx := context.Background()
-			entClient := dbtest.SetupTestDB(ctx)
+	Describe("a season pack whose later file fails", func() {
+		var (
+			ctx                context.Context
+			entClient          *ent.Client
+			store              db.Store
+			show               *ent.TVShow
+			e01, e02           *ent.Episode
+			src                string
+			srcE01, srcE02     string
+			destE01, destE02   string
+			dlMk               *mockdl.MockDownloader
+			flaky              *failingEpisodeWrite
+			recordStatus       func(id uint32) downloadrecord.Status
+			episodeStatus      func(id uint32) episode.Status
+			newPack            func(mode downloadrecord.ReplaceMode) *ent.DownloadRecord
+			attemptsOf         func(id uint32) uint8
+			episodeFileCreated func(id uint32) time.Time
+		)
+		BeforeEach(func() {
+			ctx = context.Background()
+			entClient = dbtest.SetupTestDB(ctx)
 			DeferCleanup(entClient.Close)
-			store := db.New(entClient)
-			setImportMode(libDir, "move")
+			store = db.New(entClient)
 
-			show, err := store.CreateTVShow(ctx, db.CreateTVShowParams{
+			var err error
+			show, err = store.CreateTVShow(ctx, db.CreateTVShowParams{
 				Title: "Show", Year: 2024, TvdbID: 4243,
 				Seasons: []db.SeasonSeed{{Number: 1, Episodes: []db.EpisodeSeed{
 					{Number: 1, Title: "One"}, {Number: 2, Title: "Two"},
 				}}},
 			})
 			Expect(err).NotTo(HaveOccurred())
-			var e01, e02 *ent.Episode
 			for _, e := range show.Edges.Seasons[0].Edges.Episodes {
 				if e.Number == 1 {
 					e01 = e
@@ -2355,58 +2380,193 @@ var _ = Describe("Worker", Label("unit", "importer"), func() {
 					e02 = e
 				}
 			}
-			src := filepath.Join(tmp, "pack")
-			srcE01 := filepath.Join(src, "Show.S01E01.1080p.mkv")
-			srcE02 := filepath.Join(src, "Show.S01E02.1080p.mkv")
+			src = filepath.Join(tmp, "pack")
+			srcE01 = filepath.Join(src, "Show.S01E01.1080p.mkv")
+			srcE02 = filepath.Join(src, "Show.S01E02.1080p.mkv")
 			seedMarked(srcE01, "E01", newFileSize)
 			seedMarked(srcE02, "E02", newFileSize)
-			_, destE01, err := libSvc.EpisodeDestination(srcE01, show, 1, e01)
+			_, destE01, err = libSvc.EpisodeDestination(srcE01, show, 1, e01)
 			Expect(err).NotTo(HaveOccurred())
-			_, destE02, err := libSvc.EpisodeDestination(srcE02, show, 1, e02)
+			_, destE02, err = libSvc.EpisodeDestination(srcE02, show, 1, e02)
 			Expect(err).NotTo(HaveOccurred())
-			oldE01 := filepath.Join(libDir, "old-e01.mkv")
-			seedMarked(oldE01, "OLD1", 4)
-			seedMarked(destE02, "OLD2", 4)
-			entClient.MediaFile.Create().SetPath(oldE01).SetSize(4).
-				SetEpisodeID(e01.ID).SaveX(ctx)
-			entClient.MediaFile.Create().SetPath(destE02).SetSize(4).
-				SetEpisodeID(e02.ID).SaveX(ctx)
-			rec, err := store.CreateDownloadRecord(
-				ctx,
-				db.CreateDownloadRecordParams{
-					Title: "Show.S01.1080p", Size: 1, TorrentHash: "packhash",
-					Status:    downloadrecord.StatusImporting,
-					EpisodeID: e01.ID, EpisodeIDs: []uint32{e02.ID},
-					SavePath: src,
-				},
-			)
-			Expect(err).NotTo(HaveOccurred())
-			entClient.DownloadRecord.UpdateOneID(rec.ID).
-				SetReplaceMode(downloadrecord.ReplaceModeAll).ExecX(ctx)
+
 			msMk.EXPECT().
 				RefreshAll(mock.Anything, mock.Anything, libDir, mock.Anything).
 				Return(nil).Maybe()
+			dlMk = mockdl.NewMockDownloader(GinkgoT())
+			dlMk.EXPECT().ListTorrentFiles(mock.Anything, "qbit", "packhash").
+				Return(nil, errors.New("not listed")).Maybe()
+			flaky = &failingEpisodeWrite{Store: store, episodeID: e02.ID, times: 1}
 			w = NewWorker(Deps{
-				DB:          failingEpisodeWrite{Store: store, episodeID: e02.ID},
-				Library:     libSvc,
-				MediaServer: msMk,
+				DB: flaky, Library: libSvc, MediaServer: msMk, Download: dlMk,
 			})
 
-			first := w.runImport(ctx, rec.ID)
-			Expect(
-				first,
-			).To(MatchError(ContainSubstring("record episode import success")))
-			w.handleOutcome(ctx, rec.ID, first)
-			// E01 completed the record: nothing retries the pack, whose folder now
-			// holds E02 alone and would read as the anchor's single file.
-			second := w.runImport(ctx, rec.ID)
+			newPack = func(mode downloadrecord.ReplaceMode) *ent.DownloadRecord {
+				GinkgoHelper()
+				rec, err := store.CreateDownloadRecord(
+					ctx,
+					db.CreateDownloadRecordParams{
+						Title: "Show.S01.1080p", Size: 1, TorrentHash: "packhash",
+						Status:    downloadrecord.StatusImporting,
+						EpisodeID: e01.ID, EpisodeIDs: []uint32{e02.ID},
+						SavePath:           src,
+						DownloadClientName: "qbit",
+					},
+				)
+				Expect(err).NotTo(HaveOccurred())
+				entClient.DownloadRecord.UpdateOneID(rec.ID).
+					SetReplaceMode(mode).ExecX(ctx)
+				entClient.Episode.Update().
+					SetStatus(episode.StatusImporting).ExecX(ctx)
+				return rec
+			}
+			recordStatus = func(id uint32) downloadrecord.Status {
+				return entClient.DownloadRecord.GetX(ctx, id).Status
+			}
+			attemptsOf = func(id uint32) uint8 {
+				return entClient.DownloadRecord.GetX(ctx, id).ImportAttempts
+			}
+			episodeStatus = func(id uint32) episode.Status {
+				return entClient.Episode.GetX(ctx, id).Status
+			}
+			episodeFileCreated = func(id uint32) time.Time {
+				return entClient.MediaFile.Query().
+					Where(mediafile.HasEpisodeWith(episode.ID(id))).
+					OnlyX(ctx).CreateTime
+			}
+		})
 
+		It(
+			"counts the attempt, keeps a moved pack's torrent, and files the file left under its own episode",
+			func() {
+				setImportMode(libDir, "move")
+				oldE01 := filepath.Join(libDir, "old-e01.mkv")
+				seedMarked(oldE01, "OLD1", 4)
+				seedMarked(destE02, "OLD2", 4)
+				entClient.MediaFile.Create().SetPath(oldE01).SetSize(4).
+					SetEpisodeID(e01.ID).SaveX(ctx)
+				entClient.MediaFile.Create().SetPath(destE02).SetSize(4).
+					SetEpisodeID(e02.ID).SaveX(ctx)
+				rec := newPack(downloadrecord.ReplaceModeAll)
+
+				By("failing on the second file: no torrent removal is expected yet")
+				first := w.runImport(ctx, rec.ID)
+				Expect(first).
+					To(MatchError(ContainSubstring("record episode import success")))
+				w.handleOutcome(ctx, rec.ID, first)
+				Expect(
+					recordStatus(rec.ID),
+				).To(Equal(downloadrecord.StatusImporting))
+				Expect(attemptsOf(rec.ID)).To(BeEquivalentTo(1))
+				Expect(markOf(destE01)).To(Equal("E01"))
+				Expect(markOf(srcE02)).To(Equal("E02"))
+				Expect(markOf(destE02)).To(Equal("OLD2"))
+				Expect(episodeStatus(e01.ID)).To(Equal(episode.StatusAvailable))
+
+				By("retrying: the folder holds E02 alone, which is not the anchor")
+				dlMk.EXPECT().RemoveTorrent(mock.Anything, "qbit", "packhash", true).
+					Return(nil).Once()
+				second := w.runImport(ctx, rec.ID)
+				Expect(second).NotTo(HaveOccurred())
+				w.handleOutcome(ctx, rec.ID, second)
+
+				Expect(markOf(destE01)).To(Equal("E01"))
+				Expect(markOf(destE02)).To(Equal("E02"))
+				Expect(srcE02).NotTo(BeAnExistingFile())
+				Expect(
+					recordStatus(rec.ID),
+				).To(Equal(downloadrecord.StatusCompleted))
+				Expect(episodeStatus(e02.ID)).To(Equal(episode.StatusAvailable))
+				Expect(entClient.MediaFile.Query().CountX(ctx)).To(Equal(2))
+			},
+		)
+
+		It("does not replace again what its first attempt imported", func() {
+			seedMarked(destE01, "OLD1", 4)
+			entClient.MediaFile.Create().SetPath(destE01).SetSize(4).
+				SetEpisodeID(e01.ID).SaveX(ctx)
+			rec := newPack(downloadrecord.ReplaceModeAll)
+
+			first := w.runImport(ctx, rec.ID)
+			Expect(first).
+				To(MatchError(ContainSubstring("record episode import success")))
+			w.handleOutcome(ctx, rec.ID, first)
+			Expect(recordStatus(rec.ID)).To(Equal(downloadrecord.StatusImporting))
 			Expect(markOf(destE01)).To(Equal("E01"))
+			created := episodeFileCreated(e01.ID)
+			calls := flaky.calls[e01.ID]
+
+			second := w.runImport(ctx, rec.ID)
+			Expect(second).NotTo(HaveOccurred())
+
+			Expect(flaky.calls[e01.ID]).To(Equal(calls))
+			Expect(episodeFileCreated(e01.ID)).To(Equal(created))
+			Expect(markOf(destE02)).To(Equal("E02"))
+			Expect(recordStatus(rec.ID)).To(Equal(downloadrecord.StatusCompleted))
+		})
+
+		It("fails the record for good once the attempts run out", func() {
+			flaky.times = 3
+			rec := newPack(downloadrecord.ReplaceModeNone)
+
+			for range 3 {
+				err := w.runImport(ctx, rec.ID)
+				Expect(err).To(HaveOccurred())
+				w.handleOutcome(ctx, rec.ID, err)
+			}
+
+			got := entClient.DownloadRecord.GetX(ctx, rec.ID)
+			Expect(got.Status).To(Equal(downloadrecord.StatusFailed))
+			Expect(got.FailureReason).
+				To(ContainSubstring("season pack imported"))
+			// The episode that imported keeps its file; the other is searchable.
+			Expect(episodeStatus(e01.ID)).To(Equal(episode.StatusAvailable))
+			Expect(episodeStatus(e02.ID)).To(Equal(episode.StatusWanted))
 			Expect(markOf(srcE02)).To(Equal("E02"))
-			Expect(markOf(destE02)).To(Equal("OLD2"))
-			Expect(second).To(MatchError(errNotImporting))
-		},
-	)
+		})
+
+		It(
+			"fails over a file it could not place, leaving a moved pack's torrent",
+			func() {
+				setImportMode(libDir, "move")
+				// An untracked file sits where E02 renders.
+				seedMarked(destE02, "UNT2", 4)
+				rec := newPack(downloadrecord.ReplaceModeNone)
+				flaky.times = 0
+
+				err := w.runImport(ctx, rec.ID)
+				Expect(err).To(MatchError(library.ErrDestExists))
+				Expect(err).To(MatchError(ContainSubstring("Show.S01E02.1080p.mkv")))
+				w.handleOutcome(ctx, rec.ID, err)
+
+				// dlMk fails the spec on a RemoveTorrent: E02's source is still
+				// the torrent's.
+				Expect(markOf(srcE02)).To(Equal("E02"))
+				Expect(markOf(destE02)).To(Equal("UNT2"))
+				Expect(markOf(destE01)).To(Equal("E01"))
+				Expect(recordStatus(rec.ID)).To(Equal(downloadrecord.StatusFailed))
+				Expect(episodeStatus(e01.ID)).To(Equal(episode.StatusAvailable))
+				Expect(episodeStatus(e02.ID)).To(Equal(episode.StatusWanted))
+			},
+		)
+
+		It("completes a clean pack once and removes a moved torrent", func() {
+			setImportMode(libDir, "move")
+			flaky.times = 0
+			rec := newPack(downloadrecord.ReplaceModeNone)
+			dlMk.EXPECT().RemoveTorrent(mock.Anything, "qbit", "packhash", true).
+				Return(nil).Once()
+
+			Expect(w.runImport(ctx, rec.ID)).To(Succeed())
+
+			Expect(flaky.completions).To(Equal(1))
+			got := entClient.DownloadRecord.GetX(ctx, rec.ID)
+			Expect(got.Status).To(Equal(downloadrecord.StatusCompleted))
+			Expect(got.ImportedAt).NotTo(BeNil())
+			Expect(episodeStatus(e01.ID)).To(Equal(episode.StatusAvailable))
+			Expect(episodeStatus(e02.ID)).To(Equal(episode.StatusAvailable))
+		})
+	})
 
 	Describe("a season pack beside a leftover set-aside file", func() {
 		var (
@@ -2524,13 +2684,19 @@ var _ = Describe("Worker", Label("unit", "importer"), func() {
 			seedMarked(dest, mark, 4)
 			seedMarked(dest+replacedSuffix, "OLD", 3)
 		}
-		// expectNotRetried has handleOutcome find the record completed by the
-		// earlier episode, as RecordEpisodeImportSuccess leaves it: the failure
-		// is logged, and the mock fails the spec if it is counted.
-		expectNotRetried := func() {
+		// expectFailed has handleOutcome find the record still importing
+		// after an earlier episode imported, and fail it for good.
+		expectFailed := func() {
 			storeMk.EXPECT().
 				FindImportingDownloadRecordByID(mock.Anything, uint32(2)).
-				Return(nil, &ent.NotFoundError{}).Once()
+				Return(rec, nil).Once()
+			storeMk.EXPECT().
+				RecordImportFailure(mock.Anything, mock.MatchedBy(
+					func(p db.RecordImportFailureParams) bool {
+						return p.RecordID == 2 && p.Terminal &&
+							p.EpisodeID == eps[0].ID && p.Reason != ""
+					})).
+				Return(nil).Once()
 		}
 
 		It("names every set-aside file in the way when no episode imports", func() {
@@ -2604,7 +2770,7 @@ var _ = Describe("Worker", Label("unit", "importer"), func() {
 				Expect(markOf(destE02)).To(Equal("UNT2"))
 				Expect(markOf(destE02 + replacedSuffix)).To(Equal("OLD"))
 
-				expectNotRetried()
+				expectFailed()
 				w.handleOutcome(context.Background(), 2, err)
 			},
 		)
@@ -2632,12 +2798,19 @@ var _ = Describe("Worker", Label("unit", "importer"), func() {
 					}).
 					Once()
 
+				storeMk.EXPECT().
+					MarkRequestsAvailable(mock.Anything, mock.Anything, mock.Anything).
+					Return(nil).Once()
+				msMk.EXPECT().
+					RefreshAll(mock.Anything, mock.Anything, libDir, mock.Anything).
+					Return(nil).Once()
+
 				err := w.runImport(context.Background(), 2)
 				Expect(err).To(MatchError(ErrReplaceNotUndone))
 				Expect(markOf(destE02)).To(Equal("NEW2"))
 				Expect(markOf(destE02 + replacedSuffix)).To(Equal("OLD2"))
 
-				expectNotRetried()
+				expectFailed()
 				w.handleOutcome(context.Background(), 2, err)
 			},
 		)
@@ -2684,6 +2857,13 @@ var _ = Describe("Worker", Label("unit", "importer"), func() {
 			storeMk.EXPECT().
 				RecordEpisodeImportSuccess(mock.Anything, recordingEpisode(eps[1].ID, 9)).
 				Return(errors.New("database is locked")).Once()
+			// E01 is in the library whatever became of E02.
+			storeMk.EXPECT().
+				MarkRequestsAvailable(mock.Anything, mock.Anything, mock.Anything).
+				Return(nil).Once()
+			msMk.EXPECT().
+				RefreshAll(mock.Anything, mock.Anything, libDir, mock.Anything).
+				Return(nil).Once()
 
 			Expect(w.runImport(context.Background(), 2)).
 				To(MatchError(ContainSubstring("record episode import success")))
@@ -2728,6 +2908,8 @@ var _ = Describe("Worker", Label("unit", "importer"), func() {
 		storeMk.EXPECT().
 			MarkRequestsAvailable(mock.Anything, mock.Anything, mock.Anything).
 			Return(nil).Once()
+		storeMk.EXPECT().CompleteSeasonPackRecord(mock.Anything, mock.Anything).
+			Return(nil).Once()
 		msMk.EXPECT().
 			RefreshAll(mock.Anything, mock.Anything, libDir, mock.Anything).
 			Return(nil).
@@ -2767,6 +2949,8 @@ var _ = Describe("Worker", Label("unit", "importer"), func() {
 			Return(nil).Twice()
 		storeMk.EXPECT().
 			MarkRequestsAvailable(mock.Anything, mock.Anything, mock.Anything).
+			Return(nil).Once()
+		storeMk.EXPECT().CompleteSeasonPackRecord(mock.Anything, mock.Anything).
 			Return(nil).Once()
 		msMk.EXPECT().
 			RefreshAll(mock.Anything, mock.Anything, libDir, mock.Anything).
@@ -2840,6 +3024,8 @@ var _ = Describe("Worker", Label("unit", "importer"), func() {
 			storeMk.EXPECT().
 				MarkRequestsAvailable(mock.Anything, mock.Anything, mock.Anything).
 				Return(nil).Once()
+			storeMk.EXPECT().CompleteSeasonPackRecord(mock.Anything, mock.Anything).
+				Return(nil).Once()
 			msMk.EXPECT().
 				RefreshAll(mock.Anything, mock.Anything, libDir, mock.Anything).
 				Return(nil).
@@ -2870,6 +3056,8 @@ var _ = Describe("Worker", Label("unit", "importer"), func() {
 			Return(nil).Once()
 		storeMk.EXPECT().
 			MarkRequestsAvailable(mock.Anything, mock.Anything, mock.Anything).
+			Return(nil).Once()
+		storeMk.EXPECT().CompleteSeasonPackRecord(mock.Anything, mock.Anything).
 			Return(nil).Once()
 		msMk.EXPECT().
 			RefreshAll(mock.Anything, mock.Anything, libDir, mock.Anything).
@@ -2904,6 +3092,8 @@ var _ = Describe("Worker", Label("unit", "importer"), func() {
 			Return(nil).Once()
 		storeMk.EXPECT().
 			MarkRequestsAvailable(mock.Anything, mock.Anything, mock.Anything).
+			Return(nil).Once()
+		storeMk.EXPECT().CompleteSeasonPackRecord(mock.Anything, mock.Anything).
 			Return(nil).Once()
 		msMk.EXPECT().
 			RefreshAll(mock.Anything, mock.Anything, libDir, mock.Anything).
@@ -3318,6 +3508,8 @@ var _ = Describe("Worker", Label("unit", "importer"), func() {
 			storeMk.EXPECT().
 				MarkRequestsAvailable(mock.Anything, mock.Anything, mock.Anything).
 				Return(nil).Once()
+			storeMk.EXPECT().CompleteSeasonPackRecord(mock.Anything, mock.Anything).
+				Return(nil).Once()
 			msMk.EXPECT().
 				RefreshAll(mock.Anything, mock.Anything, libDir, mock.Anything).
 				Return(nil).
@@ -3363,6 +3555,10 @@ var _ = Describe("Worker", Label("unit", "importer"), func() {
 				storeMk.EXPECT().
 					MarkRequestsAvailable(mock.Anything, mock.Anything, mock.Anything).
 					Return(nil).Once()
+				storeMk.EXPECT().
+					CompleteSeasonPackRecord(mock.Anything, mock.Anything).
+					Return(nil).
+					Once()
 				msMk.EXPECT().
 					RefreshAll(mock.Anything, mock.Anything, libDir, mock.Anything).
 					Return(nil).
@@ -3402,6 +3598,8 @@ var _ = Describe("Worker", Label("unit", "importer"), func() {
 				Return(nil).Once()
 			storeMk.EXPECT().
 				MarkRequestsAvailable(mock.Anything, mock.Anything, mock.Anything).
+				Return(nil).Once()
+			storeMk.EXPECT().CompleteSeasonPackRecord(mock.Anything, mock.Anything).
 				Return(nil).Once()
 			msMk.EXPECT().
 				RefreshAll(mock.Anything, mock.Anything, libDir, mock.Anything).
@@ -3536,6 +3734,10 @@ var _ = Describe("Worker", Label("unit", "importer"), func() {
 				storeMk.EXPECT().
 					MarkRequestsAvailable(mock.Anything, mock.Anything, mock.Anything).
 					Return(nil).Once()
+				storeMk.EXPECT().
+					CompleteSeasonPackRecord(mock.Anything, mock.Anything).
+					Return(nil).
+					Once()
 				msMk.EXPECT().
 					RefreshAll(mock.Anything, mock.Anything, libDir, mock.Anything).
 					Return(nil).
@@ -3572,20 +3774,37 @@ func recordingEpisode(episodeID uint32, ids ...uint32) any {
 }
 
 // failingEpisodeWrite is a real store whose import success write for one
-// episode fails, as a locked database does.
+// episode fails its first times calls, as a locked database does. It counts
+// the success writes per episode and the pack completions.
 type failingEpisodeWrite struct {
 	db.Store
-	episodeID uint32
+	episodeID   uint32
+	times       int
+	calls       map[uint32]int
+	completions int
 }
 
-func (s failingEpisodeWrite) RecordEpisodeImportSuccess(
+func (s *failingEpisodeWrite) RecordEpisodeImportSuccess(
 	ctx context.Context,
 	p db.RecordEpisodeImportSuccessParams,
 ) error {
-	if p.EpisodeID == s.episodeID {
+	if s.calls == nil {
+		s.calls = map[uint32]int{}
+	}
+	s.calls[p.EpisodeID]++
+	if p.EpisodeID == s.episodeID && s.times > 0 {
+		s.times--
 		return errors.New("database is locked")
 	}
 	return s.Store.RecordEpisodeImportSuccess(ctx, p)
+}
+
+func (s *failingEpisodeWrite) CompleteSeasonPackRecord(
+	ctx context.Context,
+	recordID uint32,
+) error {
+	s.completions++
+	return s.Store.CompleteSeasonPackRecord(ctx, recordID)
 }
 
 // expectLeftoverNamed expects err to be the terminal ErrAsideExists naming

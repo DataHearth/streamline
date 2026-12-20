@@ -1737,6 +1737,67 @@ var _ = Describe("Download record store", Label("integration", "db"), func() {
 				Expect(ep.Status).To(Equal(episode.StatusAvailable))
 			},
 		)
+
+		It(
+			"leaves a season pack's record importing until the pack is completed",
+			func() {
+				show, err := store.CreateTVShow(ctx, CreateTVShowParams{
+					Title: "The Black Sea", Year: 2024, TvdbID: 9120,
+					Seasons: []SeasonSeed{{Number: 1, Episodes: []EpisodeSeed{
+						{Number: 1, Title: "One"},
+						{Number: 2, Title: "Two"},
+						{Number: 3, Title: "Three"},
+					}}},
+				})
+				Expect(err).NotTo(HaveOccurred())
+				ids := map[uint16]uint32{}
+				for _, e := range show.Edges.Seasons[0].Edges.Episodes {
+					ids[e.Number] = e.ID
+				}
+				rec, err := store.CreateDownloadRecord(
+					ctx,
+					CreateDownloadRecordParams{
+						Title: "pack", Size: 1, TorrentHash: "pack",
+						Status:             downloadrecord.StatusImporting,
+						EpisodeID:          ids[1],
+						EpisodeIDs:         []uint32{ids[2], ids[3]},
+						DownloadClientName: clientName,
+					},
+				)
+				Expect(err).NotTo(HaveOccurred())
+				client.Episode.Update().SetStatus(episode.StatusImporting).ExecX(ctx)
+
+				for n, path := range map[uint16]string{
+					1: "/lib/s01e01.mkv", 2: "/lib/s01e02.mkv",
+				} {
+					Expect(store.RecordEpisodeImportSuccess(
+						ctx,
+						RecordEpisodeImportSuccessParams{
+							RecordID: rec.ID, EpisodeID: ids[n],
+							File:       MediaFileRow{Path: path, Size: 2},
+							KeepRecord: true,
+						},
+					)).To(Succeed())
+				}
+				got := client.DownloadRecord.GetX(ctx, rec.ID)
+				Expect(got.Status).To(Equal(downloadrecord.StatusImporting))
+				Expect(got.ImportedAt).To(BeNil())
+				Expect(client.Episode.GetX(ctx, ids[2]).Status).
+					To(Equal(episode.StatusAvailable))
+				Expect(client.Episode.GetX(ctx, ids[3]).Status).
+					To(Equal(episode.StatusImporting))
+
+				Expect(store.CompleteSeasonPackRecord(ctx, rec.ID)).To(Succeed())
+				got = client.DownloadRecord.GetX(ctx, rec.ID)
+				Expect(got.Status).To(Equal(downloadrecord.StatusCompleted))
+				Expect(got.ImportedAt).NotTo(BeNil())
+				Expect(client.Episode.GetX(ctx, ids[1]).Status).
+					To(Equal(episode.StatusAvailable))
+				// The pack had no file for the third episode.
+				Expect(client.Episode.GetX(ctx, ids[3]).Status).
+					To(Equal(episode.StatusWanted))
+			},
+		)
 	})
 
 	Describe("DeleteCompletedDownloadRecordsBefore", func() {

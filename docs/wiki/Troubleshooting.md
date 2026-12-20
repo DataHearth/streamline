@@ -123,6 +123,8 @@ Fix the mounts (one parent mount, per [the folder rule](Installation#before-you-
 
 **Season pack matched no episodes.** A pack was downloaded but Streamline couldn't map its files onto episodes you're missing — usually non-standard episode numbering. Import the files by hand via an [import scan](Importing-an-Existing-Library).
 
+**A season pack failed with `season pack imported N episodes`.** One of the pack's files could not be imported; the message starts with that file's own error. The episodes that did import keep their files, the others go back to wanted, and the torrent is left in the download client with the files that were not imported. Fix what the error names, then use **Retry import** on the entry in [Activity › History](Activity-and-Calendar): it takes only the episodes still missing.
+
 **An import scan entry fails with `only N of M files matched an episode`.** The folder is refused rather than adopted into the wrong show. Two things cause it. Either the folder really is a different show — accept a different match in the review list. Or the filenames carry numbering the show doesn't have: `S02E23` for a season with 22 episodes is a re-numbered DVD rip, and the guard is right to refuse it. Check the season and episode numbers on the series page against the filenames before treating it as a bug.
 
 **A failed import is not a dead end.** Expand the row in **Queue & History → History** and use **Retry import** once you've fixed the cause. It clears the attempt counter and hands the record back to the importer. It reads the *same* files as before, so fixing the cause first is the whole point — retrying an unchanged failure just fails again.

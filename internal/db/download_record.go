@@ -1247,13 +1247,18 @@ type RecordEpisodeImportSuccessParams struct {
 	// ReplacedFileIDs are the episode's prior MediaFile rows, deleted in the
 	// same tx that records their replacement.
 	ReplacedFileIDs []uint32
+	// KeepRecord leaves the record as it is: one file of a season pack was
+	// imported and the record completes only when every planned file is done
+	// (CompleteSeasonPackRecord).
+	KeepRecord bool
 }
 
 // RecordEpisodeImportSuccess mirrors RecordImportSuccess for the TV path:
 // deletes the replaced rows, writes the MediaFile (owned by the episode),
-// flips the DownloadRecord to completed, and marks the Episode available — all
-// in one tx. Used per-file so a season pack records each matched episode
-// independently.
+// flips the DownloadRecord to completed unless KeepRecord, and marks the
+// Episode available — all in one tx. A season pack calls it once per matched
+// file with KeepRecord, so a failure on a later file still finds the record
+// importing.
 func (db *DB) RecordEpisodeImportSuccess(
 	ctx context.Context,
 	p RecordEpisodeImportSuccessParams,
@@ -1289,7 +1294,39 @@ func (db *DB) RecordEpisodeImportSuccess(
 			return fmt.Errorf("queue transcode job: %w", err)
 		}
 	}
-	if err := tx.DownloadRecord.UpdateOneID(p.RecordID).
+	if !p.KeepRecord {
+		if err := tx.DownloadRecord.UpdateOneID(p.RecordID).
+			SetStatus(downloadrecord.StatusCompleted).
+			ClearReverifiedReasons().
+			SetImportedAt(time.Now()).
+			SetFailureReason("").
+			Exec(ctx); err != nil {
+			tx.Rollback()
+			return fmt.Errorf("update download record: %w", err)
+		}
+	}
+	if err := tx.Episode.UpdateOneID(p.EpisodeID).
+		SetStatus(episode.StatusAvailable).
+		Exec(ctx); err != nil {
+		tx.Rollback()
+		return fmt.Errorf("update episode: %w", err)
+	}
+	return tx.Commit()
+}
+
+// CompleteSeasonPackRecord completes a season pack's record once every file
+// its import planned is in the library, and walks the episodes the record
+// still holds in flight back off it (settleRecordEpisodes): the ones the pack
+// had no file for return to wanted in the same transaction.
+func (db *DB) CompleteSeasonPackRecord(
+	ctx context.Context,
+	recordID uint32,
+) error {
+	tx, err := db.client.Tx(ctx)
+	if err != nil {
+		return err
+	}
+	if err := tx.DownloadRecord.UpdateOneID(recordID).
 		SetStatus(downloadrecord.StatusCompleted).
 		ClearReverifiedReasons().
 		SetImportedAt(time.Now()).
@@ -1298,11 +1335,9 @@ func (db *DB) RecordEpisodeImportSuccess(
 		tx.Rollback()
 		return fmt.Errorf("update download record: %w", err)
 	}
-	if err := tx.Episode.UpdateOneID(p.EpisodeID).
-		SetStatus(episode.StatusAvailable).
-		Exec(ctx); err != nil {
+	if err := settleRecordEpisodes(ctx, tx, recordID); err != nil {
 		tx.Rollback()
-		return fmt.Errorf("update episode: %w", err)
+		return err
 	}
 	return tx.Commit()
 }
