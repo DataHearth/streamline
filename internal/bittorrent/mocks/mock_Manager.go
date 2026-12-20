@@ -399,6 +399,59 @@ func (_c *MockManager_RemoveTorrent_Call) RunAndReturn(run func(ctx context.Cont
 	return _c
 }
 
+// RestoreProgress provides a mock function for the type MockManager
+func (_mock *MockManager) RestoreProgress() (bittorrent.RestoreProgress, bool) {
+	ret := _mock.Called()
+
+	if len(ret) == 0 {
+		panic("no return value specified for RestoreProgress")
+	}
+
+	var r0 bittorrent.RestoreProgress
+	var r1 bool
+	if returnFunc, ok1 := ret.Get(0).(func() (bittorrent.RestoreProgress, bool)); ok1 {
+		return returnFunc()
+	}
+	if returnFunc, ok1 := ret.Get(0).(func() bittorrent.RestoreProgress); ok1 {
+		r0 = returnFunc()
+	} else {
+		r0 = ret.Get(0).(bittorrent.RestoreProgress)
+	}
+	if returnFunc, ok1 := ret.Get(1).(func() bool); ok1 {
+		r1 = returnFunc()
+	} else {
+		r1 = ret.Get(1).(bool)
+	}
+	return r0, r1
+}
+
+// MockManager_RestoreProgress_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'RestoreProgress'
+type MockManager_RestoreProgress_Call struct {
+	*mock.Call
+}
+
+// RestoreProgress is a helper method to define mock.On call
+func (_e *MockManager_Expecter) RestoreProgress() *MockManager_RestoreProgress_Call {
+	return &MockManager_RestoreProgress_Call{Call: _e.mock.On("RestoreProgress")}
+}
+
+func (_c *MockManager_RestoreProgress_Call) Run(run func()) *MockManager_RestoreProgress_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run()
+	})
+	return _c
+}
+
+func (_c *MockManager_RestoreProgress_Call) Return(progress bittorrent.RestoreProgress, ok bool) *MockManager_RestoreProgress_Call {
+	_c.Call.Return(progress, ok)
+	return _c
+}
+
+func (_c *MockManager_RestoreProgress_Call) RunAndReturn(run func() (bittorrent.RestoreProgress, bool)) *MockManager_RestoreProgress_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // ResumeTorrent provides a mock function for the type MockManager
 func (_mock *MockManager) ResumeTorrent(ctx context.Context, hash string) error {
 	ret := _mock.Called(ctx, hash)

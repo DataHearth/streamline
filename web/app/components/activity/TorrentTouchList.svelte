@@ -44,7 +44,7 @@
 	// The drawer's own rules: resume a paused torrent, pause one that is moving
 	// or seeding, and nothing either way for a finished or errored one.
 	function swipes(t: Torrent): { start?: RowSwipe; end?: RowSwipe } {
-		if (!canControl) return {};
+		if (!canControl || t.status === "restoring") return {};
 		const paused = t.status === "paused";
 		const pausable =
 			t.status === "downloading" ||
@@ -122,8 +122,11 @@
 					meta={torrentMeta(t)}
 					selected={selecting ? (selected?.has(t.hash) ?? false) : undefined}
 					onLongPress={onBeginSelect ? () => onBeginSelect(t.hash) : undefined}
-					onOpen={() =>
-						selecting && onToggle ? onToggle(t.hash) : onOpen(t.hash)}
+					onOpen={() => {
+						if (t.status === "restoring") return;
+						if (selecting && onToggle) onToggle(t.hash);
+						else onOpen(t.hash);
+					}}
 					swipeStart={swipe.start}
 					swipeEnd={swipe.end}
 				/>

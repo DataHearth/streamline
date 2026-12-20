@@ -196,6 +196,8 @@ A torrent marked **Checking** is re-reading data it already has, to make sure it
 
 Tick several torrents (or press and hold one on a phone) to **pause**, **resume** or **remove** them together. Removing asks once whether to delete the downloaded files too, and any download Streamline was tracking for a removed torrent goes back to wanted. Removing a single tracked torrent also offers to blocklist its release, so the automatic searches and feeds don't grab it again for that title.
 
+For a while after Streamline starts, the engine is still loading its torrents back; with hundreds of them on network storage that takes minutes. A banner on the page counts them as they come back, and every torrent is listed as **Restoring**, without its size, speeds or peers. Opening a torrent, pausing, resuming, removing and adding are not offered until the banner goes.
+
 When the files of a removed torrent could not be deleted, a banner on the page lists them with the error; Streamline tries again every minute and when it starts.
 
 On a phone, swipe a torrent right to **pause** or **resume** it, or left to **remove** it, which asks the same question about its files.

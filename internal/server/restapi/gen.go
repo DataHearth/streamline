@@ -3107,6 +3107,7 @@ const (
 	TorrentDetailsStatusDownloading TorrentDetailsStatus = "downloading"
 	TorrentDetailsStatusFetching    TorrentDetailsStatus = "fetching"
 	TorrentDetailsStatusPaused      TorrentDetailsStatus = "paused"
+	TorrentDetailsStatusRestoring   TorrentDetailsStatus = "restoring"
 	TorrentDetailsStatusSeeding     TorrentDetailsStatus = "seeding"
 	TorrentDetailsStatusStalled     TorrentDetailsStatus = "stalled"
 )
@@ -3123,6 +3124,8 @@ func (e TorrentDetailsStatus) Valid() bool {
 	case TorrentDetailsStatusFetching:
 		return true
 	case TorrentDetailsStatusPaused:
+		return true
+	case TorrentDetailsStatusRestoring:
 		return true
 	case TorrentDetailsStatusSeeding:
 		return true
@@ -3182,6 +3185,7 @@ const (
 	TorrentInfoStatusDownloading TorrentInfoStatus = "downloading"
 	TorrentInfoStatusFetching    TorrentInfoStatus = "fetching"
 	TorrentInfoStatusPaused      TorrentInfoStatus = "paused"
+	TorrentInfoStatusRestoring   TorrentInfoStatus = "restoring"
 	TorrentInfoStatusSeeding     TorrentInfoStatus = "seeding"
 	TorrentInfoStatusStalled     TorrentInfoStatus = "stalled"
 )
@@ -3198,6 +3202,8 @@ func (e TorrentInfoStatus) Valid() bool {
 	case TorrentInfoStatusFetching:
 		return true
 	case TorrentInfoStatusPaused:
+		return true
+	case TorrentInfoStatusRestoring:
 		return true
 	case TorrentInfoStatusSeeding:
 		return true
@@ -10319,6 +10325,11 @@ type TorrentDetails struct {
 	// Status `checking` means the engine is hashing data already on disk, which
 	// it does for every unfinished file after a restart; nothing is
 	// requested from peers meanwhile and `download_speed` is 0.
+	// `restoring` is a torrent listed while the engine re-adds its
+	// torrents after a start (see `TorrentList.restoring`): the row comes
+	// from what was stored about it, so `size`, `ratio`, the speeds and
+	// the peer counts are 0 and `progress` is 1 or 0. Only the list
+	// reports it.
 	Status TorrentDetailsStatus `json:"status"`
 
 	// Tracked False for arbitrary adds not tied to a library item.
@@ -10333,6 +10344,11 @@ type TorrentDetails struct {
 // TorrentDetailsStatus `checking` means the engine is hashing data already on disk, which
 // it does for every unfinished file after a restart; nothing is
 // requested from peers meanwhile and `download_speed` is 0.
+// `restoring` is a torrent listed while the engine re-adds its
+// torrents after a start (see `TorrentList.restoring`): the row comes
+// from what was stored about it, so `size`, `ratio`, the speeds and
+// the peer counts are 0 and `progress` is 1 or 0. Only the list
+// reports it.
 type TorrentDetailsStatus string
 
 // TorrentFile defines model for TorrentFile.
@@ -10408,6 +10424,11 @@ type TorrentInfo struct {
 	// Status `checking` means the engine is hashing data already on disk, which
 	// it does for every unfinished file after a restart; nothing is
 	// requested from peers meanwhile and `download_speed` is 0.
+	// `restoring` is a torrent listed while the engine re-adds its
+	// torrents after a start (see `TorrentList.restoring`): the row comes
+	// from what was stored about it, so `size`, `ratio`, the speeds and
+	// the peer counts are 0 and `progress` is 1 or 0. Only the list
+	// reports it.
 	Status TorrentInfoStatus `json:"status"`
 
 	// Tracked False for arbitrary adds not tied to a library item.
@@ -10421,6 +10442,11 @@ type TorrentInfo struct {
 // TorrentInfoStatus `checking` means the engine is hashing data already on disk, which
 // it does for every unfinished file after a restart; nothing is
 // requested from peers meanwhile and `download_speed` is 0.
+// `restoring` is a torrent listed while the engine re-adds its
+// torrents after a start (see `TorrentList.restoring`): the row comes
+// from what was stored about it, so `size`, `ratio`, the speeds and
+// the peer counts are 0 and `progress` is 1 or 0. Only the list
+// reports it.
 type TorrentInfoStatus string
 
 // TorrentList defines model for TorrentList.
@@ -10432,6 +10458,13 @@ type TorrentList struct {
 	// start; an entry goes once its files are gone.
 	PendingRemovals []TorrentPendingRemoval `json:"pending_removals"`
 	RefreshedAt     time.Time               `json:"refreshed_at"`
+
+	// Restoring Present while the engine re-adds its torrents after a start, absent
+	// once it holds them all. Meanwhile every item has the status
+	// `restoring`, and any request about one torrent (details, pause,
+	// resume, removal, file priorities) and an add wait for the restore to
+	// end before they answer.
+	Restoring *TorrentRestoreProgress `json:"restoring,omitempty"`
 }
 
 // TorrentMedia The library title the newest download record holding a torrent is
@@ -10476,6 +10509,19 @@ type TorrentPendingRemoval struct {
 
 	// Since When the torrent was removed.
 	Since time.Time `json:"since"`
+}
+
+// TorrentRestoreProgress Present while the engine re-adds its torrents after a start, absent
+// once it holds them all. Meanwhile every item has the status
+// `restoring`, and any request about one torrent (details, pause,
+// resume, removal, file priorities) and an add wait for the restore to
+// end before they answer.
+type TorrentRestoreProgress struct {
+	// Done Torrents re-added so far, or skipped as unrestorable.
+	Done int `json:"done"`
+
+	// Total Torrents the engine had stored when it started.
+	Total int `json:"total"`
 }
 
 // TrackAssignment defines model for TrackAssignment.

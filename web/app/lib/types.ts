@@ -1529,7 +1529,10 @@ export type TorrentStatus =
 	| "paused"
 	| "fetching"
 	| "stalled"
-	| "checking";
+	| "checking"
+	// Listed from what the engine stored while it re-adds its torrents after
+	// a start; nothing live is known about the row yet.
+	| "restoring";
 
 export type TorrentFilePriority = "skip" | "normal" | "high";
 
@@ -1616,6 +1619,9 @@ export type TorrentPendingRemoval = {
 export type TorrentList = {
 	items: Torrent[];
 	pending_removals: TorrentPendingRemoval[];
+	// Set while the engine re-adds its torrents after a start. Every request
+	// about one torrent, and an add, waits server-side until it is gone.
+	restoring?: { done: number; total: number };
 	refreshed_at: string;
 };
 

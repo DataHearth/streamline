@@ -24,6 +24,13 @@ func (s *Server) ListTorrents(
 	if s.torrents == nil {
 		return ListTorrents404JSONResponse{NotFoundJSONResponse: errNoBuiltin}, nil
 	}
+	// Read before the list: a restore ending between the two then leaves one
+	// answer with live rows under a progress that is about to go, never
+	// restoring rows with nothing saying why.
+	var restoring *TorrentRestoreProgress
+	if p, ok := s.torrents.RestoreProgress(); ok {
+		restoring = &TorrentRestoreProgress{Done: p.Done, Total: p.Total}
+	}
 	views := s.torrents.ListViews(ctx)
 	items := make([]TorrentInfo, 0, len(views))
 	for _, v := range views {
@@ -44,6 +51,7 @@ func (s *Server) ListTorrents(
 		TorrentListJSONResponse: TorrentListJSONResponse(TorrentList{
 			Items:           items,
 			PendingRemovals: pending,
+			Restoring:       restoring,
 			RefreshedAt:     time.Now(),
 		}),
 	}, nil
