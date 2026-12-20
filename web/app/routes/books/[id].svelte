@@ -84,6 +84,13 @@
 	let editionsEl = $state<HTMLElement | null>(null);
 	let pending = $state<Edition | null>(null);
 	let manualOpen = $state(false);
+	// The format the manual search is for: one when a format card opened it,
+	// none when the page's own button did, which searches both.
+	let manualKind = $state<BookFormat | undefined>(undefined);
+	function openManual(f?: BookFormat) {
+		manualKind = f;
+		manualOpen = true;
+	}
 	let uploadOpen = $state(false);
 	let downloading = $derived(!!book?.formats.some((f) => f.state === "downloading"));
 
@@ -299,7 +306,7 @@
 						</Button>
 						<button
 							type="button"
-							onclick={() => (manualOpen = true)}
+							onclick={() => openManual()}
 							aria-label={i18n.action_manual_search()}
 							title={i18n.action_manual_search()}
 							class="hidden h-11 min-w-11 items-center justify-center gap-2 rounded-lg border border-border-strong bg-white/[0.08] px-3 text-[14px] font-medium text-fg backdrop-blur-sm transition hover:bg-white/[0.14] md:inline-flex @min-[640px]:px-4"
@@ -381,7 +388,8 @@
 					preferred={book.preferred_language}
 					noLocal={!!edition && edition.language !== book.preferred_language && !hasLocalEdition(book, slot.format)}
 					{canEdit}
-					onSearch={() => search(slot.format)}
+					onSearchNow={() => search(slot.format)}
+					onManualSearch={() => openManual(slot.format)}
 					onChangeEdition={() => changeEdition(slot.format)}
 					onMonitor={() => monitorFormat(slot.format)}
 				/>
@@ -441,7 +449,7 @@
 			</button>
 			<button
 				type="button"
-				onclick={() => (manualOpen = true)}
+				onclick={() => openManual()}
 				aria-label={i18n.action_manual_search()}
 				title={i18n.action_manual_search()}
 				class="grid h-11 w-11 shrink-0 place-items-center rounded-lg border border-border-strong bg-bg-elevated text-fg-muted transition active:bg-surface"
@@ -465,12 +473,17 @@
 		/>
 	{/if}
 
-	<Modal open={manualOpen} title={i18n.manual_search_scope({ scope: book.title })} size="4xl" onClose={() => (manualOpen = false)}>
+	<Modal
+		open={manualOpen}
+		title={i18n.manual_search_scope({ scope: manualKind ? `${book.title} · ${formatLabel(manualKind)}` : book.title })}
+		size="4xl"
+		onClose={() => (manualOpen = false)}
+	>
 		<ReleasesTable
-			searchPath={`/books/${book.id}/search`}
+			searchPath={`/books/${book.id}/search${manualKind ? `?kind=${manualKind}` : ""}`}
 			grabPath={`/books/${book.id}/grab`}
-			queryKey={["releases", "book", book.id]}
-			existingCount={book.formats.filter((f) => !!f.file).length}
+			queryKey={["releases", "book", book.id, manualKind ?? "all"]}
+			existingCount={book.formats.filter((f) => !!f.file && (!manualKind || f.format === manualKind)).length}
 			enabled={manualOpen}
 			onGrabbed={() => (manualOpen = false)}
 			media="books"
