@@ -40,15 +40,13 @@
 	let base = $derived(release ? `/music/albums/${release.id}` : `/music/artists/${artist.id}`);
 	// Tracks already on disk in the scope: above zero, a grab asks first.
 	let onDisk = $derived(release ? release.tracks_have : out.reduce((n, r) => n + r.tracks_have, 0));
-	// Tracks still without a file in the scope. A discography pack fills only
+	// Tracks a grab would fill still without a file in the scope. A discography pack fills only
 	// the albums it is linked to (ListPackAlbums: monitored, released,
 	// hydrated, still waiting), so the artist scope counts those.
 	const waitingForPack = (r: (typeof out)[number]) =>
 		r.monitored && !r.tracks_pending && (r.status === "wanted" || r.status === "paused" || r.status === "failed");
 	let missing = $derived(
-		release
-			? release.track_count - release.tracks_have
-			: out.filter(waitingForPack).reduce((n, r) => n + r.track_count - r.tracks_have, 0),
+		release ? release.tracks_missing : out.filter(waitingForPack).reduce((n, r) => n + r.tracks_missing, 0),
 	);
 </script>
 

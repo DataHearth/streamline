@@ -188,14 +188,7 @@ func packFilesView(
 			av.Year = a.ReleaseDate.Year()
 		}
 		for _, t := range a.Edges.Tracks {
-			av.Tracks = append(av.Tracks, ReleaseTrackView{
-				ID:        t.ID,
-				Disc:      t.Disc,
-				Position:  t.Position,
-				Title:     t.Title,
-				HasFile:   len(db.PresentFiles(t.Edges.MediaFiles)) > 0,
-				InRelease: in[t.ID],
-			})
+			av.Tracks = append(av.Tracks, releaseTrack(a, t, in[t.ID]))
 		}
 		view.Albums = append(view.Albums, av)
 	}

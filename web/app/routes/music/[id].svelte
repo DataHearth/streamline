@@ -199,6 +199,14 @@
 		succeeded: (r) => monitorToast(!r.monitored),
 	}));
 	const toggleRelease = (r: Release) => monitorRelease.mutate(r);
+	const monitorTrack = createAction<Track>(() => ({
+		run: (t) => api(`/music/tracks/${t.id}`, { method: "PATCH", body: { monitored: !t.monitored } }),
+		refresh: MUSIC,
+		failed: updateFailed,
+		succeeded: (t) => monitorToast(!t.monitored),
+	}));
+	const toggleTrack = (t: Track) => monitorTrack.mutate(t);
+	let monitorTrackPending = $derived(monitorTrack.isPending ? monitorTrack.variables?.id : null);
 	const monitorGroup = createAction<{ releases: Release[]; monitored: boolean }>(() => ({
 		run: async ({ releases, monitored }) => {
 			const res = await runBulk(
@@ -540,6 +548,8 @@
 					onMonitorGroup={toggleGroup}
 					onManualSearchTrack={(r) => openManual(String(r.id))}
 					onDeleteTrack={(t) => (deletingTrack = t)}
+					onMonitorTrack={toggleTrack}
+					{monitorTrackPending}
 					onTags={(r) => (tagsRelease = r)}
 					onUpload={uploadRelease}
 					onUploadTrack={uploadTrack}
@@ -573,6 +583,8 @@
 						monitorPending={monitorRelease.isPending}
 						onManualSearchTrack={() => openManual(String(selected.id))}
 						onDeleteTrack={(t) => (deletingTrack = t)}
+						onMonitorTrack={toggleTrack}
+						{monitorTrackPending}
 						onTags={() => (tagsRelease = selected)}
 						onUpload={() => uploadRelease(selected)}
 						onUploadTrack={uploadTrack}

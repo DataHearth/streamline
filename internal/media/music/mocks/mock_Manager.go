@@ -2477,6 +2477,69 @@ func (_c *MockManager_SetArtistQualityProfile_Call) RunAndReturn(run func(ctx co
 	return _c
 }
 
+// SetTrackMonitored provides a mock function for the type MockManager
+func (_mock *MockManager) SetTrackMonitored(ctx context.Context, id uint32, m bool) error {
+	ret := _mock.Called(ctx, id, m)
+
+	if len(ret) == 0 {
+		panic("no return value specified for SetTrackMonitored")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32, bool) error); ok {
+		r0 = returnFunc(ctx, id, m)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MockManager_SetTrackMonitored_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'SetTrackMonitored'
+type MockManager_SetTrackMonitored_Call struct {
+	*mock.Call
+}
+
+// SetTrackMonitored is a helper method to define mock.On call
+//   - ctx context.Context
+//   - id uint32
+//   - m bool
+func (_e *MockManager_Expecter) SetTrackMonitored(ctx any, id any, m any) *MockManager_SetTrackMonitored_Call {
+	return &MockManager_SetTrackMonitored_Call{Call: _e.mock.On("SetTrackMonitored", ctx, id, m)}
+}
+
+func (_c *MockManager_SetTrackMonitored_Call) Run(run func(ctx context.Context, id uint32, m bool)) *MockManager_SetTrackMonitored_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 uint32
+		if args[1] != nil {
+			arg1 = args[1].(uint32)
+		}
+		var arg2 bool
+		if args[2] != nil {
+			arg2 = args[2].(bool)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockManager_SetTrackMonitored_Call) Return(err error) *MockManager_SetTrackMonitored_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockManager_SetTrackMonitored_Call) RunAndReturn(run func(ctx context.Context, id uint32, m bool) error) *MockManager_SetTrackMonitored_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // SetTrackTagOverrides provides a mock function for the type MockManager
 func (_mock *MockManager) SetTrackTagOverrides(ctx context.Context, trackID uint32, overrides map[string][]string) error {
 	ret := _mock.Called(ctx, trackID, overrides)

@@ -39,6 +39,8 @@ type Track struct {
 	Duration uint32 `json:"duration,omitempty"`
 	// Bonus holds the value of the "bonus" field.
 	Bonus bool `json:"bonus,omitempty"`
+	// Monitored holds the value of the "monitored" field.
+	Monitored bool `json:"monitored,omitempty"`
 	// ArtistCredit holds the value of the "artist_credit" field.
 	ArtistCredit string `json:"artist_credit,omitempty"`
 	// TagOverrides holds the value of the "tag_overrides" field.
@@ -110,7 +112,7 @@ func (*Track) scanValues(columns []string) ([]any, error) {
 		switch columns[i] {
 		case track.FieldAliases, track.FieldTagOverrides:
 			values[i] = new([]byte)
-		case track.FieldBonus:
+		case track.FieldBonus, track.FieldMonitored:
 			values[i] = new(sql.NullBool)
 		case track.FieldID, track.FieldDisc, track.FieldPosition, track.FieldDuration:
 			values[i] = new(sql.NullInt64)
@@ -202,6 +204,12 @@ func (_m *Track) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field bonus", values[i])
 			} else if value.Valid {
 				_m.Bonus = value.Bool
+			}
+		case track.FieldMonitored:
+			if value, ok := values[i].(*sql.NullBool); !ok {
+				return fmt.Errorf("unexpected type %T for field monitored", values[i])
+			} else if value.Valid {
+				_m.Monitored = value.Bool
 			}
 		case track.FieldArtistCredit:
 			if value, ok := values[i].(*sql.NullString); !ok {
@@ -309,6 +317,9 @@ func (_m *Track) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("bonus=")
 	builder.WriteString(fmt.Sprintf("%v", _m.Bonus))
+	builder.WriteString(", ")
+	builder.WriteString("monitored=")
+	builder.WriteString(fmt.Sprintf("%v", _m.Monitored))
 	builder.WriteString(", ")
 	builder.WriteString("artist_credit=")
 	builder.WriteString(_m.ArtistCredit)

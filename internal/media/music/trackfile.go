@@ -11,7 +11,6 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/datahearth/streamline/ent"
-	"github.com/datahearth/streamline/ent/album"
 	"github.com/datahearth/streamline/internal/config"
 	"github.com/datahearth/streamline/internal/library"
 	"github.com/datahearth/streamline/internal/mediaserver"
@@ -19,9 +18,10 @@ import (
 )
 
 // DeleteTrackFile removes every media file of the track from disk and the
-// database, then moves its album from available back to wanted. Every path is
-// checked against the music root before anything is deleted: one outside it
-// answers ErrOutsideRoot and leaves the track as it was.
+// database, then moves its album from available back to wanted when one of its
+// monitored tracks is left without a file. Every path is checked against the
+// music root before anything is deleted: one outside it answers ErrOutsideRoot
+// and leaves the track as it was.
 func (s *Service) DeleteTrackFile(ctx context.Context, trackID uint32) error {
 	ctx, span := tracer.Start(ctx, "music.delete_track_file",
 		trace.WithAttributes(attribute.Int64("track.id", int64(trackID))))
@@ -70,11 +70,7 @@ func (s *Service) DeleteTrackFile(ctx context.Context, trackID uint32) error {
 		}
 	}
 	if alb := t.Edges.Album; alb != nil {
-		if _, err := s.db.SetAlbumStatus(
-			ctx, alb.ID,
-			[]album.Status{album.StatusAvailable},
-			album.StatusWanted,
-		); err != nil {
+		if err := s.db.RevertIncompleteAlbum(ctx, alb.ID); err != nil {
 			slog.WarnContext(ctx, "mark album wanted after track file delete failed",
 				"album.id", alb.ID, "error", err)
 		}

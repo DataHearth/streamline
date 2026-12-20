@@ -100,6 +100,11 @@ func Bonus(v bool) predicate.Track {
 	return predicate.Track(sql.FieldEQ(FieldBonus, v))
 }
 
+// Monitored applies equality check predicate on the "monitored" field. It's identical to MonitoredEQ.
+func Monitored(v bool) predicate.Track {
+	return predicate.Track(sql.FieldEQ(FieldMonitored, v))
+}
+
 // ArtistCredit applies equality check predicate on the "artist_credit" field. It's identical to ArtistCreditEQ.
 func ArtistCredit(v string) predicate.Track {
 	return predicate.Track(sql.FieldEQ(FieldArtistCredit, v))
@@ -548,6 +553,16 @@ func BonusEQ(v bool) predicate.Track {
 // BonusNEQ applies the NEQ predicate on the "bonus" field.
 func BonusNEQ(v bool) predicate.Track {
 	return predicate.Track(sql.FieldNEQ(FieldBonus, v))
+}
+
+// MonitoredEQ applies the EQ predicate on the "monitored" field.
+func MonitoredEQ(v bool) predicate.Track {
+	return predicate.Track(sql.FieldEQ(FieldMonitored, v))
+}
+
+// MonitoredNEQ applies the NEQ predicate on the "monitored" field.
+func MonitoredNEQ(v bool) predicate.Track {
+	return predicate.Track(sql.FieldNEQ(FieldMonitored, v))
 }
 
 // ArtistCreditEQ applies the EQ predicate on the "artist_credit" field.
