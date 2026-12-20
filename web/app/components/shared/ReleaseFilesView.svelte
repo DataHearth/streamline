@@ -28,7 +28,7 @@
 	const upload = $derived(variant === "upload");
 
 	// Every answer, folded to one of two shapes. "missing" is what a grab
-	// without replace_existing is for: a track with no file, an episode still
+	// without replace_existing is for: a monitored track with no file, an episode still
 	// wanted and aired (one with no file that has not aired yet is not missing).
 	// A pack is two levels: the albums the grab links, each with its missing
 	// tracks, and the folders the import will skip.
@@ -48,7 +48,7 @@
 				albums: [...raw.albums]
 					.sort((a, b) => Number(b.in_release) - Number(a.in_release) || (a.year ?? 0) - (b.year ?? 0))
 					.map((a) => {
-					const gaps = a.tracks.filter((t) => !t.has_file);
+					const gaps = a.tracks.filter((t) => t.monitored && !t.has_file);
 					return {
 						id: a.id,
 						title: a.year ? `${a.title} · ${a.year}` : a.title,
@@ -69,7 +69,7 @@
 					id: t.id,
 					label: (multiDisc ? `${t.disc}·` : "") + pad(t.number),
 					title: t.title,
-					missing: !t.has_file,
+					missing: t.monitored && !t.has_file,
 					in: t.in_release,
 				})),
 				files: raw.files.map((f) => ({ path: f.path, size: f.size, matched: !!f.track_id })),

@@ -283,14 +283,16 @@ export const EVENT_MARKS: Record<ActivityType, Mark> = {
  * without saying which way, and the eye glyph is the same either way. A season
  * or series toggle is one row for a whole cascade, so it also carries how many
  * episodes moved — as an artist's policy change carries its albums and a book
- * series' its volumes.
+ * series' its volumes. A track's toggle is filed on its album and names the
+ * track.
  */
 export function monitoringDetail(event: ActivityEvent): string {
 	if (event.type !== "monitoring_changed") return "";
 	const state = event.payload?.monitored
 		? i18n.activity_mon_on()
 		: i18n.activity_mon_off();
-	return joinDot([cascadeCount(event.payload), state]) ?? state;
+	const track = event.payload?.track;
+	return joinDot([typeof track === "string" ? track : undefined, cascadeCount(event.payload), state]) ?? state;
 }
 
 // How much one monitoring row moved: a series' episodes, an artist's albums

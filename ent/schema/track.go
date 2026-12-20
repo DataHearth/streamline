@@ -34,6 +34,10 @@ func (Track) Fields() []ent.Field {
 		field.Uint16("position"),
 		field.Uint32("duration").Optional().Default(0),
 		field.Bool("bonus").Default(false),
+		// An unmonitored track is left out of its album's completeness. An
+		// album with tracks always keeps a monitored one: cutting the last
+		// unmonitors the album instead and leaves the track's flag alone.
+		field.Bool("monitored").Default(true),
 		// artist_credit is the track's credited artists as MusicBrainz joins
 		// them ("A x B"), what ARTIST names when they are not the album's.
 		field.String("artist_credit").Optional(),

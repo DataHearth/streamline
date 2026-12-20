@@ -107,10 +107,14 @@ func tile(
 		Status:        albumStatusAt(a, now),
 		TrackCount:    r.TrackCount,
 		TracksHave:    r.TracksHave,
+		TracksMissing: r.TracksMissing,
 		Size:          r.Size,
 		Duration:      r.Duration,
 		TracksPending: a.MetadataFetchedAt == nil,
 		Artists:       albumArtists(a),
+	}
+	if !a.Monitored {
+		v.TracksMissing = r.TrackCount - r.TracksHave
 	}
 	if a.Status == album.StatusDownloading {
 		if pct, ok := progress[a.ID]; ok {
@@ -336,8 +340,11 @@ func fullAlbum(
 	}
 	for _, t := range a.Edges.Tracks {
 		tv := creditedTrack(a, t, people)
-		if tv.HasFile {
+		switch {
+		case tv.HasFile:
 			v.TracksHave++
+		case !a.Monitored || t.Monitored:
+			v.TracksMissing++
 		}
 		for _, f := range t.Edges.MediaFiles {
 			v.Size += f.Size

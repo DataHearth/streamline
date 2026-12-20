@@ -84,6 +84,9 @@ type Manager interface {
 	ApplyMonitoredTypes(ctx context.Context) (int, int, error)
 	SetArtistQualityProfile(ctx context.Context, id uint32, profile string) error
 	SetAlbumMonitored(ctx context.Context, id uint32, m bool) error
+	// SetTrackMonitored monitors or cuts one track (db.Store's
+	// SetTrackMonitored): ErrTrackNotFound for an unknown track.
+	SetTrackMonitored(ctx context.Context, id uint32, m bool) error
 	AlbumEditions(
 		ctx context.Context,
 		id uint32,
@@ -546,6 +549,36 @@ func (s *Service) SetAlbumMonitored(ctx context.Context, id uint32, m bool) erro
 	); err != nil {
 		slog.WarnContext(ctx, "music: record monitoring event failed",
 			"album.id", id, "error", err)
+	}
+	return nil
+}
+
+func (s *Service) SetTrackMonitored(ctx context.Context, id uint32, m bool) error {
+	ctx, span := tracer.Start(ctx, "music.set_track_monitored",
+		trace.WithAttributes(
+			attribute.Int("track.id", int(id)),
+			attribute.Bool("monitored", m),
+		))
+	defer span.End()
+	t, err := s.db.FindTrackByID(ctx, id)
+	if err != nil {
+		return otelx.RecordSpanError(span, trackNotFound(err))
+	}
+	// Cutting a track of an unmonitored album changes nothing, so there is no
+	// change to record.
+	if !m && !t.Edges.Album.Monitored {
+		return nil
+	}
+	if err := s.db.SetTrackMonitored(ctx, id, m); err != nil {
+		return otelx.RecordSpanError(span, trackNotFound(err))
+	}
+	albumID := t.Edges.Album.ID
+	if err := events.Record(
+		ctx, nil, events.TypeMonitoringChanged, events.ScopeAlbum, albumID,
+		map[string]any{"monitored": m, "track": t.Title},
+	); err != nil {
+		slog.WarnContext(ctx, "music: record monitoring event failed",
+			"album.id", albumID, "track.id", id, "error", err)
 	}
 	return nil
 }

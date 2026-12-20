@@ -66,11 +66,14 @@ type AlbumView struct {
 	Album  *ent.Album
 	Status string
 	// TrackCount, TracksHave, Size and Duration roll up the album's tracks and
-	// their files.
-	TrackCount uint32
-	TracksHave uint32
-	Size       int64
-	Duration   uint32
+	// their files; TracksMissing counts the tracks without a file an import
+	// would fill: every one of an unmonitored album, the monitored ones of a
+	// monitored album.
+	TrackCount    uint32
+	TracksHave    uint32
+	TracksMissing uint32
+	Size          int64
+	Duration      uint32
 	// Progress is the live torrent progress as a percentage, set only while
 	// the album is downloading.
 	Progress      *float64

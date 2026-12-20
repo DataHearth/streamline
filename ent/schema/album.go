@@ -57,6 +57,9 @@ func (Album) Fields() []ent.Field {
 		// monitored-types catch-up leaves alone; changing the artist's policy
 		// clears it.
 		field.Bool("monitor_pinned").Default(false),
+		// tracks_picked marks an album monitored by picking one of its
+		// tracks; monitoring the whole album clears it.
+		field.Bool("tracks_picked").Default(false),
 		// tags_managed is whether the music tag writer re-queues this
 		// album's files on its own (a managed refresh, a settings change,
 		// Retag library). An album adopted from disk with tagging off at the
