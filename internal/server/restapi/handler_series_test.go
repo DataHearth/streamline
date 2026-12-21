@@ -466,7 +466,7 @@ var _ = Describe("Handler: Series", Label("unit", "server", "series"), func() {
 	})
 
 	Describe("BrowseSeasonReleases", func() {
-		It("lists only compatible season packs for a same-title series", func() {
+		It("marks season packs with a conflicting year without hiding them", func() {
 			app.tvshows.EXPECT().Get(mock.Anything, uint32(3)).
 				Return(&ent.TVShow{
 					ID: 3, Title: "Breaking Bad",
@@ -478,8 +478,11 @@ var _ = Describe("Handler: Series", Label("unit", "server", "series"), func() {
 					uint32(81189), "", uint16(1)).
 				Return([]indexer.SearchResult{
 					{Title: "BB S01 1080p", Download: "magnet:x", Seeders: 20},
-					{Title: "Breaking Bad 2024 S01 1080p", Download: "magnet:y", Seeders: 40},
-					{Title: "Breaking Bad S01 1080p", Download: "magnet:z", Seeders: 30, TVDBID: 11111},
+					{
+						Title:    "Breaking Bad 2024 S01 1080p",
+						Download: "magnet:y",
+						Seeders:  40,
+					},
 				}, nil).Once()
 			app.store.EXPECT().
 				ListReleaseGrabs(mock.Anything, uint32(0), uint32(3), mock.Anything, mock.Anything).
@@ -493,14 +496,19 @@ var _ = Describe("Handler: Series", Label("unit", "server", "series"), func() {
 			defer resp.Body.Close()
 			Expect(resp.StatusCode).To(Equal(http.StatusOK))
 
-			var body struct {
-				Items []struct {
-					Title string `json:"title"`
-				} `json:"items"`
-			}
+			var body SearchResultsJSONResponse
 			Expect(json.NewDecoder(resp.Body).Decode(&body)).To(Succeed())
-			Expect(body.Items).To(HaveLen(1))
-			Expect(body.Items[0].Title).To(Equal("BB S01 1080p"))
+			Expect(body.Items).To(HaveLen(2))
+			for _, item := range body.Items {
+				if item.Title == "Breaking Bad 2024 S01 1080p" {
+					Expect(item.Rejected).To(HaveValue(BeTrue()))
+					Expect(
+						item.RejectReason,
+					).To(HaveValue(Equal("release names another year: 2024")))
+				} else {
+					Expect(item.Title).To(Equal("BB S01 1080p"))
+				}
+			}
 		})
 
 		It("404s when the series is missing", func() {
@@ -626,9 +634,10 @@ var _ = Describe("Handler: Series", Label("unit", "server", "series"), func() {
 	})
 
 	Describe("GrabSeasonRelease", func() {
-		It("grabs a season pack and returns 202", func() {
+		It("allows an explicit manual grab despite the browse warning", func() {
 			app.tvshows.EXPECT().Get(mock.Anything, uint32(3)).
-				Return(&ent.TVShow{ID: 3}, nil).Once()
+				Return(&ent.TVShow{ID: 3, Title: "Breaking Bad", Year: 2008}, nil).
+				Once()
 			app.tvshows.EXPECT().
 				GrabSeasonRelease(mock.Anything, uint32(3), uint16(1),
 					mock.AnythingOfType("indexer.SearchResult"), false).
@@ -639,7 +648,7 @@ var _ = Describe("Handler: Series", Label("unit", "server", "series"), func() {
 				"/api/v1/series/3/seasons/1/grab",
 				app.adminKey,
 				strings.NewReader(
-					`{"title":"BB S01","download_url":"magnet:x","size":1,"seeders":1}`,
+					`{"title":"Breaking Bad 2024 S01","download_url":"magnet:x","size":1,"seeders":1}`,
 				),
 			)
 			req.Header.Set("Content-Type", "application/json")

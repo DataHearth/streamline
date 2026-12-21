@@ -12,9 +12,12 @@ import (
 type ParseResult struct {
 	// Specials is set when the season read is season 0, which tells the name
 	// from one naming no season: Season is 0 for both.
-	Specials   bool
-	Title      string
-	Year       uint16
+	Specials bool
+	Title    string
+	Year     uint16
+	// TitleYear is the last year before the first release marker. Year still
+	// includes years after numbering, such as the episode title "1969".
+	TitleYear  uint16
 	Season     uint16
 	Episode    uint16
 	SeasonPack bool
@@ -284,6 +287,7 @@ func Parse(filename string) ParseResult {
 	// the year the release is left with an empty title and no candidates at all.
 	// A name whose only year leads it ("1917.mkv") keeps the digits as its title
 	// and reports no year.
+	titleEnd := firstReleaseMarker(filename, r)
 	yearIdx := -1
 	for _, match := range yearRe.FindAllStringSubmatchIndex(filename, -1) {
 		if match[2] == 0 {
@@ -296,11 +300,17 @@ func Parse(filename string) ParseResult {
 		); err == nil {
 			r.Year = uint16(y)
 			yearIdx = match[2]
+			if yearIdx < titleEnd {
+				r.TitleYear = r.Year
+			}
 		}
 	}
 
 	// Title = everything before the first matched token
-	r.Title = extractTitle(filename, r, yearIdx)
+	if yearIdx >= 0 {
+		titleEnd = min(titleEnd, yearIdx)
+	}
+	r.Title = cleanReleaseTitle(filename[:titleEnd])
 
 	return r
 }
@@ -341,9 +351,17 @@ func isNonGroupTag(tok string) bool {
 	if nonGroupTags[strings.ToLower(tok)] {
 		return true
 	}
-	return resolutionRe.MatchString(tok) ||
+	// An empty match is not numbering.
+	return isNumberingToken(tok) || resolutionRe.MatchString(tok) ||
 		sourceRe.MatchString(tok) ||
 		codecRe.MatchString(tok)
+}
+
+func isNumberingToken(tok string) bool {
+	if tok == "" {
+		return false
+	}
+	return seasonEpRe.FindString(tok) == tok || seasonTokenRe.FindString(tok) == tok
 }
 
 // cleanGroup validates a dash-captured group candidate, returning "" when it is
@@ -636,16 +654,9 @@ func techIndex(s string) int {
 	return cut
 }
 
-// extractTitle returns the name up to its first technical token. yearIdx is the
-// byte offset of the year Parse settled on, or -1 for none — searching for the
-// year's *text* instead would find the title's own digits first ("Fantasia 2000
-// (2000)" would cut at the title).
-func extractTitle(filename string, r ParseResult, yearIdx int) string {
-	// Find the position of the first technical token
+// firstReleaseMarker finds the end of the title portion before considering years.
+func firstReleaseMarker(filename string, r ParseResult) int {
 	cutPos := len(filename)
-	if yearIdx >= 0 && yearIdx < cutPos {
-		cutPos = yearIdx
-	}
 
 	// A pack has no SxxExx to cut at, so fall back to the bare season token.
 	// Without it the cut lands on the resolution instead and the season plus
@@ -689,7 +700,10 @@ func extractTitle(filename string, r ParseResult, yearIdx int) string {
 		}
 	}
 
-	title := filename[:cutPos]
+	return cutPos
+}
+
+func cleanReleaseTitle(title string) string {
 	title = strings.NewReplacer(".", " ", "_", " ").Replace(title)
 	// Cut lands just before the year/resolution token, which is usually
 	// preceded by an opening bracket (e.g. "Title (2016)") — trim the dangling

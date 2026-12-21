@@ -2,6 +2,7 @@ package restapi
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"strings"
 	"time"
@@ -119,5 +120,16 @@ func (g releaseGrabs) lastGrabbed(r indexer.SearchResult) (time.Time, bool) {
 func keepLatest(m map[string]time.Time, key string, at time.Time) {
 	if prev, ok := m[key]; !ok || at.After(prev) {
 		m[key] = at
+	}
+}
+
+// markReleaseYears warns in interactive search without blocking manual grabs.
+func markReleaseYears(items []SearchResult, otherYear func(string) uint16) {
+	for i := range items {
+		if year := otherYear(items[i].Title); year != 0 {
+			rejected := true
+			reason := fmt.Sprintf("release names another year: %d", year)
+			items[i].Rejected, items[i].RejectReason = &rejected, &reason
+		}
 	}
 }

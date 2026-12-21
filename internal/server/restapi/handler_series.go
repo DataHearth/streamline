@@ -13,7 +13,6 @@ import (
 	"github.com/datahearth/streamline/internal/config"
 	"github.com/datahearth/streamline/internal/db"
 	"github.com/datahearth/streamline/internal/download"
-	"github.com/datahearth/streamline/internal/indexer"
 	"github.com/datahearth/streamline/internal/library"
 	"github.com/datahearth/streamline/internal/library/roothealth"
 	"github.com/datahearth/streamline/internal/media/tvshow"
@@ -629,7 +628,6 @@ func (s *Server) BrowseEpisodeReleases(
 			InternalErrorJSONResponse: errInternal(ctx, err),
 		}, nil
 	}
-	results = indexer.FilterTVReleaseIdentity(results, show)
 	items := s.toSearchResults(ctx, results, 0, show.ID)
 	annotateResults(
 		config.MediaSeries,
@@ -637,6 +635,9 @@ func (s *Server) BrowseEpisodeReleases(
 		items,
 		singleReleaseEpisodes,
 	)
+	markReleaseYears(items, func(name string) uint16 {
+		return library.OtherSeriesYear(name, show)
+	})
 	out := SearchResultsJSONResponse{Items: items}
 	if hiddenPacks > 0 {
 		out.HiddenPacks = &hiddenPacks
@@ -655,8 +656,7 @@ func (s *Server) GrabEpisodeRelease(
 			ForbiddenJSONResponse: requestOnlyResp,
 		}, nil
 	}
-	show, err := s.tvshows.Get(ctx, request.Id)
-	if err != nil {
+	if _, err := s.tvshows.Get(ctx, request.Id); err != nil {
 		return GrabEpisodeRelease404JSONResponse{
 			NotFoundJSONResponse: errNotFound(err.Error()),
 		}, nil
@@ -670,11 +670,6 @@ func (s *Server) GrabEpisodeRelease(
 	case err != nil:
 		return GrabEpisodeRelease422JSONResponse{
 			UnprocessableEntityJSONResponse: unprocessableResp(err.Error()),
-		}, nil
-	}
-	if !indexer.MatchesTVReleaseIdentity(sr, show) {
-		return GrabEpisodeRelease422JSONResponse{
-			UnprocessableEntityJSONResponse: errGrabRejected("release identifies a different TV series"),
 		}, nil
 	}
 	rec, err := s.downloads.GrabEpisode(
@@ -750,7 +745,6 @@ func (s *Server) BrowseSeasonReleases(
 			InternalErrorJSONResponse: errInternal(ctx, err),
 		}, nil
 	}
-	results = indexer.FilterTVReleaseIdentity(results, show)
 	items := s.toSearchResults(ctx, results, 0, show.ID)
 	annotateResults(
 		config.MediaSeries,
@@ -758,6 +752,9 @@ func (s *Server) BrowseSeasonReleases(
 		items,
 		spanEpisodes(s.seasonLengths(ctx, show.ID)),
 	)
+	markReleaseYears(items, func(name string) uint16 {
+		return library.OtherSeriesYear(name, show)
+	})
 	return BrowseSeasonReleases200JSONResponse{
 		Items: items,
 	}, nil
@@ -772,8 +769,7 @@ func (s *Server) GrabSeasonRelease(
 			ForbiddenJSONResponse: requestOnlyResp,
 		}, nil
 	}
-	show, err := s.tvshows.Get(ctx, request.Id)
-	if err != nil {
+	if _, err := s.tvshows.Get(ctx, request.Id); err != nil {
 		return GrabSeasonRelease404JSONResponse{
 			NotFoundJSONResponse: errNotFound(err.Error()),
 		}, nil
@@ -787,11 +783,6 @@ func (s *Server) GrabSeasonRelease(
 	case err != nil:
 		return GrabSeasonRelease422JSONResponse{
 			UnprocessableEntityJSONResponse: unprocessableResp(err.Error()),
-		}, nil
-	}
-	if !indexer.MatchesTVReleaseIdentity(sr, show) {
-		return GrabSeasonRelease422JSONResponse{
-			UnprocessableEntityJSONResponse: errGrabRejected("release identifies a different TV series"),
 		}, nil
 	}
 	err = s.tvshows.GrabSeasonRelease(
@@ -903,7 +894,6 @@ func (s *Server) BrowseSeriesReleases(
 			InternalErrorJSONResponse: errInternal(ctx, err),
 		}, nil
 	}
-	results = indexer.FilterTVReleaseIdentity(results, show)
 	items := s.toSearchResults(ctx, results, 0, show.ID)
 	annotateResults(
 		config.MediaSeries,
@@ -911,6 +901,9 @@ func (s *Server) BrowseSeriesReleases(
 		items,
 		spanEpisodes(s.seasonLengths(ctx, show.ID)),
 	)
+	markReleaseYears(items, func(name string) uint16 {
+		return library.OtherSeriesYear(name, show)
+	})
 	return BrowseSeriesReleases200JSONResponse{
 		Items: items,
 	}, nil
@@ -925,8 +918,7 @@ func (s *Server) GrabSeriesRelease(
 			ForbiddenJSONResponse: requestOnlyResp,
 		}, nil
 	}
-	show, err := s.tvshows.Get(ctx, request.Id)
-	if err != nil {
+	if _, err := s.tvshows.Get(ctx, request.Id); err != nil {
 		return GrabSeriesRelease404JSONResponse{
 			NotFoundJSONResponse: errNotFound(err.Error()),
 		}, nil
@@ -940,11 +932,6 @@ func (s *Server) GrabSeriesRelease(
 	case err != nil:
 		return GrabSeriesRelease422JSONResponse{
 			UnprocessableEntityJSONResponse: unprocessableResp(err.Error()),
-		}, nil
-	}
-	if !indexer.MatchesTVReleaseIdentity(sr, show) {
-		return GrabSeriesRelease422JSONResponse{
-			UnprocessableEntityJSONResponse: errGrabRejected("release identifies a different TV series"),
 		}, nil
 	}
 	err = s.tvshows.GrabSeriesRelease(

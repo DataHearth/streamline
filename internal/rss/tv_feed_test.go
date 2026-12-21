@@ -797,6 +797,16 @@ var _ = Describe("TVFeedScanner.Run", Label("unit", "rss"), func() {
 			Expect(scanner.Run(ctx)).To(Succeed())
 		})
 
+		It("does not disambiguate same-named shows by an episode title", func() {
+			classic := named(1, 11, "Doctor Who")
+			classic.Year = 1963
+			revival := named(2, 21, "Doctor Who (2005)")
+			revival.Year = 2005
+			expectQueries([]*ent.TVShow{classic, revival}, nil)
+			feed("Doctor.Who.S01E01.2005.1080p.WEB-DL.x265-GRP")
+			Expect(scanner.Run(ctx)).To(Succeed())
+		})
+
 		It("is not ambiguous with itself when a show is in both listings", func() {
 			configtest.Setup(upgradeConfig("a"))
 			newScanner()

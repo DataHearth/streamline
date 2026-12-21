@@ -189,7 +189,13 @@ func (s *TVFeedScanner) processItems(
 			continue
 		}
 		parsed := library.Parse(item.Title)
-		id, ok := pass.names.resolve(releaseShowKey(parsed), parsed.Year)
+		// An episode title or a daily air date must not disambiguate two
+		// same-name shows as if it named their premiere year.
+		year := parsed.TitleYear
+		if parsed.Specials || parsed.TitledSpecial || parsed.AirDate != nil {
+			year = 0
+		}
+		id, ok := pass.names.resolve(releaseShowKey(parsed), year)
 		if !ok {
 			continue
 		}
@@ -197,7 +203,10 @@ func (s *TVFeedScanner) processItems(
 		// Both indexes hold the same row for a show with wanted *and* on-disk
 		// episodes, so the profile is one lookup either way.
 		show := indexedShow(ws, us)
-		if show == nil || !indexer.MatchesTVReleaseIdentity(item, show) {
+		if show == nil || library.OtherSeriesYear(item.Title, show) != 0 ||
+			!indexer.MatchesProviderIDs(item, indexer.SearchParams{
+				TVDBID: show.TvdbID, IMDbID: show.ImdbID,
+			}) {
 			continue
 		}
 		// Both branches below grab for this show, wanted and upgrade alike.

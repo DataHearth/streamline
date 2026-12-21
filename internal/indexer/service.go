@@ -645,18 +645,24 @@ func filterProviderIDs(results []SearchResult, base SearchParams) []SearchResult
 	}
 	out := make([]SearchResult, 0, len(results))
 	for _, r := range results {
-		if base.TVDBID > 0 && r.TVDBID > 0 && r.TVDBID != base.TVDBID {
-			continue
-		}
-		if base.TMDBID > 0 && r.TMDBID > 0 && r.TMDBID != base.TMDBID {
-			continue
-		}
-		if imdb > 0 && r.IMDbID > 0 && r.IMDbID != imdb {
+		if !matchesProviderIDs(r, base, imdb) {
 			continue
 		}
 		out = append(out, r)
 	}
 	return out
+}
+
+// MatchesProviderIDs uses the same provider-identity check as search for a
+// single result, such as an RSS item that did not go through searchAll.
+func MatchesProviderIDs(result SearchResult, base SearchParams) bool {
+	return matchesProviderIDs(result, base, imdbNumber(base.IMDbID))
+}
+
+func matchesProviderIDs(r SearchResult, base SearchParams, imdb uint32) bool {
+	return (base.TVDBID == 0 || r.TVDBID == 0 || r.TVDBID == base.TVDBID) &&
+		(base.TMDBID == 0 || r.TMDBID == 0 || r.TMDBID == base.TMDBID) &&
+		(imdb == 0 || r.IMDbID == 0 || r.IMDbID == imdb)
 }
 
 // preferTitleMatches returns only the results whose parsed title names the
