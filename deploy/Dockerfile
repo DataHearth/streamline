@@ -52,7 +52,7 @@ RUN pnpm exec tailwindcss \
 # Pinned, not floating `1.27-alpine`: a moving tag makes grype's stdlib findings
 # drift between builds independently of our code. The same tag and digest as the
 # builder stage; renovate moves the two together.
-FROM golang:1.27.5-alpine@sha256:116c17d8c68fa18fe4d06e6701246279c4640780f2b45d91282fa33b3bc8e3b1 AS codegen
+FROM golang:1.27.5-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS codegen
 WORKDIR /app
 
 # "|" falls back to a module's origin on any proxy error, where the default
@@ -84,7 +84,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 FROM docker.io/mwader/static-ffmpeg:9.0.2-1@sha256:f5d100184884eb3e82b0eb14bb5ebf98da99826ac824989720297fb9ef21c822 AS ffmpeg
 
 # --- Go binary ---
-FROM golang:1.27.5-alpine@sha256:116c17d8c68fa18fe4d06e6701246279c4640780f2b45d91282fa33b3bc8e3b1 AS builder
+FROM golang:1.27.5-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS builder
 WORKDIR /app
 
 # Same fallback as the codegen stage: the module cache mount can start empty,
