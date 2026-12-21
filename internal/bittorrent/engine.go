@@ -80,6 +80,9 @@ type torrentState struct {
 	// the session row, so carrying it across one would claim a pass that has
 	// not run yet.
 	prioritized bool
+	// closedSeeders are the seeders dropSeedersOnce closed, kept dialable for
+	// SetWantedFiles to hand back. Never persisted: a restart re-announces.
+	closedSeeders []antorrent.PeerInfo
 }
 
 // Engine wraps one anacrolix torrent client. It implements download.Client

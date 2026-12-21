@@ -3,6 +3,8 @@ package bittorrent
 import (
 	"bytes"
 	"context"
+	"net"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"time"
@@ -21,7 +23,7 @@ import (
 
 // newPackSeeder seeds a two-file torrent, pack/a.bin and pack/b.bin, each
 // four whole pieces, so skipping one file leaves pieces no wanted file spans.
-func newPackSeeder(dir string) ([]byte, int) {
+func newPackSeeder(dir string) ([]byte, int, *antorrent.Torrent) {
 	GinkgoHelper()
 	const fileSize, pieceLen = 1 << 20, 256 << 10
 	pack := filepath.Join(dir, "pack")
@@ -59,7 +61,7 @@ func newPackSeeder(dir string) ([]byte, int) {
 	st, err = seeder.AddTorrent(&mi)
 	Expect(err).NotTo(HaveOccurred())
 	<-st.GotInfo()
-	return buf.Bytes(), seeder.LocalPort()
+	return buf.Bytes(), seeder.LocalPort(), st
 }
 
 var _ = Describe("Redundant seeders", Label("integration", "bittorrent"), func() {
@@ -71,6 +73,7 @@ var _ = Describe("Redundant seeders", Label("integration", "bittorrent"), func()
 		engine       *Engine
 		torrentBytes []byte
 		seederPort   int
+		seeder       *antorrent.Torrent
 	)
 
 	activePeers := func(hash string) int {
@@ -113,7 +116,7 @@ var _ = Describe("Redundant seeders", Label("integration", "bittorrent"), func()
 		// The engine's own ticker must not race the passes most of these specs
 		// run by hand.
 		sweepEvery = time.Hour
-		torrentBytes, seederPort = newPackSeeder(seedDir)
+		torrentBytes, seederPort, seeder = newPackSeeder(seedDir)
 	})
 
 	JustBeforeEach(func() {
@@ -161,7 +164,9 @@ var _ = Describe("Redundant seeders", Label("integration", "bittorrent"), func()
 
 		// The skipped file is wanted again: the torrent is a download once
 		// more, a pass leaves its peers alone, and the seeder it reconnects to
-		// stays until the file is in.
+		// stays until the file is in. The closed seeder is forgotten first, so
+		// it comes back only when this spec dials it, after the pass.
+		engine.takeClosedSeeders(hash)
 		Expect(engine.SetWantedFiles(ctx, hash, []int{0, 1})).To(Succeed())
 		t, err := engine.torrent(hash)
 		Expect(err).NotTo(HaveOccurred())
@@ -176,6 +181,62 @@ var _ = Describe("Redundant seeders", Label("integration", "bittorrent"), func()
 			WithTimeout(60 * time.Second).WithPolling(100 * time.Millisecond).
 			Should(Equal(download.StatusSeeding))
 	})
+
+	It("dials the seeders it closed again once a widened selection wants data",
+		func() {
+			hash := addSkipping()
+			Expect(engine.dropSeedersOnce(ctx)).To(Equal(1))
+			Eventually(activePeers).WithArguments(hash).
+				WithTimeout(10 * time.Second).WithPolling(50 * time.Millisecond).
+				Should(BeZero())
+
+			// No tracker, DHT or PEX here: the closed seeder is the only peer
+			// the torrent can learn of, so the data comes only if it is dialed
+			// again.
+			Expect(engine.SetWantedFiles(ctx, hash, []int{0, 1})).To(Succeed())
+			t, err := engine.torrent(hash)
+			Expect(err).NotTo(HaveOccurred())
+			Eventually(func() int64 { return t.BytesMissing() }).
+				WithTimeout(10 * time.Second).WithPolling(50 * time.Millisecond).
+				Should(BeZero())
+		})
+
+	It("dials a seeder that had dialed in back on the port it listens on",
+		func() {
+			hash, err := engine.AddTorrent(ctx, download.TorrentSource{
+				Bytes: torrentBytes, WantedFiles: []int{0},
+			})
+			Expect(err).NotTo(HaveOccurred())
+			t, err := engine.torrent(hash)
+			Expect(err).NotTo(HaveOccurred())
+			Eventually(pieceCheckSettled).WithArguments(t).
+				WithTimeout(30 * time.Second).WithPolling(2 * time.Millisecond).
+				Should(BeTrue())
+			seeder.AddPeers([]antorrent.PeerInfo{{
+				Addr: &net.TCPAddr{
+					IP: net.IPv4(127, 0, 0, 1), Port: engine.client.LocalPort(),
+				},
+			}})
+			Eventually(status).WithArguments(hash).
+				WithTimeout(60 * time.Second).WithPolling(100 * time.Millisecond).
+				Should(Equal(download.StatusSeeding))
+			conns := t.PeerConns()
+			Expect(conns).To(HaveLen(1))
+			Expect(conns[0].Discovery).
+				To(Equal(antorrent.PeerSource(antorrent.PeerSourceIncoming)))
+
+			Expect(engine.dropSeedersOnce(ctx)).To(Equal(1))
+			Eventually(activePeers).WithArguments(hash).
+				WithTimeout(10 * time.Second).WithPolling(50 * time.Millisecond).
+				Should(BeZero())
+
+			// The connection came from the seeder's ephemeral port: only the
+			// listen port its handshake named reaches it.
+			Expect(engine.SetWantedFiles(ctx, hash, []int{0, 1})).To(Succeed())
+			Eventually(func() int64 { return t.BytesMissing() }).
+				WithTimeout(10 * time.Second).WithPolling(50 * time.Millisecond).
+				Should(BeZero())
+		})
 
 	It("leaves a selective grab still waiting for its keep-set alone", func() {
 		mi, err := metainfo.Load(bytes.NewReader(torrentBytes))
@@ -195,5 +256,39 @@ var _ = Describe("Redundant seeders", Label("integration", "bittorrent"), func()
 
 		Expect(engine.dropSeedersOnce(ctx)).To(BeZero())
 		Expect(activePeers(hash)).To(Equal(1))
+	})
+})
+
+var _ = Describe("redialInfo", Label("unit", "bittorrent"), func() {
+	remote := netip.MustParseAddrPort("10.0.0.2:51234")
+
+	It("dials a peer it dialed on the address it dialed", func() {
+		pc := &antorrent.PeerConn{
+			RemoteAddr: remote,
+			Discovery:  antorrent.PeerSourceTracker,
+		}
+		pi, ok := redialInfo(pc)
+		Expect(ok).To(BeTrue())
+		Expect(pi.Addr.String()).To(Equal("10.0.0.2:51234"))
+	})
+
+	It("dials a peer that dialed in on the listen port it announced", func() {
+		pc := &antorrent.PeerConn{
+			RemoteAddr: remote,
+			Discovery:  antorrent.PeerSourceIncoming,
+		}
+		pc.PeerListenPort = 6881
+		pi, ok := redialInfo(pc)
+		Expect(ok).To(BeTrue())
+		Expect(pi.Addr.String()).To(Equal("10.0.0.2:6881"))
+	})
+
+	It("forgets a peer that dialed in without a listen port", func() {
+		pc := &antorrent.PeerConn{
+			RemoteAddr: remote,
+			Discovery:  antorrent.PeerSourceIncoming,
+		}
+		_, ok := redialInfo(pc)
+		Expect(ok).To(BeFalse())
 	})
 })

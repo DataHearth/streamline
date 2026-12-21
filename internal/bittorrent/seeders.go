@@ -3,6 +3,9 @@ package bittorrent
 import (
 	"context"
 	"log/slog"
+	"math"
+	"net/netip"
+	"slices"
 	"time"
 
 	antorrent "github.com/anacrolix/torrent"
@@ -46,10 +49,12 @@ func (e *Engine) dropRedundantSeeders() {
 // each torrent that holds every piece of its wanted files, and returns how
 // many it closed. Leechers stay: seeding goes on.
 //
-// It only closes connections and keeps no memory of them. A torrent that
-// wants data again — a file re-enabled, a selection widened — fails
-// holdsWantedData from the next pass on, and anacrolix dials and accepts
-// seeders for it as it does for any download.
+// A torrent that wants data again — a file re-enabled, a selection widened —
+// fails holdsWantedData from the next pass on, but anacrolix has no peer left
+// to ask: it takes a peer out of its pool when it dials or accepts it and puts
+// none back on close, and it announces again only on the tracker's interval,
+// a minute at least. So each closed seeder's dial address is kept on the
+// torrent's state for SetWantedFiles to hand back (takeClosedSeeders).
 func (e *Engine) dropSeedersOnce(ctx context.Context) int {
 	var dropped int
 	for _, t := range e.client.Torrents() {
@@ -61,6 +66,7 @@ func (e *Engine) dropSeedersOnce(ctx context.Context) int {
 			continue
 		}
 		pieces := uint64(n)
+		var closed []antorrent.PeerInfo
 		for _, pc := range t.PeerConns() {
 			if pc.PeerPieces().GetCardinality() < pieces {
 				continue
@@ -71,7 +77,11 @@ func (e *Engine) dropSeedersOnce(ctx context.Context) int {
 				continue
 			}
 			dropped++
+			if pi, ok := redialInfo(pc); ok {
+				closed = append(closed, pi)
+			}
 		}
+		e.rememberSeeders(t.InfoHash().HexString(), closed)
 	}
 	if dropped > 0 {
 		seederDrops.Add(ctx, int64(dropped))
@@ -88,4 +98,62 @@ func holdsWantedData(t *antorrent.Torrent) bool {
 		return false
 	}
 	return wantedBytes(t) > 0 && wantedVerified(t)
+}
+
+// maxClosedSeeders bounds what a torrent remembers of the seeders it closed;
+// the newest are kept.
+const maxClosedSeeders = 50
+
+// redialInfo is the address a closed peer can be dialed back on. A peer that
+// dialed in came from an ephemeral port: it is dialable only on the listen
+// port its extended handshake named, and not at all without one.
+func redialInfo(pc *antorrent.PeerConn) (antorrent.PeerInfo, bool) {
+	pi := antorrent.PeerInfo{Addr: pc.RemoteAddr, Source: pc.Discovery}
+	if pc.Discovery != antorrent.PeerSourceIncoming {
+		return pi, true
+	}
+	if pc.PeerListenPort <= 0 || pc.PeerListenPort > math.MaxUint16 {
+		return antorrent.PeerInfo{}, false
+	}
+	ap, err := netip.ParseAddrPort(pc.RemoteAddr.String())
+	if err != nil {
+		return antorrent.PeerInfo{}, false
+	}
+	pi.Addr = netip.AddrPortFrom(ap.Addr(), uint16(pc.PeerListenPort))
+	pi.Source = antorrent.PeerSourceDirect
+	return pi, true
+}
+
+func (e *Engine) rememberSeeders(hash string, closed []antorrent.PeerInfo) {
+	if len(closed) == 0 {
+		return
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	st, ok := e.state[hash]
+	if !ok {
+		return
+	}
+	merged := slices.DeleteFunc(st.closedSeeders, func(old antorrent.PeerInfo) bool {
+		return slices.ContainsFunc(closed, func(p antorrent.PeerInfo) bool {
+			return p.Addr.String() == old.Addr.String()
+		})
+	})
+	merged = append(merged, closed...)
+	if len(merged) > maxClosedSeeders {
+		merged = merged[len(merged)-maxClosedSeeders:]
+	}
+	st.closedSeeders = merged
+}
+
+func (e *Engine) takeClosedSeeders(hash string) []antorrent.PeerInfo {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	st, ok := e.state[hash]
+	if !ok {
+		return nil
+	}
+	peers := st.closedSeeders
+	st.closedSeeders = nil
+	return peers
 }

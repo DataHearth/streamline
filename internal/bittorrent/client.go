@@ -514,13 +514,20 @@ func (e *Engine) SetWantedFiles(
 		s.wantedFiles = wanted
 	})
 
+	wantsMore := filesHaveMissingBytes(t, newlyWanted)
+	if wantsMore {
+		if peers := e.takeClosedSeeders(hash); len(peers) > 0 {
+			t.AddPeers(peers)
+		}
+	}
+
 	// A widened selection (spec §4.6: re-grabbing the same hash for more
 	// episodes) can hand back files that were never downloaded while this
 	// torrent was seed-stopped. Re-arm it, and reset completed_at — left
 	// stale, it would make the seed-time limit re-stop the torrent the
 	// instant the new files finish, since enforceOnce never re-stamps a
 	// completedAt that isn't already zero.
-	if st.seedStopped && filesHaveMissingBytes(t, newlyWanted) {
+	if st.seedStopped && wantsMore {
 		t.AllowDataUpload()
 		if err := e.store.SetTorrentSessionCompleted(
 			ctx, hash, time.Time{},
