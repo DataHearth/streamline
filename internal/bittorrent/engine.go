@@ -16,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	antorrent "github.com/anacrolix/torrent"
@@ -71,6 +72,11 @@ type torrentState struct {
 	// restart can't erase a skip the way an unconditional bump would.
 	selectionMode string
 	wantedFiles   []int
+	// watching is set while a completion watcher runs for the torrent, and
+	// wake nudges it to look again: a resume changes status with no piece
+	// changing state.
+	watching bool
+	wake     chan struct{}
 	// prioritized records that the selection's priorities have been applied
 	// at least once, and is what status reports StatusFetching against until
 	// then. Every file starts at anacrolix's PiecePriorityNone, so before
@@ -137,6 +143,9 @@ type Engine struct {
 
 	stop chan struct{}
 	wg   sync.WaitGroup
+	// completed is the OnCompleted hook, read by every completion watcher.
+	completed  atomic.Pointer[func(hash string)]
+	filesKnown atomic.Pointer[func(hash string)]
 }
 
 var errEngineClosed = errors.New("torrent engine closed")
@@ -762,6 +771,10 @@ func (e *Engine) startWhenReady(t *antorrent.Torrent, seedStopped, magnet bool) 
 		hash := t.InfoHash().HexString()
 		st := e.getState(hash)
 		e.prioritize(t, st.selectionMode, st.wantedFiles)
+		e.watchCompletion(t, hash)
+		if fn := e.filesKnown.Load(); st.selectionMode == "pending" && fn != nil {
+			(*fn)(hash)
+		}
 		if err := e.store.SetTorrentSessionName(
 			context.Background(), hash, t.Name(),
 		); err != nil {

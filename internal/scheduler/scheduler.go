@@ -262,6 +262,10 @@ type registeredJob struct {
 	// progress is the in-flight run's {done, total}, one pointer so a reader
 	// never pairs the done of one Progress call with the total of the next.
 	progress atomic.Pointer[[2]int]
+	// kicked asks for one more run once the run in flight ends (Kick), and
+	// woken tells the run in flight itself (Kicked).
+	kicked atomic.Bool
+	woken  chan struct{}
 
 	// mu guards interval, paused, and stopCh.
 	mu     sync.Mutex
@@ -312,7 +316,9 @@ func (s *Scheduler) Register(
 ) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	j := &registeredJob{name: name, interval: interval, fn: fn}
+	j := &registeredJob{
+		name: name, interval: interval, fn: fn, woken: make(chan struct{}, 1),
+	}
 	for _, opt := range opts {
 		opt(j)
 	}
@@ -526,6 +532,9 @@ func (s *Scheduler) executeJob(ctx context.Context, job *registeredJob) {
 	}
 	// Subscribers read the persisted row, so the end nudge waits for the hook.
 	defer s.notify()
+	// After running clears: a Kick that found this run in flight left its
+	// request for this exit to start.
+	defer s.drainKick(job)
 	defer job.running.Store(false)
 
 	ctx, span := tracer.Start(ctx, "scheduler.job",
@@ -538,6 +547,11 @@ func (s *Scheduler) executeJob(ctx context.Context, job *registeredJob) {
 	job.progress.Store(nil)
 	s.notify()
 	ctx = context.WithValue(ctx, runKey{}, run{s: s, job: job})
+	// A kick from before this run is covered by it.
+	select {
+	case <-job.woken:
+	default:
+	}
 
 	outcome := "success"
 	runErr := runGuarded(ctx, job)
@@ -741,6 +755,55 @@ func (s *Scheduler) RunNow(name string) error {
 	slog.InfoContext(runCtx, "scheduler job run-now triggered", "job", name)
 	go s.executeJob(runCtx, job)
 	return nil
+}
+
+// Kick runs name as soon as it can, as a scheduled run: at once when it is
+// idle, else once more after the run in flight, which may have read what it
+// works on before the caller's news. Kicks made during one run start one more.
+// A paused, once, system or unknown job is left alone, and so is every job
+// before Start has run the once jobs: its ticks cover the caller.
+func (s *Scheduler) Kick(name string) {
+	job, err := s.job(name)
+	if err != nil || job.system || job.once {
+		return
+	}
+	job.kicked.Store(true)
+	if job.running.Load() {
+		select {
+		case job.woken <- struct{}{}:
+		default:
+		}
+	}
+	s.drainKick(job)
+}
+
+// Kicked receives when the job running on ctx is kicked, for a run that
+// waits between passes to take the news at once. A kick still runs the job
+// once more after the run. Off a scheduler run it never receives.
+func Kicked(ctx context.Context) <-chan struct{} {
+	r, ok := ctx.Value(runKey{}).(run)
+	if !ok {
+		return nil
+	}
+	return r.job.woken
+}
+
+// drainKick starts the run a Kick asked for, unless a run is in flight, whose
+// exit calls it again. The CompareAndSwap makes one run of any number of
+// kicks, and of the two calls racing when a run ends as a Kick arrives.
+func (s *Scheduler) drainKick(job *registeredJob) {
+	tickCtx := s.tickCtx.Load()
+	job.mu.Lock()
+	paused := job.paused
+	job.mu.Unlock()
+	if tickCtx == nil || (*tickCtx).Err() != nil || paused {
+		job.kicked.Store(false)
+		return
+	}
+	if job.running.Load() || !job.kicked.CompareAndSwap(true, false) {
+		return
+	}
+	go s.executeJob(*tickCtx, job)
 }
 
 // Controller is the consumer-facing surface used by REST/web handlers.

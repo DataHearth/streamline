@@ -280,6 +280,13 @@ type SelectionResolver interface {
 	RunSelectionPass(ctx context.Context) (int, error)
 }
 
+// SelectionNotifier tells whoever runs the selection pass that a grab just
+// parked a record pending, so the pass can run at once rather than on its
+// next tick.
+type SelectionNotifier interface {
+	OnSelectionPending(fn func())
+}
+
 // Downloader is the consumer-facing surface used by HTTP handlers and the
 // scheduler. Implemented by the unexported download struct.
 type Downloader interface {
@@ -431,6 +438,8 @@ type download struct {
 
 	cueMu      sync.Mutex
 	cueChecked map[uint32]struct{}
+
+	selectionPending atomic.Pointer[func()]
 }
 
 // hashLocks serialises grabs of one info hash. The in-flight lookup and the
@@ -1566,6 +1575,9 @@ func (d *download) grabWith(
 			span,
 			fmt.Errorf("create download record: %w", err),
 		)
+	}
+	if fn := d.selectionPending.Load(); selectivePending && fn != nil {
+		(*fn)()
 	}
 
 	// Uniform post-add confirmation (spec §4.4). What this call *is* differs by

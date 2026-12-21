@@ -1922,6 +1922,8 @@ var _ = Describe("GrabAlbum and GrabArtistPack selective files",
 						p.SelectionState == downloadrecord.SelectionStatePending
 				},
 			)).Return(&ent.DownloadRecord{ID: 43}, nil).Once()
+			notified := 0
+			mgr.(SelectionNotifier).OnSelectionPending(func() { notified++ })
 
 			_, err := mgr.GrabAlbum(ctx, result, 1, downloadrecord.ReplaceModeNone)
 
@@ -1929,6 +1931,7 @@ var _ = Describe("GrabAlbum and GrabArtistPack selective files",
 			Expect(client.addTorrentSrc.Selective).To(BeTrue())
 			Expect(client.addTorrentSrc.WantedFiles).To(BeNil())
 			Expect(client.setWantedCalls).To(BeZero())
+			Expect(notified).To(Equal(1))
 		})
 
 		It("grabs whole with selective_files off", func() {
@@ -1942,6 +1945,8 @@ var _ = Describe("GrabAlbum and GrabArtistPack selective files",
 					return p.AlbumID == 1 && p.SelectionState == ""
 				},
 			)).Return(&ent.DownloadRecord{ID: 42}, nil).Once()
+			notified := 0
+			mgr.(SelectionNotifier).OnSelectionPending(func() { notified++ })
 
 			_, err := mgr.GrabAlbum(ctx, result, 1, downloadrecord.ReplaceModeNone)
 
@@ -1949,6 +1954,7 @@ var _ = Describe("GrabAlbum and GrabArtistPack selective files",
 			Expect(client.addTorrentSrc.Selective).To(BeFalse())
 			Expect(client.addTorrentSrc.WantedFiles).To(BeNil())
 			Expect(client.setWantedCalls).To(BeZero())
+			Expect(notified).To(BeZero())
 		})
 
 		It("checks free space against the selected bytes", func() {

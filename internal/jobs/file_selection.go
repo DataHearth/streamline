@@ -43,6 +43,7 @@ func FileSelection(r download.SelectionResolver) scheduler.JobFunc {
 			case <-ctx.Done():
 				return nil
 			case <-time.After(selectionBusyInterval):
+			case <-scheduler.Kicked(ctx):
 			}
 		}
 	}

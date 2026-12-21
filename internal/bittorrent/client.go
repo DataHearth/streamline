@@ -419,9 +419,13 @@ func (e *Engine) ResumeTorrent(ctx context.Context, hash string) error {
 		})
 		if t.Info() != nil {
 			e.prioritize(t, "all", nil)
+			e.watchCompletion(t, hash)
 		}
 	}
 	e.setState(hash, func(st *torrentState) { st.paused = false })
+	// A torrent that finished while paused changes no piece on resume, so
+	// its watcher would otherwise wait for good.
+	e.wakeWatcher(hash)
 	return e.store.SetTorrentSessionPaused(ctx, hash, false)
 }
 
@@ -519,6 +523,7 @@ func (e *Engine) SetWantedFiles(
 		if peers := e.takeClosedSeeders(hash); len(peers) > 0 {
 			t.AddPeers(peers)
 		}
+		e.watchCompletion(t, hash)
 	}
 
 	// A widened selection (spec §4.6: re-grabbing the same hash for more

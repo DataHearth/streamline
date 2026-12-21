@@ -565,6 +565,18 @@ func NewFromConfig(ctx context.Context) (*App, error) {
 		}
 		sched.Register(j.name, d, j.fn(d))
 	}
+	// Each tick would otherwise hold its step back for up to its interval: a
+	// finished download reading as downloading before the import starts, a
+	// magnet's selection waiting with its files already known. A grab kicks
+	// the selection pass too, since a magnet's files can be known before its
+	// record is written.
+	dlManager.(download.SelectionNotifier).OnSelectionPending(func() {
+		sched.Kick("file-selection")
+	})
+	if torrentEngine != nil {
+		torrentEngine.OnCompleted(func(string) { sched.Kick("download-monitor") })
+		torrentEngine.OnFilesKnown(func(string) { sched.Kick("file-selection") })
+	}
 
 	sched.Register(
 		"purge-sessions",

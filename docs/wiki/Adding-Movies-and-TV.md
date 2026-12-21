@@ -121,7 +121,7 @@ flowchart LR
   G --> H[Media server refresh]
 ```
 
-When a release passes the quality bar, Streamline sends it to the highest-priority enabled download client (in qBittorrent under the `streamline` category, in Transmission with that label). When it finishes, the download monitor (every 30 seconds) notices, and the importer hardlinks it into your library under the naming template, then nudges your media server to rescan.
+When a release passes the quality bar, Streamline sends it to the highest-priority enabled download client (in qBittorrent under the `streamline` category, in Transmission with that label). When it finishes, the download monitor notices (at once with the built-in engine, within 30 seconds with another client), and the importer hardlinks it into your library under the naming template, then nudges your media server to rescan.
 
 So the expected latency for a brand-new release is *minutes*, and for something obscure and old it can be *hours* — that's not a fault, it's the missing-search interval.
 

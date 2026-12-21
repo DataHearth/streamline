@@ -509,6 +509,114 @@ var _ = Describe("Scheduler", Label("unit", "scheduler"), func() {
 		})
 	})
 
+	Describe("Kick", func() {
+		// start runs s until the spec ends and waits out the boot run, so a
+		// spec counts only the runs a kick makes.
+		start := func(s *Scheduler, name string, calls *atomic.Int32) {
+			GinkgoHelper()
+			ctx, cancel := context.WithCancel(context.Background())
+			done := make(chan struct{})
+			go func() { s.Start(ctx); close(done) }()
+			DeferCleanup(func() { cancel(); <-done })
+			Eventually(func() bool {
+				info, err := s.Get(name)
+				Expect(err).NotTo(HaveOccurred())
+				return calls.Load() == 1 && !info.Running
+			}).WithTimeout(time.Second).Should(BeTrue())
+		}
+
+		It("runs an idle job at once, as a scheduled run", func() {
+			var calls atomic.Int32
+			var lastManual atomic.Bool
+			s := New()
+			s.Register("monitor", time.Hour, func(ctx context.Context) error {
+				lastManual.Store(Manual(ctx))
+				calls.Add(1)
+				return nil
+			})
+			start(s, "monitor", &calls)
+
+			s.Kick("monitor")
+			Eventually(calls.Load).WithTimeout(time.Second).Should(Equal(int32(2)))
+			Expect(lastManual.Load()).To(BeFalse())
+		})
+
+		It("runs once more after the run in flight, however often it is kicked",
+			func() {
+				var calls atomic.Int32
+				release := make(chan struct{})
+				s := New()
+				s.Register("monitor", time.Hour, func(context.Context) error {
+					if calls.Add(1) == 2 {
+						<-release
+					}
+					return nil
+				})
+				start(s, "monitor", &calls)
+
+				s.Kick("monitor")
+				Eventually(
+					calls.Load,
+				).WithTimeout(time.Second).
+					Should(Equal(int32(2)))
+				s.Kick("monitor")
+				s.Kick("monitor")
+				s.Kick("monitor")
+				close(release)
+
+				Eventually(
+					calls.Load,
+				).WithTimeout(time.Second).
+					Should(Equal(int32(3)))
+				Consistently(calls.Load).WithTimeout(200 * time.Millisecond).
+					Should(Equal(int32(3)))
+			})
+
+		It("tells the run in flight it was kicked", func() {
+			var calls atomic.Int32
+			woke := make(chan bool, 1)
+			s := New()
+			s.Register("selection", time.Hour, func(ctx context.Context) error {
+				if calls.Add(1) != 2 {
+					return nil
+				}
+				select {
+				case <-Kicked(ctx):
+					woke <- true
+				case <-time.After(5 * time.Second):
+					woke <- false
+				}
+				return nil
+			})
+			start(s, "selection", &calls)
+
+			s.Kick("selection")
+			Eventually(calls.Load).WithTimeout(time.Second).Should(Equal(int32(2)))
+			s.Kick("selection")
+			Eventually(woke).WithTimeout(time.Second).Should(Receive(BeTrue()))
+			Expect(Kicked(context.Background())).To(BeNil())
+		})
+
+		It("leaves a paused job alone, and one before Start", func() {
+			var calls atomic.Int32
+			s := New()
+			s.Register("monitor", time.Hour, func(context.Context) error {
+				calls.Add(1)
+				return nil
+			})
+			s.Kick("monitor")
+			Expect(s.Pause("monitor")).To(Succeed())
+			ctx, cancel := context.WithCancel(context.Background())
+			done := make(chan struct{})
+			go func() { s.Start(ctx); close(done) }()
+			DeferCleanup(func() { cancel(); <-done })
+
+			s.Kick("monitor")
+			Consistently(calls.Load).WithTimeout(200 * time.Millisecond).
+				Should(BeZero())
+		})
+	})
+
 	Describe("RunNow", func() {
 		It("triggers a one-off execution", func() {
 			var calls atomic.Int32

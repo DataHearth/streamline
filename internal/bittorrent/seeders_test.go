@@ -69,6 +69,7 @@ var _ = Describe("Redundant seeders", Label("integration", "bittorrent"), func()
 		ctx          context.Context
 		store        db.Store
 		dlDir        string
+		seedDir      string
 		sweepEvery   time.Duration
 		engine       *Engine
 		torrentBytes []byte
@@ -104,7 +105,7 @@ var _ = Describe("Redundant seeders", Label("integration", "bittorrent"), func()
 	BeforeEach(func() {
 		ctx = context.Background()
 		tmp := GinkgoT().TempDir()
-		seedDir := filepath.Join(tmp, "seed")
+		seedDir = filepath.Join(tmp, "seed")
 		dlDir = filepath.Join(tmp, "dl")
 		Expect(os.MkdirAll(seedDir, 0o755)).To(Succeed())
 		Expect(os.MkdirAll(dlDir, 0o755)).To(Succeed())
@@ -236,6 +237,102 @@ var _ = Describe("Redundant seeders", Label("integration", "bittorrent"), func()
 			Eventually(func() int64 { return t.BytesMissing() }).
 				WithTimeout(10 * time.Second).WithPolling(50 * time.Millisecond).
 				Should(BeZero())
+		})
+
+	It("reports a download and a widened selection finishing as they finish",
+		func() {
+			completed := make(chan string, 4)
+			engine.OnCompleted(func(hash string) { completed <- hash })
+
+			hash := addSkipping()
+			Eventually(completed).WithTimeout(10 * time.Second).
+				Should(Receive(Equal(hash)))
+
+			Expect(engine.SetWantedFiles(ctx, hash, []int{0, 1})).To(Succeed())
+			Eventually(completed).WithTimeout(10 * time.Second).
+				Should(Receive(Equal(hash)))
+			t, err := engine.torrent(hash)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(t.BytesMissing()).To(BeZero())
+			Consistently(completed).WithTimeout(500 * time.Millisecond).
+				ShouldNot(Receive())
+		})
+
+	It("tells when a magnet held for its file selection learns its files",
+		func() {
+			known := make(chan string, 4)
+			engine.OnFilesKnown(func(hash string) { known <- hash })
+			mi, err := metainfo.Load(bytes.NewReader(torrentBytes))
+			Expect(err).NotTo(HaveOccurred())
+
+			hash, err := engine.AddTorrent(ctx, download.TorrentSource{
+				Magnet:    "magnet:?xt=urn:btih:" + mi.HashInfoBytes().HexString(),
+				Selective: true,
+			})
+			Expect(err).NotTo(HaveOccurred())
+			Consistently(known).WithTimeout(200 * time.Millisecond).
+				ShouldNot(Receive())
+			connectToSeeder(engine, hash, seederPort)
+
+			Eventually(known).WithTimeout(30 * time.Second).
+				Should(Receive(Equal(hash)))
+		})
+
+	It("says nothing when a magnet taken whole learns its files", func() {
+		known := make(chan string, 4)
+		engine.OnFilesKnown(func(hash string) { known <- hash })
+		mi, err := metainfo.Load(bytes.NewReader(torrentBytes))
+		Expect(err).NotTo(HaveOccurred())
+
+		hash, err := engine.AddTorrent(ctx, download.TorrentSource{
+			Magnet: "magnet:?xt=urn:btih:" + mi.HashInfoBytes().HexString(),
+		})
+		Expect(err).NotTo(HaveOccurred())
+		connectToSeeder(engine, hash, seederPort)
+		t, err := engine.torrent(hash)
+		Expect(err).NotTo(HaveOccurred())
+		Eventually(t.GotInfo()).WithTimeout(30 * time.Second).Should(BeClosed())
+
+		Consistently(known).WithTimeout(300 * time.Millisecond).
+			ShouldNot(Receive())
+	})
+
+	It("reports a torrent that finished while paused once it is resumed",
+		func() {
+			// The pack's files sit finished on disk, so the torrent completes
+			// as soon as its metadata arrives, which is after the pause.
+			pack := filepath.Join(dlDir, "pack")
+			Expect(os.MkdirAll(pack, 0o755)).To(Succeed())
+			for _, name := range []string{"a.bin", "b.bin"} {
+				data, err := os.ReadFile(filepath.Join(seedDir, "pack", name))
+				Expect(err).NotTo(HaveOccurred())
+				Expect(os.WriteFile(filepath.Join(pack, name), data, 0o644)).
+					To(Succeed())
+			}
+			completed := make(chan string, 4)
+			engine.OnCompleted(func(hash string) { completed <- hash })
+
+			mi, err := metainfo.Load(bytes.NewReader(torrentBytes))
+			Expect(err).NotTo(HaveOccurred())
+			hash, err := engine.AddTorrent(ctx, download.TorrentSource{
+				Magnet: "magnet:?xt=urn:btih:" + mi.HashInfoBytes().HexString(),
+			})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(engine.PauseTorrent(ctx, hash)).To(Succeed())
+			connectToSeeder(engine, hash, seederPort)
+			t, err := engine.torrent(hash)
+			Expect(err).NotTo(HaveOccurred())
+			Eventually(t.GotInfo()).WithTimeout(30 * time.Second).Should(BeClosed())
+			Eventually(func() bool { return wantedVerified(t) }).
+				WithTimeout(10 * time.Second).WithPolling(50 * time.Millisecond).
+				Should(BeTrue())
+			Expect(status(hash)).To(Equal(download.StatusPaused))
+			Consistently(completed).WithTimeout(300 * time.Millisecond).
+				ShouldNot(Receive())
+
+			Expect(engine.ResumeTorrent(ctx, hash)).To(Succeed())
+			Eventually(completed).WithTimeout(2 * time.Second).
+				Should(Receive(Equal(hash)))
 		})
 
 	It("leaves a selective grab still waiting for its keep-set alone", func() {

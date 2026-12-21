@@ -50,6 +50,10 @@ func (d *download) RunSelectionPass(ctx context.Context) (int, error) {
 	return len(records), nil
 }
 
+func (d *download) OnSelectionPending(fn func()) {
+	d.selectionPending.Store(&fn)
+}
+
 // resolvePendingSelection resolves one pending record: metadata not yet
 // known is a no-op (unless the grace window expired), a zero-match keep-set
 // drops the release (spec §6 rule 1), and a partial or full match applies or
