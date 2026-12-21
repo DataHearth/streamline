@@ -23,6 +23,16 @@
 //
 //	-album "IC3PEAK:Skazka:Sčitaločka|Skazka|Privet:IC3PEAK.Skazka[MP3_320](2018)"
 //
+// -discography takes "Artist:Album:tracks[:year]", tracks as for -album. The
+// albums given for one artist make one discography pack, "Artist -
+// Discography (first-last) [MP3 320]", one folder per album ("year - Album",
+// or "Album" without a year) holding its tracks and a rip log, the layout the
+// pack importer matches against the artist's albums.
+//
+// -track-mb pads every track it writes to that many MiB, so a release spans
+// many pieces and a file a selective grab skips is visibly not written. A
+// track already on disk is kept as is, so clear -data to change it.
+//
 // Register
 // the printed indexer entry (or POST it to /api/v1/indexers), then search and
 // grab, or run the rss-sync job.
@@ -86,6 +96,7 @@ const (
 	kindAlbum
 	kindEbook
 	kindAudiobook
+	kindDiscography
 )
 
 type pack struct {
@@ -97,6 +108,11 @@ type pack struct {
 	episodes int // per season; tracks for an album, parts for an audiobook
 	// titles are an album's track titles, "Track NN" when it was given a count.
 	titles []string
+	year   int // an album's year within a discography, 0 when not given
+	// albums are a discography's albums, each a kindAlbum pack.
+	albums []*pack
+	// trackBytes is the size every written track is padded to, 0 for none.
+	trackBytes int
 
 	release  string // release name, e.g. Breaking.Bad.S01.1080p.WEB-DL.x264-FAKE
 	category string // torznab category attr
@@ -116,7 +132,7 @@ func (p *packFlags) Set(v string) error {
 }
 
 func main() {
-	var packSpecs, albumSpecs, ebookSpecs, audiobookSpecs packFlags
+	var packSpecs, albumSpecs, discographySpecs, ebookSpecs, audiobookSpecs packFlags
 	listen := flag.String(
 		"listen",
 		":9117",
@@ -155,6 +171,17 @@ func main() {
 			`"|"-separated titles, e.g. "Boards of Canada:Hi Scores:6"`,
 	)
 	flag.Var(
+		&discographySpecs,
+		"discography",
+		`repeatable "Artist:Album:tracks[:year]", one pack per artist, e.g. `+
+			`"Boards of Canada:Hi Scores:6:1996"`,
+	)
+	trackMB := flag.Int(
+		"track-mb",
+		0,
+		"pad every written track to this many MiB (0 keeps the template size)",
+	)
+	flag.Var(
 		&ebookSpecs,
 		"ebook",
 		`repeatable "Author:Title", e.g. "Ted Chiang:Exhalation"`,
@@ -179,11 +206,22 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 
-	packs, err := parsePacks(packSpecs, albumSpecs, ebookSpecs, audiobookSpecs)
+	packs, err := parsePacks(
+		packSpecs, albumSpecs, discographySpecs, ebookSpecs, audiobookSpecs,
+	)
+	if err == nil && *trackMB < 0 {
+		err = fmt.Errorf("bad -track-mb %d: must be 0 or more", *trackMB)
+	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		flag.Usage()
 		os.Exit(2)
+	}
+	for _, p := range packs {
+		p.trackBytes = *trackMB << 20
+		for _, a := range p.albums {
+			a.trackBytes = p.trackBytes
+		}
 	}
 	if err := run(
 		ctx,
@@ -271,7 +309,9 @@ Content + .torrent files under %s. Ctrl-C to stop.
 	return srv.Close()
 }
 
-func parsePacks(tv, albums, ebooks, audiobooks []string) ([]*pack, error) {
+func parsePacks(
+	tv, albums, discographies, ebooks, audiobooks []string,
+) ([]*pack, error) {
 	var packs []*pack
 	for _, spec := range tv {
 		p, err := parsePack(spec)
@@ -287,6 +327,11 @@ func parsePacks(tv, albums, ebooks, audiobooks []string) ([]*pack, error) {
 		}
 		packs = append(packs, p)
 	}
+	discos, err := parseDiscographies(discographies)
+	if err != nil {
+		return nil, err
+	}
+	packs = append(packs, discos...)
 	for _, spec := range ebooks {
 		p, err := parseCreatorPack(kindEbook, "-ebook", spec, false)
 		if err != nil {
@@ -303,7 +348,7 @@ func parsePacks(tv, albums, ebooks, audiobooks []string) ([]*pack, error) {
 	}
 	if len(packs) == 0 {
 		return nil, fmt.Errorf(
-			"at least one -pack, -album, -ebook or -audiobook is required",
+			"at least one -pack, -album, -discography, -ebook or -audiobook is required",
 		)
 	}
 	return packs, nil
@@ -377,6 +422,53 @@ func parseCreatorPack(
 	return p, nil
 }
 
+// parseDiscographies groups "Artist:Album:tracks[:year]" specs by artist,
+// in the order each artist first appears, into one discography pack each.
+func parseDiscographies(specs []string) ([]*pack, error) {
+	var packs []*pack
+	byArtist := map[string]*pack{}
+	for _, spec := range specs {
+		parts := strings.Split(spec, ":")
+		if len(parts) != 3 && len(parts) != 4 {
+			return nil, fmt.Errorf(
+				"bad -discography %q: want Artist:Album:tracks[:year]", spec,
+			)
+		}
+		year := 0
+		if len(parts) == 4 {
+			y, err := strconv.Atoi(strings.TrimSpace(parts[3]))
+			if err != nil || y < 1000 || y > 9999 {
+				return nil, fmt.Errorf(
+					"bad -discography %q: year must have four digits", spec,
+				)
+			}
+			year = y
+		}
+		alb, err := parseCreatorPack(
+			kindAlbum, "-discography", strings.Join(parts[:3], ":"), true,
+		)
+		if err != nil {
+			return nil, err
+		}
+		if alb.creator == "" || alb.title == "" ||
+			strings.ContainsAny(alb.title, `/\`) {
+			return nil, fmt.Errorf(
+				"bad -discography %q: artist and a plain album title must be set",
+				spec,
+			)
+		}
+		alb.year = year
+		d := byArtist[alb.creator]
+		if d == nil {
+			d = &pack{kind: kindDiscography, creator: alb.creator}
+			byArtist[alb.creator] = d
+			packs = append(packs, d)
+		}
+		d.albums = append(d.albums, alb)
+	}
+	return packs, nil
+}
+
 func parsePack(spec string) (*pack, error) {
 	parts := strings.Split(spec, ":")
 	if len(parts) != 3 {
@@ -428,6 +520,12 @@ func (p *pack) build(dataDir, announce string) error {
 		}
 		p.category = "3000"
 		write = p.writeAlbum
+	case kindDiscography:
+		// "Discography" is what library.ParseMusicRelease reads as a pack.
+		p.release = fmt.Sprintf("%s - Discography%s [MP3 320]",
+			p.creator, p.yearSpan())
+		p.category = "3000"
+		write = p.writeDiscography
 	case kindEbook:
 		p.release = fmt.Sprintf("%s - %s (EPUB)", p.creator, p.title)
 		p.category = "7020"
@@ -512,14 +610,58 @@ func (p *pack) writeTrack(dir, name, title string, n int) error {
 	if err := os.WriteFile(path, trackMP3, 0o644); err != nil {
 		return fmt.Errorf("write track: %w", err)
 	}
-	return audiotags.Write(path, audiotags.Tags{
+	if err := audiotags.Write(path, audiotags.Tags{
 		audiotags.KeyArtist:      {p.creator},
 		audiotags.KeyAlbumArtist: {p.creator},
 		audiotags.KeyAlbum:       {p.title},
 		audiotags.KeyTitle:       {title},
 		audiotags.KeyTrackNumber: {strconv.Itoa(n)},
 		audiotags.KeyDiscNumber:  {"1"},
-	}, audiotags.Policy{})
+	}, audiotags.Policy{}); err != nil {
+		return err
+	}
+	return padTrack(path, p.trackBytes, byte(uint(n)&0xFF))
+}
+
+// padTrack grows a tagged track to size bytes. The filler goes before a
+// trailing ID3v1 tag, which readers look for in the last 128 bytes, and never
+// holds 0xFF, so no reader takes it for an MPEG frame sync.
+func padTrack(path string, size int, seed byte) error {
+	f, err := os.OpenFile(path, os.O_RDWR, 0)
+	if err != nil {
+		return fmt.Errorf("open track: %w", err)
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		return fmt.Errorf("stat track: %w", err)
+	}
+	if int64(size) <= st.Size() {
+		return nil
+	}
+	var tag []byte
+	if st.Size() >= 128 {
+		last := make([]byte, 128)
+		if _, err := f.ReadAt(last, st.Size()-128); err != nil {
+			return fmt.Errorf("read track tail: %w", err)
+		}
+		if string(last[:3]) == "TAG" {
+			tag = last
+		}
+	}
+	filler := make([]byte, int64(size)-st.Size())
+	for i := range filler {
+		b := byte(i)*31 + seed
+		if b == 0xFF {
+			b = 0xFE
+		}
+		filler[i] = b
+	}
+	at := st.Size() - int64(len(tag))
+	if _, err := f.WriteAt(append(filler, tag...), at); err != nil {
+		return fmt.Errorf("pad track: %w", err)
+	}
+	return f.Close()
 }
 
 func (p *pack) writeAlbum(dir string) error {
@@ -531,6 +673,55 @@ func (p *pack) writeAlbum(dir string) error {
 		name := fmt.Sprintf("%02d - %s.mp3", n, title)
 		if err := p.writeTrack(dir, name, title, n); err != nil {
 			return err
+		}
+	}
+	return nil
+}
+
+// yearSpan is " (first-last)" over a discography's album years, " (year)"
+// for one, "" when no album has one.
+func (p *pack) yearSpan() string {
+	lo, hi := 0, 0
+	for _, a := range p.albums {
+		if a.year == 0 {
+			continue
+		}
+		if lo == 0 || a.year < lo {
+			lo = a.year
+		}
+		hi = max(hi, a.year)
+	}
+	switch lo {
+	case 0:
+		return ""
+	case hi:
+		return fmt.Sprintf(" (%d)", lo)
+	default:
+		return fmt.Sprintf(" (%d-%d)", lo, hi)
+	}
+}
+
+func (p *pack) writeDiscography(dir string) error {
+	for _, a := range p.albums {
+		name := a.title
+		if a.year != 0 {
+			name = fmt.Sprintf("%d - %s", a.year, a.title)
+		}
+		sub := filepath.Join(dir, name)
+		if err := os.MkdirAll(sub, 0o755); err != nil {
+			return fmt.Errorf("mkdir album dir: %w", err)
+		}
+		if err := a.writeAlbum(sub); err != nil {
+			return err
+		}
+		log := filepath.Join(sub, a.title+".log")
+		if _, err := os.Stat(log); err == nil {
+			continue
+		}
+		if err := os.WriteFile(
+			log, []byte("faketracker rip log: "+a.title+"\n"), 0o644,
+		); err != nil {
+			return fmt.Errorf("write rip log: %w", err)
 		}
 	}
 	return nil
