@@ -490,6 +490,44 @@ var _ = Describe("Manager", Label("unit", "downloads"), func() {
 					Expect(err).NotTo(HaveOccurred())
 					Expect(completed).To(BeEmpty())
 				})
+
+			It("takes a pending-selection record out of the selection pass", func() {
+				configtest.Setup(map[string]any{
+					"download_clients": []map[string]any{{
+						"name": "embedded", "client_type": "builtin",
+						"download_dir": "/downloads", "enabled": true,
+					}},
+				})
+				refusal := fmt.Errorf(
+					"%w: name %q is held",
+					ErrTorrentRefused,
+					"pack",
+				)
+				refusedMgr := New(store, &fakePassClient{getTorrentErr: refusal})
+				store.EXPECT().
+					ListDownloadingRecordsWithMovie(mock.Anything).
+					Return([]*ent.DownloadRecord{{
+						ID:                 12,
+						TorrentHash:        "abc",
+						DownloadClientName: "embedded",
+						SelectionState:     downloadrecord.SelectionStatePending,
+						Edges: ent.DownloadRecordEdges{
+							Album: &ent.Album{ID: 7},
+						},
+					}}, nil).Once()
+				store.EXPECT().SetDownloadRecordSelection(
+					mock.Anything, uint32(12), downloadrecord.SelectionStateSkipped,
+					[]int(nil), int64(0),
+				).Return(nil).Once()
+				store.EXPECT().
+					FailDownloadRecord(mock.Anything, uint32(12), refusal.Error()).
+					Return(nil).Once()
+
+				completed, err := refusedMgr.CheckStatus(ctx)
+
+				Expect(err).NotTo(HaveOccurred())
+				Expect(completed).To(BeEmpty())
+			})
 		})
 
 		When("a download is still in flight", func() {

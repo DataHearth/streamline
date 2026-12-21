@@ -2343,6 +2343,22 @@ func (d *download) failRefusedRecord(
 ) {
 	slog.WarnContext(ctx, "failing download record; client refused the torrent",
 		"record.id", rec.ID, "hash", rec.TorrentHash, "error", cause)
+	// The selection pass reads selection_state alone: a failed record left
+	// pending would be listed, and its gone torrent looked up, every tick.
+	if rec.SelectionState == downloadrecord.SelectionStatePending {
+		if err := d.db.SetDownloadRecordSelection(
+			ctx, rec.ID, downloadrecord.SelectionStateSkipped, nil, 0,
+		); err != nil {
+			slog.WarnContext(
+				ctx,
+				"fail refused record: mark selection skipped failed",
+				"record.id",
+				rec.ID,
+				"error",
+				err,
+			)
+		}
+	}
 	if err := d.db.FailDownloadRecord(ctx, rec.ID, cause.Error()); err != nil {
 		slog.WarnContext(ctx, "fail refused record failed",
 			"record.id", rec.ID, "error", err)
