@@ -15,8 +15,9 @@ type ParseResult struct {
 	Specials bool
 	Title    string
 	Year     uint16
-	// TitleYear is the last year before the first release marker. Year still
-	// includes years after numbering, such as the episode title "1969".
+	// TitleYear is the last non-leading year before the first release marker
+	// (season or episode numbering, resolution or source). Year is the last
+	// non-leading year anywhere in the name, including an episode titled "1969".
 	TitleYear  uint16
 	Season     uint16
 	Episode    uint16
