@@ -380,6 +380,13 @@ func (s *Server) SearchMovie(
 		singleReleaseEpisodes,
 	)
 
+	markReleaseYears(items, func(name string) uint16 {
+		stated := library.Parse(name).Year
+		if library.OtherYear(stated, m.Year, m.Title, m.OriginalTitle) {
+			return stated
+		}
+		return 0
+	})
 	return SearchMovie200JSONResponse(items), nil
 }
 

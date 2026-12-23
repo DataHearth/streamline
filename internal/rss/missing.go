@@ -358,7 +358,15 @@ func (s *MissingSearcher) SearchOne(ctx context.Context, m *ent.Movie) error {
 	match, ok := scoreBest(
 		qualityFor(ctx, config.MediaMovie, m.QualityProfile),
 		dropOtherYears(
-			dropRejected(ctx, results, blocklist.Movie, m.ID), m.Year,
+			dropRejected(
+				ctx,
+				results,
+				blocklist.Movie,
+				m.ID,
+			),
+			m.Year,
+			m.Title,
+			m.OriginalTitle,
 		),
 	)
 	if e := s.db.SetMovieLastSearchAt(ctx, m.ID, time.Now()); e != nil {
@@ -420,6 +428,7 @@ func (s *MissingSearcher) SearchOne(ctx context.Context, m *ent.Movie) error {
 func dropOtherYears(
 	results []indexer.SearchResult,
 	year uint16,
+	names ...string,
 ) []indexer.SearchResult {
 	if year == 0 {
 		return results
@@ -427,8 +436,7 @@ func dropOtherYears(
 	return slices.DeleteFunc(
 		slices.Clone(results),
 		func(r indexer.SearchResult) bool {
-			stated := library.Parse(r.Title).Year
-			return stated != 0 && (stated > year+1 || stated+1 < year)
+			return library.OtherYear(library.Parse(r.Title).Year, year, names...)
 		},
 	)
 }

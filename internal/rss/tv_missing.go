@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/datahearth/streamline/ent"
@@ -365,6 +366,7 @@ func (s *EpisodeMissingSearcher) grabSeasonPack(
 	if episodes < 1 {
 		episodes = singleRelease
 	}
+	packs = dropOtherSeries(packs, show)
 	ranked := rankAccepted(
 		profile, dropRejected(ctx, packs, blocklist.Show, show.ID), episodes,
 	)
@@ -530,6 +532,7 @@ func (s *EpisodeMissingSearcher) grabEpisode(
 		return false, otelx.RecordSpanError(span, err)
 	}
 
+	results = dropOtherSeries(results, show)
 	ranked := rankAccepted(
 		profile, dropRejected(ctx, results, blocklist.Show, show.ID), singleRelease,
 	)
@@ -608,4 +611,17 @@ func stampEpisodeSearch(
 			"tv sync: set episode last_search_at failed",
 			"episode.id", id, "error", err)
 	}
+}
+
+// dropOtherSeries keeps release ordering and does not overwrite search results.
+func dropOtherSeries(
+	results []indexer.SearchResult,
+	show *ent.TVShow,
+) []indexer.SearchResult {
+	return slices.DeleteFunc(
+		slices.Clone(results),
+		func(r indexer.SearchResult) bool {
+			return library.OtherSeriesYear(r.Title, show) != 0
+		},
+	)
 }

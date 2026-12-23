@@ -631,6 +631,9 @@ func (s *Server) BrowseEpisodeReleases(
 		items,
 		singleReleaseEpisodes,
 	)
+	markReleaseYears(items, func(name string) uint16 {
+		return library.OtherSeriesYear(name, show)
+	})
 	out := SearchResultsJSONResponse{Items: items}
 	if hiddenPacks > 0 {
 		out.HiddenPacks = &hiddenPacks
@@ -746,6 +749,9 @@ func (s *Server) BrowseSeasonReleases(
 		items,
 		spanEpisodes(s.seasonLengths(ctx, show.ID)),
 	)
+	markReleaseYears(items, func(name string) uint16 {
+		return library.OtherSeriesYear(name, show)
+	})
 	return BrowseSeasonReleases200JSONResponse{
 		Items: items,
 	}, nil
@@ -892,6 +898,9 @@ func (s *Server) BrowseSeriesReleases(
 		items,
 		spanEpisodes(s.seasonLengths(ctx, show.ID)),
 	)
+	markReleaseYears(items, func(name string) uint16 {
+		return library.OtherSeriesYear(name, show)
+	})
 	return BrowseSeriesReleases200JSONResponse{
 		Items: items,
 	}, nil

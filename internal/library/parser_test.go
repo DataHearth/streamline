@@ -335,6 +335,14 @@ var _ = Describe("Filename Parser", Label("unit", "library"), func() {
 		Entry("AV1", "Film.2020.2160p.WEB.AV1-GRP", "AV1"),
 	)
 
+	It("parses an episode number at the end without a release group", func() {
+		r := Parse("Show.S01E05")
+		Expect(r.Title).To(Equal("Show"))
+		Expect(r.Season).To(Equal(uint16(1)))
+		Expect(r.Episode).To(Equal(uint16(5)))
+		Expect(r.Group).To(BeEmpty())
+	})
+
 	DescribeTable("TV episode filenames",
 		func(input string, expected ParseResult) {
 			result := Parse(input)
