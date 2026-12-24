@@ -10895,7 +10895,7 @@ components:
         stored: an episode with no file whose air date is still ahead or is
         not yet known (a provider announces a future season as dateless "TBA"
         placeholders).
-      enum: [wanted, downloading, importing, paused, available, unaired, skipped]
+      enum: [wanted, downloading, importing, paused, available, unaired]
 
     Episode:
       type: object

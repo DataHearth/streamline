@@ -819,7 +819,6 @@
 	"ep_state_downloading": "en téléchargement",
 	"ep_state_importing": "import en cours",
 	"ep_state_missing": "absent du disque",
-	"ep_state_not_monitored": "non suivi",
 	"ep_state_paused": "en pause",
 	"ep_state_unaired": "non diffusé",
 	"ep_state_wanted": "souhaité",

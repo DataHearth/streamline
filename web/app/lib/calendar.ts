@@ -9,6 +9,7 @@ import type {
 	UpcomingEpisode,
 	UpcomingList,
 	UpcomingMovie,
+	UpcomingStatus,
 } from "./types";
 import { getLocale } from "./paraglide/runtime.js";
 import { m as i18n } from "./paraglide/messages.js";
@@ -34,8 +35,9 @@ export type CalendarEvent = {
 	// Album covers are square; everything else is a 2:3 poster or cover.
 	square?: boolean;
 	date: Date;
-	// Movies reach this list only while wanted; episodes carry their own.
-	status: EpisodeStatus | "failed";
+	// Movies reach this list only while wanted; the other kinds carry
+	// their own.
+	status: EpisodeStatus | UpcomingStatus;
 };
 
 // Dots are a bare colour with no label, so they may only encode the one thing

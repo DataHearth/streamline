@@ -19,8 +19,7 @@ export type EpisodeStatus =
 	| "paused"
 
 	| "available"
-	| "unaired"
-	| "skipped";
+	| "unaired";
 
 // Monitoring presets accepted by POST /series and PATCH /series/{id}.
 export type MonitoringPreset =
@@ -605,7 +604,7 @@ export type UpcomingEpisode = {
 
 // A release on a monitored artist's discography, dated to the day. Album and
 // book rows carry the item's real state: a release day that has passed can be
-// grabbed, paused or skipped like any episode.
+// grabbed, paused or skipped.
 export type UpcomingStatus = "wanted" | "downloading" | "available" | "paused" | "skipped" | "failed";
 
 export type UpcomingAlbum = {

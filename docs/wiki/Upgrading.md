@@ -8,7 +8,7 @@ Migrations only run forward: an older release does not start on a database a new
 
 | Release | What needs your attention |
 | --- | --- |
-| [Unreleased](#unreleased) | Held downloads are checked again on the first start, and those that now pass are imported |
+| [Unreleased](#unreleased) | Held downloads are checked again on the first start, and those that now pass are imported; `skipped` is gone from the API's `EpisodeStatus` |
 | [4.0.0](#400) | OPDS and Subsonic are extensions to add back at new addresses, music and book roots default to `/media`, an empty or short session secret stops the start |
 | [3.1.0](#310) | `log.app.enabled: false` no longer stops traces and metrics |
 | [3.0.0](#300) | `auth.oidc_default_role` renamed, imports verified against the release, score-ranked selection with a hard resolution ceiling, `imdb_id` gone from the API |
@@ -29,6 +29,10 @@ Streamline now checks held downloads again by itself after an upgrade, so that a
 Expect some entries to leave the Held tab of Activity → Queue without you resolving them: a download that passes today's checks is imported into your library, and shows as imported in History. One that still fails stays held, with no new line in History when the reasons are the same. One whose folder is still there but no longer holds any media file ends as failed.
 
 If you left a download held because you did not want it in your library, delete it before you upgrade. Streamline leaves alone the entries held only for their location or by **always ask**, a download that would replace a file its title has received since, a movie or single-episode download whose movie or episode has received one, and those whose files are gone or that it cannot check without ffprobe. See [Activity and Calendar](Activity-and-Calendar).
+
+### `skipped` is gone from the API's `EpisodeStatus`
+
+An episode's `status` in the REST API is one of `wanted`, `downloading`, `importing`, `paused`, `available` and `unaired`. No release ever set an episode to `skipped`, so no answer changes: a missing episode nobody wants is `wanted` with `monitored: false`. If you generate a client from the OpenAPI document, regenerate it and drop any branch on an episode's `skipped`. The `skipped` status of albums and books stays.
 
 ---
 

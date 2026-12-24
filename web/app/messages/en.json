@@ -819,7 +819,6 @@
 	"ep_state_downloading": "downloading",
 	"ep_state_importing": "importing",
 	"ep_state_missing": "missing on disk",
-	"ep_state_not_monitored": "not monitored",
 	"ep_state_paused": "paused",
 	"ep_state_unaired": "unaired",
 	"ep_state_wanted": "wanted",
