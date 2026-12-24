@@ -3,6 +3,7 @@ package web
 import (
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/go-rod/rod"
@@ -48,11 +49,11 @@ func readRow(row *rod.Element) heroActions {
 }
 
 // expectOneLine checks the row from md up: the narrowest layout, a tablet, the
-// narrowest one with the full sidebar, a desktop, and the two widths where the
-// row reaches the 512px its labels need.
+// narrowest one with the full sidebar, a desktop, and the widths where the row
+// reaches the 480, 560 and 720px its labels need.
 func expectOneLine(page *rod.Page, titleID string) {
 	GinkgoHelper()
-	for _, width := range []int{768, 820, 896, 1024, 1132, 1440} {
+	for _, width := range []int{768, 820, 860, 940, 1024, 1112, 1192, 1352, 1440} {
 		page.MustSetViewport(width, 900, 1, false)
 		page.MustEval(`() => document.fonts.ready.then(() => true)`)
 		var got heroActions
@@ -81,7 +82,7 @@ func expectBookLines(page *rod.Page) {
 		Eventually(func(g Gomega) {
 			got := readRow(page.MustElement(`section[aria-labelledby="book-title"]`).
 				MustElement(".lucide-radar").
-				MustParent().MustParent())
+				MustParent().MustParent().MustParent())
 			g.Expect(got.Names).To(HaveLen(6), "%dpx: %+v", width, got)
 			for i, c := range got.Centres {
 				first := got.Centres[0]
@@ -126,17 +127,33 @@ func openInLocale(locale, path string, setup func(*rod.Page)) *rod.Page {
 }
 
 // The suite has no series provider, so the detail response is the page's only
-// source for the show.
-func stubSeries(page *rod.Page) {
+// source for the show. It misses more episodes than most, for the count its
+// automatic search carries.
+func stubSeries(page *rod.Page) { stubSeriesWith(page, nil) }
+
+func stubSeriesWith(page *rod.Page, search *searchStub) {
 	GinkgoHelper()
+	episodes := make([]string, 154)
+	for i := range episodes {
+		episodes[i] = fmt.Sprintf(
+			`{"id": %d, "number": %d, "status": "wanted", "monitored": true, "air_date": "2007-01-01"}`,
+			i+1,
+			i+1,
+		)
+	}
 	router := page.HijackRequests()
+	if search != nil {
+		search.route(router)
+	}
 	router.MustAdd("*/api/v1/series/1", func(h *rod.Hijack) {
 		h.Response.SetHeader("Content-Type", "application/json")
 		h.Response.SetBody(`{
 			"id": 1, "title": "Stub Show", "year": 2007, "series_status": "ended",
 			"type": "standard", "monitored": true, "tvdb_id": 1,
-			"total_seasons": 1, "have_episodes": 0, "total_episodes": 1,
-			"wanted_episodes": 1, "seasons": [], "cast": [], "crew": []
+			"total_seasons": 1, "have_episodes": 0, "total_episodes": 154,
+			"wanted_episodes": 154, "cast": [], "crew": [],
+			"seasons": [{"number": 1, "monitored": true, "total": 154,
+				"available": 0, "missing": 154, "episodes": [` + strings.Join(episodes, ",") + `]}]
 		}`)
 	})
 	go router.Run()
@@ -167,6 +184,20 @@ var _ = Describe("Detail hero actions", Label("e2e"), func() {
 		Entry("in French", "fr"),
 	)
 
+	// The running label is the row's longest.
+	DescribeTable("stay on one line while the automatic search runs",
+		func(locale string) {
+			page := openInLocale(locale, "/series/1", func(page *rod.Page) {
+				stubSeriesWith(page, &searchStub{path: "*/api/v1/series/1/search"})
+			})
+			visibleElement(page, `[data-search="auto"]`).MustClick()
+			visibleElement(page, `[data-search="auto"][aria-busy="true"]`)
+			expectOneLine(page, "series-title")
+		},
+		Entry("in English", "en"),
+		Entry("in French", "fr"),
+	)
+
 	DescribeTable("stay on their line on the book page",
 		func(locale string) {
 			page := openInLocale(
@@ -180,7 +211,7 @@ var _ = Describe("Detail hero actions", Label("e2e"), func() {
 		Entry("in French", "fr"),
 	)
 
-	It("come in one order: monitor, play, search, menu", func() {
+	It("come in one order: monitor, play, both searches, menu", func() {
 		id := seedMovie()
 		movie := openInLocale(
 			"en",
@@ -191,13 +222,15 @@ var _ = Describe("Detail hero actions", Label("e2e"), func() {
 
 		m := readHeroActions(movie, "movie-title").Names
 		s := readHeroActions(series, "series-title").Names
-		Expect(m).To(HaveLen(4))
-		Expect(s).To(HaveLen(5))
+		Expect(m).To(HaveLen(5))
+		Expect(s).To(HaveLen(6))
 		Expect(m[0]).To(ContainSubstring("onitor"))
-		Expect(m[1:3]).To(Equal([]string{"Play on", "Manual search"}))
+		Expect(m[1:4]).To(Equal(
+			[]string{"Play on", "Auto search", "Manual search…"}))
 		// The series bookmark carries its presets chevron beside it.
 		Expect(s[0]).To(ContainSubstring("onitor"))
-		Expect(s[2:4]).To(Equal([]string{"Play on", "Manual search"}))
-		Expect(m[3]).To(Equal(s[4]))
+		Expect(s[2:5]).To(Equal(
+			[]string{"Play on", "Auto search · 154 wanted", "Manual search…"}))
+		Expect(m[4]).To(Equal(s[5]))
 	})
 })

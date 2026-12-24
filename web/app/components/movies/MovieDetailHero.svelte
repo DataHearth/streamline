@@ -16,9 +16,12 @@
 	let {
 		movie,
 		actions,
+		outcome,
 	}: {
 		movie: Movie;
 		actions?: Snippet;
+		// A line under the action row, inside the same container.
+		outcome?: Snippet;
 	} = $props();
 
 	function pickPrimary(
@@ -131,14 +134,16 @@
 				<!-- md and up only: on a phone these live in the pinned bar at the
 				     bottom of the page, where Manual search is reachable from anywhere
 				     in the document rather than only from the top of it. One line:
-				     Play on is an icon and the gaps tighten below 512px of row. -->
+				     Manual search is an icon below 720px of row, Play on below 560px, and
+				     under 480px the gaps tighten. -->
 				<div class="@container mt-5 hidden md:block">
 					<fieldset
-						class="flex min-w-0 items-center gap-1.5 @min-[512px]:gap-2.5"
+						class="flex min-w-0 items-center gap-1 @min-[480px]:gap-2.5"
 						aria-label={i18n.movies_actions()}
 					>
 						{@render actions()}
 					</fieldset>
+					{@render outcome?.()}
 				</div>
 			{/if}
 		</div>

@@ -1,14 +1,15 @@
 <script lang="ts">
 	import ChangeBanners from "@components/changes/ChangeBanners.svelte";
-	import Button from "@components/shared/Button.svelte";
+	import SearchButtons from "@components/shared/SearchButtons.svelte";
+	import SearchOutcome from "@components/shared/SearchOutcome.svelte";
+	import { createAutoSearch } from "@lib/auto-search.svelte";
 	import { createQuery } from "@tanstack/svelte-query";
 	import { params, goto } from "@roxi/routify";
-	import { Search, LoaderCircle } from "@lucide/svelte";
 	import { onMount } from "svelte";
 	import { oneOf, param, setParam, syncRouteQuery } from "@lib/url-state.svelte";
 	import { api, errorText } from "@lib/api";
 	import { auth } from "@lib/auth.svelte";
-	import { createAction, deleteFailed, monitorToast, MOVIES, refreshFailed, searchFailed, updateFailed } from "@lib/actions";
+	import { createAction, deleteFailed, monitorToast, MOVIES, refreshFailed, updateFailed } from "@lib/actions";
 	import { twMerge } from "tailwind-merge";
 	import type { Movie, QualityProfile } from "@lib/types";
 	import MovieDetailHero from "@components/movies/MovieDetailHero.svelte";
@@ -22,6 +23,7 @@
 	import { swipeTabs } from "@lib/swipe-tabs";
 	import DetailCast from "@components/shared/DetailCast.svelte";
 	import MovieDetailSimilar from "@components/movies/MovieDetailSimilar.svelte";
+	import PhoneActionBar from "@components/shared/PhoneActionBar.svelte";
 	import PlayOnMenu from "@components/shared/PlayOnMenu.svelte";
 	import MovieKebabMenu from "@components/movies/MovieKebabMenu.svelte";
 	import ManualSearchModal from "@components/movies/ManualSearchModal.svelte";
@@ -105,12 +107,23 @@
 		succeeded: () => i18n.movie_refresh_requested(),
 	}));
 
-	const searchNow = createAction(() => ({
-		run: () => api(`/movies/${movieId}/search-now`, { method: "POST" }),
-		refresh: [],
-		failed: searchFailed,
-		succeeded: () => i18n.movie_search_dispatched(),
-	}));
+	const autoSearch = createAutoSearch();
+	let searchKey = $derived(`movie:${movieId}`);
+	let search = $derived(autoSearch.state(searchKey));
+	const searchNow = () =>
+		void autoSearch.run(searchKey, {
+			path: `/movies/${movieId}/search-now`,
+			owner: `movie_id=${movieId}`,
+			failed: i18n.search_no_indexer_answered,
+			refresh: MOVIES,
+		});
+	// Missing: no file on disk and nothing on its way to be one.
+	let missing = $derived(
+		!!movie &&
+			(movie.status === "wanted" || movie.status === "failed" || movie.status === "available") &&
+			!movie.media_files?.some((f) => !f.missing_from_disk),
+	);
+	const openManual = () => (searchOpen = true);
 
 	const monitor = createAction<boolean>(() => ({
 		run: (next) => api<Movie>(`/movies/${movieId}`, { method: "PATCH", body: { monitored: next } }),
@@ -138,8 +151,7 @@
 	}));
 
 	function onKebabPick(a: string) {
-		if (a === "search") searchNow.mutate();
-		else if (a === "quality") qpOpen = true;
+		if (a === "quality") qpOpen = true;
 		else if (a === "rename") renameOpen = true;
 		else if (a === "refresh") refresh.mutate();
 		else if (a === "reidentify") reidentifyOpen = true;
@@ -193,17 +205,13 @@
 					disabledTitle={i18n.movies_available_after_import()}
 				/>
 
-				<Button
-					type="button"
-					class="min-w-0 px-3 @min-[512px]:px-4"
-					onclick={() => (searchOpen = true)}
-				>
-					<Search size={14} class="shrink-0" aria-hidden="true" />
-					<span class="truncate">{i18n.action_manual_search()}</span>
-				</Button>
+				<SearchButtons size="row" labelFrom={720} onAuto={missing ? searchNow : undefined} {search} onManual={openManual} />
 
 				<MovieKebabMenu onPick={onKebabPick} disabledActions={hasFiles ? [] : ["rename"]} />
 			{/if}
+		{/snippet}
+		{#snippet outcome()}
+			<SearchOutcome {search} onRetry={searchNow} onManual={openManual} class="mt-3" />
 		{/snippet}
 	</MovieDetailHero>
 
@@ -276,37 +284,30 @@
 
 	{#if auth.canAddDirectly}
 		<!-- Phone: the action row the hero gives up, pinned above the bottom nav so
-		     playing and searching are in reach from anywhere in the page. -->
-		<fieldset
-			class="min-w-0 fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+3.5rem)] z-30 flex items-center gap-2 border-t border-border bg-bg-elevated/95 px-3 pb-4 pt-2.5 backdrop-blur-md md:hidden"
-			aria-label={i18n.movies_actions()}
-		>
-			<PlayOnMenu
-				primary
-				path={`/movies/${movie.id}/play-on`}
-				queryKey={["movie", movie.id, "play-on"]}
-				disabled={!hasFiles}
-				disabledTitle={i18n.movies_available_after_import()}
-			/>
+		     playing and searching are in reach from anywhere in the page. Its main
+		     button is what the movie needs: the automatic search while its file is
+		     missing, then Play on. -->
+		<PhoneActionBar label={i18n.movies_actions()}>
+			{#snippet above()}
+				<SearchOutcome {search} onRetry={searchNow} onManual={openManual} onDismiss={() => autoSearch.dismiss(searchKey)} />
+			{/snippet}
+			{#if !missing && search.phase !== "running"}
+				<PlayOnMenu
+					primary
+					path={`/movies/${movie.id}/play-on`}
+					queryKey={["movie", movie.id, "play-on"]}
+					disabled={!hasFiles}
+					disabledTitle={i18n.movies_available_after_import()}
+				/>
+				<SearchButtons bar beside onManual={openManual} />
+			{:else}
+				<SearchButtons bar onAuto={searchNow} {search} onManual={openManual} />
+			{/if}
 
-			<button
-				type="button"
-				onclick={() => (searchOpen = true)}
-				aria-label={i18n.action_manual_search()}
-				title={i18n.action_manual_search()}
-				class="grid h-11 w-11 shrink-0 place-items-center rounded-lg border border-border-strong bg-bg-elevated text-fg-muted transition active:bg-surface"
-			>
-				{#if movie.status === "downloading"}
-					<LoaderCircle size={18} class="animate-spin" aria-hidden="true" />
-				{:else}
-					<Search size={18} aria-hidden="true" />
-				{/if}
-			</button>
-
-			<MonitorToggle monitored={movie.monitored ?? false} onToggle={() => monitor.mutate(!(movie.monitored ?? false))} pending={monitor.isPending} />
+			<MonitorToggle monitored={movie.monitored ?? false} onToggle={() => monitor.mutate(!(movie.monitored ?? false))} pending={monitor.isPending} class="rounded-md" />
 
 			<MovieKebabMenu onPick={onKebabPick} disabledActions={hasFiles ? [] : ["rename"]} />
-		</fieldset>
+		</PhoneActionBar>
 	{/if}
 
 	<ManualSearchModal

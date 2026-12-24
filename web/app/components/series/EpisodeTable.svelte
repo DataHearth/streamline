@@ -174,7 +174,7 @@
 									type="button"
 									onclick={() => onManualSearch(ep)}
 									aria-label={i18n.series_manual_search_for({ code: epCode(ep) })}
-									title={i18n.action_manual_search()}
+									title={i18n.action_manual_search_ellipsis()}
 								
 								>
 									<Search size={14} aria-hidden="true" />

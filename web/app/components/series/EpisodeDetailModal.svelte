@@ -278,6 +278,7 @@
 			{/if}
 			{#if episode && episode.status !== "unaired" && auth.canAddDirectly}
 				<Button
+					variant="secondary"
 					type="button"
 					onclick={() => {
 						const ep = episode;
@@ -287,7 +288,7 @@
 				
 				>
 					<Search size={15} aria-hidden="true" />
-					{i18n.action_manual_search()}
+					{i18n.action_manual_search_ellipsis()}
 				</Button>
 			{/if}
 		{/snippet}

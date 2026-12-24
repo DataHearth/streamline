@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { CoverMark } from "@lib/metadata-changes";
 	import ChangeMark from "@components/changes/ChangeMark.svelte";
-	import { ArrowDown, Search, UserRound } from "@lucide/svelte";
+	import { ArrowDown, Radar, UserRound } from "@lucide/svelte";
 	import { twMerge } from "tailwind-merge";
 	import { artistNow, artistPill, artistSegments, artistTally, releasesCount, type Artist } from "@lib/music-books";
 	import { artistPosterUrl } from "@lib/posters";
@@ -166,10 +166,10 @@
 						type="button"
 						onclick={onSearch}
 						aria-label={i18n.music_search_missing_for({ name: a.name })}
-						title={i18n.music_search_missing()}
+						title={i18n.action_auto_search()}
 						class={glass}
 					>
-						<Search size={14} aria-hidden="true" />
+						<Radar size={14} aria-hidden="true" />
 					</button>
 				{/if}
 				<MonitorToggle {monitored} onToggle={() => onMonitor?.()} pending={monitorPending} variant="overlay" />
@@ -181,7 +181,7 @@
 					backHref="/music"
 					hasFiles={a.size > 0}
 					profile={a.quality_profile}
-					searchLabel={t.wanted > 0 ? i18n.music_search_missing() : undefined}
+					searchLabel={t.wanted > 0 ? i18n.action_auto_search() : undefined}
 					{onSearch}
 					removeBody={i18n.music_remove_body()}
 					filesLabel={i18n.music_delete_files_label()}

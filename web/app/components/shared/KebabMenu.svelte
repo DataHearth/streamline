@@ -156,7 +156,7 @@
 			: variant === "bar"
 				? "h-11 w-11 lg:h-9 lg:w-9 rounded-md border border-border bg-bg-elevated text-fg-muted hover:border-border-strong hover:text-fg"
 				: variant === "hero"
-					? "h-11 w-11 shrink-0 rounded-lg border border-border bg-bg-elevated/80 text-fg-muted hover:border-border-strong hover:text-fg"
+					? "h-11 w-11 shrink-0 rounded-md border border-border-strong bg-white/[0.08] text-fg backdrop-blur-sm hover:bg-white/[0.14]"
 					: variant === "row"
 						? "h-11 w-11 shrink-0 rounded-md text-fg-subtle hover:bg-surface hover:text-fg"
 						: variant === "tile"
