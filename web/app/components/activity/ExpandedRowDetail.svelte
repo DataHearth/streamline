@@ -7,6 +7,7 @@
 		Trash2,
 		RotateCcw,
 		RotateCw,
+		Replace,
 		LoaderCircle,
 		ArrowUpRight,
 		ExternalLink,
@@ -17,7 +18,7 @@
 	import { twMerge } from "tailwind-merge";
 	import { formatBytes } from "@lib/format";
 	import { formatDateTime } from "@lib/dates";
-	import { blockedReason, canBlockRelease, entryHref, formatIdle } from "@lib/activity-touch";
+	import { blockedReason, canBlockRelease, canReplace, entryHref, failureText, formatIdle, nextStep } from "@lib/activity-touch";
 	import type { QueueEntry, HistoryEntry } from "@lib/types";
 	import { m as i18n } from "@lib/paraglide/messages.js";
 
@@ -34,6 +35,7 @@
 		onRemove,
 		onRetry,
 		onBlock,
+		onReplace,
 		onUnblock,
 	}: {
 		item: QueueEntry | HistoryEntry;
@@ -49,6 +51,7 @@
 		onRemove: (id: number) => void;
 		onRetry: (id: number) => void;
 		onBlock: (id: number) => void;
+		onReplace: (id: number) => void;
 		onUnblock: (id: number) => void;
 	} = $props();
 
@@ -107,16 +110,25 @@
 				label: i18n.queue_no_data_for(),
 				value: formatIdle((item as QueueEntry).idle_seconds ?? 0),
 			});
+		if (view === "queue" && item.status === "stalled") {
+			const step = nextStep(item as QueueEntry);
+			if (step) out.push({ label: i18n.queue_next_step(), value: step });
+		}
 		if (view === "history") {
 			const h = item as HistoryEntry;
 			out.push({
 				label: i18n.activity_imported(),
 				value: h.imported_at ? formatDateTime(h.imported_at) : "—",
 			});
+			if (h.replaced_by)
+				out.push({ label: i18n.activity_replaced_by(), value: h.replaced_by });
 			if (h.blocked_at)
 				out.push({
 					label: i18n.blocked_when(),
-					value: `${formatDateTime(h.blocked_at)} · ${blockedReason(h)}`,
+					// A stalled one says why under Error.
+					value: h.blocked_reason === "stalled"
+						? formatDateTime(h.blocked_at)
+						: `${formatDateTime(h.blocked_at)} · ${blockedReason(h)}`,
 				});
 		}
 		return out;
@@ -153,7 +165,7 @@
 						{i18n.common_error()}
 					</dt>
 					<dd class="min-w-0 break-words font-mono text-status-failed">
-						{item.failure_reason}
+						{failureText(item)}
 					</dd>
 				{/if}
 			</dl>
@@ -177,6 +189,25 @@
 						<ArrowUpRight size={13} aria-hidden="true" />
 						{i18n.activity_open_torrent()}
 					</a>
+				{/if}
+				{#if controls && canReplace(view, item)}
+					<button
+						type="button"
+						disabled={busy}
+						onclick={() => (confirm = "replace")}
+						class={twMerge(btn, "bg-accent/15 text-accent hover:bg-accent/25")}
+					>
+						{#if busy}
+							<LoaderCircle
+								size={13}
+								class="motion-safe:animate-spin"
+								aria-hidden="true"
+							/>
+						{:else}
+							<Replace size={13} aria-hidden="true" />
+						{/if}
+						{i18n.action_replace()}
+					</button>
 				{/if}
 				{#if controls && view === "queue"}
 					{#if isPaused}
@@ -291,6 +322,7 @@
 		if (kind === "cancel") onCancel(id, blocklist);
 		else if (kind === "retry") onRetry(id);
 		else if (kind === "block") onBlock(id);
+		else if (kind === "replace") onReplace(id);
 		else onRemove(id);
 	}}
 />

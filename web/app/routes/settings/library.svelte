@@ -504,6 +504,18 @@
 			{/if}
 
 			{@render field(
+				"stall_timeout",
+				i18n.library_stall_timeout(),
+				i18n.library_stall_timeout_help(),
+				draftOf("stall_timeout", dl.stall_timeout),
+				() =>
+					commitText("stall_timeout", dl.stall_timeout, (v) =>
+						saveDownload.mutate({ stall_timeout: v }),
+					),
+				{ mono: true, width: "w-32" },
+			)}
+
+			{@render field(
 				"no_match_cooldown",
 				i18n.library_no_match_cooldown(),
 				i18n.library_no_match_cooldown_help(),

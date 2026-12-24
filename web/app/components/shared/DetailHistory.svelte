@@ -11,6 +11,7 @@
 		download_completed: "downloads",
 		download_failed: "downloads",
 		download_cancelled: "downloads",
+		download_replaced: "downloads",
 		imported: "downloads",
 		import_failed: "downloads",
 		import_held_for_review: "downloads",

@@ -8,6 +8,7 @@ const (
 	TypeDownloadFailed    Type = "download_failed"
 	TypeDownloadCancelled Type = "download_cancelled"
 	TypeGrabWidened       Type = "grab_widened"
+	TypeDownloadReplaced  Type = "download_replaced"
 	TypeImported          Type = "imported"
 	TypeImportFailed      Type = "import_failed"
 	TypeImportHeld        Type = "import_held_for_review"
@@ -33,6 +34,7 @@ func (t Type) Valid() bool {
 	switch t {
 	case TypeGrabbed, TypeDownloadCompleted, TypeDownloadFailed,
 		TypeDownloadCancelled, TypeGrabWidened,
+		TypeDownloadReplaced,
 		TypeImported, TypeImportFailed, TypeImportHeld,
 		TypeDriftDetected, TypeDriftConfirmed,
 		TypeDriftReverted, TypeDriftRecovered,

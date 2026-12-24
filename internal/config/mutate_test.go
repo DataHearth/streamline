@@ -120,6 +120,23 @@ var _ = Describe("Config mutate", Label("unit", "config"), func() {
 		})
 	})
 
+	Describe("UpdateDownload stall_timeout", func() {
+		It("stores a value it can read and keeps the old one otherwise", func() {
+			for _, raw := range []string{"12h", "off", "1h"} {
+				got, err := config.UpdateDownload(
+					context.Background(), config.DownloadPatch{StallTimeout: &raw})
+				Expect(err).NotTo(HaveOccurred())
+				Expect(got.StallTimeout).To(Equal(raw))
+			}
+			for _, raw := range []string{"", "59m", "-6h", "0", "later"} {
+				_, err := config.UpdateDownload(
+					context.Background(), config.DownloadPatch{StallTimeout: &raw})
+				Expect(err).To(MatchError(ContainSubstring("stall_timeout")), raw)
+			}
+			Expect(config.Get().Download.StallTimeout).To(Equal("1h"))
+		})
+	})
+
 	Describe("UpdateLibrary missing_file_redownload_after", func() {
 		DescribeTable("stores a value it can read",
 			func(raw string) {

@@ -43,6 +43,27 @@ func decodeTorrentFiles(raw []byte) ([]metaFile, error) {
 	return files, nil
 }
 
+// torrentName is the name src's data goes under: the .torrent's, or what a
+// magnet says of itself. Empty when neither says.
+func torrentName(src TorrentSource) string {
+	if len(src.Bytes) == 0 {
+		m, err := metainfo.ParseMagnetUri(src.Magnet)
+		if err != nil {
+			return ""
+		}
+		return m.DisplayName
+	}
+	mi, err := metainfo.Load(bytes.NewReader(src.Bytes))
+	if err != nil {
+		return ""
+	}
+	info, err := mi.UnmarshalInfo()
+	if err != nil {
+		return ""
+	}
+	return info.BestName()
+}
+
 // computeKeepSet resolves which file indexes serve wantedEpisodes.
 // Only video-extension files at or above library.MinEpisodeSize are
 // candidates for skipping — everything else (subtitles, nfo, artwork) is

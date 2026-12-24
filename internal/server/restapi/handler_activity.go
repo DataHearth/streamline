@@ -6,12 +6,14 @@ import (
 	"log/slog"
 	"strings"
 
-	"github.com/datahearth/streamline/internal/db"
-
 	"github.com/datahearth/streamline/ent"
 	"github.com/datahearth/streamline/ent/downloadrecord"
+	"github.com/datahearth/streamline/internal/db"
 	"github.com/datahearth/streamline/internal/download"
+	"github.com/datahearth/streamline/internal/failover"
 	"github.com/datahearth/streamline/internal/importer"
+	"github.com/datahearth/streamline/internal/media/book"
+	"github.com/datahearth/streamline/internal/media/music"
 )
 
 func (s *Server) GetDownloadQueue(
@@ -87,6 +89,58 @@ func (s *Server) PauseQueueItem(
 		return nil, err
 	}
 	return PauseQueueItem204Response{}, nil
+}
+
+// replaceConflicts are the refusals of a replacement that say something about
+// the download itself. The SPA words each from its code.
+var replaceConflicts = []struct {
+	err  error
+	code string
+}{
+	{failover.ErrBusy, "replace_busy"},
+	{failover.ErrNotReplaceable, "not_replaceable"},
+	{db.ErrNotDownloading, "not_replaceable"},
+	{download.ErrStillDownloading, "still_downloading"},
+	{download.ErrNotOurs, "torrent_not_ours"},
+}
+
+// ReplaceQueueItem swaps a download for the best other release of its title.
+func (s *Server) ReplaceQueueItem(
+	ctx context.Context,
+	request ReplaceQueueItemRequestObject,
+) (ReplaceQueueItemResponseObject, error) {
+	if err := requireAdmin(ctx); err != nil {
+		return ReplaceQueueItem403JSONResponse{
+			ForbiddenJSONResponse: notAdminResp,
+		}, nil
+	}
+	rec, err := s.replacer.Replace(ctx, request.Id)
+	if err == nil {
+		return ReplaceQueueItem200JSONResponse{ReplacedDownloadJSONResponse{
+			Id: rec.ID, Title: rec.Title,
+		}}, nil
+	}
+	for _, c := range replaceConflicts {
+		if errors.Is(err, c.err) {
+			return ReplaceQueueItem409JSONResponse{
+				ConflictJSONResponse{Message: c.err.Error(), Code: &c.code},
+			}, nil
+		}
+	}
+	switch {
+	case errors.Is(err, failover.ErrNoOtherRelease):
+		code := "no_other_release"
+		return ReplaceQueueItem422JSONResponse{
+			UnprocessableEntityJSONResponse{Message: err.Error(), Code: &code},
+		}, nil
+	case errors.Is(err, music.ErrNoQualityProfile),
+		errors.Is(err, book.ErrNoQualityProfile):
+		return ReplaceQueueItem422JSONResponse{errNoQualityProfile(err.Error())}, nil
+	case errors.Is(err, download.ErrNoSpace),
+		errors.Is(err, download.ErrClientFull):
+		return ReplaceQueueItem422JSONResponse{errGrabRejected(err.Error())}, nil
+	}
+	return nil, err
 }
 
 func (s *Server) ResumeQueueItem(

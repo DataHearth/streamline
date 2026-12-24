@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	export type DownloadConfirm = "cancel" | "retry" | "remove" | "block";
+	export type DownloadConfirm = "cancel" | "retry" | "remove" | "block" | "replace";
 </script>
 
 <script lang="ts">
@@ -17,6 +17,7 @@
 	const retryBody = parts(i18n.activity_retry_body, ["title"]);
 	const deleteEntryBody = parts(i18n.activity_delete_entry_body, ["title"]);
 	const blockBody = parts(i18n.block_release_body, ["title"]);
+	const replaceBody = parts(i18n.replace_body, ["title"]);
 
 	let {
 		kind,
@@ -132,5 +133,24 @@
 >
 	<p class="text-sm leading-relaxed text-fg-muted">
 		{#each blockBody as p}{#if p.slot === "title"}<span class="break-words font-medium text-fg">{item?.title}</span>{:else}{p.text}{/if}{/each}
+	</p>
+</Dialog>
+
+<Dialog
+	open={kind === "replace" && item !== null}
+	title={i18n.replace_confirm()}
+	inlineActions
+	{onClose}
+	actions={[
+		{ label: i18n.common_cancel(), variant: "ghost", autofocus: true },
+		{
+			label: i18n.action_replace(),
+			variant: "primary",
+			onClick: () => confirm("replace"),
+		},
+	]}
+>
+	<p class="text-sm leading-relaxed text-fg-muted">
+		{#each replaceBody as p}{#if p.slot === "title"}<span class="break-words font-medium text-fg">{item?.title}</span>{:else}{p.text}{/if}{/each}
 	</p>
 </Dialog>

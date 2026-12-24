@@ -106,6 +106,7 @@ in
     with subtest("config was seeded into the state dir, not the store"):
         machine.succeed("test -f /var/lib/streamline/config.yaml")
         machine.succeed("grep -q 'movie_path' /var/lib/streamline/config.yaml")
+        machine.succeed("grep -q 'stall_timeout: 6h' /var/lib/streamline/config.yaml")
 
     with subtest("ffprobe is wired to the nix ffmpeg"):
         machine.succeed("grep -qE 'path: /nix/store/.*ffmpeg.*/bin' /var/lib/streamline/config.yaml")

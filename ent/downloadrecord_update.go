@@ -596,6 +596,81 @@ func (_u *DownloadRecordUpdate) AddIdleSeconds(v int32) *DownloadRecordUpdate {
 	return _u
 }
 
+// SetAutomatic sets the "automatic" field.
+func (_u *DownloadRecordUpdate) SetAutomatic(v bool) *DownloadRecordUpdate {
+	_u.mutation.SetAutomatic(v)
+	return _u
+}
+
+// SetNillableAutomatic sets the "automatic" field if the given value is not nil.
+func (_u *DownloadRecordUpdate) SetNillableAutomatic(v *bool) *DownloadRecordUpdate {
+	if v != nil {
+		_u.SetAutomatic(*v)
+	}
+	return _u
+}
+
+// SetReplacements sets the "replacements" field.
+func (_u *DownloadRecordUpdate) SetReplacements(v uint8) *DownloadRecordUpdate {
+	_u.mutation.ResetReplacements()
+	_u.mutation.SetReplacements(v)
+	return _u
+}
+
+// SetNillableReplacements sets the "replacements" field if the given value is not nil.
+func (_u *DownloadRecordUpdate) SetNillableReplacements(v *uint8) *DownloadRecordUpdate {
+	if v != nil {
+		_u.SetReplacements(*v)
+	}
+	return _u
+}
+
+// AddReplacements adds value to the "replacements" field.
+func (_u *DownloadRecordUpdate) AddReplacements(v int8) *DownloadRecordUpdate {
+	_u.mutation.AddReplacements(v)
+	return _u
+}
+
+// SetReplaceSearchedAt sets the "replace_searched_at" field.
+func (_u *DownloadRecordUpdate) SetReplaceSearchedAt(v time.Time) *DownloadRecordUpdate {
+	_u.mutation.SetReplaceSearchedAt(v)
+	return _u
+}
+
+// SetNillableReplaceSearchedAt sets the "replace_searched_at" field if the given value is not nil.
+func (_u *DownloadRecordUpdate) SetNillableReplaceSearchedAt(v *time.Time) *DownloadRecordUpdate {
+	if v != nil {
+		_u.SetReplaceSearchedAt(*v)
+	}
+	return _u
+}
+
+// ClearReplaceSearchedAt clears the value of the "replace_searched_at" field.
+func (_u *DownloadRecordUpdate) ClearReplaceSearchedAt() *DownloadRecordUpdate {
+	_u.mutation.ClearReplaceSearchedAt()
+	return _u
+}
+
+// SetReplacedBy sets the "replaced_by" field.
+func (_u *DownloadRecordUpdate) SetReplacedBy(v string) *DownloadRecordUpdate {
+	_u.mutation.SetReplacedBy(v)
+	return _u
+}
+
+// SetNillableReplacedBy sets the "replaced_by" field if the given value is not nil.
+func (_u *DownloadRecordUpdate) SetNillableReplacedBy(v *string) *DownloadRecordUpdate {
+	if v != nil {
+		_u.SetReplacedBy(*v)
+	}
+	return _u
+}
+
+// ClearReplacedBy clears the value of the "replaced_by" field.
+func (_u *DownloadRecordUpdate) ClearReplacedBy() *DownloadRecordUpdate {
+	_u.mutation.ClearReplacedBy()
+	return _u
+}
+
 // SetMovieID sets the "movie" edge to the Movie entity by ID.
 func (_u *DownloadRecordUpdate) SetMovieID(id uint32) *DownloadRecordUpdate {
 	_u.mutation.SetMovieID(id)
@@ -1099,6 +1174,27 @@ func (_u *DownloadRecordUpdate) sqlSave(ctx context.Context) (_node int, err err
 	}
 	if value, ok := _u.mutation.AddedIdleSeconds(); ok {
 		_spec.AddField(downloadrecord.FieldIdleSeconds, field.TypeUint32, value)
+	}
+	if value, ok := _u.mutation.Automatic(); ok {
+		_spec.SetField(downloadrecord.FieldAutomatic, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.Replacements(); ok {
+		_spec.SetField(downloadrecord.FieldReplacements, field.TypeUint8, value)
+	}
+	if value, ok := _u.mutation.AddedReplacements(); ok {
+		_spec.AddField(downloadrecord.FieldReplacements, field.TypeUint8, value)
+	}
+	if value, ok := _u.mutation.ReplaceSearchedAt(); ok {
+		_spec.SetField(downloadrecord.FieldReplaceSearchedAt, field.TypeTime, value)
+	}
+	if _u.mutation.ReplaceSearchedAtCleared() {
+		_spec.ClearField(downloadrecord.FieldReplaceSearchedAt, field.TypeTime)
+	}
+	if value, ok := _u.mutation.ReplacedBy(); ok {
+		_spec.SetField(downloadrecord.FieldReplacedBy, field.TypeString, value)
+	}
+	if _u.mutation.ReplacedByCleared() {
+		_spec.ClearField(downloadrecord.FieldReplacedBy, field.TypeString)
 	}
 	if _u.mutation.MovieCleared() {
 		edge := &sqlgraph.EdgeSpec{
@@ -1945,6 +2041,81 @@ func (_u *DownloadRecordUpdateOne) AddIdleSeconds(v int32) *DownloadRecordUpdate
 	return _u
 }
 
+// SetAutomatic sets the "automatic" field.
+func (_u *DownloadRecordUpdateOne) SetAutomatic(v bool) *DownloadRecordUpdateOne {
+	_u.mutation.SetAutomatic(v)
+	return _u
+}
+
+// SetNillableAutomatic sets the "automatic" field if the given value is not nil.
+func (_u *DownloadRecordUpdateOne) SetNillableAutomatic(v *bool) *DownloadRecordUpdateOne {
+	if v != nil {
+		_u.SetAutomatic(*v)
+	}
+	return _u
+}
+
+// SetReplacements sets the "replacements" field.
+func (_u *DownloadRecordUpdateOne) SetReplacements(v uint8) *DownloadRecordUpdateOne {
+	_u.mutation.ResetReplacements()
+	_u.mutation.SetReplacements(v)
+	return _u
+}
+
+// SetNillableReplacements sets the "replacements" field if the given value is not nil.
+func (_u *DownloadRecordUpdateOne) SetNillableReplacements(v *uint8) *DownloadRecordUpdateOne {
+	if v != nil {
+		_u.SetReplacements(*v)
+	}
+	return _u
+}
+
+// AddReplacements adds value to the "replacements" field.
+func (_u *DownloadRecordUpdateOne) AddReplacements(v int8) *DownloadRecordUpdateOne {
+	_u.mutation.AddReplacements(v)
+	return _u
+}
+
+// SetReplaceSearchedAt sets the "replace_searched_at" field.
+func (_u *DownloadRecordUpdateOne) SetReplaceSearchedAt(v time.Time) *DownloadRecordUpdateOne {
+	_u.mutation.SetReplaceSearchedAt(v)
+	return _u
+}
+
+// SetNillableReplaceSearchedAt sets the "replace_searched_at" field if the given value is not nil.
+func (_u *DownloadRecordUpdateOne) SetNillableReplaceSearchedAt(v *time.Time) *DownloadRecordUpdateOne {
+	if v != nil {
+		_u.SetReplaceSearchedAt(*v)
+	}
+	return _u
+}
+
+// ClearReplaceSearchedAt clears the value of the "replace_searched_at" field.
+func (_u *DownloadRecordUpdateOne) ClearReplaceSearchedAt() *DownloadRecordUpdateOne {
+	_u.mutation.ClearReplaceSearchedAt()
+	return _u
+}
+
+// SetReplacedBy sets the "replaced_by" field.
+func (_u *DownloadRecordUpdateOne) SetReplacedBy(v string) *DownloadRecordUpdateOne {
+	_u.mutation.SetReplacedBy(v)
+	return _u
+}
+
+// SetNillableReplacedBy sets the "replaced_by" field if the given value is not nil.
+func (_u *DownloadRecordUpdateOne) SetNillableReplacedBy(v *string) *DownloadRecordUpdateOne {
+	if v != nil {
+		_u.SetReplacedBy(*v)
+	}
+	return _u
+}
+
+// ClearReplacedBy clears the value of the "replaced_by" field.
+func (_u *DownloadRecordUpdateOne) ClearReplacedBy() *DownloadRecordUpdateOne {
+	_u.mutation.ClearReplacedBy()
+	return _u
+}
+
 // SetMovieID sets the "movie" edge to the Movie entity by ID.
 func (_u *DownloadRecordUpdateOne) SetMovieID(id uint32) *DownloadRecordUpdateOne {
 	_u.mutation.SetMovieID(id)
@@ -2478,6 +2649,27 @@ func (_u *DownloadRecordUpdateOne) sqlSave(ctx context.Context) (_node *Download
 	}
 	if value, ok := _u.mutation.AddedIdleSeconds(); ok {
 		_spec.AddField(downloadrecord.FieldIdleSeconds, field.TypeUint32, value)
+	}
+	if value, ok := _u.mutation.Automatic(); ok {
+		_spec.SetField(downloadrecord.FieldAutomatic, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.Replacements(); ok {
+		_spec.SetField(downloadrecord.FieldReplacements, field.TypeUint8, value)
+	}
+	if value, ok := _u.mutation.AddedReplacements(); ok {
+		_spec.AddField(downloadrecord.FieldReplacements, field.TypeUint8, value)
+	}
+	if value, ok := _u.mutation.ReplaceSearchedAt(); ok {
+		_spec.SetField(downloadrecord.FieldReplaceSearchedAt, field.TypeTime, value)
+	}
+	if _u.mutation.ReplaceSearchedAtCleared() {
+		_spec.ClearField(downloadrecord.FieldReplaceSearchedAt, field.TypeTime)
+	}
+	if value, ok := _u.mutation.ReplacedBy(); ok {
+		_spec.SetField(downloadrecord.FieldReplacedBy, field.TypeString, value)
+	}
+	if _u.mutation.ReplacedByCleared() {
+		_spec.ClearField(downloadrecord.FieldReplacedBy, field.TypeString)
 	}
 	if _u.mutation.MovieCleared() {
 		edge := &sqlgraph.EdgeSpec{

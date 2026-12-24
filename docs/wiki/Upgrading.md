@@ -8,7 +8,7 @@ Migrations only run forward: an older release does not start on a database a new
 
 | Release | What needs your attention |
 | --- | --- |
-| [Unreleased](#unreleased) | Held downloads are checked again on the first start, and those that now pass are imported; `skipped` is gone from the API's `EpisodeStatus` |
+| [Unreleased](#unreleased) | Stalled downloads can be replaced on their own, off until you turn it on. Held downloads are checked again on the first start, and those that now pass are imported; `skipped` is gone from the API's `EpisodeStatus` |
 | [4.0.0](#400) | OPDS and Subsonic are extensions to add back at new addresses, music and book roots default to `/media`, an empty or short session secret stops the start |
 | [3.1.0](#310) | `log.app.enabled: false` no longer stops traces and metrics |
 | [3.0.0](#300) | `auth.oidc_default_role` renamed, imports verified against the release, score-ranked selection with a hard resolution ceiling, `imdb_id` gone from the API |
@@ -29,6 +29,21 @@ Streamline now checks held downloads again by itself after an upgrade, so that a
 Expect some entries to leave the Held tab of Activity → Queue without you resolving them: a download that passes today's checks is imported into your library, and shows as imported in History. One that still fails stays held, with no new line in History when the reasons are the same. One whose folder is still there but no longer holds any media file ends as failed.
 
 If you left a download held because you did not want it in your library, delete it before you upgrade. Streamline leaves alone the entries held only for their location or by **always ask**, a download that would replace a file its title has received since, a movie or single-episode download whose movie or episode has received one, and those whose files are gone or that it cannot check without ffprobe. See [Activity and Calendar](Activity-and-Calendar).
+
+### Streamline can replace stalled downloads, and does not until you say so
+
+A new setting, `download.stall_timeout`, has Streamline replace a download that received nothing for that long with the next best release. **An existing install keeps it off**, whatever way it was set up: a config file that does not name the key means `off`. To turn it on, set **Settings → Library → Grabbing → Replace a stalled download after** to `6h`, or add it to the file:
+
+```yaml
+download:
+  stall_timeout: 6h
+```
+
+A new install starts with `6h` where Streamline writes the config file once: `streamline config init`, a first start with no file (Docker, Unraid), the LXC script and the NixOS module with `mutableSettings`. The Helm chart and NixOS with `mutableSettings = false` render the file again on every upgrade, so they leave it `off` for you to set.
+
+Downloads already in progress when you upgrade are never replaced on their own, only with the new **Replace** button. See [Stalled downloads](Activity-and-Calendar#stalled-downloads).
+
+Releases you rejected before the upgrade now show in the new **Blocked** tab of Queue & History.
 
 ### `skipped` is gone from the API's `EpisodeStatus`
 

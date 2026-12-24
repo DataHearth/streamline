@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"time"
 
@@ -15,7 +16,11 @@ import (
 	"github.com/datahearth/streamline/ent"
 	"github.com/datahearth/streamline/ent/downloadrecord"
 	"github.com/datahearth/streamline/internal/db"
+	"github.com/datahearth/streamline/internal/download"
+	"github.com/datahearth/streamline/internal/failover"
 	"github.com/datahearth/streamline/internal/indexer"
+	"github.com/datahearth/streamline/internal/media/book"
+	"github.com/datahearth/streamline/internal/media/music"
 
 	dbmocks "github.com/datahearth/streamline/internal/db/mocks"
 )
@@ -133,5 +138,69 @@ var _ = Describe("markBlocked", Label("integration", "server"), func() {
 			},
 		)
 		Expect(items[0].BlockedAt).To(BeNil())
+	})
+})
+
+var _ = Describe("Handler: ReplaceQueueItem", Label("unit", "server"), func() {
+	var app *apiKeyApp
+
+	BeforeEach(func() { app = newAPIKeyApp() })
+
+	replace := func(key string) (*http.Response, Error) {
+		GinkgoHelper()
+		req, err := http.NewRequest(
+			http.MethodPost, app.srv.URL+"/api/v1/activity/queue/7/replace", nil)
+		Expect(err).NotTo(HaveOccurred())
+		if key != "" {
+			req.Header.Set("X-API-Key", key)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(resp.Body.Close)
+		var body Error
+		if resp.StatusCode != http.StatusOK {
+			Expect(json.NewDecoder(resp.Body).Decode(&body)).To(Succeed())
+		}
+		return resp, body
+	}
+
+	It("answers the release that took over", func() {
+		app.replacer.rec = &ent.DownloadRecord{ID: 9, Title: "New"}
+		resp, _ := replace("")
+		Expect(resp.StatusCode).To(Equal(http.StatusOK))
+		Expect(app.replacer.asked).To(BeEquivalentTo(7))
+		var body ReplacedDownloadJSONResponse
+		Expect(json.NewDecoder(resp.Body).Decode(&body)).To(Succeed())
+		Expect(body.Id).To(BeEquivalentTo(9))
+		Expect(body.Title).To(Equal("New"))
+	})
+
+	DescribeTable("names why nothing changed",
+		func(err error, status int, code string) {
+			app.replacer.err = fmt.Errorf("replace: %w", err)
+			resp, body := replace("")
+			Expect(resp.StatusCode).To(Equal(status))
+			Expect(body.Code).To(HaveValue(Equal(code)))
+		},
+		Entry(nil, failover.ErrNoOtherRelease, 422, "no_other_release"),
+		Entry(nil, download.ErrNoSpace, 422, "grab_rejected"),
+		Entry(nil, download.ErrClientFull, 422, "grab_rejected"),
+		Entry(nil, music.ErrNoQualityProfile, 422, "no_quality_profile"),
+		Entry(nil, book.ErrNoQualityProfile, 422, "no_quality_profile"),
+		Entry(nil, failover.ErrBusy, 409, "replace_busy"),
+		Entry(nil, failover.ErrNotReplaceable, 409, "not_replaceable"),
+		Entry(nil, db.ErrNotDownloading, 409, "not_replaceable"),
+		Entry(nil, download.ErrStillDownloading, 409, "still_downloading"),
+		Entry(nil, download.ErrNotOurs, 409, "torrent_not_ours"),
+		Entry(nil, &indexer.UnavailableError{Failures: []indexer.IndexerFailure{{
+			Indexer: "A", Outcome: "timeout", Err: indexer.ErrUnreachable,
+		}}}, 504, "indexers_unavailable"),
+	)
+
+	It("is an admin's call", func() {
+		app.addMember("member")
+		resp, _ := replace(app.memberKey)
+		Expect(resp.StatusCode).To(Equal(http.StatusForbidden))
+		Expect(app.replacer.asked).To(BeZero())
 	})
 })

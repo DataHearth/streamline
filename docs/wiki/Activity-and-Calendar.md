@@ -11,6 +11,7 @@ Where to look when you want to know what Streamline is doing, what it did, and w
 - [The event feed](#the-event-feed)
 - [The queue](#the-queue)
 - [History](#history)
+- [Stalled downloads](#stalled-downloads)
 - [Blocked releases](#blocked-releases)
 - [Adopted torrents](#adopted-torrents)
 - [Metadata changes](#metadata-changes)
@@ -41,6 +42,7 @@ The **Events** view of the Queue & History page, and `GET /api/v1/activity` behi
 | `download_failed` | That download failed |
 | `download_cancelled` | You cancelled or removed the download — of a movie, episode, album, book or discography pack — and the title went back to wanted at once (or to available, when it already had its files and the grab was an upgrade) |
 | `grab_widened` | More episodes were added to a torrent already in flight |
+| `download_replaced` | A stalled download gave way to another release |
 | `imported` | A file landed in the library |
 | `import_failed` | A bulk-import entry failed (a movie, series, album or book entry) |
 | `import_held_for_review` | Import verification failed and the download is parked, waiting on your decision |
@@ -103,7 +105,7 @@ See [Configuration Reference](Configuration-Reference#import-verification) for t
 > [!TIP]
 > The time a download spends paused, queued in its client or being checked does not count as stalled time.
 >
-> A torrent stuck at the same percentage with no speed has no peers. Remove it and let Streamline find another release, or search manually and pick one with more seeders.
+> A torrent stuck at the same percentage with no speed has no peers. **Replace** it, or let Streamline [replace it on its own](#stalled-downloads).
 
 ---
 
@@ -121,6 +123,37 @@ Select entries the same way as on the queue to **remove** several history record
 
 ---
 
+## Stalled downloads
+
+A download stalls when nobody shares its torrent any more. The queue shows for how long it has received nothing, and under **Next step** what will become of it.
+
+**On its own.** With **Settings → Library → Grabbing → Replace a stalled download after** set (`download.stall_timeout`, `6h` on a new install), a download that an automatic search or feed picked is replaced once it has received nothing for that long:
+
+1. Streamline searches your indexers again and takes the best release your quality profile accepts, other than this one and those you blocked.
+2. Your download client starts the new one.
+3. Only then is the stalled release [blocked](#blocked-releases) for the title, and its torrent removed with its partial files.
+
+If no other release is found, nothing changes: the download stays, in case somebody shares it again, and Streamline searches again later. The same goes when the new release does not fit on the disk, or your client is full or does not answer.
+
+What is replaced by what: a movie, an episode, an album and a book by another release of the same, a season pack by another pack of that season. Whole-series packs and discographies are left alone.
+
+It never happens on its own to:
+
+- a release **you picked by hand**, a torrent you added yourself, or a download started before you upgraded to the version with this setting;
+- a title with another download in progress;
+- a download that already follows three replaced ones in a row.
+
+**A better version of something you already have** is not replaced: when it stalls, its release is blocked, its torrent removed, and your file stays.
+
+Time the download spends paused, queued, being checked, or while your client cannot be reached does not count. After a restart or a pause, Streamline watches a download for half an hour before it acts. When your client seems to be the problem (a replacement received nothing either, and nor did anything else), it stops replacing until something moves. If the disk is too full for the rest of the download, or its partial files are gone, the release is not blamed and the clock starts again.
+
+**By hand.** An admin can press **Replace** on any stalled download of those kinds, whoever picked it. It does the same at once. If there is no other release, you are told and nothing changes.
+
+> [!NOTE]
+> In **qBittorrent** and **Transmission**, a torrent that lost its `streamline` category or label is taken as yours: it is neither replaced nor removed. Transmission before 4.0 does not take the label when Streamline adds a torrent, so nothing is replaced there. Deluge has no such mark; Streamline goes by the downloads it started itself.
+
+---
+
 ## Blocked releases
 
 **Queue & History → Blocked.** The releases Streamline must not take again, newest first, each with the title it was for and why it is there:
@@ -129,6 +162,7 @@ Select entries the same way as on the queue to **remove** several history record
 | --- | --- |
 | **Blocked by hand** | You chose **Block this release** on a history entry, or ticked it while cancelling a download |
 | **Rejected at review** | You deleted a held download, with or without searching for another |
+| **No data for …** | Its download [stalled](#stalled-downloads) and was replaced or removed |
 | **Cannot be imported** | Streamline refused the download itself, such as an album that is one disc image with a CUE sheet |
 
 A blocked release is skipped by the automatic searches and the RSS feeds **for that title only**, and they take the next-best one. It is never hidden from you: a manual search still lists it, marked **Blocked** with the date, and you can still select it.

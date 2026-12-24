@@ -1,13 +1,13 @@
 <script lang="ts">
 	import BottomSheet from "@components/shared/BottomSheet.svelte";
-	import { ArrowUpRight, Ban, ExternalLink, LoaderCircle, Pause, Play, RotateCcw, RotateCw, Trash2 } from "@lucide/svelte";
+	import { ArrowUpRight, Ban, ExternalLink, LoaderCircle, Pause, Play, Replace, RotateCcw, RotateCw, Trash2 } from "@lucide/svelte";
 	import DownloadConfirmDialog, {
 		type DownloadConfirm,
 	} from "./DownloadConfirmDialog.svelte";
 	import ProgressRing from "./ProgressRing.svelte";
 	import StatusPill from "@components/shared/StatusPill.svelte";
 	import { twMerge } from "tailwind-merge";
-	import { blockedReason, canBlockRelease, entryHeading, entryHref, entryRelease, formatIdle, historyMeta, queueMeta } from "@lib/activity-touch";
+	import { blockedReason, canBlockRelease, canReplace, entryHeading, entryHref, entryRelease, failureText, formatIdle, historyMeta, nextStep, queueMeta } from "@lib/activity-touch";
 	import { formatBytes, pillStatus } from "@lib/format";
 	import { formatDateTime } from "@lib/dates";
 	import type { HistoryEntry, QueueEntry } from "@lib/types";
@@ -29,6 +29,7 @@
 		onRemove,
 		onRetry,
 		onBlock,
+		onReplace,
 		onUnblock,
 	}: {
 		item: QueueEntry | HistoryEntry | null;
@@ -44,6 +45,7 @@
 		onRemove: (id: number) => void;
 		onRetry: (id: number) => void;
 		onBlock: (id: number) => void;
+		onReplace: (id: number) => void;
 		onUnblock: (id: number) => void;
 	} = $props();
 
@@ -109,21 +111,30 @@
 				label: i18n.queue_no_data_for(),
 				value: formatIdle((item as QueueEntry).idle_seconds ?? 0),
 			});
+		if (view === "queue" && item.status === "stalled") {
+			const step = nextStep(item as QueueEntry);
+			if (step) out.push({ label: i18n.queue_next_step(), value: step });
+		}
 		if (view === "history") {
 			out.push({
 				label: i18n.activity_imported(),
 				value: history?.imported_at ? formatDateTime(history.imported_at) : "—",
 			});
+			if (history?.replaced_by)
+				out.push({ label: i18n.activity_replaced_by(), value: history.replaced_by });
 			if (history?.blocked_at)
 				out.push({
 					label: i18n.blocked_when(),
-					value: `${formatDateTime(history.blocked_at)} · ${blockedReason(history)}`,
+					// A stalled one says why under Error.
+					value: history.blocked_reason === "stalled"
+						? formatDateTime(history.blocked_at)
+						: `${formatDateTime(history.blocked_at)} · ${blockedReason(history)}`,
 				});
 		}
 		if (item.failure_reason) {
 			out.push({
 				label: i18n.common_error(),
-				value: item.failure_reason,
+				value: failureText(item),
 				tone: "var(--status-failed)",
 			});
 		}
@@ -236,6 +247,17 @@
 			{/each}
 		</dl>
 
+		{#if canControl && canReplace(view, item)}
+			<button
+				type="button"
+				disabled={busy}
+				onclick={() => (confirm = "replace")}
+				class="mt-3.5 inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-accent/15 text-[14px] font-semibold text-accent transition active:bg-accent/25 disabled:opacity-50"
+			>
+				<Replace size={16} aria-hidden="true" />
+				{i18n.action_replace()}
+			</button>
+		{/if}
 		{#if item && entryHref(item)}
 			<a
 				href={entryHref(item)}
@@ -330,6 +352,7 @@
 			if (kind === "cancel") onCancel(id, blocklist);
 			else if (kind === "retry") onRetry(id);
 			else if (kind === "block") onBlock(id);
+		else if (kind === "replace") onReplace(id);
 			else onRemove(id);
 			onClose();
 		}}

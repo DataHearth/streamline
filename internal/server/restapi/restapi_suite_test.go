@@ -1,6 +1,7 @@
 package restapi
 
 import (
+	"context"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -13,6 +14,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/stretchr/testify/mock"
 
+	"github.com/datahearth/streamline/ent"
 	"github.com/datahearth/streamline/internal/auth"
 	authmocks "github.com/datahearth/streamline/internal/auth/mocks"
 	bittorrentmocks "github.com/datahearth/streamline/internal/bittorrent/mocks"
@@ -70,6 +72,20 @@ var _ = BeforeEach(func() {
 // well-known values seeded at construction time are `adminKey` and (when
 // addMember is called) `memberKey`. Any other value or an empty header
 // produces an unauthenticated request.
+// fakeReplacer answers POST /activity/queue/{id}/replace.
+type fakeReplacer struct {
+	asked uint32
+	rec   *ent.DownloadRecord
+	err   error
+}
+
+func (f *fakeReplacer) Replace(
+	_ context.Context, id uint32,
+) (*ent.DownloadRecord, error) {
+	f.asked = id
+	return f.rec, f.err
+}
+
 type apiKeyApp struct {
 	srv *httptest.Server
 
@@ -95,6 +111,7 @@ type apiKeyApp struct {
 	musicRenamer  *librarymocks.MockRenamer
 	prober        *ffmpegmocks.MockProber
 	importer      *importermocks.MockEnqueuer
+	replacer      *fakeReplacer
 	trackPlans    *importermocks.MockTrackPlanner
 	reverifier    *importermocks.MockReverifier
 	// extensions is a real manager; corePath is where a spec that runs an
@@ -121,6 +138,7 @@ func newAPIKeyApp() *apiKeyApp {
 
 	extDir := t.TempDir()
 	a := &apiKeyApp{
+		replacer: &fakeReplacer{},
 		corePath: filepath.Join(extDir, "core.db"),
 		extensions: extension.NewManager(
 			extDir,
@@ -200,6 +218,7 @@ func newAPIKeyApp() *apiKeyApp {
 			a.metadataTV),
 		Prober:     a.prober,
 		Importer:   a.importer,
+		Replacer:   a.replacer,
 		TrackPlans: a.trackPlans,
 		Reverifier: a.reverifier,
 		// A real worker, never started: the handlers only ever ask it for

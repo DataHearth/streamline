@@ -104,13 +104,27 @@ type CreateDownloadRecordParams struct {
 	// Set when the record is born completed — an adoption of a torrent whose
 	// file is already the library's. Nil otherwise; the importer stamps it.
 	ImportedAt *time.Time
+	// Automatic marks a release an automatic search or feed picked;
+	// Replacements is how many stalled downloads in a row it follows.
+	Automatic    bool
+	Replacements uint8
 }
 
 func (db *DB) CreateDownloadRecord(
 	ctx context.Context,
 	p CreateDownloadRecordParams,
 ) (*ent.DownloadRecord, error) {
-	b := db.client.DownloadRecord.Create().
+	return createDownloadRecord(ctx, db.client, p)
+}
+
+func createDownloadRecord(
+	ctx context.Context,
+	c *ent.Client,
+	p CreateDownloadRecordParams,
+) (*ent.DownloadRecord, error) {
+	b := c.DownloadRecord.Create().
+		SetAutomatic(p.Automatic).
+		SetReplacements(p.Replacements).
 		SetNillableImportedAt(p.ImportedAt).
 		SetTitle(p.Title).
 		SetSize(p.Size).
@@ -534,7 +548,15 @@ func (db *DB) UpdateDownloadRecordStatus(
 	id uint32,
 	status downloadrecord.Status,
 ) error {
-	return db.client.DownloadRecord.UpdateOneID(id).SetStatus(status).Exec(ctx)
+	return db.client.DownloadRecord.UpdateOneID(id).
+		// The monitor moves records on from a listing it read earlier, and a
+		// stalled one may have been refused since, its torrent on its way out.
+		Where(downloadrecord.Not(downloadrecord.And(
+			downloadrecord.Rejected(true),
+			downloadrecord.StatusEQ(downloadrecord.StatusFailed),
+		))).
+		SetStatus(status).
+		Exec(ctx)
 }
 
 // FailDownloadRecord fails a record whose torrent the client already took:
@@ -1104,6 +1126,18 @@ func (db *DB) rejectRecord(
 	reason string,
 	requeue bool,
 ) error {
+	return db.rejectRecordAnd(ctx, rec, why, reason, requeue, nil)
+}
+
+// rejectRecordAnd is rejectRecord with more to write in its transaction.
+func (db *DB) rejectRecordAnd(
+	ctx context.Context,
+	rec *ent.DownloadRecord,
+	why downloadrecord.RejectedReason,
+	reason string,
+	requeue bool,
+	also func(c *ent.Client) error,
+) error {
 	id := rec.ID
 	tx, err := db.client.Tx(ctx)
 	if err != nil {
@@ -1168,6 +1202,12 @@ func (db *DB) rejectRecord(
 	); err != nil {
 		tx.Rollback()
 		return err
+	}
+	if also != nil {
+		if err := also(tx.Client()); err != nil {
+			tx.Rollback()
+			return err
+		}
 	}
 	return tx.Commit()
 }

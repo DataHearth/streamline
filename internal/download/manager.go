@@ -522,7 +522,13 @@ type QueueEntry struct {
 	ETA           int64
 	// Idle is how long the download has gone without receiving anything, the
 	// time its client was not trying left out.
-	Idle          time.Duration
+	Idle time.Duration
+	// Replaceable is a download another release can take over from. NextStep
+	// is what will become of a stalled one on its own, and NextStepAt when,
+	// zero for a step that has no time.
+	Replaceable   bool
+	NextStep      NextStep
+	NextStepAt    time.Time
 	FailureReason string
 	CreatedAt     time.Time
 	// SelectionState mirrors download_record.selection_state.
@@ -617,6 +623,7 @@ func (d *download) refreshQueue(
 		entries[i] = baseQueueEntry(rec)
 		if rec.Status == downloadrecord.StatusDownloading {
 			entries[i].Idle = d.idle.get(rec)
+			entries[i].Replaceable = Replaceable(rec)
 		}
 		dc, ok := config.FindDownloadClient(rec.DownloadClientName)
 		if rec.Status != downloadrecord.StatusDownloading ||
@@ -654,6 +661,10 @@ func (d *download) refreshQueue(
 			if entries[i].Status == "downloading" && !t.Halted &&
 				t.DownloadSpeed == 0 && entries[i].Idle >= stalledAfter {
 				entries[i].Status = "stalled"
+			}
+			if entries[i].Status == "stalled" {
+				entries[i].NextStep, entries[i].NextStepAt = d.nextStep(
+					readCtx, rec, entries[i].Idle, time.Now())
 			}
 		})
 	}
@@ -929,7 +940,8 @@ func Automatic(ctx context.Context) context.Context {
 	return context.WithValue(ctx, automaticKey{}, true)
 }
 
-func automatic(ctx context.Context) bool {
+// IsAutomatic reports whether ctx was marked by Automatic.
+func IsAutomatic(ctx context.Context) bool {
 	marked, _ := ctx.Value(automaticKey{}).(bool)
 	return marked
 }
@@ -1147,7 +1159,8 @@ func (d *download) grabWith(
 	// another pass may have grabbed for the same title since: a second
 	// release of one episode would download beside the first. A person
 	// grabbing by hand may want exactly that, so only automatic grabs stop.
-	if automatic(ctx) && (movieID != 0 || episodeID != 0) {
+	rep := replacingFrom(ctx)
+	if rep == nil && IsAutomatic(ctx) && (movieID != 0 || episodeID != 0) {
 		episodes := wantedEpisodes
 		if episodeID != 0 {
 			episodes = append(slices.Clone(episodes), episodeID)
@@ -1188,15 +1201,20 @@ func (d *download) grabWith(
 	src, err := resolveTorrentSource(ctx, d.db, result.Download)
 	if err != nil {
 		outcome = "fetch_torrent_failed"
-		return nil, otelx.RecordSpanError(
-			span,
-			fmt.Errorf("fetch torrent: %w", err),
-		)
+		return nil, otelx.RecordSpanError(span, &fetchError{err})
 	}
 
 	localHash := localInfoHash(src)
 	if localHash != "" {
 		defer d.grabbing.lock(localHash)()
+	}
+	if rep != nil {
+		if err := d.checkReplacement(ctx, client, rep, src, localHash); err != nil {
+			outcome = "replacement_refused"
+			return nil, otelx.RecordSpanError(
+				span, fmt.Errorf("%w: %s", err, result.Title),
+			)
+		}
 	}
 
 	// A magnet's files are unknown until a client fetches them; the monitor's
@@ -1366,7 +1384,11 @@ func (d *download) grabWith(
 	if selection != nil {
 		size = selection.bytes
 	}
-	if err := checkFreeSpace(ctx, client, size); err != nil {
+	leaving := ""
+	if rep != nil {
+		leaving = rep.rec.TorrentHash
+	}
+	if err := checkFreeSpace(ctx, client, size, leaving); err != nil {
 		outcome = "no_space"
 		return nil, otelx.RecordSpanError(
 			span,
@@ -1400,6 +1422,7 @@ func (d *download) grabWith(
 		DownloadClientName: dc.Name,
 		IndexerName:        result.Indexer,
 		EpisodeIDs:         wantedEpisodes,
+		Automatic:          IsAutomatic(ctx),
 	}
 	if episodeID != 0 {
 		recordParams.Scope = ScopeOf(ctx)
@@ -1412,7 +1435,12 @@ func (d *download) grabWith(
 	case selectivePending:
 		recordParams.SelectionState = downloadrecord.SelectionStatePending
 	}
-	record, err := d.db.CreateDownloadRecord(ctx, recordParams)
+	var record *ent.DownloadRecord
+	if rep != nil {
+		record, err = d.fileReplacement(ctx, client, rep, recordParams)
+	} else {
+		record, err = d.db.CreateDownloadRecord(ctx, recordParams)
+	}
 	if err != nil {
 		outcome = "db_record_failed"
 		return nil, otelx.RecordSpanError(

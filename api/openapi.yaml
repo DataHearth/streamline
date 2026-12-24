@@ -6245,6 +6245,48 @@ paths:
         "500":
           $ref: "#/components/responses/InternalError"
 
+  /activity/queue/{id}/replace:
+    parameters:
+      - $ref: "#/components/parameters/ResourceID"
+    post:
+      operationId: replaceQueueItem
+      summary: Replace a download with the best other release.
+      description: |
+        Searches the indexers for the title and downloads the best other
+        release the profile accepts. Only once the download client has taken
+        it is the current release blocked for the title and its torrent
+        removed with its partial files. When there is no other release, or on
+        any error, the download is as it was.
+
+        Works on a movie, an episode, a season pack, an album or a book slot
+        still downloading (`can_replace` on the queue entry), whoever picked
+        it. Takes as long as the indexers do.
+
+        422 with `code: no_other_release` when nothing else was found, and
+        `code: grab_rejected` when the client refuses any (no space, full).
+        409 with a `code`: `not_replaceable` (no longer downloading, or not of
+        those kinds), `replace_busy` (being replaced already),
+        `still_downloading` (it has finished downloading) or
+        `torrent_not_ours` (the torrent lost streamline's category or label
+        in its client). 502 with `code: indexers_unavailable` when no enabled
+        indexer answered, 504 when every one timed out. Admin only.
+      tags: [activity]
+      responses:
+        "200":
+          $ref: "#/components/responses/ReplacedDownload"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "502":
+          $ref: "#/components/responses/IndexersUnavailable"
+        "504":
+          $ref: "#/components/responses/IndexersTimedOut"
+
   /activity/queue/{id}/resume:
     parameters:
       - $ref: "#/components/parameters/ResourceID"
@@ -9065,6 +9107,19 @@ components:
 
     FileDeleted:
       description: Media file deleted.
+
+    ReplacedDownload:
+      description: The download that took over.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [id, title]
+            properties:
+              id: { type: integer, x-go-type: uint32 }
+              title:
+                type: string
+                description: The new release's name.
 
     BlockedReleaseList:
       description: Blocked releases.
@@ -15503,7 +15558,7 @@ components:
     DownloadConfigView:
       type: object
       required:
-        [selective_files, selection_grace, space_check, space_reserve_gb, path_mappings]
+        [selective_files, selection_grace, space_check, space_reserve_gb, stall_timeout, path_mappings]
       properties:
         selective_files:
           type: boolean
@@ -15527,6 +15582,12 @@ components:
           minimum: 0
           maximum: 255
           description: Gigabytes the space check keeps free on the download disk.
+        stall_timeout:
+          type: string
+          description: >-
+            How long a download an automatic search picked can receive nothing
+            before its release is blocked and the next best one takes its place:
+            a Go duration string of at least `1h`, or `off`.
         path_mappings:
           type: array
           items:
@@ -15551,6 +15612,8 @@ components:
           type: integer
           minimum: 0
           maximum: 255
+        stall_timeout:
+          type: string
         path_mappings:
           type: array
           items:
@@ -17641,6 +17704,7 @@ components:
           download_failed,
           download_cancelled,
           grab_widened,
+          download_replaced,
           imported,
           import_failed,
           import_held_for_review,
@@ -17888,6 +17952,25 @@ components:
             How long the download has received nothing, the time its client was
             not trying (paused, queued, checking, unreachable) left out.
             Measured about every 30 seconds; absent at zero.
+        can_replace:
+          type: boolean
+          description: |
+            Another release can take over from it
+            (POST /activity/queue/{id}/replace).
+        next_step:
+          type: string
+          description: |
+            What will become of a stalled download on its own. replace:
+            another release takes over at next_step_at, if one is found.
+            refuse: the title already has its file, so the release is blocked
+            and removed at next_step_at with nothing in its place.
+            search_again: no other release was found, the next search is at
+            next_step_at. stays: no automatic search picked it, so it is left
+            alone. limit: it already follows three stalled downloads in a row.
+            Absent when nothing is planned: `download.stall_timeout` is off,
+            or the download is of a kind that is never replaced.
+          enum: [replace, refuse, search_again, stays, limit]
+        next_step_at: { type: string, format: date-time }
         failure_reason: { type: string }
         hold_reasons:
           type: array
@@ -18144,8 +18227,18 @@ components:
             held: rejected from the held-download dialog. by_hand: blocked
             from the queue, the history or the torrents page. unusable:
             Streamline cannot import what it holds, a disc image with a CUE
-            sheet. Present with blocked_at.
-          enum: [held, by_hand, unusable]
+            sheet. stalled: its download received nothing for idle_seconds.
+            Present with blocked_at.
+          enum: [held, by_hand, unusable, stalled]
+        replaced_by:
+          type: string
+          description: The release that took over from this one when it stalled.
+        idle_seconds:
+          type: integer
+          format: int64
+          description: |
+            How long the download had received nothing when it was given up.
+            Present only on a release blocked as stalled.
         title: { type: string }
         quality: { type: string }
         release_group: { type: string }

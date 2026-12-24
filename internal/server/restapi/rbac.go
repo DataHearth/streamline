@@ -48,6 +48,7 @@ var minRole = map[string]string{
 	"GetDownloadQueue":          roleRequestOnly,
 	"CancelQueueItem":           roleAdmin,
 	"PauseQueueItem":            roleAdmin,
+	"ReplaceQueueItem":          roleAdmin,
 	"ResumeQueueItem":           roleAdmin,
 	"ResolveHeldDownload":       roleAdmin,
 	"GetHeldDownloadTrackPlan":  roleAdmin,

@@ -925,6 +925,34 @@ type Store interface {
 	BlockDownloadRecord(ctx context.Context, id uint32) error
 	UnblockDownloadRecord(ctx context.Context, id uint32) error
 	SetDownloadRecordSavePath(ctx context.Context, id uint32, path string) error
+	// ReplaceDownloadRecord files the release taking over from a stalled one
+	// and refuses the stalled one in the same transaction.
+	ReplaceDownloadRecord(
+		ctx context.Context,
+		old StalledRecord,
+		p CreateDownloadRecordParams,
+		byHand bool,
+	) (*ent.DownloadRecord, error)
+	RefuseStalledRecord(ctx context.Context, old StalledRecord) error
+	OweTorrentRemoval(ctx context.Context, clientName, hash string) error
+	ListStallableRecords(ctx context.Context) ([]*ent.DownloadRecord, error)
+	FindStallableRecord(
+		ctx context.Context,
+		id uint32,
+	) (*ent.DownloadRecord, error)
+	OtherDownloadInFlight(
+		ctx context.Context,
+		rec *ent.DownloadRecord,
+	) (bool, error)
+	RecordTitleHoldsFile(
+		ctx context.Context,
+		rec *ent.DownloadRecord,
+	) (bool, error)
+	SetReplaceSearchedAt(ctx context.Context, id uint32, at time.Time) error
+	TorrentHashesInUse(
+		ctx context.Context,
+		hashes []string,
+	) (map[string]struct{}, error)
 	SetDownloadRecordIdle(
 		ctx context.Context,
 		id uint32,

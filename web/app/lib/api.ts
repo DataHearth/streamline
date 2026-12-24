@@ -66,6 +66,12 @@ const BY_CODE: Record<string, () => string> = {
 	rate_limited: i18n.err_provider_rate_limited,
 	no_quality_profile: i18n.err_no_quality_profile,
 	outside_root: i18n.err_outside_root,
+	// Replacing a stalled download.
+	no_other_release: i18n.replace_none,
+	replace_busy: i18n.replace_busy,
+	still_downloading: i18n.replace_finished,
+	torrent_not_ours: i18n.replace_not_ours,
+	not_replaceable: i18n.replace_not_possible,
 	album_listed: i18n.err_album_listed,
 	smtp_not_configured: i18n.account_device_unconfigured,
 	series_volume: i18n.err_series_volume,

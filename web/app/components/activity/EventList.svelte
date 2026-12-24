@@ -6,6 +6,7 @@
 		EVENT_MARKS,
 		monitoringDetail,
 	} from "@lib/activity-event";
+	import { m as i18n } from "@lib/paraglide/messages.js";
 	import type { ActivityEvent } from "@lib/types";
 
 	let { events }: { events: ActivityEvent[] } = $props();
@@ -58,9 +59,17 @@
 							>
 						{/if}
 					</span>
+					{#if event.type === "download_replaced"}
+						<div class="mt-0.5 truncate text-[11px] text-fg-muted">{mark.label}</div>
+					{/if}
 					<div class="mt-0.5 truncate font-mono text-[10.5px] text-fg-subtle">
 						{release(event.payload) || monitoringDetail(event) || mark.label}
 					</div>
+					{#if typeof event.payload?.replaced_title === "string"}
+						<div class="mt-0.5 truncate font-mono text-[10.5px] text-fg-subtle">
+							{i18n.evt_replaced_detail({ title: event.payload.replaced_title })}
+						</div>
+					{/if}
 				</div>
 				<!-- When and how big share one right-hand column, stacked on the row's two
 				     lines. The time inside the title block and the size in a track of its

@@ -88,7 +88,7 @@ The service runs as the system user `streamline` with state under `/var/lib/stre
 
 Streamline's settings pages write back into the config file: adding an indexer, editing a quality profile, or letting it mint a Plex client id all rewrite the YAML. A file in the Nix store cannot be rewritten, so the module offers both models through `mutableSettings`.
 
-**`mutableSettings = true` (the default).** Your `settings` are copied to `/var/lib/streamline/config.yaml` the first time the service starts, and the instance owns the file from then on. The web UI works in full.
+**`mutableSettings = true` (the default).** Your `settings` are copied to `/var/lib/streamline/config.yaml` the first time the service starts, and the instance owns the file from then on. The web UI works in full. That first copy also sets `download.stall_timeout` to `6h`, as `streamline config init` does for a new install, unless your `settings` name it; with `mutableSettings = false` it stays `off` until you set it.
 
 > A later `nixos-rebuild` does **not** overwrite that file. Once seeded, Nix is no longer the source of truth for settings — delete `/var/lib/streamline/config.yaml` and restart to re-seed from your declaration.
 

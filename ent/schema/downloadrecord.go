@@ -99,9 +99,10 @@ func (DownloadRecord) Fields() []ent.Field {
 		// held: a person rejected it from the held-download dialog. by_hand:
 		// they blocked it from the queue, the history or the torrents page.
 		// unusable: Streamline cannot import what it holds (a CUE disc image).
+		// stalled: its download received nothing for too long.
 		field.Time("rejected_at").Optional().Nillable(),
 		field.Enum("rejected_reason").
-			Values("held", "by_hand", "unusable").
+			Values("held", "by_hand", "unusable", "stalled").
 			Optional(),
 		// A client-less record whose files were uploaded into a staging
 		// folder; the importer always copies from it.
@@ -112,6 +113,17 @@ func (DownloadRecord) Fields() []ent.Field {
 		// restart carries on from them (download.idleTracker).
 		field.Int64("progress_bytes").Default(0),
 		field.Uint32("idle_seconds").Default(0),
+		// An automatic search or feed picked the release, which is what lets a
+		// stalled download be replaced on its own. False on a record made
+		// before the field existed.
+		field.Bool("automatic").Default(false),
+		// How many stalled downloads in a row this one is the replacement of.
+		field.Uint8("replacements").Default(0),
+		// When the indexers were last searched for a release to replace this
+		// download with and had none.
+		field.Time("replace_searched_at").Optional().Nillable(),
+		// The release that took over from this one, on the record it replaced.
+		field.String("replaced_by").Optional(),
 	}
 }
 

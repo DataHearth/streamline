@@ -11,7 +11,7 @@
 		createMutation,
 		useQueryClient,
 	} from "@tanstack/svelte-query";
-	import { api, apiAllPages, errorText, type Paginated } from "@lib/api";
+	import { ApiError, api, apiAllPages, errorText, type Paginated } from "@lib/api";
 	import { auth } from "@lib/auth.svelte";
 	import { entryHeading, entryRelease } from "@lib/activity-touch";
 	import { builtinTorrentsQuery, torrentHref } from "@lib/activity-nav";
@@ -273,6 +273,23 @@
 		},
 		onError: (e) => toast.err(errorText(e)),
 	}));
+	// The answer comes once the indexers were searched, so the page says at once
+	// that something is happening. A replacement that found nothing is no error.
+	const replace = createMutation<{ id: number; title: string }, Error, number>(() => ({
+		mutationFn: (id) => api(`/activity/queue/${id}/replace`, { method: "POST" }),
+		onMutate: () => {
+			toast.info(i18n.replace_searching());
+		},
+		onSuccess: (r) => {
+			toast.ok(i18n.replace_done({ title: r.title }));
+			invalidate();
+		},
+		onError: (e) => {
+			const none = e instanceof ApiError && e.body?.code === "no_other_release";
+			(none ? toast.info : toast.err)(errorText(e));
+			invalidate();
+		},
+	}));
 	const clearCompleted = createMutation<unknown, Error, void>(() => ({
 		mutationFn: () =>
 			api("/activity/history/clear-completed", { method: "POST" }),
@@ -448,6 +465,7 @@
 		if (resume.isPending) return resume.variables ?? null;
 		if (removeHistory.isPending) return removeHistory.variables ?? null;
 		if (retryImport.isPending) return retryImport.variables ?? null;
+		if (replace.isPending) return replace.variables ?? null;
 		if (block.isPending) return block.variables ?? null;
 		if (unblock.isPending) return unblock.variables ?? null;
 		return null;
@@ -806,6 +824,7 @@
 		onRemove={(id) => removeHistory.mutate(id)}
 		onRetry={(id) => retryImport.mutate(id)}
 		onBlock={(id) => block.mutate(id)}
+		onReplace={(id) => replace.mutate(id)}
 		onUnblock={(id) => unblock.mutate(id)}
 		onResolve={auth.isAdmin ? (item) => (resolveId = item.id) : undefined}
 		selected={auth.isAdmin ? selection.keys : undefined}
@@ -901,5 +920,6 @@
 	onRemove={(id) => removeHistory.mutate(id)}
 	onRetry={(id) => retryImport.mutate(id)}
 	onBlock={(id) => block.mutate(id)}
+	onReplace={(id) => replace.mutate(id)}
 	onUnblock={(id) => unblock.mutate(id)}
 />

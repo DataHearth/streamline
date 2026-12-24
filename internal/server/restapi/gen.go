@@ -43,6 +43,7 @@ const (
 	ActivityEventTypeDownloadCancelled   ActivityEventType = "download_cancelled"
 	ActivityEventTypeDownloadCompleted   ActivityEventType = "download_completed"
 	ActivityEventTypeDownloadFailed      ActivityEventType = "download_failed"
+	ActivityEventTypeDownloadReplaced    ActivityEventType = "download_replaced"
 	ActivityEventTypeDriftConfirmed      ActivityEventType = "drift_confirmed"
 	ActivityEventTypeDriftDetected       ActivityEventType = "drift_detected"
 	ActivityEventTypeDriftRecovered      ActivityEventType = "drift_recovered"
@@ -74,6 +75,8 @@ func (e ActivityEventType) Valid() bool {
 	case ActivityEventTypeDownloadCompleted:
 		return true
 	case ActivityEventTypeDownloadFailed:
+		return true
+	case ActivityEventTypeDownloadReplaced:
 		return true
 	case ActivityEventTypeDriftConfirmed:
 		return true
@@ -926,6 +929,7 @@ func (e HTTPLogConfigFormat) Valid() bool {
 const (
 	HistoryEntryBlockedReasonByHand   HistoryEntryBlockedReason = "by_hand"
 	HistoryEntryBlockedReasonHeld     HistoryEntryBlockedReason = "held"
+	HistoryEntryBlockedReasonStalled  HistoryEntryBlockedReason = "stalled"
 	HistoryEntryBlockedReasonUnusable HistoryEntryBlockedReason = "unusable"
 )
 
@@ -935,6 +939,8 @@ func (e HistoryEntryBlockedReason) Valid() bool {
 	case HistoryEntryBlockedReasonByHand:
 		return true
 	case HistoryEntryBlockedReasonHeld:
+		return true
+	case HistoryEntryBlockedReasonStalled:
 		return true
 	case HistoryEntryBlockedReasonUnusable:
 		return true
@@ -2833,6 +2839,33 @@ func (e QualityProfileCreatePreferredResolution) Valid() bool {
 	case QualityProfileCreatePreferredResolutionN2160p:
 		return true
 	case QualityProfileCreatePreferredResolutionN720p:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for QueueEntryNextStep.
+const (
+	QueueEntryNextStepLimit       QueueEntryNextStep = "limit"
+	QueueEntryNextStepRefuse      QueueEntryNextStep = "refuse"
+	QueueEntryNextStepReplace     QueueEntryNextStep = "replace"
+	QueueEntryNextStepSearchAgain QueueEntryNextStep = "search_again"
+	QueueEntryNextStepStays       QueueEntryNextStep = "stays"
+)
+
+// Valid indicates whether the value is a known member of the QueueEntryNextStep enum.
+func (e QueueEntryNextStep) Valid() bool {
+	switch e {
+	case QueueEntryNextStepLimit:
+		return true
+	case QueueEntryNextStepRefuse:
+		return true
+	case QueueEntryNextStepReplace:
+		return true
+	case QueueEntryNextStepSearchAgain:
+		return true
+	case QueueEntryNextStepStays:
 		return true
 	default:
 		return false
@@ -6027,6 +6060,7 @@ type DownloadConfigPatch struct {
 	SelectiveFiles *bool          `json:"selective_files,omitempty"`
 	SpaceCheck     *bool          `json:"space_check,omitempty"`
 	SpaceReserveGb *int           `json:"space_reserve_gb,omitempty"`
+	StallTimeout   *string        `json:"stall_timeout,omitempty"`
 }
 
 // DownloadConfigView defines model for DownloadConfigView.
@@ -6045,6 +6079,9 @@ type DownloadConfigView struct {
 
 	// SpaceReserveGb Gigabytes the space check keeps free on the download disk.
 	SpaceReserveGb int `json:"space_reserve_gb"`
+
+	// StallTimeout How long a download an automatic search picked can receive nothing before its release is blocked and the next best one takes its place: a Go duration string of at least `1h`, or `off`.
+	StallTimeout string `json:"stall_timeout"`
 }
 
 // DownloadHistory defines model for DownloadHistory.
@@ -6476,7 +6513,8 @@ type HistoryEntry struct {
 	// BlockedReason held: rejected from the held-download dialog. by_hand: blocked
 	// from the queue, the history or the torrents page. unusable:
 	// Streamline cannot import what it holds, a disc image with a CUE
-	// sheet. Present with blocked_at.
+	// sheet. stalled: its download received nothing for idle_seconds.
+	// Present with blocked_at.
 	BlockedReason *HistoryEntryBlockedReason `json:"blocked_reason,omitempty"`
 
 	// Book The book a book download or activity event is for. Absent on every
@@ -6492,11 +6530,18 @@ type HistoryEntry struct {
 	Episode       *EpisodeRef `json:"episode,omitempty"`
 	FailureReason *string     `json:"failure_reason,omitempty"`
 	Id            uint32      `json:"id"`
-	ImportedAt    *time.Time  `json:"imported_at,omitempty"`
-	Indexer       *string     `json:"indexer,omitempty"`
-	Movie         Movie       `json:"movie"`
-	Quality       *string     `json:"quality,omitempty"`
-	ReleaseGroup  *string     `json:"release_group,omitempty"`
+
+	// IdleSeconds How long the download had received nothing when it was given up.
+	// Present only on a release blocked as stalled.
+	IdleSeconds  *int64     `json:"idle_seconds,omitempty"`
+	ImportedAt   *time.Time `json:"imported_at,omitempty"`
+	Indexer      *string    `json:"indexer,omitempty"`
+	Movie        Movie      `json:"movie"`
+	Quality      *string    `json:"quality,omitempty"`
+	ReleaseGroup *string    `json:"release_group,omitempty"`
+
+	// ReplacedBy The release that took over from this one when it stalled.
+	ReplacedBy *string `json:"replaced_by,omitempty"`
 
 	// Retryable Whether POST /activity/history/{id}/retry would run: the import
 	// failed and its files are still there to read.
@@ -6521,7 +6566,8 @@ type HistoryEntry struct {
 // HistoryEntryBlockedReason held: rejected from the held-download dialog. by_hand: blocked
 // from the queue, the history or the torrents page. unusable:
 // Streamline cannot import what it holds, a disc image with a CUE
-// sheet. Present with blocked_at.
+// sheet. stalled: its download received nothing for idle_seconds.
+// Present with blocked_at.
 type HistoryEntryBlockedReason string
 
 // HistoryEntryStatus defines model for HistoryEntry.Status.
@@ -9374,10 +9420,14 @@ type QueueEntry struct {
 
 	// Book The book a book download or activity event is for. Absent on every
 	// other record.
-	Book           *ActivityBookRef `json:"book,omitempty"`
-	CreatedAt      time.Time        `json:"created_at"`
-	DownloadClient *string          `json:"download_client,omitempty"`
-	DownloadSpeed  *int64           `json:"download_speed,omitempty"`
+	Book *ActivityBookRef `json:"book,omitempty"`
+
+	// CanReplace Another release can take over from it
+	// (POST /activity/queue/{id}/replace).
+	CanReplace     *bool     `json:"can_replace,omitempty"`
+	CreatedAt      time.Time `json:"created_at"`
+	DownloadClient *string   `json:"download_client,omitempty"`
+	DownloadSpeed  *int64    `json:"download_speed,omitempty"`
 
 	// Episode Show + S/E context for a TV download record (queue/history rows are
 	// titled from it). Absent on movie records. `season` and `episode` are
@@ -9394,12 +9444,24 @@ type QueueEntry struct {
 	// IdleSeconds How long the download has received nothing, the time its client was
 	// not trying (paused, queued, checking, unreachable) left out.
 	// Measured about every 30 seconds; absent at zero.
-	IdleSeconds  *int64  `json:"idle_seconds,omitempty"`
-	Indexer      *string `json:"indexer,omitempty"`
-	Movie        Movie   `json:"movie"`
-	Progress     float64 `json:"progress"`
-	Quality      *string `json:"quality,omitempty"`
-	ReleaseGroup *string `json:"release_group,omitempty"`
+	IdleSeconds *int64  `json:"idle_seconds,omitempty"`
+	Indexer     *string `json:"indexer,omitempty"`
+	Movie       Movie   `json:"movie"`
+
+	// NextStep What will become of a stalled download on its own. replace:
+	// another release takes over at next_step_at, if one is found.
+	// refuse: the title already has its file, so the release is blocked
+	// and removed at next_step_at with nothing in its place.
+	// search_again: no other release was found, the next search is at
+	// next_step_at. stays: no automatic search picked it, so it is left
+	// alone. limit: it already follows three stalled downloads in a row.
+	// Absent when nothing is planned: `download.stall_timeout` is off,
+	// or the download is of a kind that is never replaced.
+	NextStep     *QueueEntryNextStep `json:"next_step,omitempty"`
+	NextStepAt   *time.Time          `json:"next_step_at,omitempty"`
+	Progress     float64             `json:"progress"`
+	Quality      *string             `json:"quality,omitempty"`
+	ReleaseGroup *string             `json:"release_group,omitempty"`
 
 	// SelectedBytes Bytes covered by the kept files. Present only when
 	// selection_state is "applied". Compare against size for
@@ -9435,6 +9497,17 @@ type QueueEntry struct {
 	// Uploaded The files were uploaded to Streamline, not downloaded; indexer and download_client are absent.
 	Uploaded *bool `json:"uploaded,omitempty"`
 }
+
+// QueueEntryNextStep What will become of a stalled download on its own. replace:
+// another release takes over at next_step_at, if one is found.
+// refuse: the title already has its file, so the release is blocked
+// and removed at next_step_at with nothing in its place.
+// search_again: no other release was found, the next search is at
+// next_step_at. stays: no automatic search picked it, so it is left
+// alone. limit: it already follows three stalled downloads in a row.
+// Absent when nothing is planned: `download.stall_timeout` is off,
+// or the download is of a kind that is never replaced.
+type QueueEntryNextStep string
 
 // QueueEntrySelectionState File-selection outcome for this grab. Omitted when "skipped" — no
 // selection was ever applied, and the whole torrent downloads.
@@ -11693,6 +11766,14 @@ type ProviderUnavailable = Error
 // RateLimited defines model for RateLimited.
 type RateLimited = Error
 
+// ReplacedDownload defines model for ReplacedDownload.
+type ReplacedDownload struct {
+	Id uint32 `json:"id"`
+
+	// Title The new release's name.
+	Title string `json:"title"`
+}
+
 // RequestCountsResponse defines model for RequestCountsResponse.
 type RequestCountsResponse = RequestCounts
 
@@ -13234,6 +13315,9 @@ type ServerInterface interface {
 	// PauseQueueItem Pause an in-flight download.
 	// (POST /activity/queue/{id}/pause)
 	PauseQueueItem(w http.ResponseWriter, r *http.Request, id ResourceID)
+	// ReplaceQueueItem Replace a download with the best other release.
+	// (POST /activity/queue/{id}/replace)
+	ReplaceQueueItem(w http.ResponseWriter, r *http.Request, id ResourceID)
 	// ResumeQueueItem Resume a paused download.
 	// (POST /activity/queue/{id}/resume)
 	ResumeQueueItem(w http.ResponseWriter, r *http.Request, id ResourceID)
@@ -14175,6 +14259,12 @@ func (_ Unimplemented) CancelQueueItem(w http.ResponseWriter, r *http.Request, i
 // PauseQueueItem Pause an in-flight download.
 // (POST /activity/queue/{id}/pause)
 func (_ Unimplemented) PauseQueueItem(w http.ResponseWriter, r *http.Request, id ResourceID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ReplaceQueueItem Replace a download with the best other release.
+// (POST /activity/queue/{id}/replace)
+func (_ Unimplemented) ReplaceQueueItem(w http.ResponseWriter, r *http.Request, id ResourceID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -16514,6 +16604,32 @@ func (siw *ServerInterfaceWrapper) PauseQueueItem(w http.ResponseWriter, r *http
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PauseQueueItem(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReplaceQueueItem operation middleware
+func (siw *ServerInterfaceWrapper) ReplaceQueueItem(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id ResourceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReplaceQueueItem(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -25611,6 +25727,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Post(options.BaseURL+"/activity/queue/{id}/pause", wrapper.PauseQueueItem)
 	})
 	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/activity/queue/{id}/replace", wrapper.ReplaceQueueItem)
+	})
+	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/activity/queue/{id}/resume", wrapper.ResumeQueueItem)
 	})
 	r.Group(func(r chi.Router) {
@@ -25960,6 +26079,13 @@ type RateLimitedJSONResponse struct {
 type ReidentifyResultJSONResponse ReidentifyResult
 
 type ReleaseGrabAcceptedResponse struct {
+}
+
+type ReplacedDownloadJSONResponse struct {
+	Id uint32 `json:"id"`
+
+	// Title The new release's name.
+	Title string `json:"title"`
 }
 
 type RequestCountsResponseJSONResponse RequestCounts
@@ -27429,6 +27555,116 @@ func (response PauseQueueItem500JSONResponse) VisitPauseQueueItemResponse(w http
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReplaceQueueItemRequestObject struct {
+	Id ResourceID `json:"id"`
+}
+
+type ReplaceQueueItemResponseObject interface {
+	VisitReplaceQueueItemResponse(w http.ResponseWriter) error
+}
+
+type ReplaceQueueItem200JSONResponse struct{ ReplacedDownloadJSONResponse }
+
+func (response ReplaceQueueItem200JSONResponse) VisitReplaceQueueItemResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ReplacedDownloadJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReplaceQueueItem403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ReplaceQueueItem403JSONResponse) VisitReplaceQueueItemResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReplaceQueueItem409JSONResponse struct{ ConflictJSONResponse }
+
+func (response ReplaceQueueItem409JSONResponse) VisitReplaceQueueItemResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReplaceQueueItem422JSONResponse struct {
+	UnprocessableEntityJSONResponse
+}
+
+func (response ReplaceQueueItem422JSONResponse) VisitReplaceQueueItemResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnprocessableEntityJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReplaceQueueItem500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response ReplaceQueueItem500JSONResponse) VisitReplaceQueueItemResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReplaceQueueItem502JSONResponse struct {
+	IndexersUnavailableJSONResponse
+}
+
+func (response ReplaceQueueItem502JSONResponse) VisitReplaceQueueItemResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.IndexersUnavailableJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReplaceQueueItem504JSONResponse struct{ IndexersTimedOutJSONResponse }
+
+func (response ReplaceQueueItem504JSONResponse) VisitReplaceQueueItemResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.IndexersTimedOutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -46597,6 +46833,9 @@ type StrictServerInterface interface {
 	// PauseQueueItem Pause an in-flight download.
 	// (POST /activity/queue/{id}/pause)
 	PauseQueueItem(ctx context.Context, request PauseQueueItemRequestObject) (PauseQueueItemResponseObject, error)
+	// ReplaceQueueItem Replace a download with the best other release.
+	// (POST /activity/queue/{id}/replace)
+	ReplaceQueueItem(ctx context.Context, request ReplaceQueueItemRequestObject) (ReplaceQueueItemResponseObject, error)
 	// ResumeQueueItem Resume a paused download.
 	// (POST /activity/queue/{id}/resume)
 	ResumeQueueItem(ctx context.Context, request ResumeQueueItemRequestObject) (ResumeQueueItemResponseObject, error)
@@ -48035,6 +48274,32 @@ func (sh *strictHandler) PauseQueueItem(w http.ResponseWriter, r *http.Request, 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PauseQueueItemResponseObject); ok {
 		if err := validResponse.VisitPauseQueueItemResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ReplaceQueueItem operation middleware
+func (sh *strictHandler) ReplaceQueueItem(w http.ResponseWriter, r *http.Request, id ResourceID) {
+	var request ReplaceQueueItemRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ReplaceQueueItem(ctx, request.(ReplaceQueueItemRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ReplaceQueueItem")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ReplaceQueueItemResponseObject); ok {
+		if err := validResponse.VisitReplaceQueueItemResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

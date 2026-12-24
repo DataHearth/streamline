@@ -38,6 +38,7 @@ Music and books work like movies and TV: adopt your existing library, then let a
 | Selective file download (grab a pack, download only the episode you need) | ✅ Shipped |
 | Preview a release's files before grabbing it (albums, discography packs, season and series packs), and grab only the missing tracks or episodes | ✅ Shipped |
 | Release blocklist: block a release for a title, see the list, allow it again | ✅ Shipped |
+| Replace a stalled download with the next best release, on its own or with a button | ✅ Shipped |
 | Free-space check before every grab | ✅ Shipped |
 | Reject a single-file CUE disc image before it downloads | ✅ Shipped |
 | Adopt torrents you added by hand, into the right title | ✅ Shipped |

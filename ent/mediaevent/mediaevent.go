@@ -155,6 +155,7 @@ const (
 	TypeDownloadFailed      Type = "download_failed"
 	TypeDownloadCancelled   Type = "download_cancelled"
 	TypeGrabWidened         Type = "grab_widened"
+	TypeDownloadReplaced    Type = "download_replaced"
 	TypeImported            Type = "imported"
 	TypeImportFailed        Type = "import_failed"
 	TypeImportHeldForReview Type = "import_held_for_review"
@@ -182,7 +183,7 @@ func (_type Type) String() string {
 // TypeValidator is a validator for the "type" field enum values. It is called by the builders before save.
 func TypeValidator(_type Type) error {
 	switch _type {
-	case TypeGrabbed, TypeDownloadCompleted, TypeDownloadFailed, TypeDownloadCancelled, TypeGrabWidened, TypeImported, TypeImportFailed, TypeImportHeldForReview, TypeDriftDetected, TypeDriftConfirmed, TypeDriftReverted, TypeDriftRecovered, TypeSearched, TypeAdded, TypeFileRenamed, TypeFileRemoved, TypeReidentified, TypeMetadataRefreshed, TypeMonitoringChanged, TypeRequestApproved, TypeTranscodeCompleted, TypeTranscodeFailed, TypeTranscodeRejected:
+	case TypeGrabbed, TypeDownloadCompleted, TypeDownloadFailed, TypeDownloadCancelled, TypeGrabWidened, TypeDownloadReplaced, TypeImported, TypeImportFailed, TypeImportHeldForReview, TypeDriftDetected, TypeDriftConfirmed, TypeDriftReverted, TypeDriftRecovered, TypeSearched, TypeAdded, TypeFileRenamed, TypeFileRemoved, TypeReidentified, TypeMetadataRefreshed, TypeMonitoringChanged, TypeRequestApproved, TypeTranscodeCompleted, TypeTranscodeFailed, TypeTranscodeRejected:
 		return nil
 	default:
 		return fmt.Errorf("mediaevent: invalid enum value for type field: %q", _type)

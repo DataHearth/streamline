@@ -694,6 +694,7 @@ export type ActivityType =
 	| "download_failed"
 	| "download_cancelled"
 	| "grab_widened"
+	| "download_replaced"
 	| "imported"
 	| "import_failed"
 	| "import_held_for_review"
@@ -867,6 +868,12 @@ export type QueueEntry = {
 	eta?: number;
 	// Seconds without receiving anything, pauses and the like left out.
 	idle_seconds?: number;
+	// Another release can take over from it.
+	can_replace?: boolean;
+	// What will become of a stalled download on its own, and when; absent when
+	// nothing is planned.
+	next_step?: "replace" | "refuse" | "search_again" | "stays" | "limit";
+	next_step_at?: string;
 	failure_reason?: string;
 	hold_reasons?: HoldReason[];
 	// Omitted entirely when "skipped" — no selection was ever applied, and the
@@ -914,7 +921,7 @@ export type PendingPreview = {
 
 // held: rejected from the held-download dialog. unusable: Streamline cannot
 // import what it holds.
-export type BlockedReason = "held" | "by_hand" | "unusable";
+export type BlockedReason = "held" | "by_hand" | "unusable" | "stalled";
 export type HistoryEntry = {
 	id: number;
 	status: "completed" | "failed";
@@ -924,6 +931,10 @@ export type HistoryEntry = {
 	// skip it.
 	blocked_at?: string;
 	blocked_reason?: BlockedReason;
+	// The release that took over when this one stalled, and how long it had
+	// received nothing by then.
+	replaced_by?: string;
+	idle_seconds?: number;
 	title: string;
 	quality?: string;
 	release_group?: string;
@@ -1103,6 +1114,8 @@ export type DownloadConfig = {
 	selection_grace: string;
 	space_check: boolean;
 	space_reserve_gb: number;
+	// A Go duration of at least 1h, or "off".
+	stall_timeout: string;
 };
 
 // The api keys are write-only: the response says whether one is configured

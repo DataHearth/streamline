@@ -208,6 +208,12 @@ export const EVENT_MARKS: Record<ActivityType, Mark> = {
 		fg: "text-status-grabbing",
 		label: i18n.dash_evt_grab_widened(),
 	},
+	download_replaced: {
+		icon: Replace,
+		bg: "bg-status-stalled/15",
+		fg: "text-status-stalled",
+		label: i18n.evt_replaced(),
+	},
 	import_held_for_review: {
 		icon: CircleAlert,
 		bg: "bg-status-held/15",

@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"math"
+	"slices"
 	"sync"
 	"time"
 
@@ -41,7 +42,8 @@ type idleState struct {
 	// below the highest is then what a recheck left on disk.
 	settled bool
 
-	seenAt time.Time
+	seenAt       time.Time
+	progressedAt time.Time
 	// steadySince starts the current stretch of observations with no gap over
 	// maxIdleStep and no halt in it.
 	steadySince time.Time
@@ -97,6 +99,7 @@ func (t *idleTracker) observe(
 		// sign of life as a piece.
 		s.running && s.size <= 0 && torrent.Size > 0:
 		s.highest, s.idle = max(torrent.Done, s.highest), 0
+		s.progressedAt = now
 	case s.running:
 		if torrent.Done < s.highest && (!s.settled || torrent.Size != s.size ||
 			s.highest-torrent.Done > recheckedDrop) {
@@ -134,6 +137,64 @@ func (t *idleTracker) get(rec *ent.DownloadRecord) time.Duration {
 		return s.idle
 	}
 	return time.Duration(rec.IdleSeconds) * time.Second
+}
+
+// ready is rec's idle time and whether it was watched closely enough, and
+// lately enough, to act on.
+func (t *idleTracker) ready(id uint32, now time.Time) (time.Duration, bool) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	s := t.m[id]
+	if s == nil {
+		return 0, false
+	}
+	return s.idle, s.running && now.Sub(s.seenAt) <= maxIdleStep &&
+		now.Sub(s.steadySince) >= steadyBeforeActing
+}
+
+// steadyAt is when id will have been watched closely enough to act on, going by
+// what was seen so far.
+func (t *idleTracker) steadyAt(id uint32, now time.Time) time.Time {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if s := t.m[id]; s != nil {
+		return s.steadySince.Add(steadyBeforeActing)
+	}
+	return now.Add(steadyBeforeActing)
+}
+
+// reset starts id's idle time again.
+func (t *idleTracker) reset(id uint32) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if s := t.m[id]; s != nil {
+		s.idle = 0
+	}
+}
+
+// forget forgets id.
+func (t *idleTracker) forget(id uint32) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	delete(t.m, id)
+}
+
+// receivedAny reports whether id ever received data.
+func (t *idleTracker) receivedAny(id uint32) bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	s := t.m[id]
+	return s != nil && s.highest > 0
+}
+
+// progressedSince reports whether one of ids received data after at.
+func (t *idleTracker) progressedSince(ids []uint32, at time.Time) bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return slices.ContainsFunc(ids, func(id uint32) bool {
+		s := t.m[id]
+		return s != nil && s.progressedAt.After(at)
+	})
 }
 
 // keep forgets every record not in ids.

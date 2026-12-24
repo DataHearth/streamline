@@ -160,6 +160,26 @@ func IdleSeconds(v uint32) predicate.DownloadRecord {
 	return predicate.DownloadRecord(sql.FieldEQ(FieldIdleSeconds, v))
 }
 
+// Automatic applies equality check predicate on the "automatic" field. It's identical to AutomaticEQ.
+func Automatic(v bool) predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldEQ(FieldAutomatic, v))
+}
+
+// Replacements applies equality check predicate on the "replacements" field. It's identical to ReplacementsEQ.
+func Replacements(v uint8) predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldEQ(FieldReplacements, v))
+}
+
+// ReplaceSearchedAt applies equality check predicate on the "replace_searched_at" field. It's identical to ReplaceSearchedAtEQ.
+func ReplaceSearchedAt(v time.Time) predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldEQ(FieldReplaceSearchedAt, v))
+}
+
+// ReplacedBy applies equality check predicate on the "replaced_by" field. It's identical to ReplacedByEQ.
+func ReplacedBy(v string) predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldEQ(FieldReplacedBy, v))
+}
+
 // CreateTimeEQ applies the EQ predicate on the "create_time" field.
 func CreateTimeEQ(v time.Time) predicate.DownloadRecord {
 	return predicate.DownloadRecord(sql.FieldEQ(FieldCreateTime, v))
@@ -1453,6 +1473,181 @@ func IdleSecondsLT(v uint32) predicate.DownloadRecord {
 // IdleSecondsLTE applies the LTE predicate on the "idle_seconds" field.
 func IdleSecondsLTE(v uint32) predicate.DownloadRecord {
 	return predicate.DownloadRecord(sql.FieldLTE(FieldIdleSeconds, v))
+}
+
+// AutomaticEQ applies the EQ predicate on the "automatic" field.
+func AutomaticEQ(v bool) predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldEQ(FieldAutomatic, v))
+}
+
+// AutomaticNEQ applies the NEQ predicate on the "automatic" field.
+func AutomaticNEQ(v bool) predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldNEQ(FieldAutomatic, v))
+}
+
+// ReplacementsEQ applies the EQ predicate on the "replacements" field.
+func ReplacementsEQ(v uint8) predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldEQ(FieldReplacements, v))
+}
+
+// ReplacementsNEQ applies the NEQ predicate on the "replacements" field.
+func ReplacementsNEQ(v uint8) predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldNEQ(FieldReplacements, v))
+}
+
+// ReplacementsIn applies the In predicate on the "replacements" field.
+func ReplacementsIn(vs ...uint8) predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldIn(FieldReplacements, vs...))
+}
+
+// ReplacementsNotIn applies the NotIn predicate on the "replacements" field.
+func ReplacementsNotIn(vs ...uint8) predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldNotIn(FieldReplacements, vs...))
+}
+
+// ReplacementsGT applies the GT predicate on the "replacements" field.
+func ReplacementsGT(v uint8) predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldGT(FieldReplacements, v))
+}
+
+// ReplacementsGTE applies the GTE predicate on the "replacements" field.
+func ReplacementsGTE(v uint8) predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldGTE(FieldReplacements, v))
+}
+
+// ReplacementsLT applies the LT predicate on the "replacements" field.
+func ReplacementsLT(v uint8) predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldLT(FieldReplacements, v))
+}
+
+// ReplacementsLTE applies the LTE predicate on the "replacements" field.
+func ReplacementsLTE(v uint8) predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldLTE(FieldReplacements, v))
+}
+
+// ReplaceSearchedAtEQ applies the EQ predicate on the "replace_searched_at" field.
+func ReplaceSearchedAtEQ(v time.Time) predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldEQ(FieldReplaceSearchedAt, v))
+}
+
+// ReplaceSearchedAtNEQ applies the NEQ predicate on the "replace_searched_at" field.
+func ReplaceSearchedAtNEQ(v time.Time) predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldNEQ(FieldReplaceSearchedAt, v))
+}
+
+// ReplaceSearchedAtIn applies the In predicate on the "replace_searched_at" field.
+func ReplaceSearchedAtIn(vs ...time.Time) predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldIn(FieldReplaceSearchedAt, vs...))
+}
+
+// ReplaceSearchedAtNotIn applies the NotIn predicate on the "replace_searched_at" field.
+func ReplaceSearchedAtNotIn(vs ...time.Time) predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldNotIn(FieldReplaceSearchedAt, vs...))
+}
+
+// ReplaceSearchedAtGT applies the GT predicate on the "replace_searched_at" field.
+func ReplaceSearchedAtGT(v time.Time) predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldGT(FieldReplaceSearchedAt, v))
+}
+
+// ReplaceSearchedAtGTE applies the GTE predicate on the "replace_searched_at" field.
+func ReplaceSearchedAtGTE(v time.Time) predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldGTE(FieldReplaceSearchedAt, v))
+}
+
+// ReplaceSearchedAtLT applies the LT predicate on the "replace_searched_at" field.
+func ReplaceSearchedAtLT(v time.Time) predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldLT(FieldReplaceSearchedAt, v))
+}
+
+// ReplaceSearchedAtLTE applies the LTE predicate on the "replace_searched_at" field.
+func ReplaceSearchedAtLTE(v time.Time) predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldLTE(FieldReplaceSearchedAt, v))
+}
+
+// ReplaceSearchedAtIsNil applies the IsNil predicate on the "replace_searched_at" field.
+func ReplaceSearchedAtIsNil() predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldIsNull(FieldReplaceSearchedAt))
+}
+
+// ReplaceSearchedAtNotNil applies the NotNil predicate on the "replace_searched_at" field.
+func ReplaceSearchedAtNotNil() predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldNotNull(FieldReplaceSearchedAt))
+}
+
+// ReplacedByEQ applies the EQ predicate on the "replaced_by" field.
+func ReplacedByEQ(v string) predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldEQ(FieldReplacedBy, v))
+}
+
+// ReplacedByNEQ applies the NEQ predicate on the "replaced_by" field.
+func ReplacedByNEQ(v string) predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldNEQ(FieldReplacedBy, v))
+}
+
+// ReplacedByIn applies the In predicate on the "replaced_by" field.
+func ReplacedByIn(vs ...string) predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldIn(FieldReplacedBy, vs...))
+}
+
+// ReplacedByNotIn applies the NotIn predicate on the "replaced_by" field.
+func ReplacedByNotIn(vs ...string) predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldNotIn(FieldReplacedBy, vs...))
+}
+
+// ReplacedByGT applies the GT predicate on the "replaced_by" field.
+func ReplacedByGT(v string) predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldGT(FieldReplacedBy, v))
+}
+
+// ReplacedByGTE applies the GTE predicate on the "replaced_by" field.
+func ReplacedByGTE(v string) predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldGTE(FieldReplacedBy, v))
+}
+
+// ReplacedByLT applies the LT predicate on the "replaced_by" field.
+func ReplacedByLT(v string) predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldLT(FieldReplacedBy, v))
+}
+
+// ReplacedByLTE applies the LTE predicate on the "replaced_by" field.
+func ReplacedByLTE(v string) predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldLTE(FieldReplacedBy, v))
+}
+
+// ReplacedByContains applies the Contains predicate on the "replaced_by" field.
+func ReplacedByContains(v string) predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldContains(FieldReplacedBy, v))
+}
+
+// ReplacedByHasPrefix applies the HasPrefix predicate on the "replaced_by" field.
+func ReplacedByHasPrefix(v string) predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldHasPrefix(FieldReplacedBy, v))
+}
+
+// ReplacedByHasSuffix applies the HasSuffix predicate on the "replaced_by" field.
+func ReplacedByHasSuffix(v string) predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldHasSuffix(FieldReplacedBy, v))
+}
+
+// ReplacedByIsNil applies the IsNil predicate on the "replaced_by" field.
+func ReplacedByIsNil() predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldIsNull(FieldReplacedBy))
+}
+
+// ReplacedByNotNil applies the NotNil predicate on the "replaced_by" field.
+func ReplacedByNotNil() predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldNotNull(FieldReplacedBy))
+}
+
+// ReplacedByEqualFold applies the EqualFold predicate on the "replaced_by" field.
+func ReplacedByEqualFold(v string) predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldEqualFold(FieldReplacedBy, v))
+}
+
+// ReplacedByContainsFold applies the ContainsFold predicate on the "replaced_by" field.
+func ReplacedByContainsFold(v string) predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldContainsFold(FieldReplacedBy, v))
 }
 
 // HasMovie applies the HasEdge predicate on the "movie" edge.

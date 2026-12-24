@@ -60,6 +60,20 @@ func (_c *TitleTorrentRemovalCreate) SetHash(v string) *TitleTorrentRemovalCreat
 	return _c
 }
 
+// SetStalled sets the "stalled" field.
+func (_c *TitleTorrentRemovalCreate) SetStalled(v bool) *TitleTorrentRemovalCreate {
+	_c.mutation.SetStalled(v)
+	return _c
+}
+
+// SetNillableStalled sets the "stalled" field if the given value is not nil.
+func (_c *TitleTorrentRemovalCreate) SetNillableStalled(v *bool) *TitleTorrentRemovalCreate {
+	if v != nil {
+		_c.SetStalled(*v)
+	}
+	return _c
+}
+
 // SetID sets the "id" field.
 func (_c *TitleTorrentRemovalCreate) SetID(v uint32) *TitleTorrentRemovalCreate {
 	_c.mutation.SetID(v)
@@ -109,6 +123,10 @@ func (_c *TitleTorrentRemovalCreate) defaults() {
 		v := titletorrentremoval.DefaultUpdateTime()
 		_c.mutation.SetUpdateTime(v)
 	}
+	if _, ok := _c.mutation.Stalled(); !ok {
+		v := titletorrentremoval.DefaultStalled
+		_c.mutation.SetStalled(v)
+	}
 }
 
 // check runs all checks and user-defined validators on the builder.
@@ -134,6 +152,9 @@ func (_c *TitleTorrentRemovalCreate) check() error {
 		if err := titletorrentremoval.HashValidator(v); err != nil {
 			return &ValidationError{Name: "hash", err: fmt.Errorf(`ent: validator failed for field "TitleTorrentRemoval.hash": %w`, err)}
 		}
+	}
+	if _, ok := _c.mutation.Stalled(); !ok {
+		return &ValidationError{Name: "stalled", err: errors.New(`ent: missing required field "TitleTorrentRemoval.stalled"`)}
 	}
 	return nil
 }
@@ -182,6 +203,10 @@ func (_c *TitleTorrentRemovalCreate) createSpec() (*TitleTorrentRemoval, *sqlgra
 	if value, ok := _c.mutation.Hash(); ok {
 		_spec.SetField(titletorrentremoval.FieldHash, field.TypeString, value)
 		_node.Hash = value
+	}
+	if value, ok := _c.mutation.Stalled(); ok {
+		_spec.SetField(titletorrentremoval.FieldStalled, field.TypeBool, value)
+		_node.Stalled = value
 	}
 	return _node, _spec
 }

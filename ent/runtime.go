@@ -363,6 +363,14 @@ func init() {
 	downloadrecordDescIdleSeconds := downloadrecordFields[29].Descriptor()
 	// downloadrecord.DefaultIdleSeconds holds the default value on creation for the idle_seconds field.
 	downloadrecord.DefaultIdleSeconds = downloadrecordDescIdleSeconds.Default.(uint32)
+	// downloadrecordDescAutomatic is the schema descriptor for automatic field.
+	downloadrecordDescAutomatic := downloadrecordFields[30].Descriptor()
+	// downloadrecord.DefaultAutomatic holds the default value on creation for the automatic field.
+	downloadrecord.DefaultAutomatic = downloadrecordDescAutomatic.Default.(bool)
+	// downloadrecordDescReplacements is the schema descriptor for replacements field.
+	downloadrecordDescReplacements := downloadrecordFields[31].Descriptor()
+	// downloadrecord.DefaultReplacements holds the default value on creation for the replacements field.
+	downloadrecord.DefaultReplacements = downloadrecordDescReplacements.Default.(uint8)
 	episodeMixin := schema.Episode{}.Mixin()
 	episodeMixinFields1 := episodeMixin[1].Fields()
 	_ = episodeMixinFields1
@@ -888,6 +896,10 @@ func init() {
 	titletorrentremovalDescHash := titletorrentremovalFields[1].Descriptor()
 	// titletorrentremoval.HashValidator is a validator for the "hash" field. It is called by the builders before save.
 	titletorrentremoval.HashValidator = titletorrentremovalDescHash.Validators[0].(func(string) error)
+	// titletorrentremovalDescStalled is the schema descriptor for stalled field.
+	titletorrentremovalDescStalled := titletorrentremovalFields[2].Descriptor()
+	// titletorrentremoval.DefaultStalled holds the default value on creation for the stalled field.
+	titletorrentremoval.DefaultStalled = titletorrentremovalDescStalled.Default.(bool)
 	torrentdataremovalMixin := schema.TorrentDataRemoval{}.Mixin()
 	torrentdataremovalMixinFields1 := torrentdataremovalMixin[1].Fields()
 	_ = torrentdataremovalMixinFields1

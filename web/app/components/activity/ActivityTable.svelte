@@ -27,6 +27,7 @@
 		onRemove,
 		onRetry,
 		onBlock,
+		onReplace,
 		onUnblock,
 		onResolve,
 		selected,
@@ -50,6 +51,7 @@
 		onRemove: (id: number) => void;
 		onRetry: (id: number) => void;
 		onBlock: (id: number) => void;
+		onReplace: (id: number) => void;
 		onUnblock: (id: number) => void;
 		onResolve?: (item: QueueEntry) => void;
 		// Bulk selection: given, the table grows a checkbox column.
@@ -360,6 +362,7 @@
 							{onRemove}
 							{onRetry}
 							{onBlock}
+							{onReplace}
 							{onUnblock}
 						/>
 					{/if}

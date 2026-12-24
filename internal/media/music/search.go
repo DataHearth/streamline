@@ -295,7 +295,7 @@ func (s *Service) GrabArtistRelease(
 // is stamped whenever the indexers answered, so the cooldown advances on an
 // empty result too; a failed search stamps nothing and counts no strike.
 func (s *Service) searchAlbum(ctx context.Context, a *ent.Album) (bool, error) {
-	ctx, span := tracer.Start(ctx, "music.search_album_pass",
+	ctx, span := tracer.Start(download.Automatic(ctx), "music.search_album_pass",
 		trace.WithAttributes(attribute.Int("album.id", int(a.ID))))
 	defer span.End()
 

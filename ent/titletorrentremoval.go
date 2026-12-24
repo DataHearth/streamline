@@ -24,7 +24,9 @@ type TitleTorrentRemoval struct {
 	// Client holds the value of the "client" field.
 	Client string `json:"client,omitempty"`
 	// Hash holds the value of the "hash" field.
-	Hash         string `json:"hash,omitempty"`
+	Hash string `json:"hash,omitempty"`
+	// Stalled holds the value of the "stalled" field.
+	Stalled      bool `json:"stalled,omitempty"`
 	selectValues sql.SelectValues
 }
 
@@ -33,6 +35,8 @@ func (*TitleTorrentRemoval) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
+		case titletorrentremoval.FieldStalled:
+			values[i] = new(sql.NullBool)
 		case titletorrentremoval.FieldID:
 			values[i] = new(sql.NullInt64)
 		case titletorrentremoval.FieldClient, titletorrentremoval.FieldHash:
@@ -84,6 +88,12 @@ func (_m *TitleTorrentRemoval) assignValues(columns []string, values []any) erro
 			} else if value.Valid {
 				_m.Hash = value.String
 			}
+		case titletorrentremoval.FieldStalled:
+			if value, ok := values[i].(*sql.NullBool); !ok {
+				return fmt.Errorf("unexpected type %T for field stalled", values[i])
+			} else if value.Valid {
+				_m.Stalled = value.Bool
+			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
 		}
@@ -131,6 +141,9 @@ func (_m *TitleTorrentRemoval) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("hash=")
 	builder.WriteString(_m.Hash)
+	builder.WriteString(", ")
+	builder.WriteString("stalled=")
+	builder.WriteString(fmt.Sprintf("%v", _m.Stalled))
 	builder.WriteByte(')')
 	return builder.String()
 }

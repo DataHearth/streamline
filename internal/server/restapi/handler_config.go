@@ -1025,6 +1025,7 @@ func downloadConfigView(d config.DownloadConfig) DownloadConfigJSONResponse {
 		SelectionGrace: d.SelectionGrace,
 		SpaceCheck:     d.SpaceCheck,
 		SpaceReserveGb: int(d.SpaceReserveGB),
+		StallTimeout:   d.StallTimeout,
 		PathMappings:   mappings,
 	}
 }
@@ -1117,6 +1118,7 @@ func (s *Server) UpdateConfigDownload(
 		SelectionGrace: req.Body.SelectionGrace,
 		SpaceCheck:     req.Body.SpaceCheck,
 		SpaceReserveGB: reserve,
+		StallTimeout:   req.Body.StallTimeout,
 		PathMappings:   mappings,
 	})
 	if configLocked(err) {
@@ -1134,6 +1136,7 @@ func (s *Server) UpdateConfigDownload(
 		"selection_grace", updated.SelectionGrace,
 		"space_check", updated.SpaceCheck,
 		"space_reserve_gb", updated.SpaceReserveGB,
+		"stall_timeout", updated.StallTimeout,
 	)
 	return UpdateConfigDownload200JSONResponse{
 		DownloadConfigJSONResponse: downloadConfigView(updated),

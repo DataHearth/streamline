@@ -89,6 +89,14 @@ type DownloadRecord struct {
 	ProgressBytes int64 `json:"progress_bytes,omitempty"`
 	// IdleSeconds holds the value of the "idle_seconds" field.
 	IdleSeconds uint32 `json:"idle_seconds,omitempty"`
+	// Automatic holds the value of the "automatic" field.
+	Automatic bool `json:"automatic,omitempty"`
+	// Replacements holds the value of the "replacements" field.
+	Replacements uint8 `json:"replacements,omitempty"`
+	// ReplaceSearchedAt holds the value of the "replace_searched_at" field.
+	ReplaceSearchedAt *time.Time `json:"replace_searched_at,omitempty"`
+	// ReplacedBy holds the value of the "replaced_by" field.
+	ReplacedBy string `json:"replaced_by,omitempty"`
 	// Edges holds the relations/edges for other nodes in the graph.
 	// The values are being populated by the DownloadRecordQuery when eager-loading is set.
 	Edges                    DownloadRecordEdges `json:"edges"`
@@ -215,13 +223,13 @@ func (*DownloadRecord) scanValues(columns []string) ([]any, error) {
 		switch columns[i] {
 		case downloadrecord.FieldHoldReasons, downloadrecord.FieldReverifiedReasons, downloadrecord.FieldTrackAssignments, downloadrecord.FieldFolderAssignments, downloadrecord.FieldSelectedFiles:
 			values[i] = new([]byte)
-		case downloadrecord.FieldVerificationBypassed, downloadrecord.FieldRejected, downloadrecord.FieldUploaded:
+		case downloadrecord.FieldVerificationBypassed, downloadrecord.FieldRejected, downloadrecord.FieldUploaded, downloadrecord.FieldAutomatic:
 			values[i] = new(sql.NullBool)
-		case downloadrecord.FieldID, downloadrecord.FieldSize, downloadrecord.FieldImportAttempts, downloadrecord.FieldSelectedBytes, downloadrecord.FieldProgressBytes, downloadrecord.FieldIdleSeconds:
+		case downloadrecord.FieldID, downloadrecord.FieldSize, downloadrecord.FieldImportAttempts, downloadrecord.FieldSelectedBytes, downloadrecord.FieldProgressBytes, downloadrecord.FieldIdleSeconds, downloadrecord.FieldReplacements:
 			values[i] = new(sql.NullInt64)
-		case downloadrecord.FieldTitle, downloadrecord.FieldQuality, downloadrecord.FieldStatus, downloadrecord.FieldTorrentHash, downloadrecord.FieldReleaseGroup, downloadrecord.FieldSavePath, downloadrecord.FieldFailureReason, downloadrecord.FieldIndexerName, downloadrecord.FieldDownloadClientName, downloadrecord.FieldReplaceMode, downloadrecord.FieldHeldBuild, downloadrecord.FieldSelectionState, downloadrecord.FieldBookKind, downloadrecord.FieldScope, downloadrecord.FieldRejectedReason:
+		case downloadrecord.FieldTitle, downloadrecord.FieldQuality, downloadrecord.FieldStatus, downloadrecord.FieldTorrentHash, downloadrecord.FieldReleaseGroup, downloadrecord.FieldSavePath, downloadrecord.FieldFailureReason, downloadrecord.FieldIndexerName, downloadrecord.FieldDownloadClientName, downloadrecord.FieldReplaceMode, downloadrecord.FieldHeldBuild, downloadrecord.FieldSelectionState, downloadrecord.FieldBookKind, downloadrecord.FieldScope, downloadrecord.FieldRejectedReason, downloadrecord.FieldReplacedBy:
 			values[i] = new(sql.NullString)
-		case downloadrecord.FieldCreateTime, downloadrecord.FieldUpdateTime, downloadrecord.FieldImportedAt, downloadrecord.FieldRejectedAt:
+		case downloadrecord.FieldCreateTime, downloadrecord.FieldUpdateTime, downloadrecord.FieldImportedAt, downloadrecord.FieldRejectedAt, downloadrecord.FieldReplaceSearchedAt:
 			values[i] = new(sql.NullTime)
 		case downloadrecord.ForeignKeys[0]: // album_download_records
 			values[i] = new(sql.NullInt64)
@@ -460,6 +468,31 @@ func (_m *DownloadRecord) assignValues(columns []string, values []any) error {
 			} else if value.Valid {
 				_m.IdleSeconds = uint32(value.Int64)
 			}
+		case downloadrecord.FieldAutomatic:
+			if value, ok := values[i].(*sql.NullBool); !ok {
+				return fmt.Errorf("unexpected type %T for field automatic", values[i])
+			} else if value.Valid {
+				_m.Automatic = value.Bool
+			}
+		case downloadrecord.FieldReplacements:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field replacements", values[i])
+			} else if value.Valid {
+				_m.Replacements = uint8(value.Int64)
+			}
+		case downloadrecord.FieldReplaceSearchedAt:
+			if value, ok := values[i].(*sql.NullTime); !ok {
+				return fmt.Errorf("unexpected type %T for field replace_searched_at", values[i])
+			} else if value.Valid {
+				_m.ReplaceSearchedAt = new(time.Time)
+				*_m.ReplaceSearchedAt = value.Time
+			}
+		case downloadrecord.FieldReplacedBy:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field replaced_by", values[i])
+			} else if value.Valid {
+				_m.ReplacedBy = value.String
+			}
 		case downloadrecord.ForeignKeys[0]:
 			if value, ok := values[i].(*sql.NullInt64); !ok {
 				return fmt.Errorf("unexpected type %T for edge-field album_download_records", value)
@@ -677,6 +710,20 @@ func (_m *DownloadRecord) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("idle_seconds=")
 	builder.WriteString(fmt.Sprintf("%v", _m.IdleSeconds))
+	builder.WriteString(", ")
+	builder.WriteString("automatic=")
+	builder.WriteString(fmt.Sprintf("%v", _m.Automatic))
+	builder.WriteString(", ")
+	builder.WriteString("replacements=")
+	builder.WriteString(fmt.Sprintf("%v", _m.Replacements))
+	builder.WriteString(", ")
+	if v := _m.ReplaceSearchedAt; v != nil {
+		builder.WriteString("replace_searched_at=")
+		builder.WriteString(v.Format(time.ANSIC))
+	}
+	builder.WriteString(", ")
+	builder.WriteString("replaced_by=")
+	builder.WriteString(_m.ReplacedBy)
 	builder.WriteByte(')')
 	return builder.String()
 }

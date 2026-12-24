@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"strings"
 
 	"github.com/datahearth/streamline/internal/config"
 )
@@ -18,7 +19,15 @@ const gigabyte = 1_000_000_000
 // A check that cannot be made lets the grab through: an unknown size, a client
 // without FreeSpacer, or one that fails to answer must not stop every
 // download.
-func checkFreeSpace(ctx context.Context, client Client, size int64) error {
+//
+// leaving is a torrent about to be removed, whose remainder is not waited for;
+// empty for none. The room its partial files give back is not counted.
+func checkFreeSpace(
+	ctx context.Context,
+	client Client,
+	size int64,
+	leaving string,
+) error {
 	cfg := config.Get().Download
 	spacer, ok := client.(FreeSpacer)
 	if !cfg.SpaceCheck || !ok || size <= 0 {
@@ -41,6 +50,9 @@ func checkFreeSpace(ctx context.Context, client Client, size int64) error {
 	// refusing side.
 	var pending int64
 	for _, t := range torrents {
+		if leaving != "" && strings.EqualFold(t.Hash, leaving) {
+			continue
+		}
 		pending += int64(float64(t.Size) * max(0, 1-t.Progress))
 	}
 	reserve := int64(cfg.SpaceReserveGB) * gigabyte

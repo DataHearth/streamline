@@ -53,6 +53,8 @@ var _ = Describe("GetStats", Label("integration", "db"), func() {
 		event(m, mediaevent.TypeImportFailed, 2*24*time.Hour)
 		event(m, mediaevent.TypeGrabbed, 10*24*time.Hour)
 		event(m, mediaevent.TypeGrabbed, 40*24*time.Hour)
+		// One release failed, another was grabbed: three days ago.
+		event(m, mediaevent.TypeDownloadReplaced, 3*24*time.Hour)
 		for _, source := range []string{"wizard", "orphan", "bulk_import"} {
 			client.MediaEvent.Create().
 				SetMovie(m).
@@ -72,7 +74,9 @@ var _ = Describe("GetStats", Label("integration", "db"), func() {
 		Expect(today.Grabbed).To(BeEquivalentTo(1))
 		Expect(today.Imported).To(BeEquivalentTo(1))
 		Expect(st.Pipeline.Daily[4].Failed).To(BeEquivalentTo(1))
-		Expect(st.Pipeline.Grabbed).To(BeEquivalentTo(1))
+		Expect(st.Pipeline.Daily[3].Grabbed).To(BeEquivalentTo(1))
+		Expect(st.Pipeline.Daily[3].Failed).To(BeEquivalentTo(1))
+		Expect(st.Pipeline.Grabbed).To(BeEquivalentTo(2))
 		Expect(st.Previous.Grabbed).To(BeEquivalentTo(1))
 	})
 
