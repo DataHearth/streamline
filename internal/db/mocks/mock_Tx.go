@@ -12838,6 +12838,72 @@ func (_c *MockTx_LatestImportedRecordForMovie_Call) RunAndReturn(run func(ctx co
 	return _c
 }
 
+// LibrarySummary provides a mock function for the type MockTx
+func (_mock *MockTx) LibrarySummary(ctx context.Context, now time.Time) (db.LibrarySummary, error) {
+	ret := _mock.Called(ctx, now)
+
+	if len(ret) == 0 {
+		panic("no return value specified for LibrarySummary")
+	}
+
+	var r0 db.LibrarySummary
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, time.Time) (db.LibrarySummary, error)); ok {
+		return returnFunc(ctx, now)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, time.Time) db.LibrarySummary); ok {
+		r0 = returnFunc(ctx, now)
+	} else {
+		r0 = ret.Get(0).(db.LibrarySummary)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, time.Time) error); ok {
+		r1 = returnFunc(ctx, now)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockTx_LibrarySummary_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'LibrarySummary'
+type MockTx_LibrarySummary_Call struct {
+	*mock.Call
+}
+
+// LibrarySummary is a helper method to define mock.On call
+//   - ctx context.Context
+//   - now time.Time
+func (_e *MockTx_Expecter) LibrarySummary(ctx any, now any) *MockTx_LibrarySummary_Call {
+	return &MockTx_LibrarySummary_Call{Call: _e.mock.On("LibrarySummary", ctx, now)}
+}
+
+func (_c *MockTx_LibrarySummary_Call) Run(run func(ctx context.Context, now time.Time)) *MockTx_LibrarySummary_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 time.Time
+		if args[1] != nil {
+			arg1 = args[1].(time.Time)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockTx_LibrarySummary_Call) Return(librarySummary db.LibrarySummary, err error) *MockTx_LibrarySummary_Call {
+	_c.Call.Return(librarySummary, err)
+	return _c
+}
+
+func (_c *MockTx_LibrarySummary_Call) RunAndReturn(run func(ctx context.Context, now time.Time) (db.LibrarySummary, error)) *MockTx_LibrarySummary_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // ListAPIKeysByUser provides a mock function for the type MockTx
 func (_mock *MockTx) ListAPIKeysByUser(ctx context.Context, userID uint32) ([]*ent.ApiKey, error) {
 	ret := _mock.Called(ctx, userID)

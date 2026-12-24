@@ -5657,6 +5657,22 @@ paths:
         "400":
           $ref: "#/components/responses/BadRequest"
 
+  /library/summary:
+    get:
+      operationId: getLibrarySummary
+      summary: What each library holds, still wants and has on its way.
+      description: |
+        The four libraries counted by the rules of their list endpoints, each
+        in its own unit: movies, episodes, music releases, and the titles of
+        the books shelf.
+      responses:
+        "200":
+          $ref: "#/components/responses/LibrarySummary"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
   /library/imports:
     get:
       operationId: ListImports
@@ -9396,6 +9412,13 @@ components:
           schema:
             $ref: "#/components/schemas/LibraryArrivals"
 
+    LibrarySummary:
+      description: The figures of the four libraries.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/LibrarySummary"
+
     SystemInfo:
       description: Read-only environment summary.
       content:
@@ -10642,6 +10665,122 @@ components:
         count:
           type: integer
           description: Episodes imported across every season the batch touched.
+          x-go-type: uint32
+
+    LibrarySummary:
+      type: object
+      required: [movies, series, music, books]
+      properties:
+        movies:
+          $ref: "#/components/schemas/MovieSummary"
+        series:
+          $ref: "#/components/schemas/SeriesSummary"
+        music:
+          $ref: "#/components/schemas/MusicSummary"
+        books:
+          $ref: "#/components/schemas/BookSummary"
+
+    MovieSummary:
+      type: object
+      description: Counted in movies.
+      required: [total, available, downloading, wanted]
+      properties:
+        total:
+          type: integer
+          x-go-type: uint32
+        available:
+          type: integer
+          x-go-type: uint32
+        downloading:
+          type: integer
+          description: Movies downloading or importing.
+          x-go-type: uint32
+        wanted:
+          type: integer
+          description: Wanted and monitored; an unmonitored one is never searched.
+          x-go-type: uint32
+
+    SeriesSummary:
+      type: object
+      description: |
+        Counted in episodes, the sums of the series list's rollups. Specials
+        count in `downloading` only.
+      required: [shows, total, available, downloading, wanted]
+      properties:
+        shows:
+          type: integer
+          x-go-type: uint32
+        total:
+          type: integer
+          description: Episodes monitored in a monitored show, or on disk.
+          x-go-type: uint32
+        available:
+          type: integer
+          description: Episodes holding a file.
+          x-go-type: uint32
+        downloading:
+          type: integer
+          description: |
+            Episodes downloading or importing, specials and unmonitored ones
+            included.
+          x-go-type: uint32
+        wanted:
+          type: integer
+          description: |
+            Monitored, aired episodes without a file, in monitored shows. One
+            in flight still counts; one with no air date does not.
+          x-go-type: uint32
+
+    MusicSummary:
+      type: object
+      description: |
+        Counted in releases that are out and either monitored or on disk. A
+        release several library artists share counts once.
+      required: [artists, total, available, downloading, wanted]
+      properties:
+        artists:
+          type: integer
+          x-go-type: uint32
+        total:
+          type: integer
+          x-go-type: uint32
+        available:
+          type: integer
+          x-go-type: uint32
+        downloading:
+          type: integer
+          description: Releases downloading or paused.
+          x-go-type: uint32
+        wanted:
+          type: integer
+          description: Monitored releases the missing search looks for.
+          x-go-type: uint32
+
+    BookSummary:
+      type: object
+      description: |
+        Counted in shelf titles, where a series is one title. `total` is
+        `books` plus `series`.
+      required: [books, series, total, available, downloading, wanted]
+      properties:
+        books:
+          type: integer
+          description: Standalone books.
+          x-go-type: uint32
+        series:
+          type: integer
+          x-go-type: uint32
+        total:
+          type: integer
+          x-go-type: uint32
+        available:
+          type: integer
+          x-go-type: uint32
+        downloading:
+          type: integer
+          x-go-type: uint32
+        wanted:
+          type: integer
           x-go-type: uint32
 
     LibraryArrivals:

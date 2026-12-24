@@ -2,7 +2,9 @@ package restapi
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"time"
@@ -510,6 +512,81 @@ var _ = Describe(
 				Entry("zero", "0"),
 				Entry("above the ceiling", "101"),
 			)
+		})
+
+		Describe("GET /api/v1/library/summary", func() {
+			summary := func(key string) *http.Response {
+				GinkgoHelper()
+				return app.do(app.req(
+					http.MethodGet, "/api/v1/library/summary", key, nil,
+				))
+			}
+
+			It("gives a member each library in its own unit", func() {
+				app.addMember("m")
+				app.store.EXPECT().
+					LibrarySummary(mock.Anything, mock.Anything).
+					Return(db.LibrarySummary{
+						Movies: db.LibraryFigures{
+							Total:       1,
+							Available:   2,
+							Downloading: 3,
+							Wanted:      4,
+						},
+						Shows: 5,
+						Episodes: db.LibraryFigures{
+							Total:       6,
+							Available:   7,
+							Downloading: 8,
+							Wanted:      9,
+						},
+						Artists: 10,
+						Releases: db.LibraryFigures{
+							Total:       11,
+							Available:   12,
+							Downloading: 13,
+							Wanted:      14,
+						},
+						Books:      15,
+						BookSeries: 16,
+						Titles: db.LibraryFigures{
+							Total:       17,
+							Available:   18,
+							Downloading: 19,
+							Wanted:      20,
+						},
+					}, nil).
+					Once()
+
+				resp := summary(app.memberKey)
+				defer resp.Body.Close()
+				Expect(resp.StatusCode).To(Equal(http.StatusOK))
+				body, err := io.ReadAll(resp.Body)
+				Expect(err).NotTo(HaveOccurred())
+				Expect(body).To(MatchJSON(`{
+					"movies": {"total": 1, "available": 2, "downloading": 3, "wanted": 4},
+					"series": {"shows": 5, "total": 6, "available": 7, "downloading": 8, "wanted": 9},
+					"music": {"artists": 10, "total": 11, "available": 12, "downloading": 13, "wanted": 14},
+					"books": {"books": 15, "series": 16, "total": 17, "available": 18, "downloading": 19, "wanted": 20}
+				}`))
+			})
+
+			It("refuses a caller who is not signed in", func() {
+				resp := summary("unknown")
+				defer resp.Body.Close()
+				Expect(resp.StatusCode).To(Equal(http.StatusUnauthorized))
+			})
+
+			It("answers 500 when the count fails", func() {
+				app.store.EXPECT().
+					LibrarySummary(mock.Anything, mock.Anything).
+					Return(db.LibrarySummary{}, errors.New("disk I/O error")).
+					Once()
+
+				resp := summary(app.adminKey)
+				defer resp.Body.Close()
+				Expect(resp.StatusCode).To(Equal(http.StatusInternalServerError))
+			})
 		})
 	},
 )

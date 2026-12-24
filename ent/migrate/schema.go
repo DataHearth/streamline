@@ -65,9 +65,9 @@ var (
 				Columns: []*schema.Column{AlbumsColumns[32]},
 			},
 			{
-				Name:    "album_status",
+				Name:    "album_status_monitored_release_date",
 				Unique:  false,
-				Columns: []*schema.Column{AlbumsColumns[22]},
+				Columns: []*schema.Column{AlbumsColumns[22], AlbumsColumns[14], AlbumsColumns[9]},
 			},
 			{
 				Name:    "album_metadata_fetched_at",
@@ -670,9 +670,9 @@ var (
 				Columns: []*schema.Column{EpisodesColumns[15]},
 			},
 			{
-				Name:    "episode_status",
+				Name:    "episode_status_monitored_air_date_season_episodes",
 				Unique:  false,
-				Columns: []*schema.Column{EpisodesColumns[14]},
+				Columns: []*schema.Column{EpisodesColumns[14], EpisodesColumns[7], EpisodesColumns[6], EpisodesColumns[15]},
 			},
 		},
 	}
@@ -1421,9 +1421,9 @@ var (
 				Columns: []*schema.Column{MoviesColumns[15]},
 			},
 			{
-				Name:    "movie_status",
+				Name:    "movie_status_monitored",
 				Unique:  false,
-				Columns: []*schema.Column{MoviesColumns[8]},
+				Columns: []*schema.Column{MoviesColumns[8], MoviesColumns[9]},
 			},
 			{
 				Name:    "movie_create_time",
