@@ -290,7 +290,7 @@
 					streamline
 				</div>
 				<div class="mt-px eyebrow text-[10px] text-fg-subtle">
-					cinematic ops
+					backstage
 				</div>
 			</div>
 		</a>
