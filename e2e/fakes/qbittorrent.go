@@ -44,6 +44,10 @@ type QBittorrent struct {
 	URL string
 	// FreeSpace is the server_state.free_space_on_disk the fake reports.
 	FreeSpace int64
+	// SavePath is the default save folder the fake reports, under Manual
+	// torrent management. It has no folder on disk: listing any folder answers
+	// that it does not exist. Empty, the preferences are not served.
+	SavePath string
 
 	mu       sync.Mutex
 	torrents []QBTorrent
@@ -105,6 +109,30 @@ func NewQBittorrent(torrents ...QBTorrent) *QBittorrent {
 		"/api/v2/app/version",
 		func(w http.ResponseWriter, _ *http.Request) {
 			ExpectWrite(w, "v5.2.1")
+		},
+	)
+
+	mux.HandleFunc(
+		"/api/v2/app/preferences",
+		func(w http.ResponseWriter, _ *http.Request) {
+			if q.SavePath == "" {
+				w.WriteHeader(http.StatusNotFound)
+				return
+			}
+			writeQBJSON(w, map[string]any{
+				"save_path": q.SavePath, "auto_tmm_enabled": false,
+			})
+		},
+	)
+
+	mux.HandleFunc(
+		"/api/v2/app/getDirectoryContent",
+		func(w http.ResponseWriter, r *http.Request) {
+			if !r.URL.Query().Has("dirPath") {
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			w.WriteHeader(http.StatusNotFound)
 		},
 	)
 

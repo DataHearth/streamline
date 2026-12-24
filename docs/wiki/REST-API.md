@@ -380,8 +380,8 @@ The `cast` array on a stored movie or series (`GET /movies/{id}`, `GET /series/{
 | `DELETE` | `/{resource}/{name}` | Delete by name | 🔒 Admin |
 | `PUT` | `/indexers/{name}` · `/download-clients/{name}` · `/quality-profiles/{name}` · `/custom-formats/{name}` | Replace | 🔒 Admin |
 | `PATCH` | `/media-servers/{name}` | Update | 🔒 Admin |
-| `POST` | `/indexers/test` · `/download-clients/test` · `/media-servers/test` | Test an unsaved config | 🔒 Admin |
-| `POST` | `/indexers/{name}/test` · `/download-clients/{name}/test` · `/media-servers/{name}/test` | Test a saved one | 🔒 Admin |
+| `POST` | `/indexers/test` · `/download-clients/test` · `/media-servers/test` | Test an unsaved config. A download client answers `200` with a JSON object, see below | 🔒 Admin |
+| `POST` | `/indexers/{name}/test` · `/download-clients/{name}/test` · `/media-servers/{name}/test` | Test a saved one. Same answer | 🔒 Admin |
 | `POST` | `/custom-formats/test` | Evaluate a draft condition set against a sample release | 🔒 Admin |
 | `POST` | `/media-servers/discover` | List libraries/sections for a draft (body carries the token) | 🔒 Admin |
 | `POST` | `/media-servers/{name}/discover` | Same, for a saved server, using its stored token | 🔒 Admin |
@@ -390,6 +390,12 @@ The `cast` array on a stored movie or series (`GET /movies/{id}`, `GET /series/{
 | `POST` | `/indexers/{name}/captcha` · `/indexers/{name}/login` | Load a built-in indexer's login captcha (`204` when none is shown), then log it in with `{token, answer}` — or log in straight away with no body | 🔒 Admin |
 | `GET` | `/cardigann/updates` | Definition updates held for approval, each with its diff | 🔒 Admin |
 | `POST` | `/cardigann/updates/{file}/approve` · `/reject` | Pin the indexers a held update is for to its commit, or keep the version they have. Approving answers `403` on a read-only configuration: set the update's `commit` as their `cardigann.commit` in the file instead | 🔒 Admin |
+
+A download client test that succeeds answers `{}`, or a `warning` when the connection works but new downloads would not be imported from where the client saves them (qBittorrent only). `code` is `manual_management`, `category_no_path`, `folder_unreachable` or `outside_allowed_roots`:
+
+```json
+{"warning": {"code": "manual_management", "client_path": "/downloads", "mapped_path": "/downloads", "download_path": "/data/torrents"}}
+```
 
 A built-in indexer (`protocol: cardigann`) is created with `definition` and `settings` instead of host, port and API key; Streamline pins it to the catalog's version of the definition (`definition_commit` in the response names the commit). Its secret settings never come back: the response lists their names under `secrets_set`, and an update that leaves one empty keeps it, unless it moves the indexer to another site or proxy (`422` `code: secret_required`). Changing its definition, site, proxy or settings retires its tracker session, so the next search logs in with what was saved.
 

@@ -130,7 +130,9 @@ Streamline talks to qBittorrent, Transmission and Deluge, and also ships its own
 | Auth | Username + password, or an API key depending on the client |
 | Priority | When several clients are enabled, grabs go to the one with the highest number |
 
-Hit **Test connection** before saving. A green result means Streamline reached the client and authenticated; it does *not* prove the paths line up — that shows up later, at import time.
+Hit **Test connection** before saving. A green result means Streamline reached the client and authenticated; it does *not* prove every path lines up.
+
+For qBittorrent, the test also checks where new downloads will be saved. An amber warning means the connection works, but Streamline would not find those downloads, or would refuse to import them. It names the folder qBittorrent saves to, that folder after your [path mappings](Configuration-Reference#path-mappings) and the folder Streamline looks in, and says what to change. To tell one folder mounted under two names from two different folders, the test may create an empty folder named `streamline-test-…` in your download folder and remove it at once; if Streamline is killed at that very moment, the empty folder can stay and is safe to delete. The check stays silent when it cannot be sure, which includes most setups on qBittorrent older than 5.0 whose folders do not match.
 
 Streamline only manages the torrents it added itself and the ones you mark as its own. Anything else in your client is left completely alone: never proposed, imported or removed. What the mark is depends on the client:
 

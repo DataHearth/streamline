@@ -2,6 +2,7 @@ package restapi
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"strings"
 
@@ -144,7 +145,7 @@ var _ = Describe(
 			It("returns 404 when client does not exist", func() {
 				app.downloads.EXPECT().
 					TestByName(mock.Anything, "ghost").
-					Return(config.ErrDownloadClientNotFound).
+					Return(nil, config.ErrDownloadClientNotFound).
 					Once()
 
 				req := app.req(http.MethodPost,
@@ -157,7 +158,7 @@ var _ = Describe(
 			It("returns 200 when client is reachable", func() {
 				app.downloads.EXPECT().
 					TestByName(mock.Anything, "qbt").
-					Return(nil).
+					Return(nil, nil).
 					Once()
 
 				req := app.req(http.MethodPost,
@@ -165,12 +166,50 @@ var _ = Describe(
 				resp := app.do(req)
 				defer resp.Body.Close()
 				Expect(resp.StatusCode).To(Equal(http.StatusOK))
+				Expect(io.ReadAll(resp.Body)).To(MatchJSON(`{}`))
 			})
+
+			It(
+				"carries the save folder warning on a saved client and a draft",
+				func() {
+					warning := &download.SaveWarning{
+						Code:         download.SaveWarningManualManagement,
+						ClientPath:   "/downloads",
+						MappedPath:   "/mnt/downloads",
+						DownloadPath: "/data/torrents",
+					}
+					app.downloads.EXPECT().
+						TestByName(mock.Anything, "qbt").
+						Return(warning, nil).
+						Once()
+					app.downloads.EXPECT().
+						Test(mock.Anything, mock.Anything).
+						Return(warning, nil).
+						Once()
+
+					for path, body := range map[string]string{
+						"/api/v1/download-clients/qbt/test": "",
+						"/api/v1/download-clients/test": `{"name":"qbt",
+						"client_type":"qbittorrent","host":"qb.lan","port":8080}`,
+					} {
+						resp := app.do(app.req(http.MethodPost, path, "",
+							strings.NewReader(body)))
+						defer resp.Body.Close()
+						Expect(resp.StatusCode).To(Equal(http.StatusOK))
+						Expect(io.ReadAll(resp.Body)).To(MatchJSON(`{"warning":{
+						"code": "manual_management",
+						"client_path": "/downloads",
+						"mapped_path": "/mnt/downloads",
+						"download_path": "/data/torrents"
+					}}`))
+					}
+				},
+			)
 
 			It("returns 422 for unsupported client type", func() {
 				app.downloads.EXPECT().
 					TestByName(mock.Anything, "tx").
-					Return(download.ErrUnsupportedClient).
+					Return(nil, download.ErrUnsupportedClient).
 					Once()
 
 				req := app.req(http.MethodPost,

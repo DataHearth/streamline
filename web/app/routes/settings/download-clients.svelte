@@ -16,6 +16,7 @@
 		DownloadClient,
 		DownloadClientType,
 		DownloadClientAuth,
+		DownloadClientSaveWarning,
 	} from "@lib/types";
 	import ConfigFormShell from "@components/modals/ConfigFormShell.svelte";
 	import Dialog from "@components/modals/Dialog.svelte";
@@ -75,6 +76,9 @@
 
 	let editing = $state<DownloadClient | null>(null);
 	let modalOpen = $state(false);
+	// The warning a test in the list came back with, for the form its details
+	// open in.
+	let editingWarning = $state<DownloadClientSaveWarning | null>(null);
 
 	const save = createMutation<DownloadClient, Error, Values>(() => ({
 		mutationFn: (body) => {
@@ -143,8 +147,12 @@
 		modalOpen = true;
 	}
 
-	function openEdit(c: DownloadClient) {
+	function openEdit(
+		c: DownloadClient,
+		warning: DownloadClientSaveWarning | null = null,
+	) {
 		editing = c;
+		editingWarning = warning;
 		form.reset({
 			name: c.name,
 			client_type: c.client_type,
@@ -512,6 +520,7 @@
 					<TestConnectionButton
 						endpoint="/download-clients/{encodeURIComponent(c.name)}/test"
 						variant="card"
+						onWarningDetails={(w) => openEdit(c, w)}
 					>
 						{#snippet trailing()}
 							<div class="flex shrink-0 items-center gap-1">
@@ -591,6 +600,7 @@
 		{#if editing}
 			<TestConnectionButton
 				endpoint="/download-clients/{encodeURIComponent(editing.name)}/test"
+				initialWarning={editingWarning}
 				size="md"
 				{variant}
 			/>
