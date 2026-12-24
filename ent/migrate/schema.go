@@ -647,7 +647,7 @@ var (
 		{Name: "last_search_at", Type: field.TypeTime, Nullable: true},
 		{Name: "tvdb_id", Type: field.TypeUint32, Nullable: true, Default: 0},
 		{Name: "credits_fetched_at", Type: field.TypeTime, Nullable: true},
-		{Name: "status", Type: field.TypeEnum, Enums: []string{"wanted", "downloading", "importing", "paused", "available", "skipped"}, Default: "wanted"},
+		{Name: "status", Type: field.TypeEnum, Enums: []string{"wanted", "downloading", "importing", "paused", "available"}, Default: "wanted"},
 		{Name: "season_episodes", Type: field.TypeUint32},
 	}
 	// EpisodesTable holds the schema information for the "episodes" table.

@@ -2,8 +2,8 @@
 	import type { EpisodeDisplayStatus } from "@lib/status";
 	import { m as i18n } from "@lib/paraglide/messages.js";
 
-	// Episode statuses map onto the shared status color tokens. "unaired" and
-	// "skipped" have no dedicated status pill, so they borrow neutral tones.
+	// Episode statuses map onto the shared status color tokens. "unaired" has
+	// no dedicated status pill, so it borrows a neutral tone.
 	// Exported because the desktop table's rows render the same pill.
 	export const STATUS_META: Record<
 		EpisodeDisplayStatus,
@@ -18,7 +18,6 @@
 		importing: { label: i18n.status_importing(), token: "grabbing", live: true },
 		paused: { label: i18n.status_paused(), token: "paused" },
 		unaired: { label: i18n.series_unaired(), token: "missing" },
-		skipped: { label: i18n.common_skipped(), token: "paused" },
 	};
 </script>
 

@@ -811,7 +811,6 @@ const (
 	EpisodeStatusDownloading EpisodeStatus = "downloading"
 	EpisodeStatusImporting   EpisodeStatus = "importing"
 	EpisodeStatusPaused      EpisodeStatus = "paused"
-	EpisodeStatusSkipped     EpisodeStatus = "skipped"
 	EpisodeStatusUnaired     EpisodeStatus = "unaired"
 	EpisodeStatusWanted      EpisodeStatus = "wanted"
 )
@@ -826,8 +825,6 @@ func (e EpisodeStatus) Valid() bool {
 	case EpisodeStatusImporting:
 		return true
 	case EpisodeStatusPaused:
-		return true
-	case EpisodeStatusSkipped:
 		return true
 	case EpisodeStatusUnaired:
 		return true

@@ -162,7 +162,6 @@
 			return ep.air_date
 				? i18n.ep_airs_on({ date: formatDateShort(ep.air_date) })
 				: i18n.ep_state_unaired();
-		if (st === "skipped") return i18n.ep_state_not_monitored();
 		if (st === "paused") return i18n.ep_state_paused();
 		if (st === "missing") return i18n.ep_state_missing();
 		return ep.air_date && Date.now() - Date.parse(ep.air_date) < RECENT_AIRING_MS
@@ -177,7 +176,6 @@
 		importing: "bg-status-grabbing",
 		paused: "bg-status-paused",
 		unaired: "bg-fg-faint",
-		skipped: "bg-status-paused",
 	};
 </script>
 

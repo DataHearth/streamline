@@ -44,7 +44,6 @@ func (Episode) Fields() []ent.Field {
 				"importing",
 				"paused",
 				"available",
-				"skipped",
 			).
 			Default("wanted"),
 	}
