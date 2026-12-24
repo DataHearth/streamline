@@ -268,7 +268,7 @@ var _ = Describe("Provider changes", Label("unit", "integration", "music"), func
 			Expect(e.client.Album.Query().CountX(e.ctx)).To(BeZero())
 		})
 
-		It("removes the album when the caller hangs up as the files go", func() {
+		It("goes through when the caller hangs up in the middle", func() {
 			root := config.Get().Library.MusicPath
 			tracks := tracksOf(e, alb.ID)
 			paths := make([]string, 0, len(tracks))

@@ -489,7 +489,7 @@ var _ = Describe("Book series persistence", Label("integration", "db"), func() {
 					SetBookID(volume(s, 1).ID).
 					SetBookKind(mediafile.BookKindEbook).SaveX(ctx)
 
-				orphans, err := store.DeleteSeries(ctx, s.ID)
+				orphans, err := store.DeleteSeries(ctx, s.ID, nil)
 
 				Expect(err).NotTo(HaveOccurred())
 				Expect(orphans).To(HaveLen(2))

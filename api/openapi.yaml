@@ -235,7 +235,8 @@ paths:
         naming no movie, so a torrent of it that a client still holds is not
         proposed for adoption; one still in flight is dismissed. When
         delete_files=true, also removes attached media files from disk and the
-        movie's torrents with their data.
+        movie's torrents with their data. That happens in the background, once
+        this has answered, and is retried until it succeeds.
       tags: [movies]
       parameters:
         - $ref: "#/components/parameters/DeleteMovieFiles"
@@ -739,7 +740,8 @@ paths:
         naming no episode, so a torrent of it that a client still holds is not
         proposed for adoption; one still in flight is dismissed. When
         delete_files=true, also removes attached media files from disk and the
-        series' torrents with their data.
+        series' torrents with their data. That happens in the background, once
+        this has answered, and is retried until it succeeds.
       tags: [series]
       parameters:
         - $ref: "#/components/parameters/DeleteSeriesFiles"
@@ -1550,7 +1552,8 @@ paths:
         Deletes the artist with its albums and tracks and removes the cached artist and album
          posters. Their download records stay in the history, naming no title; one still in
          flight is dismissed. When delete_files=true, also removes attached media files from
-         disk and the artist's torrents with their data.
+         disk and the artist's torrents with their data, in the background once this has
+         answered and retried until it succeeds.
       tags: [music]
       parameters:
         - $ref: "#/components/parameters/DeleteSeriesFiles"
@@ -1873,7 +1876,8 @@ paths:
         of its artist would add it again; stop monitoring it instead. Its download records stay
         in the history, naming no title; one still in flight is dismissed. Without
         `delete_files` the files stay on disk, untracked. With `delete_files=true` they are
-        removed, and the album's torrents with their data: every path is checked against the
+        removed, and the album's torrents with their data, in the background once this has
+        answered and retried until it succeeds: every path is checked against the
         music root first (`409 code: outside_root`, nothing deleted), and `409 code:
         library_offline` while the music root is offline. Answers 429 (`code: rate_limited`)
         when the check needs MusicBrainz and it is limiting.
@@ -2803,7 +2807,8 @@ paths:
         Deletes the series with its volumes and their media file rows. Their download records
          stay in the history, naming no book; one still in flight is dismissed. When
          delete_files=true, also removes attached media files from disk and the volumes'
-         torrents with their data.
+         torrents with their data, in the background once this has answered and retried
+         until it succeeds.
       tags: [books]
       parameters:
         - $ref: "#/components/parameters/DeleteSeriesFiles"
@@ -3075,7 +3080,8 @@ paths:
         Deletes the book with its editions and contributions; authors left with no contribution
          are deleted with it. Its download records stay in the history, naming no book; one
          still in flight is dismissed. When delete_files=true, also removes attached media
-         files from disk and the book's torrents with their data. A volume of a series answers 409 with `code: series_volume`: it would come back
+         files from disk and the book's torrents with their data, in the background once this
+         has answered and retried until it succeeds. A volume of a series answers 409 with `code: series_volume`: it would come back
          at the next refresh, so it is removed with its series.
       tags: [books]
       parameters:

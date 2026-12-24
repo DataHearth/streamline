@@ -32,6 +32,7 @@ import (
 	"github.com/datahearth/streamline/internal/library/bulkimport"
 	"github.com/datahearth/streamline/internal/library/hygiene"
 	"github.com/datahearth/streamline/internal/library/pathmigrate"
+	"github.com/datahearth/streamline/internal/library/removal"
 	"github.com/datahearth/streamline/internal/library/roothealth"
 	"github.com/datahearth/streamline/internal/mailer"
 	"github.com/datahearth/streamline/internal/media/book"
@@ -175,8 +176,13 @@ func NewFromConfig(ctx context.Context) (*App, error) {
 	}
 	dlManager := download.New(store, builtinClient)
 	dispatcher := mediaserver.NewDispatcher()
-	movieSvc := movie.NewService(store, tmdb, postersSvc, dlManager, dispatcher)
-	tvSvc := tvshow.NewService(store, tvdb, postersSvc, dlManager, dispatcher)
+	removals := removal.New(store, dlManager, dispatcher)
+	movieSvc := movie.NewService(
+		store, tmdb, postersSvc, dlManager, dispatcher, removals,
+	)
+	tvSvc := tvshow.NewService(
+		store, tvdb, postersSvc, dlManager, dispatcher, removals,
+	)
 	deezer := metadata.NewDeezer()
 	lookupArt, err := artwork.New(artwork.Deps{
 		DataDir: cfg.DataDir,
@@ -195,7 +201,7 @@ func NewFromConfig(ctx context.Context) (*App, error) {
 	prober := ffmpeg.NewCLI(cfg.FFmpeg.Path)
 	musicSvc := music.NewService(
 		store, mb, postersSvc, deezer, indexerSvc, dlManager,
-		metadata.NewWikipedia(), deezer, mb, dispatcher, prober,
+		metadata.NewWikipedia(), deezer, mb, dispatcher, prober, removals,
 	)
 	var mail mailer.Sender
 	if cfg.SMTP.Enabled() {
@@ -203,6 +209,7 @@ func NewFromConfig(ctx context.Context) (*App, error) {
 	}
 	bookSvc := book.NewService(
 		store, bookMeta, postersSvc, indexerSvc, dlManager, dispatcher, mail,
+		removals,
 	)
 	mediaServerSvc := mediaserver.New()
 	// Nothing else creates the library roots — the importer only makes per-title
@@ -563,6 +570,15 @@ func NewFromConfig(ctx context.Context) (*App, error) {
 	if err := purgeUploads(ctx); err != nil {
 		slog.WarnContext(ctx, "boot upload sweep failed", "error", err)
 	}
+	sched.Register(
+		"title-removals",
+		time.Minute,
+		removals.Run,
+		scheduler.WithSystem(),
+	)
+	// What a process that died after a title's delete still owes. Off the
+	// boot path: the builtin engine answers only once its restore is done.
+	removals.Start(ctx)
 
 	if err := jobsstate.Seed(ctx, dbClient, sched.List()); err != nil {
 		dbClient.Close()

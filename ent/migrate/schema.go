@@ -676,6 +676,22 @@ var (
 			},
 		},
 	}
+	// FileRemovalsColumns holds the columns for the "file_removals" table.
+	FileRemovalsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeUint32, Increment: true},
+		{Name: "create_time", Type: field.TypeTime},
+		{Name: "update_time", Type: field.TypeTime},
+		{Name: "path", Type: field.TypeString, Unique: true},
+		{Name: "root", Type: field.TypeEnum, Enums: []string{"movies", "series", "music", "ebooks", "audiobooks"}},
+		{Name: "size", Type: field.TypeInt64, Nullable: true},
+		{Name: "mtime", Type: field.TypeInt64, Nullable: true},
+	}
+	// FileRemovalsTable holds the schema information for the "file_removals" table.
+	FileRemovalsTable = &schema.Table{
+		Name:       "file_removals",
+		Columns:    FileRemovalsColumns,
+		PrimaryKey: []*schema.Column{FileRemovalsColumns[0]},
+	}
 	// ImportScansColumns holds the columns for the "import_scans" table.
 	ImportScansColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeUint32, Increment: true},
@@ -1296,6 +1312,11 @@ var (
 				Unique:  false,
 				Columns: []*schema.Column{MediaFilesColumns[1]},
 			},
+			{
+				Name:    "mediafile_path",
+				Unique:  false,
+				Columns: []*schema.Column{MediaFilesColumns[3]},
+			},
 		},
 	}
 	// MetadataChangesColumns holds the columns for the "metadata_changes" table.
@@ -1754,6 +1775,27 @@ var (
 			},
 		},
 	}
+	// TitleTorrentRemovalsColumns holds the columns for the "title_torrent_removals" table.
+	TitleTorrentRemovalsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeUint32, Increment: true},
+		{Name: "create_time", Type: field.TypeTime},
+		{Name: "update_time", Type: field.TypeTime},
+		{Name: "client", Type: field.TypeString},
+		{Name: "hash", Type: field.TypeString},
+	}
+	// TitleTorrentRemovalsTable holds the schema information for the "title_torrent_removals" table.
+	TitleTorrentRemovalsTable = &schema.Table{
+		Name:       "title_torrent_removals",
+		Columns:    TitleTorrentRemovalsColumns,
+		PrimaryKey: []*schema.Column{TitleTorrentRemovalsColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "titletorrentremoval_client_hash",
+				Unique:  true,
+				Columns: []*schema.Column{TitleTorrentRemovalsColumns[3], TitleTorrentRemovalsColumns[4]},
+			},
+		},
+	}
 	// TorrentDataRemovalsColumns holds the columns for the "torrent_data_removals" table.
 	TorrentDataRemovalsColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeUint32, Increment: true},
@@ -1983,6 +2025,7 @@ var (
 		CreditsTable,
 		DownloadRecordsTable,
 		EpisodesTable,
+		FileRemovalsTable,
 		ImportScansTable,
 		ImportScanAlbumsTable,
 		ImportScanBooksTable,
@@ -2002,6 +2045,7 @@ var (
 		SeasonsTable,
 		SessionsTable,
 		TvShowsTable,
+		TitleTorrentRemovalsTable,
 		TorrentDataRemovalsTable,
 		TorrentSessionsTable,
 		TracksTable,

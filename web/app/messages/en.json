@@ -1855,6 +1855,7 @@
 	"schedule_purge_sessions": "Drop expired auth sessions from the DB",
 	"schedule_purge_api_keys": "Drop expired API keys from the DB",
 	"schedule_purge_uploads": "Remove upload staging folders nothing is receiving or waiting on",
+	"schedule_title_removals": "Delete the files and torrents of deleted titles that could not be removed yet",
 	"schedule_extension_cache_sweep": "Delete the oldest cached files of extensions once a cache passes 1 GiB",
 	"schedule_music_tag_sync": "Write the library's tags into the music files waiting for them",
 	"schedule_refresh_movies": "Re-fetch TMDB metadata for tracked movies",

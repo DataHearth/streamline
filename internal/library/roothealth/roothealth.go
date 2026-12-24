@@ -176,7 +176,7 @@ func (c *checker) check(ctx context.Context, root db.LibraryRoot) (*Status, erro
 	if reachable || tracked == 0 {
 		return nil, nil
 	}
-	path := rootPath(root)
+	path := Path(root)
 	return &Status{
 		Root:    root,
 		Path:    path,
@@ -254,9 +254,9 @@ func exists(path string) bool {
 	return err == nil
 }
 
-// rootPath reads the configuration on every call, since a path migration moves
-// a root while the server runs.
-func rootPath(root db.LibraryRoot) string {
+// Path is the folder a root is configured at. It reads the configuration on
+// every call, since a path migration moves a root while the server runs.
+func Path(root db.LibraryRoot) string {
 	lib := config.Get().Library
 	switch root {
 	case db.RootMovies:

@@ -345,12 +345,59 @@ func (s *Service) run(
 	case len(targets) > 0 && skipped == len(targets):
 		runErr = ErrAllSkipped
 	default:
-		runErr = s.persistRoot(ctx, p)
+		if runErr = s.persistRoot(ctx, p); runErr == nil {
+			s.followRemovals(ctx, p)
+		}
 	}
 	if runErr != nil {
 		runErr = otelx.RecordSpanError(span, runErr)
 	}
 	s.finish(ctx, runErr)
+}
+
+// followRemovals takes the files deleted titles still owe a removal along to
+// the new root: left on the old path they would lie outside every library root,
+// where nothing is ever deleted. A failure is logged and does not fail the
+// migration, whose own files have moved.
+func (s *Service) followRemovals(ctx context.Context, p Params) {
+	if p.Root == RootDownloads {
+		return
+	}
+	rows, err := s.store.ListFileRemovalsByPathPrefix(ctx, p.From)
+	if err != nil {
+		slog.WarnContext(ctx, "could not move pending file removals to the new root",
+			"migration.root", p.Root, "error", err)
+		return
+	}
+	for _, r := range rows {
+		if !under(r.Path, p.From) {
+			continue
+		}
+		t := target{from: r.Path, to: rewrite(r.Path, p.From, p.To)}
+		if stayed := onDisk(t, true) && !onDisk(t, false); stayed && p.MoveFiles {
+			err = library.MoveFile(ctx, t.from, t.to)
+		} else if stayed {
+			// Left behind by whoever moved the library. A row on the new path
+			// would find nothing there and read as done.
+			continue
+		}
+		if err == nil {
+			err = s.store.UpdateFileRemovalPath(ctx, r.ID, t.to)
+		}
+		if err != nil {
+			slog.WarnContext(
+				ctx,
+				"could not move a pending file removal to the new root",
+				"file.path",
+				t.from,
+				"file.target",
+				t.to,
+				"error",
+				err,
+			)
+			err = nil
+		}
+	}
 }
 
 // closeReviewScans drops the open orphan reviews filed under the root's old

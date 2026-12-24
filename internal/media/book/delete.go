@@ -11,21 +11,18 @@ import (
 	"github.com/datahearth/streamline/internal/config"
 	"github.com/datahearth/streamline/internal/db"
 	"github.com/datahearth/streamline/internal/library"
+	"github.com/datahearth/streamline/internal/library/removal"
 	"github.com/datahearth/streamline/internal/mediaserver"
 	"github.com/datahearth/streamline/internal/otelx"
 )
 
-// removeFiles deletes a book's files from disk, each under the root of its
-// slot. A failure is logged and does not stop the delete.
-func removeFiles(ctx context.Context, b *ent.Book) {
-	lib := config.Get().Library
+// bookFiles lists a book's files, each under the root of its slot.
+func bookFiles(b *ent.Book) []removal.File {
+	out := make([]removal.File, 0, len(b.Edges.MediaFiles))
 	for _, f := range b.Edges.MediaFiles {
-		root := library.BookRoot(lib, string(f.BookKind))
-		if err := library.RemoveTrackedFile(ctx, f, root); err != nil {
-			slog.ErrorContext(ctx, "book file was not deleted from disk",
-				"book.id", b.ID, "path", f.Path, "error", err)
-		}
+		out = append(out, removal.Files(db.BookRoot(string(f.BookKind)), f)...)
 	}
+	return out
 }
 
 // refreshLibraries asks the media servers to rescan the folders of paths,
@@ -46,15 +43,6 @@ func (s *Service) refreshLibraries(ctx context.Context, paths []string) {
 			)
 		}
 	}
-}
-
-// filePaths lists the paths of a book's files.
-func filePaths(b *ent.Book) []string {
-	out := make([]string, 0, len(b.Edges.MediaFiles))
-	for _, f := range b.Edges.MediaFiles {
-		out = append(out, f.Path)
-	}
-	return out
 }
 
 // removePosters drops the cached covers and the photos of the people the
@@ -97,23 +85,22 @@ func (s *Service) DeleteBook(
 	if row.Edges.Series != nil {
 		return otelx.RecordSpanError(span, ErrSeriesVolume)
 	}
-	var torrents []db.TorrentRef
+	var stat db.FileStat
 	if deleteFiles {
-		// Before DeleteBook: the records name no book after it.
-		torrents = s.download.TitleTorrents(ctx, db.TitleBook, id)
-		// From the first file on, the delete runs to its end whatever becomes
-		// of the caller: a client that hung up mid-way would otherwise leave
-		// the files gone and the rows that track them in place, and the
-		// missing-file pass would download the title again.
+		// From here on the delete goes through whatever becomes of the caller:
+		// measuring a long list of files on slow storage outlasts a client.
 		ctx = context.WithoutCancel(ctx)
-		defer s.refreshLibraries(ctx, filePaths(row))
-		removeFiles(ctx, row)
+		if stat, err = removal.Identify(ctx, bookFiles(row)); err != nil {
+			return otelx.RecordSpanError(span, err)
+		}
 	}
-	orphans, err := s.db.DeleteBook(ctx, id)
+	orphans, err := s.db.DeleteBook(ctx, id, stat)
 	if err != nil {
 		return otelx.RecordSpanError(span, err)
 	}
-	s.download.RemoveTitleTorrents(ctx, torrents)
+	if deleteFiles {
+		s.removals.Start(ctx)
+	}
 	s.removePosters(ctx, []uint32{id}, orphans)
 	slog.InfoContext(ctx, "book deleted", "book.id", id)
 	return nil
@@ -136,33 +123,28 @@ func (s *Service) DeleteSeries(
 	if err != nil {
 		return otelx.RecordSpanError(span, err)
 	}
-	var (
-		removed  []string
-		torrents []db.TorrentRef
-	)
-	if deleteFiles {
-		// Before DeleteSeries: the records name no book after it.
-		torrents = s.download.TitleTorrents(ctx, db.TitleBookSeries, id)
-		// From the first file on, the delete runs to its end whatever becomes
-		// of the caller: a client that hung up mid-way would otherwise leave
-		// the files gone and the rows that track them in place, and the
-		// missing-file pass would download the title again.
-		ctx = context.WithoutCancel(ctx)
-		defer func() { s.refreshLibraries(ctx, removed) }()
-	}
 	volumeIDs := make([]uint32, 0, len(row.Edges.Volumes))
+	var files []removal.File
 	for _, v := range row.Edges.Volumes {
 		volumeIDs = append(volumeIDs, v.ID)
-		if deleteFiles {
-			removed = append(removed, filePaths(v)...)
-			removeFiles(ctx, v)
+		files = append(files, bookFiles(v)...)
+	}
+	var stat db.FileStat
+	if deleteFiles {
+		// From here on the delete goes through whatever becomes of the caller:
+		// measuring a long list of files on slow storage outlasts a client.
+		ctx = context.WithoutCancel(ctx)
+		if stat, err = removal.Identify(ctx, files); err != nil {
+			return otelx.RecordSpanError(span, err)
 		}
 	}
-	orphans, err := s.db.DeleteSeries(ctx, id)
+	orphans, err := s.db.DeleteSeries(ctx, id, stat)
 	if err != nil {
 		return otelx.RecordSpanError(span, err)
 	}
-	s.download.RemoveTitleTorrents(ctx, torrents)
+	if deleteFiles {
+		s.removals.Start(ctx)
+	}
 	s.removePosters(ctx, volumeIDs, orphans)
 	slog.InfoContext(
 		ctx,

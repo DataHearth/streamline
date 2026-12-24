@@ -797,13 +797,21 @@ func moveSlot(
 // DeleteBook removes the book; editions, contributions and files cascade in
 // the schema, and its download records stay, settled in the same transaction
 // (SettleOwnerlessRecords). People left with no contribution go in it too;
-// their ids are returned for poster cleanup.
-func (db *DB) DeleteBook(ctx context.Context, id uint32) ([]uint32, error) {
+// their ids are returned for poster cleanup. stat is DeleteMovie's.
+func (db *DB) DeleteBook(
+	ctx context.Context,
+	id uint32,
+	stat FileStat,
+) ([]uint32, error) {
 	tx, err := db.client.Tx(ctx)
 	if err != nil {
 		return nil, err
 	}
 	c := tx.Client()
+	if err := oweTitle(ctx, c, TitleBook, id, stat); err != nil {
+		tx.Rollback()
+		return nil, err
+	}
 	if err := c.Book.DeleteOneID(id).Exec(ctx); err != nil {
 		tx.Rollback()
 		return nil, err

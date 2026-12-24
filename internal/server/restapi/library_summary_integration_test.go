@@ -74,12 +74,12 @@ var _ = Describe("Library summary", Label("integration", "server"), func() {
 		Mount(r, New(Deps{
 			Store:     store,
 			Downloads: dl,
-			Movies:    movie.NewService(store, nil, nil, dl, nil),
-			TVShows:   tvshow.NewService(store, nil, nil, dl, nil),
+			Movies:    movie.NewService(store, nil, nil, dl, nil, nil),
+			TVShows:   tvshow.NewService(store, nil, nil, dl, nil, nil),
 			Music: music.NewService(
-				store, nil, nil, nil, nil, dl, nil, nil, nil, nil, nil,
+				store, nil, nil, nil, nil, dl, nil, nil, nil, nil, nil, nil,
 			),
-			Books: book.NewService(store, nil, nil, nil, dl, nil, nil),
+			Books: book.NewService(store, nil, nil, nil, dl, nil, nil, nil),
 		}))
 		srv = httptest.NewServer(r)
 		DeferCleanup(srv.Close)

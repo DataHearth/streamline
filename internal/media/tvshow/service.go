@@ -22,6 +22,7 @@ import (
 	"github.com/datahearth/streamline/internal/events"
 	"github.com/datahearth/streamline/internal/indexer"
 	"github.com/datahearth/streamline/internal/library"
+	"github.com/datahearth/streamline/internal/library/removal"
 	"github.com/datahearth/streamline/internal/media/background"
 	"github.com/datahearth/streamline/internal/mediaserver"
 	"github.com/datahearth/streamline/internal/metadata"
@@ -89,6 +90,7 @@ type Service struct {
 	posters  posters.Manager
 	download download.Downloader
 	ms       mediaserver.Refresher
+	removals removal.Starter
 
 	background background.Group
 	// enrichQueue runs the person enrichment passes an add starts one at a
@@ -102,8 +104,12 @@ func NewService(
 	p posters.Manager,
 	dl download.Downloader,
 	ms mediaserver.Refresher,
+	removals removal.Starter,
 ) *Service {
-	return &Service{db: store, metadata: meta, posters: p, download: dl, ms: ms}
+	return &Service{
+		db: store, metadata: meta, posters: p, download: dl, ms: ms,
+		removals: removals,
+	}
 }
 
 // StopBackground cancels the poster fetches and the person enrichment of an
@@ -738,10 +744,8 @@ func (s *Service) Delete(ctx context.Context, id uint32, opts DeleteOptions) err
 		))
 	defer span.End()
 
-	var torrents []db.TorrentRef
+	var stat db.FileStat
 	if opts.DeleteFiles {
-		// Before DeleteTVShow: the records name no episode after it.
-		torrents = s.download.TitleTorrents(ctx, db.TitleSeries, id)
 		show, err := s.db.FindTVShowByID(ctx, id)
 		if err != nil {
 			if ent.IsNotFound(err) {
@@ -752,54 +756,22 @@ func (s *Service) Delete(ctx context.Context, id uint32, opts DeleteOptions) err
 			}
 			return otelx.RecordSpanError(span, err)
 		}
-		// From the first file on, the delete runs to its end whatever becomes
-		// of the caller: a client that hung up mid-way would otherwise leave
-		// the files gone and the rows that track them in place, and the
-		// missing-file pass would download the title again.
-		ctx = context.WithoutCancel(ctx)
-		root := config.Get().Library.SeriesPath
-		var (
-			requested, kept int
-			removed         []string
-		)
+		var files []removal.File
 		for _, se := range show.Edges.Seasons {
 			for _, e := range se.Edges.Episodes {
-				for _, f := range e.Edges.MediaFiles {
-					requested++
-					removed = append(removed, f.Path)
-					if err := library.RemoveTrackedFile(
-						ctx,
-						f,
-						root,
-					); err != nil {
-						kept++
-						// Error, not warn: the operator asked for the files and
-						// is about to be told the show was removed. A file that
-						// outlived the row it was reachable through is only
-						// findable from here.
-						slog.ErrorContext(
-							ctx,
-							"tv file was not deleted from disk",
-							"tvshow.id",
-							id,
-							"path",
-							f.Path,
-							"error",
-							err,
-						)
-					}
-				}
+				files = append(files,
+					removal.Files(db.RootSeries, e.Edges.MediaFiles...)...)
 			}
 		}
-		span.SetAttributes(
-			attribute.Int("files.requested", requested),
-			attribute.Int("files.kept", kept),
-		)
-		if requested > 0 {
-			mediaserver.RefreshInBackground(ctx, s.ms, "series", root, removed...)
+		span.SetAttributes(attribute.Int("files.requested", len(files)))
+		// From here on the delete goes through whatever becomes of the caller:
+		// measuring a long list of files on slow storage outlasts a client.
+		ctx = context.WithoutCancel(ctx)
+		if stat, err = removal.Identify(ctx, files); err != nil {
+			return otelx.RecordSpanError(span, err)
 		}
 	}
-	if err := s.db.DeleteTVShow(ctx, id); err != nil {
+	if err := s.db.DeleteTVShow(ctx, id, stat); err != nil {
 		if ent.IsNotFound(err) {
 			return otelx.RecordSpanError(
 				span,
@@ -808,7 +780,9 @@ func (s *Service) Delete(ctx context.Context, id uint32, opts DeleteOptions) err
 		}
 		return otelx.RecordSpanError(span, err)
 	}
-	s.download.RemoveTitleTorrents(ctx, torrents)
+	if opts.DeleteFiles {
+		s.removals.Start(ctx)
+	}
 	if s.posters != nil {
 		if err := s.posters.Remove("tvshows", id); err != nil {
 			slog.WarnContext(ctx, "poster cache eviction failed",

@@ -236,10 +236,14 @@ type Store interface {
 	// DeleteArtist hands each shared album the artist owns to its lowest-id
 	// co-artist and deletes the artist, in one transaction, returning the
 	// moved album ids.
-	DeleteArtist(ctx context.Context, id uint32) ([]uint32, error)
+	DeleteArtist(
+		ctx context.Context,
+		id uint32,
+		stat FileStat,
+	) ([]uint32, error)
 	// DeleteAlbum deletes one album with its tracks and their file rows and
 	// dismisses its download records still in flight.
-	DeleteAlbum(ctx context.Context, id uint32) error
+	DeleteAlbum(ctx context.Context, id uint32, stat FileStat) error
 	// AlbumHasChange reports whether the album carries a metadata change of
 	// one of kinds, pending or kept.
 	AlbumHasChange(
@@ -303,7 +307,7 @@ type Store interface {
 	SetBookSlot(ctx context.Context, id uint32, kind string, monitored bool) error
 	// DeleteBook returns the ids of the people left with no contribution and
 	// deleted with it.
-	DeleteBook(ctx context.Context, id uint32) ([]uint32, error)
+	DeleteBook(ctx context.Context, id uint32, stat FileStat) ([]uint32, error)
 	DeleteBooks(ctx context.Context, ids []uint32) error
 	// ListActiveBookRecords returns the in-flight download records of the
 	// given books.
@@ -382,7 +386,11 @@ type Store interface {
 		id uint32,
 		language, publisher string,
 	) error
-	DeleteSeries(ctx context.Context, id uint32) ([]uint32, error)
+	DeleteSeries(
+		ctx context.Context,
+		id uint32,
+		stat FileStat,
+	) ([]uint32, error)
 	// ListUpgradeCandidateAlbums returns the monitored albums whose monitored
 	// tracks hold a file and that have no live record, those tracks and their
 	// files loaded.
@@ -659,7 +667,11 @@ type Store interface {
 		ctx context.Context,
 		cutoff time.Time,
 	) ([]*ent.Movie, error)
-	DeleteMovie(ctx context.Context, id uint32) error
+	// DeleteMovie deletes the movie. A non-nil stat, here and on the other
+	// title deletes, is a delete with its files: in the same transaction, each
+	// file stat identifies becomes a FileRemoval and each of the title's
+	// torrents a TitleTorrentRemoval.
+	DeleteMovie(ctx context.Context, id uint32, stat FileStat) error
 	UpdateMovie(
 		ctx context.Context,
 		id uint32,
@@ -984,13 +996,26 @@ type Store interface {
 	// SettleOwnerlessRecords dismisses the in-flight records a deleted title
 	// left behind and returns how many.
 	SettleOwnerlessRecords(ctx context.Context) (int, error)
-	// TitleTorrents lists the client and hash of every torrent a title's
-	// records name, read before the title is deleted.
-	TitleTorrents(
+	ListTitleTorrentRemovals(
 		ctx context.Context,
-		kind TitleKind,
-		id uint32,
-	) ([]TorrentRef, error)
+	) ([]*ent.TitleTorrentRemoval, error)
+	DeleteTitleTorrentRemoval(ctx context.Context, id uint32) error
+	ListFileRemovals(
+		ctx context.Context,
+		afterID uint32,
+		limit int,
+	) ([]*ent.FileRemoval, error)
+	ListFileRemovalPaths(ctx context.Context) ([]string, error)
+	ListFileRemovalsByPathPrefix(
+		ctx context.Context,
+		prefix string,
+	) ([]*ent.FileRemoval, error)
+	UpdateFileRemovalPath(ctx context.Context, id uint32, path string) error
+	DeleteFileRemovals(ctx context.Context, ids []uint32) error
+	ListMediaFilePathsFrom(ctx context.Context, prefix string) ([]string, error)
+	// PlacingSince reports whether an import that began after since may be
+	// placing a file whose row is not written yet.
+	PlacingSince(ctx context.Context, since time.Time) (bool, error)
 	// OwnedTorrentHashes returns, among hashes, those a record filed under a
 	// title names.
 	OwnedTorrentHashes(
@@ -1603,7 +1628,7 @@ type Store interface {
 		episodeIDs []uint32,
 		seasons []uint16,
 	) error
-	DeleteTVShow(ctx context.Context, id uint32) error
+	DeleteTVShow(ctx context.Context, id uint32, stat FileStat) error
 	SetSeasonMonitored(ctx context.Context, id uint32, monitored bool) error
 	TVShowTVDBIndex(ctx context.Context) (map[uint32]uint32, error)
 	ListMediaFilesForDrift(

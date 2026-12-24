@@ -18,7 +18,6 @@ import (
 	"github.com/datahearth/streamline/ent/metadatachange"
 	"github.com/datahearth/streamline/ent/track"
 	"github.com/datahearth/streamline/internal/config"
-	"github.com/datahearth/streamline/internal/db"
 	"github.com/datahearth/streamline/internal/events"
 	"github.com/datahearth/streamline/internal/indexer"
 	"github.com/datahearth/streamline/internal/metadata"
@@ -590,10 +589,7 @@ var _ = Describe("Music service", Label("unit", "integration", "music"), func() 
 			Expect(f).NotTo(BeAnExistingFile())
 		})
 
-		// Files gone with the rows still there is the one state a delete
-		// must not leave: the missing-file pass would download the artist
-		// again.
-		It("removes the rows when the caller hangs up as the files go", func() {
+		It("goes through when the caller hangs up in the middle", func() {
 			a, albums := e.seedArtist("Nirvana",
 				albumSeed{mbid: "rg-1", title: "Nevermind", tracks: []string{"A"}})
 			f := seedFile(albums)
@@ -669,7 +665,7 @@ var _ = Describe("Music service", Label("unit", "integration", "music"), func() 
 				SetStatus(downloadrecord.StatusCompleted).SaveX(e.ctx)
 		}
 
-		It("hands the artist's torrents over for removal with the files", func() {
+		It("owes the clients the artist's torrents with the files", func() {
 			a, albums := e.seedArtist("Nirvana",
 				albumSeed{mbid: "rg-1", title: "Nevermind", tracks: []string{"A"}})
 			rec := record(albums[0].ID, "H1")
@@ -682,10 +678,7 @@ var _ = Describe("Music service", Label("unit", "integration", "music"), func() 
 
 			Expect(e.svc.Delete(e.ctx, a.ID, true)).To(Succeed())
 
-			Expect(e.torrents).To(ConsistOf(
-				db.TorrentRef{Client: "qb", Hash: "H1"},
-				db.TorrentRef{Client: "qb", Hash: "H2"},
-			))
+			Expect(e.owedTorrents()).To(ConsistOf("qb/H1", "qb/H2"))
 			// The records outlive the artist: the import stays in the
 			// history, the download nobody waits for is dismissed.
 			Expect(e.client.DownloadRecord.GetX(e.ctx, rec.ID).Status).
@@ -703,7 +696,7 @@ var _ = Describe("Music service", Label("unit", "integration", "music"), func() 
 
 			Expect(e.svc.Delete(e.ctx, a.ID, false)).To(Succeed())
 
-			Expect(e.torrents).To(BeEmpty())
+			Expect(e.owedTorrents()).To(BeEmpty())
 			Expect(e.client.DownloadRecord.GetX(e.ctx, rec.ID).Status).
 				To(Equal(downloadrecord.StatusCompleted))
 		})

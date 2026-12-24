@@ -36,6 +36,7 @@ var _ = Describe("MovieService unit", Label("unit", "movies"), func() {
 		downloadMock *mockdownload.MockDownloader_Expecter
 		msMock       *msmocks.MockRefresher_Expecter
 		posters      *mockposters.MockManager
+		removals     *startCounter
 		svc          *Service
 	)
 
@@ -51,7 +52,8 @@ var _ = Describe("MovieService unit", Label("unit", "movies"), func() {
 		downloadMock = dl.EXPECT()
 		ms := msmocks.NewMockRefresher(GinkgoT())
 		msMock = ms.EXPECT()
-		svc = stopAfterSpec(NewService(store, meta, posters, dl, ms))
+		removals = &startCounter{}
+		svc = stopAfterSpec(NewService(store, meta, posters, dl, ms, removals))
 		// Cast enrichment runs after every add and metadata update and is
 		// exercised on its own in people_test.go; here it is background noise
 		// with nothing to enrich.
@@ -61,9 +63,6 @@ var _ = Describe("MovieService unit", Label("unit", "movies"), func() {
 		configtest.Setup(map[string]any{
 			"metadata": map[string]any{"tmdb_region": ""},
 		})
-		// A delete that keeps the files has no torrent to remove.
-		downloadMock.RemoveTitleTorrents(mock.Anything, []db.TorrentRef(nil)).
-			Return().Maybe()
 	})
 
 	// The refresh runs on its own goroutine, so a spec waits on the returned
@@ -530,95 +529,76 @@ var _ = Describe("MovieService unit", Label("unit", "movies"), func() {
 
 	Describe("Delete", func() {
 		It("calls store delete and evicts the cached poster", func() {
-			storeMock.DeleteMovie(mock.Anything, uint32(7)).Return(nil).Once()
+			storeMock.DeleteMovie(mock.Anything, uint32(7), mock.MatchedBy(
+				func(stat db.FileStat) bool { return stat == nil },
+			)).
+				Return(nil).Once()
 			fetchMock.Remove("movies", uint32(7)).Return(nil).Once()
 
 			Expect(svc.Delete(ctx, 7, DeleteOptions{})).To(Succeed())
+			Expect(removals.started).To(BeZero())
 		})
 
-		It("rescans the media servers when it deletes the files", func() {
+		It("starts the removal of its files once the row is gone", func() {
 			root := config.Get().Library.MoviePath
-			downloadMock.TitleTorrents(mock.Anything, db.TitleMovie, uint32(7)).
-				Return(nil).Once()
+			file := filepath.Join(root, "Doomed (2019)", "Doomed.mkv")
+			Expect(os.MkdirAll(filepath.Dir(file), 0o755)).To(Succeed())
+			Expect(os.WriteFile(file, []byte("abc"), 0o600)).To(Succeed())
 			storeMock.ListMediaFilesByMovieID(mock.Anything, uint32(7)).
-				Return([]*ent.MediaFile{{ID: 1, Path: filepath.Join(root, "gone.mkv")}}, nil).
+				Return([]*ent.MediaFile{{ID: 1, Path: file}}, nil).Once()
+			storeMock.DeleteMovie(mock.Anything, uint32(7), mock.Anything).
+				RunAndReturn(func(_ context.Context, _ uint32, stat db.FileStat) error {
+					Expect(removals.started).To(BeZero())
+					identity, owed, err := stat(db.RootMovies, file)
+					Expect(err).NotTo(HaveOccurred())
+					Expect(owed).To(BeTrue())
+					Expect(identity.Size).To(Equal(int64(3)))
+					return nil
+				}).
 				Once()
-			storeMock.DeleteMovie(mock.Anything, uint32(7)).Return(nil).Once()
 			fetchMock.Remove("movies", uint32(7)).Return(nil).Once()
-			refreshed := expectRefresh(root)
 
 			Expect(
 				svc.Delete(ctx, 7, DeleteOptions{DeleteFiles: true}),
 			).To(Succeed())
-			Eventually(refreshed).Should(BeClosed())
+			Expect(removals.started).To(Equal(1))
 		})
 
-		// Files gone with the row still there is the one state a delete must
-		// not leave: the missing-file pass would download the movie again.
-		It("deletes the row when the caller hangs up as the files go", func() {
-			root := config.Get().Library.MoviePath
-			file := filepath.Join(root, "Doomed (2019)", "Doomed.mkv")
-			Expect(os.MkdirAll(filepath.Dir(file), 0o755)).To(Succeed())
-			Expect(os.WriteFile(file, []byte("x"), 0o600)).To(Succeed())
+		It("goes through when the caller hangs up as it starts", func() {
 			ctx, cancel := context.WithCancel(ctx)
 			defer cancel()
-			downloadMock.TitleTorrents(mock.Anything, db.TitleMovie, uint32(7)).
-				Return(nil).Once()
 			storeMock.ListMediaFilesByMovieID(mock.Anything, uint32(7)).
 				Run(func(context.Context, uint32) { cancel() }).
-				Return([]*ent.MediaFile{{ID: 1, Path: file}}, nil).Once()
+				Return(nil, nil).Once()
 			storeMock.DeleteMovie(
 				mock.MatchedBy(
 					func(c context.Context) bool { return c.Err() == nil },
 				),
 				uint32(7),
+				mock.Anything,
 			).Return(nil).Once()
 			fetchMock.Remove("movies", uint32(7)).Return(nil).Once()
-			refreshed := expectRefresh(root)
 
 			Expect(
 				svc.Delete(ctx, 7, DeleteOptions{DeleteFiles: true}),
 			).To(Succeed())
-			Expect(file).NotTo(BeAnExistingFile())
-			Eventually(refreshed).Should(BeClosed())
+			Expect(removals.started).To(Equal(1))
 		})
 
-		// The records name no movie once the row is gone, so the torrents are
-		// read first; and a removal started before the delete would leave a
-		// movie whose delete then failed without its torrents.
-		It("lists the torrents before the delete and removes them after", func() {
-			torrents := []db.TorrentRef{{Client: "qb", Hash: "H"}}
-			listed := downloadMock.TitleTorrents(
-				mock.Anything, db.TitleMovie, uint32(7),
-			).Return(torrents).Once()
+		It("removes nothing when the delete fails", func() {
 			storeMock.ListMediaFilesByMovieID(mock.Anything, uint32(7)).
 				Return(nil, nil).Once()
-			deleted := storeMock.DeleteMovie(mock.Anything, uint32(7)).
-				Return(nil).Once().NotBefore(listed)
-			fetchMock.Remove("movies", uint32(7)).Return(nil).Once()
-			downloadMock.RemoveTitleTorrents(mock.Anything, torrents).
-				Return().Once().NotBefore(deleted)
-
-			Expect(
-				svc.Delete(ctx, 7, DeleteOptions{DeleteFiles: true}),
-			).To(Succeed())
-		})
-
-		It("leaves the torrents alone when the delete fails", func() {
-			downloadMock.TitleTorrents(mock.Anything, db.TitleMovie, uint32(7)).
-				Return([]db.TorrentRef{{Client: "qb", Hash: "H"}}).Once()
-			storeMock.ListMediaFilesByMovieID(mock.Anything, uint32(7)).
-				Return(nil, nil).Once()
-			storeMock.DeleteMovie(mock.Anything, uint32(7)).
+			storeMock.DeleteMovie(mock.Anything, uint32(7), mock.Anything).
 				Return(errors.New("locked")).Once()
 
 			Expect(
 				svc.Delete(ctx, 7, DeleteOptions{DeleteFiles: true}),
 			).To(MatchError(ContainSubstring("locked")))
+			Expect(removals.started).To(BeZero())
 		})
 
 		It("maps NotFound to a domain not-found error", func() {
-			storeMock.DeleteMovie(mock.Anything, uint32(99)).
+			storeMock.DeleteMovie(mock.Anything, uint32(99), mock.Anything).
 				Return(&ent.NotFoundError{}).Once()
 
 			err := svc.Delete(ctx, 99, DeleteOptions{})
@@ -627,7 +607,8 @@ var _ = Describe("MovieService unit", Label("unit", "movies"), func() {
 
 		It("wraps generic delete errors", func() {
 			deleteErr := errors.New("delete blew up")
-			storeMock.DeleteMovie(mock.Anything, uint32(1)).Return(deleteErr).Once()
+			storeMock.DeleteMovie(mock.Anything, uint32(1), mock.Anything).
+				Return(deleteErr).Once()
 
 			err := svc.Delete(ctx, 1, DeleteOptions{})
 			Expect(err).To(MatchError(ContainSubstring("delete movie")))

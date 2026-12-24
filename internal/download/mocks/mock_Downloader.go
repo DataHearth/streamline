@@ -9,7 +9,6 @@ import (
 
 	"github.com/datahearth/streamline/ent"
 	"github.com/datahearth/streamline/ent/mediafile"
-	"github.com/datahearth/streamline/internal/db"
 	"github.com/datahearth/streamline/internal/download"
 	"github.com/datahearth/streamline/internal/indexer"
 	mock "github.com/stretchr/testify/mock"
@@ -1027,49 +1026,54 @@ func (_c *MockDownloader_ReleaseFiles_Call) RunAndReturn(run func(ctx context.Co
 	return _c
 }
 
-// RemoveTitleTorrents provides a mock function for the type MockDownloader
-func (_mock *MockDownloader) RemoveTitleTorrents(ctx context.Context, torrents []db.TorrentRef) {
-	_mock.Called(ctx, torrents)
-	return
+// RemoveOwedTorrents provides a mock function for the type MockDownloader
+func (_mock *MockDownloader) RemoveOwedTorrents(ctx context.Context) error {
+	ret := _mock.Called(ctx)
+
+	if len(ret) == 0 {
+		panic("no return value specified for RemoveOwedTorrents")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context) error); ok {
+		r0 = returnFunc(ctx)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
 }
 
-// MockDownloader_RemoveTitleTorrents_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'RemoveTitleTorrents'
-type MockDownloader_RemoveTitleTorrents_Call struct {
+// MockDownloader_RemoveOwedTorrents_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'RemoveOwedTorrents'
+type MockDownloader_RemoveOwedTorrents_Call struct {
 	*mock.Call
 }
 
-// RemoveTitleTorrents is a helper method to define mock.On call
+// RemoveOwedTorrents is a helper method to define mock.On call
 //   - ctx context.Context
-//   - torrents []db.TorrentRef
-func (_e *MockDownloader_Expecter) RemoveTitleTorrents(ctx any, torrents any) *MockDownloader_RemoveTitleTorrents_Call {
-	return &MockDownloader_RemoveTitleTorrents_Call{Call: _e.mock.On("RemoveTitleTorrents", ctx, torrents)}
+func (_e *MockDownloader_Expecter) RemoveOwedTorrents(ctx any) *MockDownloader_RemoveOwedTorrents_Call {
+	return &MockDownloader_RemoveOwedTorrents_Call{Call: _e.mock.On("RemoveOwedTorrents", ctx)}
 }
 
-func (_c *MockDownloader_RemoveTitleTorrents_Call) Run(run func(ctx context.Context, torrents []db.TorrentRef)) *MockDownloader_RemoveTitleTorrents_Call {
+func (_c *MockDownloader_RemoveOwedTorrents_Call) Run(run func(ctx context.Context)) *MockDownloader_RemoveOwedTorrents_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
 			arg0 = args[0].(context.Context)
 		}
-		var arg1 []db.TorrentRef
-		if args[1] != nil {
-			arg1 = args[1].([]db.TorrentRef)
-		}
 		run(
 			arg0,
-			arg1,
 		)
 	})
 	return _c
 }
 
-func (_c *MockDownloader_RemoveTitleTorrents_Call) Return() *MockDownloader_RemoveTitleTorrents_Call {
-	_c.Call.Return()
+func (_c *MockDownloader_RemoveOwedTorrents_Call) Return(err error) *MockDownloader_RemoveOwedTorrents_Call {
+	_c.Call.Return(err)
 	return _c
 }
 
-func (_c *MockDownloader_RemoveTitleTorrents_Call) RunAndReturn(run func(ctx context.Context, torrents []db.TorrentRef)) *MockDownloader_RemoveTitleTorrents_Call {
-	_c.Run(run)
+func (_c *MockDownloader_RemoveOwedTorrents_Call) RunAndReturn(run func(ctx context.Context) error) *MockDownloader_RemoveOwedTorrents_Call {
+	_c.Call.Return(run)
 	return _c
 }
 
@@ -1411,71 +1415,6 @@ func (_c *MockDownloader_TestByName_Call) Return(err error) *MockDownloader_Test
 }
 
 func (_c *MockDownloader_TestByName_Call) RunAndReturn(run func(ctx context.Context, name string) error) *MockDownloader_TestByName_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
-// TitleTorrents provides a mock function for the type MockDownloader
-func (_mock *MockDownloader) TitleTorrents(ctx context.Context, kind db.TitleKind, id uint32) []db.TorrentRef {
-	ret := _mock.Called(ctx, kind, id)
-
-	if len(ret) == 0 {
-		panic("no return value specified for TitleTorrents")
-	}
-
-	var r0 []db.TorrentRef
-	if returnFunc, ok := ret.Get(0).(func(context.Context, db.TitleKind, uint32) []db.TorrentRef); ok {
-		r0 = returnFunc(ctx, kind, id)
-	} else {
-		if ret.Get(0) != nil {
-			r0 = ret.Get(0).([]db.TorrentRef)
-		}
-	}
-	return r0
-}
-
-// MockDownloader_TitleTorrents_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'TitleTorrents'
-type MockDownloader_TitleTorrents_Call struct {
-	*mock.Call
-}
-
-// TitleTorrents is a helper method to define mock.On call
-//   - ctx context.Context
-//   - kind db.TitleKind
-//   - id uint32
-func (_e *MockDownloader_Expecter) TitleTorrents(ctx any, kind any, id any) *MockDownloader_TitleTorrents_Call {
-	return &MockDownloader_TitleTorrents_Call{Call: _e.mock.On("TitleTorrents", ctx, kind, id)}
-}
-
-func (_c *MockDownloader_TitleTorrents_Call) Run(run func(ctx context.Context, kind db.TitleKind, id uint32)) *MockDownloader_TitleTorrents_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		var arg0 context.Context
-		if args[0] != nil {
-			arg0 = args[0].(context.Context)
-		}
-		var arg1 db.TitleKind
-		if args[1] != nil {
-			arg1 = args[1].(db.TitleKind)
-		}
-		var arg2 uint32
-		if args[2] != nil {
-			arg2 = args[2].(uint32)
-		}
-		run(
-			arg0,
-			arg1,
-			arg2,
-		)
-	})
-	return _c
-}
-
-func (_c *MockDownloader_TitleTorrents_Call) Return(torrentRefs []db.TorrentRef) *MockDownloader_TitleTorrents_Call {
-	_c.Call.Return(torrentRefs)
-	return _c
-}
-
-func (_c *MockDownloader_TitleTorrents_Call) RunAndReturn(run func(ctx context.Context, kind db.TitleKind, id uint32) []db.TorrentRef) *MockDownloader_TitleTorrents_Call {
 	_c.Call.Return(run)
 	return _c
 }

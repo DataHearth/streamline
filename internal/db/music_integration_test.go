@@ -175,7 +175,7 @@ var _ = Describe("Music persistence", Label("integration", "db"), func() {
 			}
 			b, c := mk("a-b"), mk("a-c")
 
-			moved, err := store.DeleteArtist(ctx, a.ID)
+			moved, err := store.DeleteArtist(ctx, a.ID, nil)
 			Expect(err).NotTo(HaveOccurred())
 			rg1 := albumByMBID("rg-1")
 			Expect(moved).To(Equal([]uint32{rg1.ID}))
@@ -2803,7 +2803,7 @@ var _ = Describe("Music persistence", Label("integration", "db"), func() {
 				Featuring: []PersonSeed{{Name: "F"}},
 			}},
 		}, now)).To(Succeed())
-		Expect(store.DeleteArtist(ctx, a.ID)).Error().To(Succeed())
+		Expect(store.DeleteArtist(ctx, a.ID, nil)).Error().To(Succeed())
 		Expect(client.Album.Query().Count(ctx)).To(BeZero())
 		Expect(client.Track.Query().Count(ctx)).To(BeZero())
 		Expect(client.ArtistMember.Query().Count(ctx)).To(BeZero())

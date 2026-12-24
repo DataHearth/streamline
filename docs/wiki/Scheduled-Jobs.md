@@ -41,6 +41,7 @@ Besides its interval, every job that is not paused runs once shortly after start
 | `purge-api-keys` | `1h` | — | Deletes API keys that expired more than a week ago | System job — not controllable |
 | `extension-cache-sweep` | `1h` | — | Deletes the oldest files of an extension's cache folder once it passes 1 GiB | System job — not controllable |
 | `purge-uploads` | `1h` | — | Removes upload staging folders nothing is receiving or waiting on (also once at boot); a held or failed upload keeps its folder | System job — not controllable |
+| `title-removals` | `1m` | — | Deletes the files and torrents of titles you deleted with their files, when that could not be done right away (also once at boot). See [Renaming and deleting](Adding-Movies-and-TV#renaming-and-deleting) | System job — not controllable |
 
 ### RSS sync vs missing search
 
@@ -100,7 +101,7 @@ A manual run does the work the ticker would defer: the missing searches ignore `
 
 Intervals have a **10 second floor**, in the config file as through PATCH, and every job with a `schedules.*` key can be edited at runtime. Pause state is persisted to the database, so a paused job stays paused across restarts. Intervals are written to the config file, so a `read_only` instance refuses to change one; pause, resume and run work there.
 
-`purge-sessions`, `purge-api-keys`, `extension-cache-sweep` and `purge-uploads` are flagged `system: true` and reject PATCH, pause, resume and run.
+`purge-sessions`, `purge-api-keys`, `extension-cache-sweep`, `purge-uploads` and `title-removals` are flagged `system: true` and reject PATCH, pause, resume and run.
 
 ### Jobs that run once
 

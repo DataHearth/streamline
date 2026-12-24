@@ -26,6 +26,11 @@ var _ = AfterEach(func() {
 	testutil.StopBackground(services)
 })
 
+// startCounter counts the removals a delete starts.
+type startCounter struct{ started int }
+
+func (c *startCounter) Start(context.Context) { c.started++ }
+
 // stopAfterSpec stops the service's background work when the spec ends.
 func stopAfterSpec(s *Service) *Service {
 	built = append(built, s)
@@ -44,7 +49,7 @@ var _ = Describe("StopBackground", Label("unit", "series"), func() {
 
 	BeforeEach(func() {
 		posters = mockposters.NewMockManager(GinkgoT())
-		svc = stopAfterSpec(NewService(nil, nil, posters, nil, nil))
+		svc = stopAfterSpec(NewService(nil, nil, posters, nil, nil, nil))
 		entered = make(chan struct{})
 		release = make(chan struct{})
 		freed = sync.Once{}

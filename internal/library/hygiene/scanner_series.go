@@ -125,7 +125,7 @@ func (s *Service) trackedEpisodePathSet(
 	for _, p := range paths {
 		out[p] = struct{}{}
 	}
-	return out, nil
+	return out, s.addOwedRemovals(ctx, out)
 }
 
 func (s *Service) pendingShowFolderSet(

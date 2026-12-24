@@ -42,6 +42,9 @@ type DownloadRecord func(*sql.Selector)
 // Episode is the predicate function for episode builders.
 type Episode func(*sql.Selector)
 
+// FileRemoval is the predicate function for fileremoval builders.
+type FileRemoval func(*sql.Selector)
+
 // ImportScan is the predicate function for importscan builders.
 type ImportScan func(*sql.Selector)
 
@@ -98,6 +101,9 @@ type Session func(*sql.Selector)
 
 // TVShow is the predicate function for tvshow builders.
 type TVShow func(*sql.Selector)
+
+// TitleTorrentRemoval is the predicate function for titletorrentremoval builders.
+type TitleTorrentRemoval func(*sql.Selector)
 
 // TorrentDataRemoval is the predicate function for torrentdataremoval builders.
 type TorrentDataRemoval func(*sql.Selector)

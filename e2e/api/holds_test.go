@@ -86,7 +86,7 @@ var _ = Describe("REST API held downloads", Label("e2e"), func() {
 		Expect(err).NotTo(HaveOccurred())
 		// The movie's download record outlives it, so it is removed by name.
 		DeferCleanup(func() {
-			Expect(app.Store.DeleteMovie(ctx, movie.ID)).To(Succeed())
+			Expect(app.Store.DeleteMovie(ctx, movie.ID, nil)).To(Succeed())
 			app.DB.DownloadRecord.Delete().
 				Where(downloadrecord.TitleEQ("Held.Flick.2024.1080p-GRP")).
 				ExecX(ctx)
@@ -161,7 +161,7 @@ var _ = Describe("REST API held downloads", Label("e2e"), func() {
 			})
 			Expect(err).NotTo(HaveOccurred())
 			DeferCleanup(func() {
-				Expect(app.Store.DeleteMovie(ctx, movie.ID)).To(Succeed())
+				Expect(app.Store.DeleteMovie(ctx, movie.ID, nil)).To(Succeed())
 				app.DB.DownloadRecord.Delete().
 					Where(downloadrecord.TitleEQ("Rechecked.Flick.2024.1080p-GRP")).
 					ExecX(ctx)
@@ -255,7 +255,7 @@ var _ = Describe("REST API held downloads", Label("e2e"), func() {
 		})
 		Expect(err).NotTo(HaveOccurred())
 		DeferCleanup(func() {
-			Expect(app.Store.DeleteMovie(ctx, movie.ID)).To(Succeed())
+			Expect(app.Store.DeleteMovie(ctx, movie.ID, nil)).To(Succeed())
 			app.DB.DownloadRecord.Delete().
 				Where(downloadrecord.TitleEQ("Plain.Flick")).ExecX(ctx)
 		})

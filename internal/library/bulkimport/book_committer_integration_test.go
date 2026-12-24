@@ -92,6 +92,7 @@ var _ = Describe(
 				nil,
 				nil,
 				nil,
+				nil,
 			))
 			svc = stopAfterSpec(NewService(
 				store,

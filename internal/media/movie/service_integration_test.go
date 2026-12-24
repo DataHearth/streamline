@@ -17,7 +17,6 @@ import (
 	entdownloadrecord "github.com/datahearth/streamline/ent/downloadrecord"
 	entmovie "github.com/datahearth/streamline/ent/movie"
 	"github.com/datahearth/streamline/internal/db"
-	mockdownload "github.com/datahearth/streamline/internal/download/mocks"
 	"github.com/datahearth/streamline/internal/metadata"
 	mockmeta "github.com/datahearth/streamline/internal/metadata/mocks"
 	mockposters "github.com/datahearth/streamline/internal/posters/mocks"
@@ -46,7 +45,7 @@ var _ = Describe("MovieService end-to-end", Label("integration", "movies"), func
 
 		meta = mockmeta.NewMockProvider(GinkgoT())
 		posters = mockposters.NewMockManager(GinkgoT())
-		svc = stopAfterSpec(NewService(store, meta, posters, nil, nil))
+		svc = stopAfterSpec(NewService(store, meta, posters, nil, nil, nil))
 		configtest.Setup(map[string]any{
 			"metadata": map[string]any{"tmdb_region": ""},
 			"quality_profiles": []map[string]any{{
@@ -382,7 +381,7 @@ var _ = Describe("MovieService end-to-end", Label("integration", "movies"), func
 				})
 				Expect(err).NotTo(HaveOccurred())
 
-				// Under the library root: RemoveMediaFile refuses a path outside it.
+				// Under the library root: a file outside it is never removed.
 				root := GinkgoT().TempDir()
 				configtest.Setup(map[string]any{
 					"library": map[string]any{"movie_path": root},
@@ -405,31 +404,21 @@ var _ = Describe("MovieService end-to-end", Label("integration", "movies"), func
 				Expect(err).NotTo(HaveOccurred())
 
 				posters.EXPECT().Remove("movies", m.ID).Return(nil).Once()
-				// The listing is read from the real store; what it finds is what
-				// the removal is handed once the movie is gone.
-				dl := mockdownload.NewMockDownloader(GinkgoT())
-				svc.download = dl
-				torrents := []db.TorrentRef{{Client: "qb", Hash: "H"}}
-				dl.EXPECT().TitleTorrents(mock.Anything, db.TitleMovie, m.ID).
-					RunAndReturn(func(
-						ctx context.Context, kind db.TitleKind, id uint32,
-					) []db.TorrentRef {
-						refs, err := store.TitleTorrents(ctx, kind, id)
-						Expect(err).NotTo(HaveOccurred())
-						return refs
-					}).Once()
-				dl.EXPECT().
-					RemoveTitleTorrents(mock.Anything, torrents).
-					Return().
-					Once()
+				removals := &startCounter{}
+				svc.removals = removals
 
 				Expect(svc.Delete(ctx, m.ID, DeleteOptions{DeleteFiles: true})).
 					To(Succeed())
 
 				_, err = store.FindMovieByID(ctx, m.ID)
 				Expect(ent.IsNotFound(err)).To(BeTrue())
-				Expect(file).NotTo(BeAnExistingFile())
 				Expect(client.MediaFile.Query().Count(ctx)).To(Equal(0))
+				// What it had on disk is owed from the delete on.
+				Expect(removals.started).To(Equal(1))
+				Expect(store.ListFileRemovalPaths(ctx)).To(ConsistOf(file))
+				torrent := client.TitleTorrentRemoval.Query().OnlyX(ctx)
+				Expect(torrent.Client).To(Equal("qb"))
+				Expect(torrent.Hash).To(Equal("H"))
 				// The record stays, filed under no movie: its hash is what keeps
 				// the torrent out of the adoption pass.
 				kept := client.DownloadRecord.GetX(ctx, rec.ID)
