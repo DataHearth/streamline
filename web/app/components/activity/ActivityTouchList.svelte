@@ -63,7 +63,7 @@
 
 	// The sheet's own rules, one swipe per button it shows: a held record has
 	// none (the server refuses pause and cancel on it, and Resolve is on the
-	// row), and only a failed history entry can be retried.
+	// row), and only a retryable history entry has a retry.
 	function swipes(row: QueueEntry | HistoryEntry): {
 		start?: RowSwipe;
 		end?: RowSwipe;
@@ -90,7 +90,7 @@
 		}
 		return {
 			start:
-				row.status === "failed"
+				(row as HistoryEntry).retryable
 					? {
 							label: i18n.activity_retry_import(),
 							icon: RotateCw,

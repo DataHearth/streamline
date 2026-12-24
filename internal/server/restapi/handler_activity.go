@@ -43,7 +43,8 @@ func (s *Server) CancelQueueItem(
 			ForbiddenJSONResponse: notAdminResp,
 		}, nil
 	}
-	if err := s.downloads.CancelQueueItem(ctx, request.Id); err != nil {
+	blocklist := request.Params.Blocklist != nil && *request.Params.Blocklist
+	if err := s.downloads.CancelQueueItem(ctx, request.Id, blocklist); err != nil {
 		if ent.IsNotFound(err) {
 			return CancelQueueItem404JSONResponse{
 				NotFoundJSONResponse: errNotFound(err.Error()),
@@ -174,6 +175,14 @@ func (s *Server) DeleteHistoryItem(
 	return DeleteHistoryItem204Response{}, nil
 }
 
+// retryable reports whether an import of the failed record could run again. A
+// rejected release's files went with its torrent, and a record that failed
+// before its download finished never had any.
+func retryable(rec *ent.DownloadRecord) bool {
+	return rec.Status == downloadrecord.StatusFailed &&
+		!rec.Rejected && rec.SavePath != ""
+}
+
 // RetryFailedImport hands a terminally-failed record back to the importer.
 // Nothing else can: resolve only accepts a held record and the importer's scan
 // only picks up records already importing, so without this a record that
@@ -200,6 +209,13 @@ func (s *Server) RetryFailedImport(
 	if rec.Status != downloadrecord.StatusFailed {
 		return RetryFailedImport409JSONResponse{
 			ConflictJSONResponse: errConflict("download record has not failed"),
+		}, nil
+	}
+	if !retryable(rec) {
+		return RetryFailedImport409JSONResponse{
+			ConflictJSONResponse: errConflict(
+				"the download's files are gone; search for the title again",
+			),
 		}, nil
 	}
 	if err := s.store.RetryFailedDownloadRecord(ctx, rec.ID); err != nil {

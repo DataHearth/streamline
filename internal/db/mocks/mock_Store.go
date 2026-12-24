@@ -22210,6 +22210,69 @@ func (_c *MockStore_RefreshSeriesStats_Call) RunAndReturn(run func(ctx context.C
 	return _c
 }
 
+// RejectCancelledRecord provides a mock function for the type MockStore
+func (_mock *MockStore) RejectCancelledRecord(ctx context.Context, id uint32, reason string) error {
+	ret := _mock.Called(ctx, id, reason)
+
+	if len(ret) == 0 {
+		panic("no return value specified for RejectCancelledRecord")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32, string) error); ok {
+		r0 = returnFunc(ctx, id, reason)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MockStore_RejectCancelledRecord_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'RejectCancelledRecord'
+type MockStore_RejectCancelledRecord_Call struct {
+	*mock.Call
+}
+
+// RejectCancelledRecord is a helper method to define mock.On call
+//   - ctx context.Context
+//   - id uint32
+//   - reason string
+func (_e *MockStore_Expecter) RejectCancelledRecord(ctx any, id any, reason any) *MockStore_RejectCancelledRecord_Call {
+	return &MockStore_RejectCancelledRecord_Call{Call: _e.mock.On("RejectCancelledRecord", ctx, id, reason)}
+}
+
+func (_c *MockStore_RejectCancelledRecord_Call) Run(run func(ctx context.Context, id uint32, reason string)) *MockStore_RejectCancelledRecord_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 uint32
+		if args[1] != nil {
+			arg1 = args[1].(uint32)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockStore_RejectCancelledRecord_Call) Return(err error) *MockStore_RejectCancelledRecord_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockStore_RejectCancelledRecord_Call) RunAndReturn(run func(ctx context.Context, id uint32, reason string) error) *MockStore_RejectCancelledRecord_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // RejectDownloadingRecord provides a mock function for the type MockStore
 func (_mock *MockStore) RejectDownloadingRecord(ctx context.Context, id uint32, reason string) error {
 	ret := _mock.Called(ctx, id, reason)

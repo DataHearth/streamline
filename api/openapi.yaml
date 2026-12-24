@@ -6206,7 +6206,11 @@ paths:
         book slot left "downloading" to "wanted" (or "available" when it
         still holds its files). 409 when the download is held by import
         verification — resolve it via POST /downloads/{id}/resolve instead.
+        With `blocklist=true` the record stays in the history as a rejected
+        release, which no automatic search or feed takes for the title again.
       tags: [activity]
+      parameters:
+        - $ref: "#/components/parameters/BlocklistRelease"
       responses:
         "204":
           $ref: "#/components/responses/NoContent"
@@ -6284,7 +6288,7 @@ paths:
         `code: assignment_rejected`. Both deleting actions
         mark the release rejected: the missing searches and the RSS feeds skip
         it for that title from then on (matched by info hash, else by title),
-        until the record is retried or removed from the history. Manual search
+        until the record is removed from the history. Manual search
         and grab are unaffected. 400 when the action is missing or
         unrecognised, or when `reverify` carries assignments; 409 when the
         record exists but is not held, and 409 on `import` or `reverify` for a
@@ -6418,7 +6422,10 @@ paths:
         Clears the attempt counter and puts the record back in front of the
         importer, along with the media it owns: a terminal failure flips the
         movie to failed and the linked episode to wanted, and both come back
-        to importing. 409 when the record exists but is not failed.
+        to importing. 409 when the record exists but is not failed, or when it
+        has no files to import: a rejected release, whose torrent was removed
+        with its files, or a download that never finished (`retryable` on the
+        history entry).
 
         The re-run reads the record's stored save_path, so a retry that does
         not follow a fix for whatever made it fail just spends the attempts
@@ -7506,10 +7513,11 @@ components:
       in: query
       required: false
       description: >-
-        Keep the download record behind the torrent as a rejected release, so
-        no automatic search or feed takes that release for the title again. The
-        title goes back to wanted either way. Nothing to do for a torrent no
-        record tracks, or one already importing.
+        Keep the download record as a rejected release, so no automatic search
+        or feed takes that release for the title again. The title goes back to
+        wanted (or available, when it holds its files) either way. On
+        DELETE /torrents/{hash}, nothing to do for a torrent no record tracks,
+        or one already importing.
       schema:
         type: boolean
         default: false
@@ -18024,12 +18032,17 @@ components:
 
     HistoryEntry:
       type: object
-      required: [id, status, title, size, created_at, updated_at, movie]
+      required: [id, status, title, size, created_at, updated_at, movie, retryable]
       properties:
         id: { type: integer, x-go-type: uint32 }
         status:
           type: string
           enum: [completed, failed]
+        retryable:
+          type: boolean
+          description: |
+            Whether POST /activity/history/{id}/retry would run: the import
+            failed and its files are still there to read.
         title: { type: string }
         quality: { type: string }
         release_group: { type: string }

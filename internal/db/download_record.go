@@ -1009,7 +1009,8 @@ func (db *DB) ReverifyHeldDownloadRecord(
 // it rejected: RejectedReleases reads it back so the automatic grab paths
 // never take the same release for the same item again. requeue
 // reverts the movie to wanted so a search finds a replacement; without it the
-// movie stays failed, the user having judged the release themselves. Episodes
+// movie stays failed, the user having judged the release themselves. A movie
+// that holds its file is available either way (settleRejectedMovie). Episodes
 // revert to wanted either way, mirroring RecordImportFailure, every episode a
 // pack left in flight included (settleRecordEpisodes) — unless the
 // episode still holds a file: an upgrade grab anchors its record on an
@@ -1037,10 +1038,32 @@ func (db *DB) RejectDownloadingRecord(
 	id uint32,
 	reason string,
 ) error {
+	return db.rejectLiveRecord(ctx, id, reason, downloadrecord.StatusDownloading)
+}
+
+// RejectCancelledRecord is RejectDownloadingRecord for a download a person
+// cancelled and blocked, which its import may already have picked up.
+func (db *DB) RejectCancelledRecord(
+	ctx context.Context,
+	id uint32,
+	reason string,
+) error {
+	return db.rejectLiveRecord(
+		ctx, id, reason,
+		downloadrecord.StatusDownloading, downloadrecord.StatusImporting,
+	)
+}
+
+func (db *DB) rejectLiveRecord(
+	ctx context.Context,
+	id uint32,
+	reason string,
+	from ...downloadrecord.Status,
+) error {
 	rec, err := db.client.DownloadRecord.Query().
 		Where(
 			downloadrecord.ID(id),
-			downloadrecord.StatusEQ(downloadrecord.StatusDownloading),
+			downloadrecord.StatusIn(from...),
 		).
 		WithMovie().
 		WithAnchorEpisode(withEpisodeContext).
@@ -1093,16 +1116,11 @@ func (db *DB) rejectRecord(
 		return fmt.Errorf("update download record: %w", err)
 	}
 	if rec.Edges.Movie != nil {
-		status := movie.StatusFailed
-		if requeue {
-			status = movie.StatusWanted
-		}
-		if err := tx.Movie.UpdateOneID(rec.Edges.Movie.ID).
-			SetStatus(status).
-			SetFailureReason(reason).
-			Exec(ctx); err != nil {
+		if err := settleRejectedMovie(
+			ctx, tx, rec.Edges.Movie.ID, reason, requeue,
+		); err != nil {
 			tx.Rollback()
-			return fmt.Errorf("update movie: %w", err)
+			return err
 		}
 	}
 	if rec.Edges.AnchorEpisode != nil {
@@ -1110,6 +1128,9 @@ func (db *DB) rejectRecord(
 			Where(
 				episode.ID(rec.Edges.AnchorEpisode.ID),
 				episode.Not(episode.HasMediaFiles()),
+				episode.Not(episode.HasDownloadRecordsWith(
+					downloadrecord.StatusIn(inFlightRecordStatuses...),
+				)),
 			).
 			SetStatus(episode.StatusWanted).
 			Save(ctx); err != nil {
@@ -1141,6 +1162,51 @@ func (db *DB) rejectRecord(
 	return tx.Commit()
 }
 
+// settleRejectedMovie gives a movie the status it has without the release just
+// rejected. Another download in flight for it keeps it as it is, and a file on
+// disk makes it available: the rejected release was an upgrade, and "wanted"
+// or "failed" would have the missing search fetch what the library holds. The
+// caller has already moved the rejected record out of flight.
+func settleRejectedMovie(
+	ctx context.Context,
+	tx *ent.Tx,
+	movieID uint32,
+	reason string,
+	requeue bool,
+) error {
+	live, err := tx.DownloadRecord.Query().
+		Where(
+			downloadrecord.HasMovieWith(movie.ID(movieID)),
+			downloadrecord.StatusIn(inFlightRecordStatuses...),
+		).
+		Exist(ctx)
+	if err != nil {
+		return fmt.Errorf("check the movie's other downloads: %w", err)
+	}
+	if live {
+		return nil
+	}
+	files, err := tx.MediaFile.Query().
+		Where(mediafile.HasMovieWith(movie.ID(movieID))).
+		All(ctx)
+	if err != nil {
+		return fmt.Errorf("check media files: %w", err)
+	}
+	u := tx.Movie.UpdateOneID(movieID)
+	switch {
+	case len(PresentFiles(files)) > 0:
+		u = u.SetStatus(movie.StatusAvailable).SetFailureReason("")
+	case requeue:
+		u = u.SetStatus(movie.StatusWanted).SetFailureReason(reason)
+	default:
+		u = u.SetStatus(movie.StatusFailed).SetFailureReason(reason)
+	}
+	if err := u.Exec(ctx); err != nil {
+		return fmt.Errorf("update movie: %w", err)
+	}
+	return nil
+}
+
 // completeAlbum is an album whose every monitored track holds a file. One with
 // no track rows yet is not complete.
 func completeAlbum() predicate.Album {
@@ -1153,7 +1219,8 @@ func completeAlbum() predicate.Album {
 	)
 }
 
-// settleFailedAlbums moves the downloading albums of a record that failed: one
+// settleFailedAlbums moves the downloading albums of a record that failed, but
+// for those another download in flight still covers: one
 // holding every monitored track back to available, any other to failed with
 // the reason, or to wanted when requeue. A partial album goes to failed rather
 // than wanted because the missing search would grab the same release again.
@@ -1167,9 +1234,12 @@ func settleFailedAlbums(
 	if len(ids) == 0 {
 		return nil
 	}
+	inFlight := downloadrecord.StatusIn(inFlightRecordStatuses...)
 	downloading := album.And(
 		album.IDIn(ids...),
 		album.StatusEQ(album.StatusDownloading),
+		album.Not(album.HasDownloadRecordsWith(inFlight)),
+		album.Not(album.HasPackRecordsWith(inFlight)),
 	)
 	if err := tx.Album.Update().
 		Where(downloading, completeAlbum()).
@@ -1738,13 +1808,14 @@ func (db *DB) MarkWantedRecordEpisodesImporting(
 // wanted episode is usually none of a running grab's business — here "wanted"
 // is precisely what this record's own failure wrote.
 //
-// A rejected record loses the mark: retrying it is the user taking the
-// rejection back, and the release is once again one a search may grab.
+// A rejected record is a not-found: its torrent went with its files when it
+// was rejected, so the import would find nothing and only lift the block.
 func (db *DB) RetryFailedDownloadRecord(ctx context.Context, id uint32) error {
 	rec, err := db.client.DownloadRecord.Query().
 		Where(
 			downloadrecord.ID(id),
 			downloadrecord.StatusEQ(downloadrecord.StatusFailed),
+			downloadrecord.Rejected(false),
 		).
 		WithMovie().
 		WithAlbum().
@@ -1762,7 +1833,6 @@ func (db *DB) RetryFailedDownloadRecord(ctx context.Context, id uint32) error {
 		SetStatus(downloadrecord.StatusImporting).
 		SetImportAttempts(0).
 		SetFailureReason("").
-		SetRejected(false).
 		ClearReverifiedReasons().
 		Exec(ctx); err != nil {
 		tx.Rollback()

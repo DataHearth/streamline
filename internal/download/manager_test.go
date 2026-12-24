@@ -796,7 +796,7 @@ var _ = Describe("Manager", Label("unit", "downloads"), func() {
 			store.EXPECT().
 				FindActiveDownloadRecordByID(mock.Anything, uint32(9)).
 				Return(nil, &ent.NotFoundError{}).Once()
-			err := mgr.CancelQueueItem(ctx, 9)
+			err := mgr.CancelQueueItem(ctx, 9, false)
 			Expect(ent.IsNotFound(err)).To(BeTrue())
 		})
 
@@ -820,7 +820,30 @@ var _ = Describe("Manager", Label("unit", "downloads"), func() {
 			store.EXPECT().
 				RevertOrphanedDownloadingAlbumsAndBooks(mock.Anything).
 				Return(0, nil).Once()
-			Expect(mgr.CancelQueueItem(ctx, 3)).To(Succeed())
+			Expect(mgr.CancelQueueItem(ctx, 3, false)).To(Succeed())
+		})
+
+		It("keeps the record as a rejected release with blocklist", func() {
+			rec := &ent.DownloadRecord{
+				ID: 3, Status: downloadrecord.StatusDownloading,
+			}
+			rec.Edges.Movie = &ent.Movie{ID: 5}
+			store.EXPECT().
+				FindActiveDownloadRecordByID(mock.Anything, uint32(3)).
+				Return(rec, nil).Once()
+			store.EXPECT().
+				RejectCancelledRecord(
+					mock.MatchedBy(events.DownloadStatusSuppressed),
+					uint32(3), cancelledByHandReason,
+				).
+				Return(nil).Once()
+			store.EXPECT().
+				RevertOrphanedDownloadingEpisodes(mock.Anything).
+				Return(0, nil).Once()
+			store.EXPECT().
+				RevertOrphanedDownloadingAlbumsAndBooks(mock.Anything).
+				Return(0, nil).Once()
+			Expect(mgr.CancelQueueItem(ctx, 3, true)).To(Succeed())
 		})
 
 		It("reverts an album's or episode's media in the same call", func() {
@@ -840,7 +863,7 @@ var _ = Describe("Manager", Label("unit", "downloads"), func() {
 			store.EXPECT().
 				RevertOrphanedDownloadingAlbumsAndBooks(mock.Anything).
 				Return(1, nil).Once()
-			Expect(mgr.CancelQueueItem(ctx, 6)).To(Succeed())
+			Expect(mgr.CancelQueueItem(ctx, 6, false)).To(Succeed())
 		})
 
 		It("still reports the cancel when the revert fails", func() {
@@ -857,7 +880,7 @@ var _ = Describe("Manager", Label("unit", "downloads"), func() {
 			store.EXPECT().
 				RevertOrphanedDownloadingEpisodes(mock.Anything).
 				Return(0, errors.New("database is locked")).Once()
-			Expect(mgr.CancelQueueItem(ctx, 7)).To(Succeed(),
+			Expect(mgr.CancelQueueItem(ctx, 7, false)).To(Succeed(),
 				"the record is already gone; the monitor retries the revert")
 		})
 
@@ -900,7 +923,7 @@ var _ = Describe("Manager", Label("unit", "downloads"), func() {
 				Return(&ent.DownloadRecord{
 					ID: 4, Status: downloadrecord.StatusHeld,
 				}, nil).Once()
-			Expect(mgr.CancelQueueItem(ctx, 4)).To(MatchError(ErrRecordHeld))
+			Expect(mgr.CancelQueueItem(ctx, 4, false)).To(MatchError(ErrRecordHeld))
 		})
 	})
 

@@ -354,7 +354,7 @@ The `cast` array on a stored movie or series (`GET /movies/{id}`, `GET /series/{
 | `DELETE` | `/activity/pending/{id}` | Forget a proposal so its torrent can be adopted again | 🔒 Admin |
 | `POST` | `/downloads/{id}/resolve` | Release a held download (see [Resolving a held download](#resolving-a-held-download)) | 🔒 Admin |
 | `GET` | `/downloads/{id}/track-plan` · `/folder-plan` | A held album's files, each with the track it would most likely fill / a held discography pack's folders, each with the album it names. `409` for a record that is not held or not of that kind | 🔒 Admin |
-| `POST` | `/activity/history/{id}/retry` | Re-run a failed import — clears the attempt counter and re-queues the record (409 unless it failed) | 🔒 Admin |
+| `POST` | `/activity/history/{id}/retry` | Re-run a failed import — clears the attempt counter and re-queues the record (`409` unless it failed and its files are still there: `retryable` on the history entry) | 🔒 Admin |
 | `GET` | `/metadata-changes` | Provider changes a refresh left for you (`media=music\|series\|movies\|books`, `kind`, `page`, `limit` 1–100); each names its item (`owner`) and what changed (`details`) | 🔒 Admin |
 | `GET` | `/metadata-changes/counts` | Pending changes by media and by kind | 🔒 Admin |
 | `POST` | `/metadata-changes/{id}/follow` | Apply the provider's change; `409 not_followable` for an item the provider removed, `409 change_conflict` when it cannot be applied as it stands; a book's change answers `404` when Hardcover no longer has the book, and `429` or `503` as the other Hardcover calls, staying listed to follow again. `?delete_files=true` on a `tracks_unlisted` change removes the tracks' files from disk too (`409 outside_root` when one lies outside the music root, nothing deleted; `422 delete_files_unsupported` on any other kind) | 🔒 Admin |
@@ -874,10 +874,10 @@ search. Both mark the release **rejected**: the missing searches and the RSS
 feeds skip it for that title from then on — matched by info hash, or by title
 when either side has none — so a `regrab` takes the next-best release instead
 of the same one. A manual search still lists it and a manual grab still takes
-it. The rejection lasts as long as the history entry: retrying it
-(`POST /activity/history/{id}/retry`) or deleting it
+it. The rejection lasts as long as the history entry: deleting it
 (`DELETE /activity/history/{id}`) lets the release be grabbed again, and the
-failed-record cleanup leaves rejected entries alone. Admin only. `204` on
+failed-record cleanup leaves rejected entries alone. A rejected entry cannot be
+retried, since its files are gone. Admin only. `204` on
 success, `400` for an action other than the four above or a `reverify` carrying
 assignments, `409` when the record exists but is not held, `409` on `import` or
 `reverify` for a location hold, and `409` on `reverify` when its files are gone

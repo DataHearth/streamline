@@ -51,16 +51,16 @@ func (_m *MockDownloader) EXPECT() *MockDownloader_Expecter {
 }
 
 // CancelQueueItem provides a mock function for the type MockDownloader
-func (_mock *MockDownloader) CancelQueueItem(ctx context.Context, recordID uint32) error {
-	ret := _mock.Called(ctx, recordID)
+func (_mock *MockDownloader) CancelQueueItem(ctx context.Context, recordID uint32, blocklist bool) error {
+	ret := _mock.Called(ctx, recordID, blocklist)
 
 	if len(ret) == 0 {
 		panic("no return value specified for CancelQueueItem")
 	}
 
 	var r0 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32) error); ok {
-		r0 = returnFunc(ctx, recordID)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32, bool) error); ok {
+		r0 = returnFunc(ctx, recordID, blocklist)
 	} else {
 		r0 = ret.Error(0)
 	}
@@ -75,11 +75,12 @@ type MockDownloader_CancelQueueItem_Call struct {
 // CancelQueueItem is a helper method to define mock.On call
 //   - ctx context.Context
 //   - recordID uint32
-func (_e *MockDownloader_Expecter) CancelQueueItem(ctx any, recordID any) *MockDownloader_CancelQueueItem_Call {
-	return &MockDownloader_CancelQueueItem_Call{Call: _e.mock.On("CancelQueueItem", ctx, recordID)}
+//   - blocklist bool
+func (_e *MockDownloader_Expecter) CancelQueueItem(ctx any, recordID any, blocklist any) *MockDownloader_CancelQueueItem_Call {
+	return &MockDownloader_CancelQueueItem_Call{Call: _e.mock.On("CancelQueueItem", ctx, recordID, blocklist)}
 }
 
-func (_c *MockDownloader_CancelQueueItem_Call) Run(run func(ctx context.Context, recordID uint32)) *MockDownloader_CancelQueueItem_Call {
+func (_c *MockDownloader_CancelQueueItem_Call) Run(run func(ctx context.Context, recordID uint32, blocklist bool)) *MockDownloader_CancelQueueItem_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -89,9 +90,14 @@ func (_c *MockDownloader_CancelQueueItem_Call) Run(run func(ctx context.Context,
 		if args[1] != nil {
 			arg1 = args[1].(uint32)
 		}
+		var arg2 bool
+		if args[2] != nil {
+			arg2 = args[2].(bool)
+		}
 		run(
 			arg0,
 			arg1,
+			arg2,
 		)
 	})
 	return _c
@@ -102,7 +108,7 @@ func (_c *MockDownloader_CancelQueueItem_Call) Return(err error) *MockDownloader
 	return _c
 }
 
-func (_c *MockDownloader_CancelQueueItem_Call) RunAndReturn(run func(ctx context.Context, recordID uint32) error) *MockDownloader_CancelQueueItem_Call {
+func (_c *MockDownloader_CancelQueueItem_Call) RunAndReturn(run func(ctx context.Context, recordID uint32, blocklist bool) error) *MockDownloader_CancelQueueItem_Call {
 	_c.Call.Return(run)
 	return _c
 }

@@ -6452,17 +6452,21 @@ type HistoryEntry struct {
 	// titled from it). Absent on movie records. `season` and `episode` are
 	// those of the one episode the record is filed under; `scope` says what
 	// the record covers.
-	Episode       *EpisodeRef        `json:"episode,omitempty"`
-	FailureReason *string            `json:"failure_reason,omitempty"`
-	Id            uint32             `json:"id"`
-	ImportedAt    *time.Time         `json:"imported_at,omitempty"`
-	Indexer       *string            `json:"indexer,omitempty"`
-	Movie         Movie              `json:"movie"`
-	Quality       *string            `json:"quality,omitempty"`
-	ReleaseGroup  *string            `json:"release_group,omitempty"`
-	Size          int64              `json:"size"`
-	Status        HistoryEntryStatus `json:"status"`
-	Title         string             `json:"title"`
+	Episode       *EpisodeRef `json:"episode,omitempty"`
+	FailureReason *string     `json:"failure_reason,omitempty"`
+	Id            uint32      `json:"id"`
+	ImportedAt    *time.Time  `json:"imported_at,omitempty"`
+	Indexer       *string     `json:"indexer,omitempty"`
+	Movie         Movie       `json:"movie"`
+	Quality       *string     `json:"quality,omitempty"`
+	ReleaseGroup  *string     `json:"release_group,omitempty"`
+
+	// Retryable Whether POST /activity/history/{id}/retry would run: the import
+	// failed and its files are still there to read.
+	Retryable bool               `json:"retryable"`
+	Size      int64              `json:"size"`
+	Status    HistoryEntryStatus `json:"status"`
+	Title     string             `json:"title"`
 
 	// TorrentHash Info hash of the torrent behind the record, lower-case hex. The
 	// torrent may since have been removed from download_client.
@@ -11929,6 +11933,12 @@ type ListPendingParams struct {
 	Limit *RequestLimit `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// CancelQueueItemParams defines parameters for CancelQueueItem.
+type CancelQueueItemParams struct {
+	// Blocklist Keep the download record as a rejected release, so no automatic search or feed takes that release for the title again. The title goes back to wanted (or available, when it holds its files) either way. On DELETE /torrents/{hash}, nothing to do for a torrent no record tracks, or one already importing.
+	Blocklist *BlocklistRelease `form:"blocklist,omitempty" json:"blocklist,omitempty"`
+}
+
 // ListBooksParams defines parameters for ListBooks.
 type ListBooksParams struct {
 	Page  *SeriesPage  `form:"page,omitempty" json:"page,omitempty"`
@@ -12676,7 +12686,7 @@ type GetStatsParams struct {
 type DeleteTorrentParams struct {
 	DeleteFiles *DeleteFiles `form:"delete_files,omitempty" json:"delete_files,omitempty"`
 
-	// Blocklist Keep the download record behind the torrent as a rejected release, so no automatic search or feed takes that release for the title again. The title goes back to wanted either way. Nothing to do for a torrent no record tracks, or one already importing.
+	// Blocklist Keep the download record as a rejected release, so no automatic search or feed takes that release for the title again. The title goes back to wanted (or available, when it holds its files) either way. On DELETE /torrents/{hash}, nothing to do for a torrent no record tracks, or one already importing.
 	Blocklist *BlocklistRelease `form:"blocklist,omitempty" json:"blocklist,omitempty"`
 }
 
@@ -13150,7 +13160,7 @@ type ServerInterface interface {
 	GetDownloadQueue(w http.ResponseWriter, r *http.Request)
 	// CancelQueueItem Cancel an in-flight download.
 	// (DELETE /activity/queue/{id})
-	CancelQueueItem(w http.ResponseWriter, r *http.Request, id ResourceID)
+	CancelQueueItem(w http.ResponseWriter, r *http.Request, id ResourceID, params CancelQueueItemParams)
 	// PauseQueueItem Pause an in-flight download.
 	// (POST /activity/queue/{id}/pause)
 	PauseQueueItem(w http.ResponseWriter, r *http.Request, id ResourceID)
@@ -14070,7 +14080,7 @@ func (_ Unimplemented) GetDownloadQueue(w http.ResponseWriter, r *http.Request) 
 
 // CancelQueueItem Cancel an in-flight download.
 // (DELETE /activity/queue/{id})
-func (_ Unimplemented) CancelQueueItem(w http.ResponseWriter, r *http.Request, id ResourceID) {
+func (_ Unimplemented) CancelQueueItem(w http.ResponseWriter, r *http.Request, id ResourceID, params CancelQueueItemParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -16274,8 +16284,24 @@ func (siw *ServerInterfaceWrapper) CancelQueueItem(w http.ResponseWriter, r *htt
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CancelQueueItemParams
+
+	// ------------- Optional query parameter "blocklist" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "blocklist", r.URL.Query(), &params.Blocklist, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "blocklist"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "blocklist", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.CancelQueueItem(w, r, id)
+		siw.Handler.CancelQueueItem(w, r, id, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -26904,7 +26930,8 @@ func (response GetDownloadQueue200JSONResponse) VisitGetDownloadQueueResponse(w 
 }
 
 type CancelQueueItemRequestObject struct {
-	Id ResourceID `json:"id"`
+	Id     ResourceID `json:"id"`
+	Params CancelQueueItemParams
 }
 
 type CancelQueueItemResponseObject interface {
@@ -47515,10 +47542,11 @@ func (sh *strictHandler) GetDownloadQueue(w http.ResponseWriter, r *http.Request
 }
 
 // CancelQueueItem operation middleware
-func (sh *strictHandler) CancelQueueItem(w http.ResponseWriter, r *http.Request, id ResourceID) {
+func (sh *strictHandler) CancelQueueItem(w http.ResponseWriter, r *http.Request, id ResourceID, params CancelQueueItemParams) {
 	var request CancelQueueItemRequestObject
 
 	request.Id = id
+	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
 		return sh.ssi.CancelQueueItem(ctx, request.(CancelQueueItemRequestObject))

@@ -55,9 +55,7 @@
 	// client for a torrent that is already done, and the backend refuses them.
 	// Resolve is the only move, and it lives on the row this sheet opened from.
 	let isHeld = $derived(view === "queue" && item?.status === "held");
-	// Only a failed record can be retried — the backend 409s anything else, and
-	// a failure is the only history state that stopped short of importing.
-	let canRetry = $derived(view === "history" && item?.status === "failed");
+	let canRetry = $derived(view === "history" && !!history?.retryable);
 	let progress = $derived(
 		view === "history" ? 1 : queue?.status === "importing" ? 1 : (queue?.progress ?? 0),
 	);

@@ -3076,6 +3076,73 @@ var _ = Describe("Download record store", Label("integration", "db"), func() {
 			Expect(m.FailureReason).To(Equal("rejected"))
 		})
 
+		It("leaves a movie that holds its file available", func() {
+			for i, requeue := range []bool{true, false} {
+				Expect(client.Movie.UpdateOneID(movieID).
+					SetStatus(entmovie.StatusDownloading).
+					SetFailureReason("").Exec(ctx)).To(Succeed())
+				if i == 0 {
+					client.MediaFile.Create().
+						SetPath("/movies/upgraded.mkv").SetSize(1).
+						SetQuality("1080p").SetSource(mediafile.SourceAuto).
+						SetMovieID(movieID).SaveX(ctx)
+				}
+				rec := createRec(
+					fmt.Sprintf("up%d", i), downloadrecord.StatusImporting,
+				)
+				Expect(store.HoldDownloadRecord(ctx, rec.ID, reasons)).To(Succeed())
+				Expect(
+					store.FailHeldDownloadRecord(ctx, rec.ID, "rejected", requeue),
+				).To(Succeed())
+
+				m := client.Movie.GetX(ctx, movieID)
+				Expect(m.Status).To(Equal(entmovie.StatusAvailable))
+				Expect(m.FailureReason).To(BeEmpty())
+			}
+		})
+
+		It("wants a movie again when its only file is missing from disk", func() {
+			now := time.Now()
+			client.MediaFile.Create().
+				SetPath("/movies/gone.mkv").SetSize(1).SetQuality("1080p").
+				SetSource(mediafile.SourceAuto).SetMissingSince(now).
+				SetMissingConfirmedAt(now).SetMovieID(movieID).SaveX(ctx)
+			rec := createRec("gone", downloadrecord.StatusDownloading)
+			Expect(store.RejectDownloadingRecord(ctx, rec.ID, "blocked")).
+				To(Succeed())
+
+			Expect(client.Movie.GetX(ctx, movieID).Status).
+				To(Equal(entmovie.StatusWanted))
+		})
+
+		It("leaves a title another download covers downloading", func() {
+			Expect(client.Movie.UpdateOneID(movieID).
+				SetStatus(entmovie.StatusDownloading).Exec(ctx)).To(Succeed())
+			rec := createRec("first", downloadrecord.StatusDownloading)
+			createRec("second", downloadrecord.StatusDownloading)
+			Expect(store.RejectDownloadingRecord(ctx, rec.ID, "blocked")).
+				To(Succeed())
+			Expect(client.Movie.GetX(ctx, movieID).Status).
+				To(Equal(entmovie.StatusDownloading))
+
+			By("and an episode the same way")
+			ep, epID := createEpisodeRec(9240)
+			_, err := store.CreateDownloadRecord(ctx, CreateDownloadRecordParams{
+				Title: "other", Size: 1, TorrentHash: "ep-second",
+				Status:             downloadrecord.StatusDownloading,
+				EpisodeID:          epID,
+				DownloadClientName: clientName,
+			})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(client.Episode.UpdateOneID(epID).
+				SetStatus(episode.StatusDownloading).Exec(ctx)).To(Succeed())
+			Expect(store.HoldDownloadRecord(ctx, ep.ID, reasons)).To(Succeed())
+			Expect(store.FailHeldDownloadRecord(ctx, ep.ID, "rejected", true)).
+				To(Succeed())
+			Expect(client.Episode.GetX(ctx, epID).Status).
+				To(Equal(episode.StatusDownloading))
+		})
+
 		It("reverts a rejected episode to wanted on either path", func() {
 			for i, requeue := range []bool{true, false} {
 				rec, epID := createEpisodeRec(9200 + uint32(i))
@@ -3258,19 +3325,22 @@ var _ = Describe("Download record store", Label("integration", "db"), func() {
 			Expect(bl.Movie(movieID, "eh", "t")).To(BeFalse())
 		})
 
-		It("takes a release off the blocklist when its record is retried", func() {
+		It("refuses to retry a rejected record, whose files are gone", func() {
 			rec := createRec("retry", downloadrecord.StatusImporting)
 			Expect(store.HoldDownloadRecord(ctx, rec.ID, reasons)).To(Succeed())
 			Expect(store.FailHeldDownloadRecord(ctx, rec.ID, "rejected", true)).
 				To(Succeed())
-			Expect(store.RetryFailedDownloadRecord(ctx, rec.ID)).To(Succeed())
+			Expect(ent.IsNotFound(store.RetryFailedDownloadRecord(ctx, rec.ID))).
+				To(BeTrue())
 
-			got, err := client.DownloadRecord.Get(ctx, rec.ID)
-			Expect(err).NotTo(HaveOccurred())
-			Expect(got.Rejected).To(BeFalse())
+			got := client.DownloadRecord.GetX(ctx, rec.ID)
+			Expect(got.Status).To(Equal(downloadrecord.StatusFailed))
+			Expect(got.Rejected).To(BeTrue())
+			Expect(client.Movie.GetX(ctx, movieID).Status).
+				To(Equal(entmovie.StatusWanted))
 			bl, err := store.RejectedReleases(ctx)
 			Expect(err).NotTo(HaveOccurred())
-			Expect(bl.Movie(movieID, "retry", "t")).To(BeFalse())
+			Expect(bl.Movie(movieID, "retry", "t")).To(BeTrue())
 		})
 
 		It("keeps a rejected record past the failed-record retention", func() {

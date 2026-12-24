@@ -55,9 +55,7 @@
 	let confirmRemove = $state(false);
 	let confirmRetry = $state(false);
 
-	// Only a failed record can be retried — the backend 409s anything else, and
-	// a failure is the only history state that stopped short of importing.
-	let canRetry = $derived(view === "history" && item.status === "failed");
+	let canRetry = $derived(view === "history" && (item as HistoryEntry).retryable);
 
 	let isPaused = $derived(view === "queue" && item.status === "paused");
 	// A held record is off the network — pause and cancel reach the download

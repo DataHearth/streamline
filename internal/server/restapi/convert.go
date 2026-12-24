@@ -1011,6 +1011,7 @@ func toHistoryEntry(r *ent.DownloadRecord) HistoryEntry {
 		Size:      r.Size,
 		CreatedAt: r.CreateTime,
 		UpdatedAt: r.UpdateTime,
+		Retryable: retryable(r),
 	}
 	if r.Edges.Movie != nil {
 		out.Movie = movieToAPI(r.Edges.Movie)

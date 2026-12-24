@@ -910,6 +910,8 @@ export type PendingPreview = {
 export type HistoryEntry = {
 	id: number;
 	status: "completed" | "failed";
+	// The import can run again: it failed, and its files are still there.
+	retryable: boolean;
 	title: string;
 	quality?: string;
 	release_group?: string;

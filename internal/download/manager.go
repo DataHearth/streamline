@@ -353,7 +353,9 @@ type Downloader interface {
 	// SeedingTorrents is every torrent the enabled clients still list, which
 	// the music tag writer must not write through.
 	SeedingTorrents(ctx context.Context) SeedingSet
-	CancelQueueItem(ctx context.Context, recordID uint32) error
+	// CancelQueueItem cancels a download. With blocklist its record stays, as
+	// a rejected release the automatic picks skip for the title.
+	CancelQueueItem(ctx context.Context, recordID uint32, blocklist bool) error
 	PauseQueueItem(ctx context.Context, recordID uint32) error
 	ResumeQueueItem(ctx context.Context, recordID uint32) error
 	// ReleaseFiles lists the files of a release's .torrent without grabbing
@@ -786,7 +788,11 @@ func liveQueueStatus(s TorrentStatus) string {
 // next download-monitor tick, reading as downloading with nothing in the
 // queue and skipped by every search. A NotFound record propagates so the
 // handler can 404, a held one yields ErrRecordHeld so it can 409.
-func (d *download) CancelQueueItem(ctx context.Context, recordID uint32) error {
+func (d *download) CancelQueueItem(
+	ctx context.Context,
+	recordID uint32,
+	blocklist bool,
+) error {
 	rec, err := d.db.FindActiveDownloadRecordByID(ctx, recordID)
 	if err != nil {
 		return err
@@ -806,15 +812,24 @@ func (d *download) CancelQueueItem(ctx context.Context, recordID uint32) error {
 			}
 		}
 	}
-	if err := d.db.DeleteDownloadRecord(ctx, recordID); err != nil {
-		return fmt.Errorf("delete download record: %w", err)
-	}
-	if m := rec.Edges.Movie; m != nil {
-		if err := d.db.SettleMovieAfterDownload(ctx, m.ID); err != nil {
-			return fmt.Errorf("revert movie: %w", err)
+	if blocklist {
+		// The cancellation below is the event this files.
+		if err := d.db.RejectCancelledRecord(
+			events.SuppressDownloadStatus(ctx), recordID, cancelledByHandReason,
+		); err != nil {
+			return fmt.Errorf("reject cancelled record: %w", err)
+		}
+	} else {
+		if err := d.db.DeleteDownloadRecord(ctx, recordID); err != nil {
+			return fmt.Errorf("delete download record: %w", err)
+		}
+		if m := rec.Edges.Movie; m != nil {
+			if err := d.db.SettleMovieAfterDownload(ctx, m.ID); err != nil {
+				return fmt.Errorf("revert movie: %w", err)
+			}
 		}
 	}
-	// The record is gone by now, so the cancel happened whatever this says: a
+	// The record is settled by now, so the cancel happened whatever this says: a
 	// failure is logged, not returned, and the monitor's own pass retries it.
 	if err := d.ReconcileStrandedMedia(ctx); err != nil {
 		slog.WarnContext(
@@ -1972,7 +1987,10 @@ func (d *download) PurgeRecordForHash(
 	return d.ReconcileStrandedMedia(ctx)
 }
 
-const removedByHandReason = "removed and blocklisted by hand"
+const (
+	removedByHandReason   = "removed and blocklisted by hand"
+	cancelledByHandReason = "cancelled and blocklisted by hand"
+)
 
 func (d *download) RejectRecordForHash(
 	ctx context.Context,

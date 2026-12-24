@@ -110,7 +110,7 @@ See [Configuration Reference](Configuration-Reference#import-verification) for t
 
 Filter by status, or by title or release name, and scroll back through time. This is where you find *why* something failed — an import error records the actual reason (permission denied, cross-device link, destination exists), which is far more useful than the status word on the queue.
 
-**Retry import** is on any failed entry: expand the row and it hands the record back to the importer with a clean attempt counter. Use it once you've fixed whatever the failure reason names — it reads the same files as before, so retrying an unchanged failure just fails again. The movie or episode comes back to *importing* with it, an album to *downloading*.
+**Retry import** is on a failed entry whose files are still there (not a rejected release, whose torrent was removed with its files, nor a download that never finished): expand the row and it hands the record back to the importer with a clean attempt counter. Use it once you've fixed whatever the failure reason names — it reads the same files as before, so retrying an unchanged failure just fails again. The movie or episode comes back to *importing* with it, an album to *downloading*.
 
 Select entries the same way as on the queue to **remove** several history records at once; the titles and their files are not touched.
 
