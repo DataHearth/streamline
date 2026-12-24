@@ -5,9 +5,20 @@ vars:
   # not, inside --timeout. Over the whole tree that is some 50 test binaries
   # with no e2e spec, and building them starves the e2e suites of disk and CPU
   # until requests and browser clicks hit their own timeouts.
+  #
+  # ginkgo runs suites in the order given, and the ones that start containers
+  # come last. testcontainers' ryuk removes a suite's containers 10 s after it
+  # ends, which takes their network interfaces down. Chrome drops the requests
+  # it has in flight whenever that happens (ERR_NETWORK_CHANGED), so a page
+  # loading at that moment in e2e/web stays blank until the spec times out.
   E2E_PACKAGES:
-    sh: grep -rl --include='*_test.go' 'Label(.*"e2e"' cmd e2e internal |
-      xargs -n1 dirname | sort -u | sed 's|^|./|' | tr '\n' ' '
+    sh: |
+      e2e=$(grep -rl --include='*_test.go' 'Label(.*"e2e"' cmd e2e internal |
+        xargs -n1 dirname | sort -u)
+      docker=$(grep -rl --include='*_test.go' '/e2e/containers"' $e2e |
+        xargs -n1 dirname | sort -u)
+      { echo "$e2e" | grep -vxF "$docker"; echo "$docker"; } |
+        sed 's|^|./|' | tr '\n' ' '
   # Every other package holding a spec. `task test` runs these and
   # E2E_PACKAGES as two disjoint package sets, each without a label filter.
   REST_PACKAGES:
