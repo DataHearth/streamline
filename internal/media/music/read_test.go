@@ -108,6 +108,23 @@ var _ = Describe(
 				).To(BeEmpty(), "a tile carries no tracks")
 			})
 
+			It("records a span per step", func() {
+				queue()
+				seedLibrary()
+				before := len(musicSpans.Ended())
+				_, err := e.svc.List(e.ctx, db.ListArtistsParams{})
+				Expect(err).NotTo(HaveOccurred())
+				spans := musicSpans.Ended()[before:]
+				names := make([]string, len(spans))
+				for i, s := range spans {
+					names[i] = s.Name()
+				}
+				Expect(names).To(ContainElements(
+					"music.list_artists", "music.album_rollups",
+					"music.hydrating", "music.list",
+				))
+			})
+
 			It("serves the English overview on the list", func() {
 				queue()
 				a, _ := seedLibrary()

@@ -3,6 +3,7 @@ package db
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -2190,6 +2191,43 @@ var _ = Describe("Music persistence", Label("integration", "db"), func() {
 				Expect(c.Monitored).To(BeZero())
 			})
 		})
+	})
+
+	Describe("ListArtists tiles", func() {
+		It(
+			"names every artist of a shared album, on each page that lists it",
+			func() {
+				owner := seed()
+				guest, err := store.CreateArtist(ctx, CreateArtistParams{
+					MBID: "a-2", Name: "Guest",
+					Albums: []AlbumSeed{{MBID: "rg-1", Title: "Nevermind"}},
+				})
+				Expect(err).NotTo(HaveOccurred())
+
+				for _, only := range []string{"Nirvana", "Guest"} {
+					rows, _, err := store.ListArtists(ctx, ListArtistsParams{
+						Query: only, Limit: 10, Now: now,
+					})
+					Expect(err).NotTo(HaveOccurred())
+					i := slices.IndexFunc(
+						rows,
+						func(r *ent.Artist) bool { return r.Name == only },
+					)
+					Expect(i).NotTo(Equal(-1))
+					for _, a := range ArtistAlbums(rows[i]) {
+						if a.Mbid != "rg-1" {
+							Expect(a.Edges.CoArtists).To(BeEmpty())
+							continue
+						}
+						Expect(a.Edges.Artist.ID).To(Equal(owner.ID))
+						Expect(a.Edges.Artist.Name).To(Equal("Nirvana"))
+						Expect(a.Edges.Artist.Mbid).To(Equal("a-1"))
+						Expect(a.Edges.CoArtists).To(HaveLen(1))
+						Expect(a.Edges.CoArtists[0].ID).To(Equal(guest.ID))
+					}
+				}
+			},
+		)
 	})
 
 	Describe("AlbumRollups", func() {
