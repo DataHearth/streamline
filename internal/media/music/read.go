@@ -61,6 +61,14 @@ func anyDownloading(albums []*ent.Album) bool {
 	})
 }
 
+// step runs one part of a read under a span of its own, so a slow read's trace
+// says which part took the time.
+func step(ctx context.Context, name string, fn func(context.Context) error) error {
+	ctx, span := tracer.Start(ctx, name)
+	defer span.End()
+	return otelx.RecordSpanError(span, fn(ctx))
+}
+
 func (s *Service) List(
 	ctx context.Context,
 	p db.ListArtistsParams,
@@ -72,7 +80,12 @@ func (s *Service) List(
 		p.Limit = defaultPageLimit
 	}
 	p.Now = time.Now()
-	rows, total, err := s.db.ListArtists(ctx, p)
+	var rows []*ent.Artist
+	var total uint32
+	err := step(ctx, "music.list_artists", func(ctx context.Context) (err error) {
+		rows, total, err = s.db.ListArtists(ctx, p)
+		return err
+	})
 	if err != nil {
 		return ArtistPage{}, otelx.RecordSpanError(span, err)
 	}
@@ -80,11 +93,19 @@ func (s *Service) List(
 	for i, r := range rows {
 		ids[i] = r.ID
 	}
-	rollups, err := s.db.AlbumRollups(ctx, ids)
+	var rollups map[uint32]db.AlbumRollup
+	err = step(ctx, "music.album_rollups", func(ctx context.Context) (err error) {
+		rollups, err = s.db.AlbumRollups(ctx, ids)
+		return err
+	})
 	if err != nil {
 		return ArtistPage{}, otelx.RecordSpanError(span, err)
 	}
-	hydrating, err := s.db.HydratingArtists(ctx, ids, p.Now)
+	var hydrating map[uint32]bool
+	err = step(ctx, "music.hydrating", func(ctx context.Context) (err error) {
+		hydrating, err = s.db.HydratingArtists(ctx, ids, p.Now)
+		return err
+	})
 	if err != nil {
 		return ArtistPage{}, otelx.RecordSpanError(span, err)
 	}

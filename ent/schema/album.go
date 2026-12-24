@@ -127,7 +127,8 @@ func (Album) Edges() []ent.Edge {
 func (Album) Indexes() []ent.Index {
 	return []ent.Index{
 		index.Edges("artist"),
-		index.Fields("status"),
+		// monitored and release_date keep the dashboard's summary in the index.
+		index.Fields("status", "monitored", "release_date"),
 		index.Fields("metadata_fetched_at"),
 	}
 }

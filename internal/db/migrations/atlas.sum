@@ -1,4 +1,4 @@
-h1:9Kzkx/HZT51tM090YsagEdmY2XEc+X+EhcEdnAfVIZg=
+h1:QkvbDvey4gRN4cBBkZEnfxDBOPph646WkWRPyevHMQY=
 20260711233411_init.up.sql h1:SnFgSovf1iYwGuugRm4tu95nCLy0xIAqSp751Vyr/kM=
 20260716225006_torrent_sessions.up.sql h1:dEzVx6y6gahJgd97oI2zsr0z1nGCk7XJA6iIK7gi7fM=
 20260729130131_movie_delete_cascade.up.sql h1:BJFbn+C5KacGtKGdTQizJ6ghjG66OvFTXEzGlSx4m3s=
@@ -102,4 +102,5 @@ h1:9Kzkx/HZT51tM090YsagEdmY2XEc+X+EhcEdnAfVIZg=
 20261220140656_track_monitored.up.sql h1:gYrmqINdRpzVXigPUVqTO8i/Q5F+eyZTLWPFG5FcnF8=
 20261220143830_download_record_scope.up.sql h1:aFV4J82O2fbpzpRglrgLfic1E9S3IELqzebMOAHDodM=
 20261220145417_music_credits_mbid_index.up.sql h1:rSbTHGmMDucvNlccgto9IMGzi/WNCMyBpPq+SA4nHSo=
-20261224094456_title_file_removals.up.sql h1:esJ4sxuzNHzuCDRUs2BngWwApcb42YfqcX6hpMhQShg=
+20261224094245_library_summary_indexes.up.sql h1:XAnKXLCQZ7jw0OZlInJsiTyGAjno7YFVSDqOLlx+420=
+20261224094456_title_file_removals.up.sql h1:JzGfC7owpzPsCDwaPaGfuJ6BzH2rsAg6aE9bcoYdwu0=

@@ -1,19 +1,18 @@
 <script lang="ts">
 	import { createQuery } from "@tanstack/svelte-query";
-	import { api, apiAllPages, type Paginated } from "@lib/api";
-	import { SILENT } from "@lib/query";
+	import { api, PAGE_LIMIT, type Paginated } from "@lib/api";
+	import { LIBRARY_SUMMARY_KEY, pollWhileFailed, SILENT } from "@lib/query";
 	import { auth } from "@lib/auth.svelte";
 	import type {
 		DownloadQueue,
 		ImportScanList,
 		LibraryArrivals,
+		LibrarySummary,
 		MediaRequest,
 		Movie,
 		SystemInfo,
-		TVShow,
 		UpcomingList as UpcomingResponse,
 	} from "@lib/types";
-	import type { Artist, ShelfItem } from "@lib/music-books";
 	import ArrivalsShelf from "@components/dashboard/ArrivalsShelf.svelte";
 	import NeedsYou, { type NeedItem } from "@components/dashboard/NeedsYou.svelte";
 	import MyRequests from "@components/dashboard/MyRequests.svelte";
@@ -41,29 +40,22 @@
 		meta: SILENT,
 	}));
 
-	// The ledger counts each library in its own unit, which the counts
-	// endpoints do not all carry (episodes have/total, releases out), so it
-	// reads the lists. Their keys sit beside the library pages' own and never
-	// collide with them; each prefix is still what an add or a change
-	// invalidates.
-	const moviesQuery = createQuery<Paginated<Movie>>(() => ({
-		queryKey: ["movies"],
-		queryFn: () => apiAllPages<Movie>("/movies"),
+	// The ledger's figures, counted server-side in each library's own unit.
+	// lib/query.ts refreshes them with every library it invalidates.
+	const summaryQuery = createQuery<LibrarySummary>(() => ({
+		queryKey: LIBRARY_SUMMARY_KEY,
+		queryFn: () => api<LibrarySummary>("/library/summary"),
+		refetchInterval: pollWhileFailed,
 		meta: SILENT,
 	}));
-	const seriesQuery = createQuery<Paginated<TVShow>>(() => ({
-		queryKey: ["series"],
-		queryFn: () => apiAllPages<TVShow>("/series"),
-		meta: SILENT,
-	}));
-	const artistsQuery = createQuery<Paginated<Artist>>(() => ({
-		queryKey: ["music", "artists", "all"],
-		queryFn: () => apiAllPages<Artist>("/music/artists"),
-		meta: SILENT,
-	}));
-	const shelfQuery = createQuery<Paginated<ShelfItem>>(() => ({
-		queryKey: ["books", "list", "all"],
-		queryFn: () => apiAllPages<ShelfItem>("/books"),
+
+	// The movies whose import gave up, for whoever can act on them: `total` is
+	// the count, the page the titles named under it.
+	const failedQuery = createQuery<Paginated<Movie>>(() => ({
+		queryKey: ["movies", "failed"],
+		queryFn: () => api<Paginated<Movie>>(`/movies?status=failed&limit=${PAGE_LIMIT}`),
+		enabled: auth.canAddDirectly,
+		refetchInterval: pollWhileFailed,
 		meta: SILENT,
 	}));
 
@@ -115,16 +107,17 @@
 	}));
 
 	let queue = $derived(queueQuery.data?.items ?? []);
-	let allMovies = $derived(moviesQuery.data?.items ?? []);
 	let requests = $derived(requestsQuery.data?.items ?? []);
 	let arrivals = $derived(arrivalsQuery.data?.items ?? []);
 	let upcoming = $derived(upcomingEvents(upcomingQuery.data));
 
-	// The four libraries, each in its own state: a list still on its way or
-	// one that failed keeps its line rather than dropping out.
-	let ledger = $derived(
-		ledgerEntries({ movies: moviesQuery, series: seriesQuery, music: artistsQuery, books: shelfQuery }),
-	);
+	let askingSummary = $state(false);
+	async function askSummary() {
+		askingSummary = true;
+		await summaryQuery.refetch();
+		askingSummary = false;
+	}
+	let ledger = $derived(ledgerEntries(summaryQuery, askingSummary, askSummary));
 
 	const word = (count: number, one: () => string, other: () => string) => (count === 1 ? one : other)();
 
@@ -194,13 +187,13 @@
 					token: "wanted",
 				});
 		}
-		const failed = allMovies.filter((m) => m.status === "failed");
-		if (failed.length)
+		const failed = failedQuery.data;
+		if (failed?.total)
 			out.push({
 				key: "failed",
-				count: failed.length,
-				label: word(failed.length, i18n.dash_needs_failed_one, i18n.dash_needs_failed_other),
-				detail: failed.map((m) => m.title).join(" · "),
+				count: failed.total,
+				label: word(failed.total, i18n.dash_needs_failed_one, i18n.dash_needs_failed_other),
+				detail: failed.items.map((m) => m.title).join(" · "),
 				href: "/movies?status=failed",
 				token: "failed",
 			});

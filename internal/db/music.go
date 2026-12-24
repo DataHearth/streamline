@@ -254,11 +254,35 @@ func AlbumOfArtist(id uint32) predicate.Album {
 	return albumOfArtists([]uint32{id})
 }
 
+// albumOfArtists tests the owner column and the join table directly, each by
+// its index: through the edges, SQLite walks every album of the library and
+// looks its artists up one by one.
 func albumOfArtists(ids []uint32) predicate.Album {
-	return album.Or(
-		album.HasArtistWith(artist.IDIn(ids...)),
-		album.HasCoArtistsWith(artist.IDIn(ids...)),
-	)
+	return func(s *entsql.Selector) {
+		args := make([]any, len(ids))
+		for i, id := range ids {
+			args[i] = id
+		}
+		b := entsql.Dialect(s.Dialect())
+		co := b.Table(album.CoArtistsTable)
+		s.Where(entsql.Or(
+			entsql.In(s.C(album.ArtistColumn), args...),
+			entsql.In(
+				s.C(album.FieldID),
+				b.Select(co.C(album.CoArtistsPrimaryKey[1])).
+					From(co).
+					Where(entsql.In(co.C(album.CoArtistsPrimaryKey[0]), args...)),
+			),
+		))
+	}
+}
+
+// albumIDsOfArtists selects the ids of the albums listed under the artists.
+func albumIDsOfArtists(dialect string, ids []uint32) *entsql.Selector {
+	t := entsql.Dialect(dialect).Table(album.Table)
+	sel := entsql.Dialect(dialect).Select(t.C(album.FieldID)).From(t)
+	albumOfArtists(ids)(sel)
+	return sel
 }
 
 // ArtistAlbums is every album listed under the artist, owned then co-credited,
@@ -638,8 +662,9 @@ func artistFilters(p ListArtistsParams, skip facet) []predicate.Artist {
 }
 
 // ListArtists returns one page of the filtered, sorted list with each artist's
-// albums loaded as tiles (no tracks, no credits), and how many artists the
-// filters match unless p.NoTotal.
+// albums loaded as tiles (selectAlbumTile's columns, no tracks, no credits),
+// a shared album with its artists, and how many artists the filters match
+// unless p.NoTotal.
 func (db *DB) ListArtists(
 	ctx context.Context,
 	p ListArtistsParams,
@@ -672,13 +697,86 @@ func (db *DB) ListArtists(
 		Order(order...).
 		Offset(int(p.Offset)).
 		Limit(int(p.Limit)).
-		WithAlbums(withAlbumArtists).
-		WithCoAlbums(withAlbumArtists).
+		WithAlbums(selectAlbumTile).
+		WithCoAlbums(selectAlbumTile).
 		All(ctx)
 	if err != nil {
 		return nil, 0, fmt.Errorf("list artists: %w", err)
 	}
+	if err := db.loadSharedAlbumArtists(ctx, rows); err != nil {
+		return nil, 0, err
+	}
 	return rows, numeric.SaturateU32(total), nil
+}
+
+// selectAlbumTile reads the columns an album tile shows. The genres, aliases
+// and tag overrides are JSON a page of long discographies would decode
+// thousands of times for nothing.
+func selectAlbumTile(q *ent.AlbumQuery) {
+	q.Select(
+		album.FieldID,
+		album.FieldMbid,
+		album.FieldTitle,
+		album.FieldType,
+		album.FieldReleaseDate,
+		album.FieldMonitored,
+		album.FieldStatus,
+		album.FieldFailureReason,
+		album.FieldMetadataFetchedAt,
+	)
+}
+
+// loadSharedAlbumArtists sets the owner and the co-artists of the rows' albums
+// that several library artists share, and leaves both unset on every other
+// album, whose only artist is the row it is listed under.
+func (db *DB) loadSharedAlbumArtists(ctx context.Context, rows []*ent.Artist) error {
+	if len(rows) == 0 {
+		return nil
+	}
+	ids := make([]uint32, len(rows))
+	for i, r := range rows {
+		ids[i] = r.ID
+	}
+	nameOnly := func(q *ent.ArtistQuery) {
+		q.Select(artist.FieldID, artist.FieldMbid, artist.FieldName)
+	}
+	shared, err := db.client.Album.Query().
+		Where(albumOfArtists(ids), sharedAlbum()).
+		Select(album.FieldID).
+		WithArtist(nameOnly).
+		WithCoArtists(func(q *ent.ArtistQuery) {
+			nameOnly(q)
+			q.Order(ent.Asc(artist.FieldID))
+		}).
+		All(ctx)
+	if err != nil {
+		return fmt.Errorf("shared album artists: %w", err)
+	}
+	byID := make(map[uint32]*ent.Album, len(shared))
+	for _, a := range shared {
+		byID[a.ID] = a
+	}
+	for _, r := range rows {
+		for _, a := range ArtistAlbums(r) {
+			if s := byID[a.ID]; s != nil {
+				a.Edges.Artist, a.Edges.CoArtists = s.Edges.Artist, s.Edges.CoArtists
+			}
+		}
+	}
+	return nil
+}
+
+// sharedAlbum matches the albums with a co-artist, read from the join table
+// once: its key starts with the artist, so a lookup by album has no index.
+func sharedAlbum() predicate.Album {
+	return func(s *entsql.Selector) {
+		b := entsql.Dialect(s.Dialect())
+		co := b.Table(album.CoArtistsTable)
+		s.Where(entsql.In(
+			s.C(album.FieldID),
+			b.Select(co.C(album.CoArtistsPrimaryKey[1])).From(co),
+		))
+	}
 }
 
 // byArtistMatch ranks a search hit by its name: equal to the query, then
@@ -860,10 +958,9 @@ type AlbumRollup struct {
 }
 
 // AlbumRollups tallies tracks, tracks holding a file, monitored tracks without
-// one, file bytes and runtime per album for the given artists in two grouped
-// queries, so a page of the artist list costs two queries however many albums
-// it shows. The missing count is the monitored tracks less the monitored ones
-// holding a file.
+// one, file bytes and runtime per album listed under the given artists, in one
+// query however many albums they have: a track's files are summed first, so a
+// track holding two of them is still one track.
 func (db *DB) AlbumRollups(
 	ctx context.Context,
 	artistIDs []uint32,
@@ -872,83 +969,60 @@ func (db *DB) AlbumRollups(
 	if len(artistIDs) == 0 {
 		return out, nil
 	}
-	var trackRows []struct {
-		AlbumID   uint32 `sql:"album_id"`
-		N         uint32 `sql:"n"`
-		Monitored uint32 `sql:"monitored"`
-		Duration  int64  `sql:"duration"`
+	var rows []struct {
+		AlbumID  uint32 `sql:"album_id"`
+		Tracks   uint32 `sql:"tracks"`
+		Have     uint32 `sql:"have"`
+		Missing  uint32 `sql:"missing"`
+		Size     int64  `sql:"size"`
+		Duration int64  `sql:"duration"`
 	}
 	err := db.client.Track.Query().
-		Where(track.HasAlbumWith(albumOfArtists(artistIDs))).
 		Modify(func(s *entsql.Selector) {
+			b := entsql.Dialect(s.Dialect())
+			t := b.Table(track.Table).As("rollup_track")
+			f := b.Table(mediafile.Table).As("rollup_file")
+			// size is NULL for a track without a file, which is what the
+			// outer counts test.
+			tracks := b.Select(
+				entsql.As(t.C(track.AlbumColumn), "album_id"),
+				t.C(track.FieldMonitored),
+				t.C(track.FieldDuration),
+				entsql.As("SUM("+f.C(mediafile.FieldSize)+")", "size"),
+			).
+				From(t).
+				LeftJoin(f).
+				On(t.C(track.FieldID), f.C(mediafile.TrackColumn)).
+				Where(entsql.In(
+					t.C(track.AlbumColumn),
+					albumIDsOfArtists(s.Dialect(), artistIDs),
+				)).
+				GroupBy(t.C(track.AlbumColumn), t.C(track.FieldID)).
+				As("rollup")
+			size, monitored := tracks.C("size"), tracks.C(track.FieldMonitored)
 			s.Select(
-				entsql.As(s.C(track.AlbumColumn), "album_id"),
-				entsql.As("COUNT(*)", "n"),
-				entsql.As(
-					"COALESCE(SUM("+s.C(track.FieldMonitored)+"), 0)",
-					"monitored",
-				),
-				entsql.As(
-					"COALESCE(SUM("+s.C(track.FieldDuration)+"), 0)",
-					"duration",
-				),
-			).GroupBy(s.C(track.AlbumColumn))
+				tracks.C("album_id"),
+				entsql.As("COUNT(*)", "tracks"),
+				entsql.As("COUNT("+size+")", "have"),
+				entsql.As("SUM("+monitored+" AND "+size+" IS NULL)", "missing"),
+				entsql.As("COALESCE(SUM("+size+"), 0)", "size"),
+				entsql.As("SUM("+tracks.C(track.FieldDuration)+")", "duration"),
+			).
+				From(tracks).
+				GroupBy(tracks.C("album_id"))
 		}).
-		Scan(ctx, &trackRows)
+		Scan(ctx, &rows)
 	if err != nil {
-		return nil, fmt.Errorf("track rollup: %w", err)
+		return nil, fmt.Errorf("album rollups: %w", err)
 	}
-	for _, r := range trackRows {
+	for _, r := range rows {
 		out[r.AlbumID] = AlbumRollup{
-			TrackCount:    r.N,
-			TracksMissing: r.Monitored,
+			TrackCount:    r.Tracks,
+			TracksHave:    r.Have,
+			TracksMissing: r.Missing,
+			Size:          r.Size,
 			Duration:      numeric.SaturateU32(int(r.Duration)),
 		}
-	}
-
-	var fileRows []struct {
-		AlbumID   uint32 `sql:"album_id"`
-		Have      uint32 `sql:"have"`
-		Monitored uint32 `sql:"monitored"`
-		Size      int64  `sql:"size"`
-	}
-	err = db.client.Track.Query().
-		Where(
-			track.HasMediaFiles(),
-			track.HasAlbumWith(albumOfArtists(artistIDs)),
-		).
-		Modify(func(s *entsql.Selector) {
-			mf := entsql.Dialect(s.Dialect()).
-				Table(mediafile.Table).
-				As("rollup_file")
-			sizes := entsql.Dialect(s.Dialect()).
-				Select(
-					entsql.As(mf.C(mediafile.TrackColumn), "track_id"),
-					entsql.As("SUM("+mf.C(mediafile.FieldSize)+")", "size"),
-				).
-				From(mf).
-				GroupBy(mf.C(mediafile.TrackColumn)).
-				As("rollup_sizes")
-			s.Join(sizes).On(s.C(track.FieldID), sizes.C("track_id"))
-			s.Select(
-				entsql.As(s.C(track.AlbumColumn), "album_id"),
-				entsql.As("COUNT(*)", "have"),
-				entsql.As(
-					"COALESCE(SUM("+s.C(track.FieldMonitored)+"), 0)",
-					"monitored",
-				),
-				entsql.As("COALESCE(SUM("+sizes.C("size")+"), 0)", "size"),
-			).GroupBy(s.C(track.AlbumColumn))
-		}).
-		Scan(ctx, &fileRows)
-	if err != nil {
-		return nil, fmt.Errorf("file rollup: %w", err)
-	}
-	for _, r := range fileRows {
-		a := out[r.AlbumID]
-		a.TracksHave, a.Size = r.Have, r.Size
-		a.TracksMissing -= r.Monitored
-		out[r.AlbumID] = a
 	}
 	return out, nil
 }

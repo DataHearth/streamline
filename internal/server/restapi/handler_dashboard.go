@@ -172,6 +172,49 @@ func (s *Server) ListLibraryArrivals(
 	}, nil
 }
 
+func (s *Server) GetLibrarySummary(
+	ctx context.Context,
+	_ GetLibrarySummaryRequestObject,
+) (GetLibrarySummaryResponseObject, error) {
+	sum, err := s.store.LibrarySummary(ctx, time.Now())
+	if err != nil {
+		return nil, err
+	}
+	out := LibrarySummary{
+		Movies: MovieSummary{
+			Total:       sum.Movies.Total,
+			Available:   sum.Movies.Available,
+			Downloading: sum.Movies.Downloading,
+			Wanted:      sum.Movies.Wanted,
+		},
+		Series: SeriesSummary{
+			Shows:       sum.Shows,
+			Total:       sum.Episodes.Total,
+			Available:   sum.Episodes.Available,
+			Downloading: sum.Episodes.Downloading,
+			Wanted:      sum.Episodes.Wanted,
+		},
+		Music: MusicSummary{
+			Artists:     sum.Artists,
+			Total:       sum.Releases.Total,
+			Available:   sum.Releases.Available,
+			Downloading: sum.Releases.Downloading,
+			Wanted:      sum.Releases.Wanted,
+		},
+		Books: BookSummary{
+			Books:       sum.Books,
+			Series:      sum.BookSeries,
+			Total:       sum.Titles.Total,
+			Available:   sum.Titles.Available,
+			Downloading: sum.Titles.Downloading,
+			Wanted:      sum.Titles.Wanted,
+		},
+	}
+	return GetLibrarySummary200JSONResponse{
+		LibrarySummaryJSONResponse: LibrarySummaryJSONResponse(out),
+	}, nil
+}
+
 func toLibraryArrival(a db.Arrival) LibraryArrival {
 	out := LibraryArrival{
 		Kind:  LibraryArrivalKind(a.Kind),

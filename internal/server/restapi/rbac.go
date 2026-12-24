@@ -74,6 +74,7 @@ var minRole = map[string]string{
 
 	"ListUpcomingReleases": roleRequestOnly,
 	"ListLibraryArrivals":  roleRequestOnly,
+	"GetLibrarySummary":    roleRequestOnly,
 
 	"GetConfigAuth":           roleAdmin,
 	"UpdateConfigAuth":        roleAdmin,

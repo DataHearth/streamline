@@ -671,6 +671,21 @@ export type LibraryArrival = {
 };
 export type LibraryArrivals = { items: LibraryArrival[] };
 
+// GET /library/summary: what each library holds, wants and has on its way,
+// each in its own unit (movies, episodes, releases, shelf titles).
+export type LibraryFigures = {
+	total: number;
+	available: number;
+	downloading: number;
+	wanted: number;
+};
+export type LibrarySummary = {
+	movies: LibraryFigures;
+	series: LibraryFigures & { shows: number };
+	music: LibraryFigures & { artists: number };
+	books: LibraryFigures & { books: number; series: number };
+};
+
 export type ActivityType =
 	| "grabbed"
 	| "download_completed"

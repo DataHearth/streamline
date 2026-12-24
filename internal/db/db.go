@@ -698,6 +698,9 @@ type Store interface {
 	// RecentArrivals lists the newest limit imports across movies, series,
 	// albums and books, newest first.
 	RecentArrivals(ctx context.Context, limit int) ([]Arrival, error)
+	// LibrarySummary counts what each of the four libraries holds, wants and
+	// has on its way at now.
+	LibrarySummary(ctx context.Context, now time.Time) (LibrarySummary, error)
 
 	// movie events
 	RecentActivity(
