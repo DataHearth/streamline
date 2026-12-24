@@ -129,16 +129,23 @@ func openInLocale(locale, path string, setup func(*rod.Page)) *rod.Page {
 // The suite has no series provider, so the detail response is the page's only
 // source for the show. It misses more episodes than most, for the count its
 // automatic search carries.
-func stubSeries(page *rod.Page) { stubSeriesWith(page, nil) }
+func stubSeries(page *rod.Page) { stubSeriesWith(page, nil, 0) }
 
-func stubSeriesWith(page *rod.Page, search *searchStub) {
+// stubSeriesWith is stubSeries with an automatic search to answer and a file on
+// the season's first episodes.
+func stubSeriesWith(page *rod.Page, search *searchStub, files int) {
 	GinkgoHelper()
 	episodes := make([]string, 154)
 	for i := range episodes {
+		state := `"status": "wanted"`
+		if i < files {
+			state = `"status": "available", "size": 1000000`
+		}
 		episodes[i] = fmt.Sprintf(
-			`{"id": %d, "number": %d, "status": "wanted", "monitored": true, "air_date": "2007-01-01"}`,
+			`{"id": %d, "number": %d, "monitored": true, "air_date": "2007-01-01", %s}`,
 			i+1,
 			i+1,
+			state,
 		)
 	}
 	router := page.HijackRequests()
@@ -188,7 +195,11 @@ var _ = Describe("Detail hero actions", Label("e2e"), func() {
 	DescribeTable("stay on one line while the automatic search runs",
 		func(locale string) {
 			page := openInLocale(locale, "/series/1", func(page *rod.Page) {
-				stubSeriesWith(page, &searchStub{path: "*/api/v1/series/1/search"})
+				stubSeriesWith(
+					page,
+					&searchStub{path: "*/api/v1/series/1/search"},
+					0,
+				)
 			})
 			visibleElement(page, `[data-search="auto"]`).MustClick()
 			visibleElement(page, `[data-search="auto"][aria-busy="true"]`)
@@ -196,6 +207,48 @@ var _ = Describe("Detail hero actions", Label("e2e"), func() {
 		},
 		Entry("in English", "en"),
 		Entry("in French", "fr"),
+	)
+
+	DescribeTable("keep a season's actions beside its title",
+		func(files int, names []string) {
+			page := openInLocale(
+				"fr",
+				"/series/1?tab=episodes",
+				func(page *rod.Page) {
+					stubSeriesWith(page, nil, files)
+				},
+			)
+			for _, width := range []int{768, 820, 1024, 1440} {
+				By(fmt.Sprintf("at %dpx", width))
+				page.MustSetViewport(width, 900, 1, false)
+				visibleElement(page, "[data-season-row]")
+				var row struct {
+					Names  []string
+					Beside bool
+					Fits   bool
+				}
+				Expect(page.MustEval(`() => {
+					const row = document.querySelector("[data-season-row]");
+					const box = row.getBoundingClientRect();
+					const title = row.querySelector("h2").parentElement.getBoundingClientRect();
+					const actions = [...row.lastElementChild.querySelectorAll("button")];
+					const boxes = actions.map((b) => b.getBoundingClientRect());
+					return {
+						Names: actions.map((b) => b.getAttribute("aria-label")),
+						Beside: boxes.every((b) =>
+							b.left >= title.right && b.top < title.bottom && b.bottom > title.top),
+						Fits: boxes.every((b) => b.right <= box.right + 1) &&
+							actions.every((b) => b.scrollWidth <= b.clientWidth),
+					};
+				}`).Unmarshal(&row)).To(Succeed())
+				Expect(row.Names).To(Equal(names))
+				Expect(row.Beside).To(BeTrue(), "an action left the title's line")
+				Expect(row.Fits).To(BeTrue(), "an action overflows")
+			}
+		},
+		Entry("with no file", 0, []string{"Recherche manuelle…"}),
+		Entry("with files to delete", 12,
+			[]string{"Recherche manuelle…", "Supprimer les fichiers"}),
 	)
 
 	DescribeTable("stay on their line on the book page",

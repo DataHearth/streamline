@@ -459,6 +459,19 @@
 		});
 	const openManual = () => openPackSearch("series");
 
+	// A season's actions are icons until their row holds the counts and every
+	// name in French: one width for the search alone, one with "Delete files".
+	const SEASON_LABELS = {
+		one: {
+			button: "w-10 px-0 max-lg:w-11 @min-[480px]:w-auto @min-[480px]:px-4",
+			text: "hidden @min-[480px]:inline",
+		},
+		two: {
+			button: "w-10 px-0 max-lg:w-11 @min-[800px]:w-auto @min-[800px]:px-4",
+			text: "hidden @min-[800px]:inline",
+		},
+	} as const;
+
 	const del = createAction<boolean>(() => ({
 		run: (withFiles) => api(`/series/${seriesId}?delete_files=${withFiles}`, { method: "DELETE" }),
 		refresh: SERIES,
@@ -1001,8 +1014,12 @@
 					<div class="flex min-w-0 flex-col gap-4">
 
 					{#if currentSeason}
-						<div class="flex flex-wrap items-center justify-between gap-3">
-							<div class="flex items-center gap-3">
+						<!-- One line at every width: the counts wrap in the space the actions
+						     leave, and an action says its name only where the row holds it
+						     (SEASON_LABELS). -->
+						<div class="@container">
+						<div data-season-row class="flex items-center justify-between gap-3">
+							<div class="flex min-w-0 items-center gap-3">
 								{#if auth.canAddDirectly}
 									<MonitorToggle
 										monitored={currentSeason.monitored}
@@ -1013,7 +1030,7 @@
 										stopLabel={i18n.action_stop_monitoring_season()}
 									/>
 								{/if}
-								<div>
+								<div class="min-w-0">
 									<h2 class="text-lg font-semibold text-fg">
 										{currentSeason.number === 0
 											? i18n.series_specials()
@@ -1023,10 +1040,10 @@
 										{/if}
 									</h2>
 									<!-- The hero's split: counts first, the states on their own
-									     line below lg (a state starting a line loses its dot the
-									     same way), one line from lg. -->
+									     line while the row is narrow (a state starting a line loses
+									     its dot the same way), one line from 600px of row. -->
 									<div
-										class="mt-0.5 flex flex-col gap-y-0.5 font-mono text-xs text-fg-muted lg:flex-row lg:flex-wrap lg:gap-x-1.5"
+										class="mt-0.5 flex flex-col gap-y-0.5 font-mono text-xs text-fg-muted @min-[600px]:flex-row @min-[600px]:flex-wrap @min-[600px]:gap-x-1.5"
 									>
 										<span class="whitespace-nowrap">
 											{NOUN_EPISODE.count(currentSeason.total ?? 0)}
@@ -1034,8 +1051,8 @@
 											{countAvailable(currentSeason.available ?? 0)}
 										</span>
 										{#if seasonTally.wanted || seasonTally.downloading || seasonTally.importing || seasonMissing || currentSeason.unaired}
-											<span class="max-lg:overflow-hidden"><span
-												class="flex flex-wrap gap-x-1.5 max-lg:-ml-[2ch]"
+											<span class="@max-[600px]:overflow-hidden"><span
+												class="flex flex-wrap gap-x-1.5 @max-[600px]:-ml-[2ch]"
 											>
 												{#if seasonTally.wanted > 0}
 													<span class="whitespace-nowrap"
@@ -1078,22 +1095,27 @@
 								</div>
 							</div>
 							{#if auth.canAddDirectly}
-								<div class="flex items-center gap-2">
+								{@const label = seasonFileEpisodes.length > 0 ? SEASON_LABELS.two : SEASON_LABELS.one}
+								<div class="flex shrink-0 items-center gap-2">
 									<Button
 										variant="secondary"
 										type="button"
+										class={label.button}
+										aria-label={i18n.action_manual_search_ellipsis()}
+										title={i18n.action_manual_search_ellipsis()}
 										onclick={() =>
 											currentSeason && openPackSearch(String(currentSeason.number))}
-									
 									>
 										<Search size={15} aria-hidden="true" />
-										{i18n.action_manual_search_ellipsis()}
+										<span class={label.text}>{i18n.action_manual_search_ellipsis()}</span>
 									</Button>
 									{#if seasonFileEpisodes.length > 0}
 										<Button
 											variant="secondary"
-											class="hover:border-status-failed/40 hover:bg-status-failed/10 hover:text-status-failed"
+											class={`${label.button} hover:border-status-failed/40 hover:bg-status-failed/10 hover:text-status-failed`}
 											type="button"
+											aria-label={i18n.action_delete_files()}
+											title={i18n.action_delete_files()}
 											onclick={() =>
 												currentSeason &&
 												openDeleteFiles(
@@ -1102,14 +1124,14 @@
 														: seasonTitle(currentSeason.number),
 													seasonFileEpisodes,
 												)}
-										
 										>
 											<Trash2 size={15} aria-hidden="true" />
-											{i18n.action_delete_files()}
+											<span class={label.text}>{i18n.action_delete_files()}</span>
 										</Button>
 									{/if}
 								</div>
 							{/if}
+						</div>
 						</div>
 
 						<EpisodeTable
