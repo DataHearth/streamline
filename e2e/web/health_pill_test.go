@@ -235,7 +235,10 @@ var _ = Describe("System health", Label("e2e"), func() {
 		eventually(focused).Should(Equal("System status"))
 		Expect(
 			texts(page, dialog)(),
-		).To(ConsistOf(ContainSubstring("Nothing to report")))
+		).To(ConsistOf(And(
+			ContainSubstring("Nothing to report"),
+			ContainSubstring("No problem detected."),
+		)))
 
 		page.Keyboard.MustType(input.Escape)
 		eventually(texts(page, dialog)).Should(BeEmpty())

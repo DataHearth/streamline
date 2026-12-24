@@ -945,7 +945,7 @@
 	"health_recheck": "Revérifier",
 	"health_fix": "Paramètres › {page}",
 	"health_all_clear": "Rien à signaler",
-	"health_all_clear_help": "Disque, bibliothèques, ffprobe et Hardcover : tout répond.",
+	"health_all_clear_help": "Aucun problème détecté.",
 	"health_unreadable": "Impossible de lire l'état du système",
 	"health_unreadable_help": "Le serveur n'a pas répondu à la vérification. Rien ne dit que quelque chose est en panne.",
 	"health_disk": "Le disque des données est plein à {pct} %",

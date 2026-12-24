@@ -945,7 +945,7 @@
 	"health_recheck": "Check again",
 	"health_fix": "Settings › {page}",
 	"health_all_clear": "Nothing to report",
-	"health_all_clear_help": "Disk, libraries, ffprobe and Hardcover: everything responds.",
+	"health_all_clear_help": "No problem detected.",
 	"health_unreadable": "System status could not be read",
 	"health_unreadable_help": "The server did not answer the check. Nothing says that something is broken.",
 	"health_disk": "The data disk is {pct}% full",
