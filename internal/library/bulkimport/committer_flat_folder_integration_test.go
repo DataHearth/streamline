@@ -77,7 +77,7 @@ var _ = Describe(
 				nil,
 				library.NewImportService(),
 				stopAfterSpec(
-					movie.NewService(store, meta, nil, nil, nil),
+					movie.NewService(store, meta, nil, nil, nil, nil),
 				),
 				nil,
 				nil,

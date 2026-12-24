@@ -26,12 +26,19 @@ var _ = Describe("Service.RunOrphanScan", Label("unit", "hygiene"), func() {
 		store  *dbmocks.MockStore
 		meta   *metamocks.MockProvider
 		svc    *Service
+		// owed is the files deleted titles still owe a removal.
+		owed []string
 	)
 
 	BeforeEach(func() {
 		ctx = context.Background()
 		tmpDir = GinkgoT().TempDir()
 		store = dbmocks.NewMockStore(GinkgoT())
+		owed = nil
+		store.EXPECT().ListFileRemovalPaths(mock.Anything).
+			RunAndReturn(func(context.Context) ([]string, error) {
+				return owed, nil
+			}).Maybe()
 		meta = metamocks.NewMockProvider(GinkgoT())
 		configtest.Setup(map[string]any{"library": map[string]any{
 			"movie_path":  tmpDir,
@@ -97,6 +104,19 @@ var _ = Describe("Service.RunOrphanScan", Label("unit", "hygiene"), func() {
 			Expect(svc.RunOrphanScan(ctx)).To(Succeed())
 		},
 	)
+
+	It("skips the file of a deleted movie awaiting its removal", func() {
+		owed = []string{
+			placeOrphan("Inception.2010.1080p.BluRay.x264-GROUP.mkv"),
+		}
+		store.EXPECT().ListAllMediaFilesWithOwners(mock.Anything).
+			Return(nil, nil).Once()
+		store.EXPECT().ListPendingImportScanFilePaths(mock.Anything).
+			Return(nil, nil).Once()
+		// No SearchMovie, no rows written.
+
+		Expect(svc.RunOrphanScan(ctx)).To(Succeed())
+	})
 
 	It("queues a confirmed orphan for review when no movie row exists yet", func() {
 		placeOrphan("Inception.2010.1080p.BluRay.x264-GROUP.mkv")

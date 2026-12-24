@@ -547,7 +547,7 @@ var _ = Describe("Book lookup", Label("unit", "integration", "books"), func() {
 
 		It("says so when there is no Hardcover key", func() {
 			svc := stopAfterSpec(
-				NewService(f.store, nil, f.posters, f.idx, f.dl, nil, nil),
+				NewService(f.store, nil, f.posters, f.idx, f.dl, nil, nil, nil),
 			)
 			_, err := svc.Lookup(f.ctx, "x", lookupAll)
 			Expect(err).To(MatchError(ErrNotConfigured))

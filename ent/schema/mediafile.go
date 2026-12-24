@@ -159,5 +159,8 @@ func (MediaFile) Indexes() []ent.Index {
 		// The dashboard's arrivals walk files newest first. SQLite appends the
 		// rowid to every index, so this one also serves the id tie-break.
 		index.Fields("create_time"),
+		// The removal of a deleted title's files asks, for each of them, whether
+		// a row holds that path now.
+		index.Fields("path"),
 	}
 }

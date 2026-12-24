@@ -17,6 +17,7 @@ import (
 	"github.com/datahearth/streamline/ent/credit"
 	"github.com/datahearth/streamline/ent/downloadrecord"
 	"github.com/datahearth/streamline/ent/episode"
+	"github.com/datahearth/streamline/ent/fileremoval"
 	"github.com/datahearth/streamline/ent/importscan"
 	"github.com/datahearth/streamline/ent/importscanalbum"
 	"github.com/datahearth/streamline/ent/importscanbook"
@@ -36,6 +37,7 @@ import (
 	"github.com/datahearth/streamline/ent/schema"
 	"github.com/datahearth/streamline/ent/season"
 	"github.com/datahearth/streamline/ent/session"
+	"github.com/datahearth/streamline/ent/titletorrentremoval"
 	"github.com/datahearth/streamline/ent/torrentdataremoval"
 	"github.com/datahearth/streamline/ent/torrentsession"
 	"github.com/datahearth/streamline/ent/track"
@@ -388,6 +390,25 @@ func init() {
 	episodeDescTvdbID := episodeFields[9].Descriptor()
 	// episode.DefaultTvdbID holds the default value on creation for the tvdb_id field.
 	episode.DefaultTvdbID = episodeDescTvdbID.Default.(uint32)
+	fileremovalMixin := schema.FileRemoval{}.Mixin()
+	fileremovalMixinFields1 := fileremovalMixin[1].Fields()
+	_ = fileremovalMixinFields1
+	fileremovalFields := schema.FileRemoval{}.Fields()
+	_ = fileremovalFields
+	// fileremovalDescCreateTime is the schema descriptor for create_time field.
+	fileremovalDescCreateTime := fileremovalMixinFields1[0].Descriptor()
+	// fileremoval.DefaultCreateTime holds the default value on creation for the create_time field.
+	fileremoval.DefaultCreateTime = fileremovalDescCreateTime.Default.(func() time.Time)
+	// fileremovalDescUpdateTime is the schema descriptor for update_time field.
+	fileremovalDescUpdateTime := fileremovalMixinFields1[1].Descriptor()
+	// fileremoval.DefaultUpdateTime holds the default value on creation for the update_time field.
+	fileremoval.DefaultUpdateTime = fileremovalDescUpdateTime.Default.(func() time.Time)
+	// fileremoval.UpdateDefaultUpdateTime holds the default value on update for the update_time field.
+	fileremoval.UpdateDefaultUpdateTime = fileremovalDescUpdateTime.UpdateDefault.(func() time.Time)
+	// fileremovalDescPath is the schema descriptor for path field.
+	fileremovalDescPath := fileremovalFields[0].Descriptor()
+	// fileremoval.PathValidator is a validator for the "path" field. It is called by the builders before save.
+	fileremoval.PathValidator = fileremovalDescPath.Validators[0].(func(string) error)
 	importscanMixin := schema.ImportScan{}.Mixin()
 	importscanMixinFields1 := importscanMixin[1].Fields()
 	_ = importscanMixinFields1
@@ -836,6 +857,29 @@ func init() {
 	tvshowDescRating := tvshowFields[15].Descriptor()
 	// tvshow.DefaultRating holds the default value on creation for the rating field.
 	tvshow.DefaultRating = tvshowDescRating.Default.(float64)
+	titletorrentremovalMixin := schema.TitleTorrentRemoval{}.Mixin()
+	titletorrentremovalMixinFields1 := titletorrentremovalMixin[1].Fields()
+	_ = titletorrentremovalMixinFields1
+	titletorrentremovalFields := schema.TitleTorrentRemoval{}.Fields()
+	_ = titletorrentremovalFields
+	// titletorrentremovalDescCreateTime is the schema descriptor for create_time field.
+	titletorrentremovalDescCreateTime := titletorrentremovalMixinFields1[0].Descriptor()
+	// titletorrentremoval.DefaultCreateTime holds the default value on creation for the create_time field.
+	titletorrentremoval.DefaultCreateTime = titletorrentremovalDescCreateTime.Default.(func() time.Time)
+	// titletorrentremovalDescUpdateTime is the schema descriptor for update_time field.
+	titletorrentremovalDescUpdateTime := titletorrentremovalMixinFields1[1].Descriptor()
+	// titletorrentremoval.DefaultUpdateTime holds the default value on creation for the update_time field.
+	titletorrentremoval.DefaultUpdateTime = titletorrentremovalDescUpdateTime.Default.(func() time.Time)
+	// titletorrentremoval.UpdateDefaultUpdateTime holds the default value on update for the update_time field.
+	titletorrentremoval.UpdateDefaultUpdateTime = titletorrentremovalDescUpdateTime.UpdateDefault.(func() time.Time)
+	// titletorrentremovalDescClient is the schema descriptor for client field.
+	titletorrentremovalDescClient := titletorrentremovalFields[0].Descriptor()
+	// titletorrentremoval.ClientValidator is a validator for the "client" field. It is called by the builders before save.
+	titletorrentremoval.ClientValidator = titletorrentremovalDescClient.Validators[0].(func(string) error)
+	// titletorrentremovalDescHash is the schema descriptor for hash field.
+	titletorrentremovalDescHash := titletorrentremovalFields[1].Descriptor()
+	// titletorrentremoval.HashValidator is a validator for the "hash" field. It is called by the builders before save.
+	titletorrentremoval.HashValidator = titletorrentremovalDescHash.Validators[0].(func(string) error)
 	torrentdataremovalMixin := schema.TorrentDataRemoval{}.Mixin()
 	torrentdataremovalMixinFields1 := torrentdataremovalMixin[1].Fields()
 	_ = torrentdataremovalMixinFields1

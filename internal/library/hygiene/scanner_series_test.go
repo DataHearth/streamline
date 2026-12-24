@@ -26,12 +26,19 @@ var _ = Describe("Service.RunSeriesOrphanScan", Label("unit", "hygiene"), func()
 		meta   *metamocks.MockProvider
 		tvmeta *metamocks.MockTVProvider
 		svc    *Service
+		// owed is the files deleted titles still owe a removal.
+		owed []string
 	)
 
 	BeforeEach(func() {
 		ctx = context.Background()
 		tmpDir = GinkgoT().TempDir()
 		store = dbmocks.NewMockStore(GinkgoT())
+		owed = nil
+		store.EXPECT().ListFileRemovalPaths(mock.Anything).
+			RunAndReturn(func(context.Context) ([]string, error) {
+				return owed, nil
+			}).Maybe()
 		meta = metamocks.NewMockProvider(GinkgoT())
 		tvmeta = metamocks.NewMockTVProvider(GinkgoT())
 		configtest.Setup(map[string]any{"library": map[string]any{
@@ -116,6 +123,14 @@ var _ = Describe("Service.RunSeriesOrphanScan", Label("unit", "hygiene"), func()
 			Return(nil, nil).
 			Once()
 		store.EXPECT().TVShowTVDBIndex(mock.Anything).Return(nil, nil).Once()
+		// No SearchSeries, no scan writes.
+
+		Expect(svc.RunSeriesOrphanScan(ctx)).To(Succeed())
+	})
+
+	It("skips a folder whose files are a deleted title's", func() {
+		owed = []string{placeShowFile("Breaking Bad", "Breaking Bad S01E01.mkv")}
+		expectScanPrelude(nil)
 		// No SearchSeries, no scan writes.
 
 		Expect(svc.RunSeriesOrphanScan(ctx)).To(Succeed())

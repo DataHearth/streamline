@@ -152,7 +152,7 @@ func (s *Service) followMergedAlbum(
 	dropped, err := s.db.RepointAlbum(ctx, a.ID, mbid)
 	switch {
 	case errors.Is(err, db.ErrAlbumInUse):
-		if err := s.db.DeleteAlbum(ctx, a.ID); err != nil {
+		if err := s.db.DeleteAlbum(ctx, a.ID, nil); err != nil {
 			return false, err
 		}
 		slog.InfoContext(ctx, "removed an album MusicBrainz merged into one in use",

@@ -25,6 +25,7 @@ import (
 	"github.com/datahearth/streamline/internal/ffmpeg"
 	"github.com/datahearth/streamline/internal/indexer"
 	"github.com/datahearth/streamline/internal/library"
+	"github.com/datahearth/streamline/internal/library/removal"
 	"github.com/datahearth/streamline/internal/media/background"
 	"github.com/datahearth/streamline/internal/mediaserver"
 	"github.com/datahearth/streamline/internal/metadata"
@@ -205,6 +206,7 @@ type Service struct {
 	links     metadata.ArtistLinkProvider
 	ms        mediaserver.Refresher
 	prober    ffmpeg.Prober
+	removals  removal.Starter
 
 	details         *memo[*metadata.ArtistDetails]
 	lookups         *memo[*lookupBody]
@@ -230,11 +232,12 @@ func NewService(
 	links metadata.ArtistLinkProvider,
 	ms mediaserver.Refresher,
 	prober ffmpeg.Prober,
+	removals removal.Starter,
 ) *Service {
 	return &Service{
 		db: store, metadata: meta, posters: p, covers: covers,
 		indexer: idx, download: dl, overviews: overviews, photos: photos,
-		links: links, ms: ms, prober: prober,
+		links: links, ms: ms, prober: prober, removals: removals,
 		details: newMemo[*metadata.ArtistDetails](detailsTTL, detailsCacheLimit),
 		lookups: newMemo[*lookupBody](detailsTTL, detailsCacheLimit),
 		releaseSearches: newMemo[[]metadata.ReleaseGroupSearchResult](
@@ -584,7 +587,8 @@ func (s *Service) SetTrackMonitored(ctx context.Context, id uint32, m bool) erro
 }
 
 // Delete removes the artist; albums, tracks and media-file rows cascade in the
-// schema. Files on disk are removed only when deleteFiles is set. The cached
+// schema. Files on disk are removed only when deleteFiles is set, in the
+// background once the rows are gone. The cached
 // artist photo and album covers go with it.
 func (s *Service) Delete(ctx context.Context, id uint32, deleteFiles bool) error {
 	ctx, span := tracer.Start(ctx, "music.delete",
@@ -606,60 +610,44 @@ func (s *Service) Delete(ctx context.Context, id uint32, deleteFiles bool) error
 			return len(a.Edges.CoArtists) > 0
 		},
 	)
-	var torrents []db.TorrentRef
+	var stat db.FileStat
 	if deleteFiles {
-		// Before DeleteArtist: the records name no artist or album after it.
-		torrents = s.download.TitleTorrents(ctx, db.TitleArtist, id)
-		// From the first file on, the delete runs to its end whatever becomes
-		// of the caller: a client that hung up mid-way would otherwise leave
-		// the files gone and the rows that track them in place, and the
-		// missing-file pass would download the title again.
+		// From here on the delete goes through whatever becomes of the caller:
+		// measuring a long list of files on slow storage outlasts a client.
 		ctx = context.WithoutCancel(ctx)
-		root := config.Get().Library.MusicPath
-		var removed []string
-		defer func() {
-			if len(removed) > 0 {
-				mediaserver.RefreshInBackground(
-					ctx, s.ms, mediaserver.KindMusic, root, removed...,
-				)
-			}
-		}()
+		// Held past the delete, so no tag write or rename changes a file
+		// between its measure and the transaction, or puts one back after it.
+		ids := make([]uint32, 0, len(owned))
 		for _, a := range owned {
-			unlock := library.LockAlbumFiles(a.ID)
+			ids = append(ids, a.ID)
+		}
+		slices.Sort(ids)
+		var files []removal.File
+		for _, albumID := range ids {
+			defer library.LockAlbumFiles(albumID)()
 			// Read again under the lock: the renamer may have moved a
 			// file since the artist was loaded.
-			if fresh, err := s.db.FindAlbumByID(ctx, a.ID); err == nil {
-				a = fresh
+			a, err := s.db.FindAlbumByID(ctx, albumID)
+			if ent.IsNotFound(err) {
+				continue
 			}
-			for _, t := range a.Edges.Tracks {
-				for _, f := range t.Edges.MediaFiles {
-					removed = append(removed, f.Path)
-					if err := library.RemoveTrackedFile(
-						ctx,
-						f,
-						root,
-					); err != nil {
-						slog.ErrorContext(
-							ctx,
-							"music file was not deleted from disk",
-							"artist.id",
-							id,
-							"path",
-							f.Path,
-							"error",
-							err,
-						)
-					}
-				}
+			if err != nil {
+				return otelx.RecordSpanError(span, err)
 			}
-			unlock()
+			files = append(files,
+				removal.Files(db.RootMusic, albumFiles(a)...)...)
+		}
+		if stat, err = removal.Identify(ctx, files); err != nil {
+			return otelx.RecordSpanError(span, err)
 		}
 	}
-	moved, err := s.db.DeleteArtist(ctx, id)
+	moved, err := s.db.DeleteArtist(ctx, id, stat)
 	if err != nil {
 		return otelx.RecordSpanError(span, notFound(err))
 	}
-	s.download.RemoveTitleTorrents(ctx, torrents)
+	if deleteFiles {
+		s.removals.Start(ctx)
+	}
 	if len(moved) > 0 {
 		slog.InfoContext(ctx, "shared albums handed to a co-artist",
 			"artist.id", id, "albums", moved)
@@ -737,53 +725,39 @@ func (s *Service) DeleteAlbum(
 		return otelx.RecordSpanError(span, ErrAlbumListed)
 	}
 
-	// Held to the end, so no tag write or rename puts a file back.
+	// Held to the end, so no tag write or rename changes or puts back a file.
 	defer library.LockAlbumFiles(id)()
-	var torrents []db.TorrentRef
+	var stat db.FileStat
 	if deleteFiles {
 		// Read again under the lock: the renamer may have moved a file.
 		if a, err = s.db.FindAlbumByID(ctx, id); err != nil {
 			return otelx.RecordSpanError(span, err)
 		}
 		root := config.Get().Library.MusicPath
-		var files []*ent.MediaFile
-		for _, t := range a.Edges.Tracks {
-			for _, f := range t.Edges.MediaFiles {
-				if !library.PathUnderRoot(f.Path, root) {
-					return otelx.RecordSpanError(span,
-						fmt.Errorf("delete %s: %w", f.Path, ErrOutsideRoot))
-				}
-				files = append(files, f)
-			}
-		}
-		// Before DeleteAlbum: the records name no album after it.
-		torrents = s.download.TitleTorrents(ctx, db.TitleAlbum, id)
-		// From the first file on, the delete runs to its end whatever becomes
-		// of the caller: a client that hung up mid-way would otherwise leave
-		// the files gone and the rows that track them in place, and the
-		// missing-file pass would download the title again.
-		ctx = context.WithoutCancel(ctx)
-		removed := make([]string, 0, len(files))
+		files := albumFiles(a)
 		for _, f := range files {
-			removed = append(removed, f.Path)
-			if err := library.RemoveTrackedFile(ctx, f, root); err != nil {
-				slog.ErrorContext(ctx, "music file was not deleted from disk",
-					"album.id", id, "path", f.Path, "error", err)
+			if !library.PathUnderRoot(f.Path, root) {
+				return otelx.RecordSpanError(span,
+					fmt.Errorf("delete %s: %w", f.Path, ErrOutsideRoot))
 			}
 		}
-		if len(removed) > 0 {
-			defer mediaserver.RefreshInBackground(
-				ctx, s.ms, mediaserver.KindMusic, root, removed...,
-			)
+		// From here on the delete goes through whatever becomes of the caller:
+		// measuring a long list of files on slow storage outlasts a client.
+		ctx = context.WithoutCancel(ctx)
+		stat, err = removal.Identify(ctx, removal.Files(db.RootMusic, files...))
+		if err != nil {
+			return otelx.RecordSpanError(span, err)
 		}
 	}
-	if err := s.db.DeleteAlbum(ctx, id); err != nil {
+	if err := s.db.DeleteAlbum(ctx, id, stat); err != nil {
 		if ent.IsNotFound(err) {
 			err = ErrAlbumNotFound
 		}
 		return otelx.RecordSpanError(span, err)
 	}
-	s.download.RemoveTitleTorrents(ctx, torrents)
+	if deleteFiles {
+		s.removals.Start(ctx)
+	}
 	if err := s.posters.Remove(coverKind, id); err != nil {
 		slog.WarnContext(ctx, "album poster was not removed",
 			"album.id", id, "error", err)

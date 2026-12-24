@@ -54,7 +54,9 @@ var _ = Describe(
 			store = db.New(client)
 			tvmeta = metamocks.NewMockTVProvider(GinkgoT())
 			// SeriesAdder = real tvshow.Service backed by the mock TVDB provider.
-			tvSvc := stopAfterSpec(tvshow.NewService(store, tvmeta, nil, nil, nil))
+			tvSvc := stopAfterSpec(
+				tvshow.NewService(store, tvmeta, nil, nil, nil, nil),
+			)
 			ms = msmocks.NewMockRefresher(GinkgoT())
 			svc = stopAfterSpec(NewService(
 				store,
@@ -325,7 +327,7 @@ var _ = Describe(
 					importSvc,
 					nil,
 					stopAfterSpec(
-						tvshow.NewService(store, tvmeta, nil, nil, nil),
+						tvshow.NewService(store, tvmeta, nil, nil, nil, nil),
 					),
 					nil,
 					nil,
@@ -428,7 +430,7 @@ var _ = Describe(
 				store := db.New(client)
 				tvmeta := metamocks.NewMockTVProvider(GinkgoT())
 				tvSvc := stopAfterSpec(
-					tvshow.NewService(store, tvmeta, nil, nil, nil),
+					tvshow.NewService(store, tvmeta, nil, nil, nil, nil),
 				)
 				svc := stopAfterSpec(NewService(
 					store,
@@ -567,9 +569,19 @@ var _ = Describe(
 			store = db.New(client)
 			tvmeta = metamocks.NewMockTVProvider(GinkgoT())
 			svc = stopAfterSpec(NewService(
-				store, nil, tvmeta, library.NewImportService(), nil,
-				stopAfterSpec(tvshow.NewService(store, tvmeta, nil, nil, nil)), nil,
-				nil, nil, nil, nil,
+				store,
+				nil,
+				tvmeta,
+				library.NewImportService(),
+				nil,
+				stopAfterSpec(
+					tvshow.NewService(store, tvmeta, nil, nil, nil, nil),
+				),
+				nil,
+				nil,
+				nil,
+				nil,
+				nil,
 			))
 			tvmeta.EXPECT().GetSeries(mock.Anything, tvdbID).
 				Return(&metadata.TVDetails{

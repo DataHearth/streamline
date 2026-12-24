@@ -19,6 +19,7 @@ import (
 	"github.com/datahearth/streamline/internal/download"
 	"github.com/datahearth/streamline/internal/indexer"
 	"github.com/datahearth/streamline/internal/library"
+	"github.com/datahearth/streamline/internal/library/removal"
 	"github.com/datahearth/streamline/internal/mailer"
 	"github.com/datahearth/streamline/internal/media/background"
 	"github.com/datahearth/streamline/internal/mediaserver"
@@ -148,6 +149,7 @@ type Service struct {
 	download download.Downloader
 	ms       mediaserver.Refresher
 	mail     mailer.Sender
+	removals removal.Starter
 
 	hydrating  atomic.Bool
 	details    detailMemo
@@ -162,10 +164,11 @@ func NewService(
 	dl download.Downloader,
 	ms mediaserver.Refresher,
 	mail mailer.Sender,
+	removals removal.Starter,
 ) *Service {
 	return &Service{
 		db: store, metadata: meta, posters: p, indexers: idx, download: dl, ms: ms,
-		mail: mail,
+		mail: mail, removals: removals,
 	}
 }
 

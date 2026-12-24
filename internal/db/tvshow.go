@@ -613,8 +613,9 @@ func (db *DB) AttachMediaFileToEpisode(
 		Exec(ctx)
 }
 
-func (db *DB) DeleteTVShow(ctx context.Context, id uint32) error {
-	return db.deleteTitle(ctx, func(c *ent.Client) error {
+// DeleteTVShow deletes the show; stat is DeleteMovie's.
+func (db *DB) DeleteTVShow(ctx context.Context, id uint32, stat FileStat) error {
+	return db.deleteTitle(ctx, TitleSeries, id, stat, func(c *ent.Client) error {
 		return c.TVShow.DeleteOneID(id).Exec(ctx)
 	})
 }

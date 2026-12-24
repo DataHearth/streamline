@@ -1515,8 +1515,12 @@ func (db *DB) SetAlbumStatus(
 // co-artist: an album that is still another artist's is not deleted with this
 // one, and its files stay where they are. It returns the moved albums' ids.
 // The download records of what is deleted stay, settled in the same
-// transaction (SettleOwnerlessRecords).
-func (db *DB) DeleteArtist(ctx context.Context, id uint32) ([]uint32, error) {
+// transaction (SettleOwnerlessRecords). stat is DeleteMovie's.
+func (db *DB) DeleteArtist(
+	ctx context.Context,
+	id uint32,
+	stat FileStat,
+) ([]uint32, error) {
 	tx, err := db.client.Tx(ctx)
 	if err != nil {
 		return nil, err
@@ -1543,6 +1547,11 @@ func (db *DB) DeleteArtist(ctx context.Context, id uint32) ([]uint32, error) {
 		}
 		moved = append(moved, a.ID)
 	}
+	// After the hand-over, so a shared album's files are not among them.
+	if err := oweTitle(ctx, tx.Client(), TitleArtist, id, stat); err != nil {
+		tx.Rollback()
+		return nil, err
+	}
 	if err := tx.Artist.DeleteOneID(id).Exec(ctx); err != nil {
 		tx.Rollback()
 		return nil, err
@@ -1555,22 +1564,12 @@ func (db *DB) DeleteArtist(ctx context.Context, id uint32) ([]uint32, error) {
 }
 
 // DeleteAlbum deletes one album with its tracks and their file rows, and
-// dismisses its download records still in flight, in one transaction. The
-// files themselves are the caller's.
-func (db *DB) DeleteAlbum(ctx context.Context, id uint32) error {
-	tx, err := db.client.Tx(ctx)
-	if err != nil {
-		return err
-	}
-	if err := tx.Album.DeleteOneID(id).Exec(ctx); err != nil {
-		tx.Rollback()
-		return err
-	}
-	if _, err := settleOwnerlessRecords(ctx, tx.Client()); err != nil {
-		tx.Rollback()
-		return err
-	}
-	return tx.Commit()
+// dismisses its download records still in flight, in one transaction. stat is
+// DeleteMovie's.
+func (db *DB) DeleteAlbum(ctx context.Context, id uint32, stat FileStat) error {
+	return db.deleteTitle(ctx, TitleAlbum, id, stat, func(c *ent.Client) error {
+		return c.Album.DeleteOneID(id).Exec(ctx)
+	})
 }
 
 // SetAlbumHydration stores one album's release call in a transaction: the

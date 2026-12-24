@@ -34,13 +34,14 @@ import (
 var _ = Describe("TVShow service", Label("unit", "series"), func() {
 	show7 := db.ChangeOwner{Type: db.ChangeOwnerTVShow, ID: 7}
 	var (
-		ctx     context.Context
-		storeMk *dbmocks.MockStore_Expecter
-		metaMk  *mockmeta.MockTVProvider_Expecter
-		postMk  *mockposters.MockManager_Expecter
-		dlMk    *mockdownload.MockDownloader_Expecter
-		msMk    *msmocks.MockRefresher_Expecter
-		svc     *Service
+		ctx      context.Context
+		storeMk  *dbmocks.MockStore_Expecter
+		metaMk   *mockmeta.MockTVProvider_Expecter
+		postMk   *mockposters.MockManager_Expecter
+		dlMk     *mockdownload.MockDownloader_Expecter
+		msMk     *msmocks.MockRefresher_Expecter
+		removals *startCounter
+		svc      *Service
 	)
 
 	BeforeEach(func() {
@@ -55,7 +56,8 @@ var _ = Describe("TVShow service", Label("unit", "series"), func() {
 		dlMk = dl.EXPECT()
 		ms := msmocks.NewMockRefresher(GinkgoT())
 		msMk = ms.EXPECT()
-		svc = stopAfterSpec(NewService(store, meta, post, dl, ms))
+		removals = &startCounter{}
+		svc = stopAfterSpec(NewService(store, meta, post, dl, ms, removals))
 		// Cast enrichment runs after every add and metadata update and is
 		// exercised on its own in people_test.go; here it is background noise
 		// with nothing to enrich.
@@ -63,9 +65,6 @@ var _ = Describe("TVShow service", Label("unit", "series"), func() {
 			mock.Anything, mock.Anything, mock.Anything,
 		).Return(nil, nil).Maybe()
 		configtest.Setup(map[string]any{})
-		// A delete that keeps the files has no torrent to remove.
-		dlMk.RemoveTitleTorrents(mock.Anything, []db.TorrentRef(nil)).
-			Return().Maybe()
 	})
 
 	// See the movie suite: the refresh runs on its own goroutine.
@@ -573,94 +572,68 @@ var _ = Describe("TVShow service", Label("unit", "series"), func() {
 	})
 
 	It("Delete removes the show and evicts the cached poster", func() {
-		storeMk.DeleteTVShow(mock.Anything, uint32(7)).Return(nil).Once()
+		storeMk.DeleteTVShow(mock.Anything, uint32(7), mock.MatchedBy(
+			func(stat db.FileStat) bool { return stat == nil },
+		)).
+			Return(nil).Once()
 		postMk.Remove("tvshows", uint32(7)).Return(nil).Once()
 		Expect(svc.Delete(ctx, 7, DeleteOptions{})).To(Succeed())
+		Expect(removals.started).To(BeZero())
 	})
 
-	It("Delete rescans the media servers when it deletes the files", func() {
-		root := config.Get().Library.SeriesPath
-		show := &ent.TVShow{ID: 7}
-		show.Edges.Seasons = []*ent.Season{{Edges: ent.SeasonEdges{
-			Episodes: []*ent.Episode{{Edges: ent.EpisodeEdges{
-				MediaFiles: []*ent.MediaFile{
-					{ID: 1, Path: filepath.Join(root, "gone.mkv")},
-				},
-			}}},
-		}}}
-		dlMk.TitleTorrents(mock.Anything, db.TitleSeries, uint32(7)).
-			Return(nil).Once()
-		storeMk.FindTVShowByID(mock.Anything, uint32(7)).Return(show, nil).Once()
-		storeMk.DeleteTVShow(mock.Anything, uint32(7)).Return(nil).Once()
-		postMk.Remove("tvshows", uint32(7)).Return(nil).Once()
-		refreshed := expectRefresh(root)
-
-		Expect(svc.Delete(ctx, 7, DeleteOptions{DeleteFiles: true})).To(Succeed())
-		Eventually(refreshed).Should(BeClosed())
-	})
-
-	// Files gone with the rows still there is the one state a delete must not
-	// leave: the missing-file pass would download the show again.
-	It("Delete removes the rows when the caller hangs up as the files go", func() {
+	It("Delete starts the removal of its files once the rows are gone", func() {
 		root := config.Get().Library.SeriesPath
 		file := filepath.Join(root, "Show", "Season 01", "S01E01.mkv")
 		Expect(os.MkdirAll(filepath.Dir(file), 0o755)).To(Succeed())
-		Expect(os.WriteFile(file, []byte("x"), 0o600)).To(Succeed())
+		Expect(os.WriteFile(file, []byte("abc"), 0o600)).To(Succeed())
 		show := &ent.TVShow{ID: 7}
 		show.Edges.Seasons = []*ent.Season{{Edges: ent.SeasonEdges{
 			Episodes: []*ent.Episode{{Edges: ent.EpisodeEdges{
 				MediaFiles: []*ent.MediaFile{{ID: 1, Path: file}},
 			}}},
 		}}}
+		storeMk.FindTVShowByID(mock.Anything, uint32(7)).Return(show, nil).Once()
+		storeMk.DeleteTVShow(mock.Anything, uint32(7), mock.Anything).
+			RunAndReturn(func(_ context.Context, _ uint32, stat db.FileStat) error {
+				Expect(removals.started).To(BeZero())
+				identity, owed, err := stat(db.RootSeries, file)
+				Expect(err).NotTo(HaveOccurred())
+				Expect(owed).To(BeTrue())
+				Expect(identity.Size).To(Equal(int64(3)))
+				return nil
+			}).Once()
+		postMk.Remove("tvshows", uint32(7)).Return(nil).Once()
+
+		Expect(svc.Delete(ctx, 7, DeleteOptions{DeleteFiles: true})).To(Succeed())
+		Expect(removals.started).To(Equal(1))
+	})
+
+	It("Delete goes through when the caller hangs up as it starts", func() {
 		ctx, cancel := context.WithCancel(ctx)
 		defer cancel()
-		dlMk.TitleTorrents(mock.Anything, db.TitleSeries, uint32(7)).
-			Return(nil).Once()
 		storeMk.FindTVShowByID(mock.Anything, uint32(7)).
 			Run(func(context.Context, uint32) { cancel() }).
-			Return(show, nil).Once()
+			Return(&ent.TVShow{ID: 7}, nil).Once()
 		storeMk.DeleteTVShow(
 			mock.MatchedBy(func(c context.Context) bool { return c.Err() == nil }),
 			uint32(7),
+			mock.Anything,
 		).Return(nil).Once()
 		postMk.Remove("tvshows", uint32(7)).Return(nil).Once()
-		refreshed := expectRefresh(root)
 
 		Expect(svc.Delete(ctx, 7, DeleteOptions{DeleteFiles: true})).To(Succeed())
-		Expect(file).NotTo(BeAnExistingFile())
-		Eventually(refreshed).Should(BeClosed())
+		Expect(removals.started).To(Equal(1))
 	})
 
-	// The records name no episode once the show is gone, so the torrents are
-	// read first; and the removal waits for the delete, which a request cut
-	// short by a slow client would otherwise never reach.
-	It("Delete lists the torrents before the delete and removes them after", func() {
-		torrents := []db.TorrentRef{
-			{Client: "qb", Hash: "PACK"}, {Client: "qb", Hash: "E3"},
-		}
-		listed := dlMk.TitleTorrents(mock.Anything, db.TitleSeries, uint32(7)).
-			Return(torrents).Once()
+	It("Delete removes nothing when the delete fails", func() {
 		storeMk.FindTVShowByID(mock.Anything, uint32(7)).
 			Return(&ent.TVShow{ID: 7}, nil).Once()
-		deleted := storeMk.DeleteTVShow(mock.Anything, uint32(7)).
-			Return(nil).Once().NotBefore(listed)
-		postMk.Remove("tvshows", uint32(7)).Return(nil).Once()
-		dlMk.RemoveTitleTorrents(mock.Anything, torrents).
-			Return().Once().NotBefore(deleted)
-
-		Expect(svc.Delete(ctx, 7, DeleteOptions{DeleteFiles: true})).To(Succeed())
-	})
-
-	It("Delete leaves the torrents alone when the delete fails", func() {
-		dlMk.TitleTorrents(mock.Anything, db.TitleSeries, uint32(7)).
-			Return([]db.TorrentRef{{Client: "qb", Hash: "PACK"}}).Once()
-		storeMk.FindTVShowByID(mock.Anything, uint32(7)).
-			Return(&ent.TVShow{ID: 7}, nil).Once()
-		storeMk.DeleteTVShow(mock.Anything, uint32(7)).
+		storeMk.DeleteTVShow(mock.Anything, uint32(7), mock.Anything).
 			Return(errors.New("locked")).Once()
 
 		Expect(svc.Delete(ctx, 7, DeleteOptions{DeleteFiles: true})).
 			To(MatchError(ContainSubstring("locked")))
+		Expect(removals.started).To(BeZero())
 	})
 
 	It("RefreshOne re-pulls metadata and stamps refreshed_at", func() {

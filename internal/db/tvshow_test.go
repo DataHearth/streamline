@@ -1008,7 +1008,7 @@ var _ = Describe("TVShow store", Label("unit", "db"), func() {
 
 		// With ON DELETE CASCADE the show deletes cleanly despite the
 		// episode-linked download_record + media_file FKs.
-		Expect(store.DeleteTVShow(ctx, show.ID)).To(Succeed())
+		Expect(store.DeleteTVShow(ctx, show.ID, nil)).To(Succeed())
 
 		none, err := store.FindTVShowByTVDBID(ctx, 1)
 		Expect(err).NotTo(HaveOccurred())

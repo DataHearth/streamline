@@ -692,7 +692,7 @@ var _ = Describe("Movie filter + lookup", Label("integration", "db"), func() {
 	Describe("DeleteMovie", func() {
 		It("removes the row", func() {
 			m := seed("a", 2020, 909, entmovie.StatusWanted)
-			Expect(store.DeleteMovie(ctx, m.ID)).To(Succeed())
+			Expect(store.DeleteMovie(ctx, m.ID, nil)).To(Succeed())
 			_, err := store.FindMovieByID(ctx, m.ID)
 			Expect(ent.IsNotFound(err)).To(BeTrue())
 		})

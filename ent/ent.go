@@ -24,6 +24,7 @@ import (
 	"github.com/datahearth/streamline/ent/credit"
 	"github.com/datahearth/streamline/ent/downloadrecord"
 	"github.com/datahearth/streamline/ent/episode"
+	"github.com/datahearth/streamline/ent/fileremoval"
 	"github.com/datahearth/streamline/ent/importscan"
 	"github.com/datahearth/streamline/ent/importscanalbum"
 	"github.com/datahearth/streamline/ent/importscanbook"
@@ -42,6 +43,7 @@ import (
 	"github.com/datahearth/streamline/ent/scheduledjob"
 	"github.com/datahearth/streamline/ent/season"
 	"github.com/datahearth/streamline/ent/session"
+	"github.com/datahearth/streamline/ent/titletorrentremoval"
 	"github.com/datahearth/streamline/ent/torrentdataremoval"
 	"github.com/datahearth/streamline/ent/torrentsession"
 	"github.com/datahearth/streamline/ent/track"
@@ -108,42 +110,44 @@ var (
 func checkColumn(t, c string) error {
 	initCheck.Do(func() {
 		columnCheck = sql.NewColumnCheck(map[string]func(string) bool{
-			album.Table:              album.ValidColumn,
-			apikey.Table:             apikey.ValidColumn,
-			artist.Table:             artist.ValidColumn,
-			artistmember.Table:       artistmember.ValidColumn,
-			author.Table:             author.ValidColumn,
-			book.Table:               book.ValidColumn,
-			bookcontribution.Table:   bookcontribution.ValidColumn,
-			bookedition.Table:        bookedition.ValidColumn,
-			bookseries.Table:         bookseries.ValidColumn,
-			credit.Table:             credit.ValidColumn,
-			downloadrecord.Table:     downloadrecord.ValidColumn,
-			episode.Table:            episode.ValidColumn,
-			importscan.Table:         importscan.ValidColumn,
-			importscanalbum.Table:    importscanalbum.ValidColumn,
-			importscanbook.Table:     importscanbook.ValidColumn,
-			importscanfile.Table:     importscanfile.ValidColumn,
-			importscanshow.Table:     importscanshow.ValidColumn,
-			indexersession.Table:     indexersession.ValidColumn,
-			invite.Table:             invite.ValidColumn,
-			mediaevent.Table:         mediaevent.ValidColumn,
-			mediafile.Table:          mediafile.ValidColumn,
-			metadatachange.Table:     metadatachange.ValidColumn,
-			movie.Table:              movie.ValidColumn,
-			musiccredit.Table:        musiccredit.ValidColumn,
-			oidcidentity.Table:       oidcidentity.ValidColumn,
-			person.Table:             person.ValidColumn,
-			request.Table:            request.ValidColumn,
-			scheduledjob.Table:       scheduledjob.ValidColumn,
-			season.Table:             season.ValidColumn,
-			session.Table:            session.ValidColumn,
-			tvshow.Table:             tvshow.ValidColumn,
-			torrentdataremoval.Table: torrentdataremoval.ValidColumn,
-			torrentsession.Table:     torrentsession.ValidColumn,
-			track.Table:              track.ValidColumn,
-			transcodejob.Table:       transcodejob.ValidColumn,
-			user.Table:               user.ValidColumn,
+			album.Table:               album.ValidColumn,
+			apikey.Table:              apikey.ValidColumn,
+			artist.Table:              artist.ValidColumn,
+			artistmember.Table:        artistmember.ValidColumn,
+			author.Table:              author.ValidColumn,
+			book.Table:                book.ValidColumn,
+			bookcontribution.Table:    bookcontribution.ValidColumn,
+			bookedition.Table:         bookedition.ValidColumn,
+			bookseries.Table:          bookseries.ValidColumn,
+			credit.Table:              credit.ValidColumn,
+			downloadrecord.Table:      downloadrecord.ValidColumn,
+			episode.Table:             episode.ValidColumn,
+			fileremoval.Table:         fileremoval.ValidColumn,
+			importscan.Table:          importscan.ValidColumn,
+			importscanalbum.Table:     importscanalbum.ValidColumn,
+			importscanbook.Table:      importscanbook.ValidColumn,
+			importscanfile.Table:      importscanfile.ValidColumn,
+			importscanshow.Table:      importscanshow.ValidColumn,
+			indexersession.Table:      indexersession.ValidColumn,
+			invite.Table:              invite.ValidColumn,
+			mediaevent.Table:          mediaevent.ValidColumn,
+			mediafile.Table:           mediafile.ValidColumn,
+			metadatachange.Table:      metadatachange.ValidColumn,
+			movie.Table:               movie.ValidColumn,
+			musiccredit.Table:         musiccredit.ValidColumn,
+			oidcidentity.Table:        oidcidentity.ValidColumn,
+			person.Table:              person.ValidColumn,
+			request.Table:             request.ValidColumn,
+			scheduledjob.Table:        scheduledjob.ValidColumn,
+			season.Table:              season.ValidColumn,
+			session.Table:             session.ValidColumn,
+			tvshow.Table:              tvshow.ValidColumn,
+			titletorrentremoval.Table: titletorrentremoval.ValidColumn,
+			torrentdataremoval.Table:  torrentdataremoval.ValidColumn,
+			torrentsession.Table:      torrentsession.ValidColumn,
+			track.Table:               track.ValidColumn,
+			transcodejob.Table:        transcodejob.ValidColumn,
+			user.Table:                user.ValidColumn,
 		})
 	})
 	return columnCheck(t, c)

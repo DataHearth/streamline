@@ -113,7 +113,7 @@ var _ = Describe("Metadata change store", Label("integration", "db"), func() {
 
 	It("goes with its owner", func() {
 		report("a")
-		Expect(store.DeleteMovie(ctx, owner.ID)).To(Succeed())
+		Expect(store.DeleteMovie(ctx, owner.ID, nil)).To(Succeed())
 		Expect(pending()).To(BeEmpty())
 	})
 })

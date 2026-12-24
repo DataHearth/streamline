@@ -19,6 +19,7 @@ import (
 	"github.com/datahearth/streamline/internal/download"
 	"github.com/datahearth/streamline/internal/events"
 	"github.com/datahearth/streamline/internal/library"
+	"github.com/datahearth/streamline/internal/library/removal"
 	"github.com/datahearth/streamline/internal/media/background"
 	"github.com/datahearth/streamline/internal/mediaserver"
 	"github.com/datahearth/streamline/internal/metadata"
@@ -106,7 +107,8 @@ type Manager interface {
 
 // DeleteOptions controls Delete behaviour.
 type DeleteOptions struct {
-	// DeleteFiles removes attached media_files from disk before the row delete.
+	// DeleteFiles also removes the movie's files and torrents, in the
+	// background once the row is deleted.
 	DeleteFiles bool
 }
 
@@ -184,6 +186,7 @@ type Service struct {
 	posters  posters.Manager
 	download download.Downloader
 	ms       mediaserver.Refresher
+	removals removal.Starter
 
 	background background.Group
 	// enrichQueue runs the person enrichment passes an add starts one at a
@@ -197,6 +200,7 @@ func NewService(
 	posters posters.Manager,
 	dl download.Downloader,
 	ms mediaserver.Refresher,
+	removals removal.Starter,
 ) *Service {
 	return &Service{
 		db:       store,
@@ -204,6 +208,7 @@ func NewService(
 		posters:  posters,
 		download: dl,
 		ms:       ms,
+		removals: removals,
 	}
 }
 
@@ -842,54 +847,32 @@ func (s *Service) Delete(
 	)
 	defer span.End()
 
-	var torrents []db.TorrentRef
+	var stat db.FileStat
 	if opts.DeleteFiles {
-		// Before DeleteMovie: the records name no movie after it.
-		torrents = s.download.TitleTorrents(ctx, db.TitleMovie, id)
 		files, err := s.db.ListMediaFilesByMovieID(ctx, id)
 		if err != nil {
 			return otelx.RecordSpanError(span,
 				fmt.Errorf("list media_files: %w", err))
 		}
-		// From the first file on, the delete runs to its end whatever becomes
-		// of the caller: a client that hung up mid-way would otherwise leave
-		// the files gone and the rows that track them in place, and the
-		// missing-file pass would download the title again.
+		span.SetAttributes(attribute.Int("files.requested", len(files)))
+		// From here on the delete goes through whatever becomes of the caller:
+		// measuring a long list of files on slow storage outlasts a client.
 		ctx = context.WithoutCancel(ctx)
-		root := config.Get().Library.MoviePath
-		var kept int
-		for _, f := range files {
-			if err := library.RemoveTrackedFile(ctx, f, root); err != nil {
-				kept++
-				// Error, not warn: the operator asked for the files and is
-				// about to be told the title was removed. A file that outlived
-				// the row it was reachable through is only findable from here,
-				// and a warn on a quiet instance was indistinguishable from
-				// the deletion having worked.
-				slog.ErrorContext(ctx, "movie file was not deleted from disk",
-					"movie.id", id, "path", f.Path, "error", err)
-			}
-		}
-		span.SetAttributes(
-			attribute.Int("files.requested", len(files)),
-			attribute.Int("files.kept", kept),
-		)
-		if len(files) > 0 {
-			removed := make([]string, 0, len(files))
-			for _, f := range files {
-				removed = append(removed, f.Path)
-			}
-			mediaserver.RefreshInBackground(ctx, s.ms, "movie", root, removed...)
+		stat, err = removal.Identify(ctx, removal.Files(db.RootMovies, files...))
+		if err != nil {
+			return otelx.RecordSpanError(span, err)
 		}
 	}
-	if err := s.db.DeleteMovie(ctx, id); err != nil {
+	if err := s.db.DeleteMovie(ctx, id, stat); err != nil {
 		if ent.IsNotFound(err) {
 			return otelx.RecordSpanError(span,
 				fmt.Errorf("movie %d not found", id))
 		}
 		return otelx.RecordSpanError(span, fmt.Errorf("delete movie: %w", err))
 	}
-	s.download.RemoveTitleTorrents(ctx, torrents)
+	if opts.DeleteFiles {
+		s.removals.Start(ctx)
+	}
 	if s.posters != nil {
 		if err := s.posters.Remove("movies", id); err != nil {
 			slog.WarnContext(ctx, "poster cache eviction failed",

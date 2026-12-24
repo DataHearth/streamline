@@ -36,6 +36,8 @@ type Tx struct {
 	DownloadRecord *DownloadRecordClient
 	// Episode is the client for interacting with the Episode builders.
 	Episode *EpisodeClient
+	// FileRemoval is the client for interacting with the FileRemoval builders.
+	FileRemoval *FileRemovalClient
 	// ImportScan is the client for interacting with the ImportScan builders.
 	ImportScan *ImportScanClient
 	// ImportScanAlbum is the client for interacting with the ImportScanAlbum builders.
@@ -74,6 +76,8 @@ type Tx struct {
 	Session *SessionClient
 	// TVShow is the client for interacting with the TVShow builders.
 	TVShow *TVShowClient
+	// TitleTorrentRemoval is the client for interacting with the TitleTorrentRemoval builders.
+	TitleTorrentRemoval *TitleTorrentRemovalClient
 	// TorrentDataRemoval is the client for interacting with the TorrentDataRemoval builders.
 	TorrentDataRemoval *TorrentDataRemovalClient
 	// TorrentSession is the client for interacting with the TorrentSession builders.
@@ -227,6 +231,7 @@ func (tx *Tx) init() {
 	tx.Credit = NewCreditClient(tx.config)
 	tx.DownloadRecord = NewDownloadRecordClient(tx.config)
 	tx.Episode = NewEpisodeClient(tx.config)
+	tx.FileRemoval = NewFileRemovalClient(tx.config)
 	tx.ImportScan = NewImportScanClient(tx.config)
 	tx.ImportScanAlbum = NewImportScanAlbumClient(tx.config)
 	tx.ImportScanBook = NewImportScanBookClient(tx.config)
@@ -246,6 +251,7 @@ func (tx *Tx) init() {
 	tx.Season = NewSeasonClient(tx.config)
 	tx.Session = NewSessionClient(tx.config)
 	tx.TVShow = NewTVShowClient(tx.config)
+	tx.TitleTorrentRemoval = NewTitleTorrentRemovalClient(tx.config)
 	tx.TorrentDataRemoval = NewTorrentDataRemovalClient(tx.config)
 	tx.TorrentSession = NewTorrentSessionClient(tx.config)
 	tx.Track = NewTrackClient(tx.config)

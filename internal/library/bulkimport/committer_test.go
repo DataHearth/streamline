@@ -557,6 +557,7 @@ var _ = Describe("Service.addOrFindMovie", Label("unit", "bulkimport"), func() {
 				nil,
 				nil,
 				nil,
+				nil,
 			)),
 			nil,
 			nil,
@@ -632,6 +633,7 @@ var _ = Describe("Service.commitAdoptInPlace", Label("unit", "bulkimport"), func
 					nil,
 					nil,
 					nil,
+					nil,
 				)),
 				nil,
 				nil,
@@ -687,6 +689,7 @@ var _ = Describe("Service.commitAdoptInPlace", Label("unit", "bulkimport"), func
 			stopAfterSpec(movie.NewService(
 				store,
 				meta,
+				nil,
 				nil,
 				nil,
 				nil,
@@ -779,7 +782,7 @@ var _ = Describe("Service.commitRename", Label("unit", "bulkimport"), func() {
 				nil,
 				library.NewImportService(),
 				stopAfterSpec(
-					movie.NewService(store, meta, nil, nil, nil),
+					movie.NewService(store, meta, nil, nil, nil, nil),
 				),
 				nil,
 				nil,

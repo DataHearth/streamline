@@ -552,7 +552,7 @@ var _ = Describe("Book persistence", Label("integration", "db"), func() {
 				SetPath("/b/x.epub").SetSize(1).SetQuality("EPUB").SetFormat("epub").
 				SetBookID(b.ID).SetBookKind(mediafile.BookKindEbook).SaveX(ctx)
 
-			orphans, err := store.DeleteBook(ctx, b.ID)
+			orphans, err := store.DeleteBook(ctx, b.ID, nil)
 
 			Expect(err).NotTo(HaveOccurred())
 			Expect(orphans).To(HaveLen(1))

@@ -327,12 +327,9 @@ type Downloader interface {
 		torrentHash string,
 		deleteFiles bool,
 	) error
-	// TitleTorrents lists the torrents held for a title that is about to be
-	// deleted with its files; RemoveTitleTorrents then removes them, with
-	// their data and in the background, sparing any another title's record
-	// still names.
-	TitleTorrents(ctx context.Context, kind db.TitleKind, id uint32) []db.TorrentRef
-	RemoveTitleTorrents(ctx context.Context, torrents []db.TorrentRef)
+	// RemoveOwedTorrents removes the torrents of titles deleted with their
+	// files, with their data, sparing any another title's record still names.
+	RemoveOwedTorrents(ctx context.Context) error
 	PurgeRecordForHash(ctx context.Context, torrentHash string) error
 	// RejectRecordForHash is PurgeRecordForHash for a removal that also says
 	// the release is not wanted: the record stays, rejected, so no automatic

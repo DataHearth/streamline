@@ -144,6 +144,20 @@ var entityGauges = []entityGauge{
 				Count(ctx)
 		},
 	},
+	{
+		name: "streamline.library.pending_file_removals",
+		desc: "Files of deleted titles still on disk, awaiting removal.",
+		count: func(ctx context.Context, c *ent.Client) (int, error) {
+			return c.FileRemoval.Query().Count(ctx)
+		},
+	},
+	{
+		name: "streamline.download.pending_torrent_removals",
+		desc: "Torrents of deleted titles still to be removed from their client.",
+		count: func(ctx context.Context, c *ent.Client) (int, error) {
+			return c.TitleTorrentRemoval.Query().Count(ctx)
+		},
+	},
 }
 
 // RegisterEntityMetrics registers observable gauges reporting the current

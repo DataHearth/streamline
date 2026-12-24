@@ -672,7 +672,7 @@ var _ = Describe("TranscodeJob store", Label("integration", "db"), func() {
 			owner, err := client.MediaFile.QueryMovie(mf).Only(ctx)
 			Expect(err).NotTo(HaveOccurred())
 
-			Expect(store.DeleteMovie(ctx, owner.ID)).To(Succeed())
+			Expect(store.DeleteMovie(ctx, owner.ID, nil)).To(Succeed())
 
 			n, err := client.TranscodeJob.Query().Count(ctx)
 			Expect(err).NotTo(HaveOccurred())

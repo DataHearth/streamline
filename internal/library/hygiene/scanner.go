@@ -163,7 +163,23 @@ func (s *Service) trackedPathSet(ctx context.Context) (map[string]struct{}, erro
 	for _, r := range rows {
 		out[r.Path] = struct{}{}
 	}
-	return out, nil
+	return out, s.addOwedRemovals(ctx, out)
+}
+
+// addOwedRemovals counts the files of deleted titles still awaiting their
+// removal as tracked: adopting one would bring back what the operator deleted.
+func (s *Service) addOwedRemovals(
+	ctx context.Context,
+	tracked map[string]struct{},
+) error {
+	paths, err := s.store.ListFileRemovalPaths(ctx)
+	if err != nil {
+		return err
+	}
+	for _, p := range paths {
+		tracked[p] = struct{}{}
+	}
+	return nil
 }
 
 func (s *Service) pendingPathSet(ctx context.Context) (map[string]struct{}, error) {

@@ -296,8 +296,11 @@ func (db *DB) ListEligibleMoviesForSync(
 		All(ctx)
 }
 
-func (db *DB) DeleteMovie(ctx context.Context, id uint32) error {
-	return db.deleteTitle(ctx, func(c *ent.Client) error {
+// DeleteMovie deletes the movie, its file rows and history with it. A non-nil
+// stat is a delete with its files: they and the movie's torrents are owed a
+// removal from the same transaction on.
+func (db *DB) DeleteMovie(ctx context.Context, id uint32, stat FileStat) error {
+	return db.deleteTitle(ctx, TitleMovie, id, stat, func(c *ent.Client) error {
 		return c.Movie.DeleteOneID(id).Exec(ctx)
 	})
 }

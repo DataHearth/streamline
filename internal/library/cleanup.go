@@ -51,8 +51,6 @@ func RemoveMediaFile(ctx context.Context, path, root string) error {
 		return fmt.Errorf("remove %s: %w", path, ErrOutsideRoot)
 	}
 	dir := filepath.Dir(path)
-	base := filepath.Base(path)
-	stem := strings.TrimSuffix(base, filepath.Ext(base))
 
 	// The media file itself goes by path, not by a name matched against the
 	// directory listing: a row whose path has drifted from disk would match no
@@ -68,26 +66,9 @@ func RemoveMediaFile(ctx context.Context, path, root string) error {
 		missing = true
 	}
 
-	var sidecars int
-	entries, err := os.ReadDir(dir)
-	switch {
-	case err != nil && !errors.Is(err, fs.ErrNotExist):
-		return fmt.Errorf("read %s: %w", dir, err)
-	case err == nil:
-		for _, e := range entries {
-			remove := os.Remove
-			switch {
-			case e.IsDir() && strings.EqualFold(e.Name(), stem+".trickplay"):
-				remove = os.RemoveAll
-			case e.IsDir() || !isSidecar(e.Name(), stem):
-				continue
-			}
-			if err := remove(filepath.Join(dir, e.Name())); err != nil &&
-				!errors.Is(err, fs.ErrNotExist) {
-				return fmt.Errorf("remove %s: %w", e.Name(), err)
-			}
-			sidecars++
-		}
+	sidecars, err := RemoveSidecars(path)
+	if err != nil {
+		return err
 	}
 	pruned := PruneEmptyDirs(ctx, dir, root)
 	slog.InfoContext(ctx, "media file removed",
@@ -99,6 +80,37 @@ func RemoveMediaFile(ctx context.Context, path, root string) error {
 		return fmt.Errorf("media file %s: %w", path, fs.ErrNotExist)
 	}
 	return nil
+}
+
+// RemoveSidecars deletes the sidecars of the media file at path, whether or
+// not the file itself is still there, and returns how many went.
+func RemoveSidecars(path string) (int, error) {
+	dir := filepath.Dir(path)
+	base := filepath.Base(path)
+	stem := strings.TrimSuffix(base, filepath.Ext(base))
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, fmt.Errorf("read %s: %w", dir, err)
+	}
+	var removed int
+	for _, e := range entries {
+		remove := os.Remove
+		switch {
+		case e.IsDir() && strings.EqualFold(e.Name(), stem+".trickplay"):
+			remove = os.RemoveAll
+		case e.IsDir() || !isSidecar(e.Name(), stem):
+			continue
+		}
+		if err := remove(filepath.Join(dir, e.Name())); err != nil &&
+			!errors.Is(err, fs.ErrNotExist) {
+			return removed, fmt.Errorf("remove %s: %w", e.Name(), err)
+		}
+		removed++
+	}
+	return removed, nil
 }
 
 // isSidecar reports whether name is companion metadata for stem: the same

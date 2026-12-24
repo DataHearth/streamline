@@ -9,133 +9,132 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 
+	"github.com/datahearth/streamline/ent"
 	"github.com/datahearth/streamline/internal/config"
-	"github.com/datahearth/streamline/internal/db"
-	"github.com/datahearth/streamline/internal/observability"
 	"github.com/datahearth/streamline/internal/otelx"
 )
 
-// TitleTorrents lists the torrents streamline holds for a title, for
-// RemoveTitleTorrents once the title is deleted: the records name no title
-// after that. A failed read lists none, which leaves the torrents in their
-// client and still tracked.
-func (d *download) TitleTorrents(
-	ctx context.Context,
-	kind db.TitleKind,
-	id uint32,
-) []db.TorrentRef {
-	torrents, err := d.db.TitleTorrents(ctx, kind, id)
-	if err != nil {
-		slog.WarnContext(ctx,
-			"listing a title's torrents failed; they stay in their client",
-			"title.kind", kind, "title.id", id, "error", err)
-	}
-	return torrents
-}
-
-// RemoveTitleTorrents removes, with their data, the torrents of a title that
-// was deleted with its files, and returns at once. The library's files are
-// gone by then, so the data under the download folder is all a hardlink or
-// copy import leaves on disk, and with its torrent removed nothing in
-// streamline would point at it.
+// RemoveOwedTorrents removes, with their data, the torrents of titles that
+// were deleted with their files. The library's files go apart from this, so
+// the data under the download folder is all a hardlink or copy import leaves
+// on disk, and with its torrent removed nothing in streamline would point at
+// it.
 //
-// The removal runs apart from the request that asked for it: a client that
-// is slow or down answers each call only after its timeout, and a request cut
-// short in the middle would leave the title half deleted. The title's records
+// What is owed is a row the title's delete transaction wrote, and each goes
+// once its torrent is settled, so a client that is down or a process that
+// dies in the middle leaves the rest for the next pass. The title's records
 // stay whatever happens here (db.SettleOwnerlessRecords), so a torrent a
 // client did not let go is still tracked, listed on the Torrents page and
 // within reach of the seed reaper and the rotation.
-func (d *download) RemoveTitleTorrents(
-	ctx context.Context,
-	torrents []db.TorrentRef,
-) {
-	if len(torrents) == 0 {
-		return
+//
+// A client's failure is logged and is no error; an error is a list that could
+// not be read.
+func (d *download) RemoveOwedTorrents(ctx context.Context) error {
+	rows, err := d.db.ListTitleTorrentRemovals(ctx)
+	if err != nil || len(rows) == 0 {
+		return err
 	}
-	ctx = context.WithoutCancel(ctx)
-	go func() {
-		defer observability.RecoverPanic(
-			ctx, "removing a deleted title's torrents", nil,
-		)
-		d.removeTitleTorrents(ctx, torrents)
-	}()
-}
-
-func (d *download) removeTitleTorrents(
-	ctx context.Context,
-	torrents []db.TorrentRef,
-) {
-	ctx, span := tracer.Start(ctx, "download.remove_title_torrents",
-		trace.WithAttributes(attribute.Int("torrents.count", len(torrents))))
+	ctx, span := tracer.Start(ctx, "download.remove_owed_torrents",
+		trace.WithAttributes(attribute.Int("torrents.count", len(rows))))
 	defer span.End()
 
-	hashes := make([]string, 0, len(torrents))
-	for _, t := range torrents {
-		hashes = append(hashes, t.Hash)
+	hashes := make([]string, 0, len(rows))
+	for _, r := range rows {
+		hashes = append(hashes, r.Hash)
 	}
-	// Read after the delete: what still names a title then is another title's
-	// torrent as well (an album handed to a co-artist, a pack two titles came
-	// from), and that title's files are still wanted.
+	// What still names a title is another title's torrent as well (an album
+	// handed to a co-artist, a pack two titles came from, the same title added
+	// again), and that title's files are still wanted.
 	owned, err := d.db.OwnedTorrentHashes(ctx, hashes)
 	if err != nil {
-		slog.WarnContext(ctx, "a deleted title's torrents were left in place",
-			"torrents", len(torrents), "error", otelx.RecordSpanError(span, err))
-		return
+		return otelx.RecordSpanError(span, err)
 	}
-	byClient := map[string][]string{}
-	for _, t := range torrents {
-		if _, ok := owned[t.Hash]; !ok {
-			byClient[t.Client] = append(byClient[t.Client], t.Hash)
+	byClient := map[string][]*ent.TitleTorrentRemoval{}
+	for _, r := range rows {
+		if _, ok := owned[r.Hash]; ok {
+			slog.InfoContext(ctx,
+				"a deleted title's torrent was kept: another title needs it",
+				"client", r.Client, "hash", r.Hash)
+			d.settleTorrentRemoval(ctx, r)
+			continue
 		}
+		byClient[r.Client] = append(byClient[r.Client], r)
 	}
 	var (
 		removed int
 		errs    []error
 	)
-	for name, hashes := range byClient {
-		n, err := d.removeFromClient(ctx, name, hashes)
+	for name, owed := range byClient {
+		n, err := d.removeFromClient(ctx, name, owed)
 		removed += n
 		if err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", name, err))
 			slog.WarnContext(ctx,
-				"a deleted title's torrents were left in their client",
-				"client", name, "torrents.left", len(hashes)-n, "error", err)
+				"a deleted title's torrents are still in their client, will retry",
+				"client", name, "torrents.left", len(owed)-n, "error", err)
 		}
 	}
 	span.SetAttributes(attribute.Int("torrents.removed", removed))
 	_ = otelx.RecordSpanError(span, errors.Join(errs...))
 	if removed > 0 {
 		slog.InfoContext(ctx,
-			"removed a deleted title's torrents and their data",
+			"removed deleted titles' torrents and their data",
 			"count", removed)
+	}
+	return nil
+}
+
+// settleTorrentRemoval drops a row nothing is owed for any more. One that
+// cannot be dropped is settled again by the next pass, which finds its torrent
+// gone.
+func (d *download) settleTorrentRemoval(
+	ctx context.Context,
+	r *ent.TitleTorrentRemoval,
+) {
+	if err := d.db.DeleteTitleTorrentRemoval(ctx, r.ID); err != nil {
+		slog.WarnContext(ctx, "could not clear a settled torrent removal",
+			"client", r.Client, "hash", r.Hash, "error", err)
 	}
 }
 
-// removeFromClient removes hashes with their data from one client and returns
-// how many are gone from it. It gives up on the client at its first failure:
-// one that cannot be reached would cost a timeout per torrent. A disabled or
-// removed client is not asked at all, and a torrent it no longer holds is gone
-// already.
+// removeFromClient removes the torrents owed with their data from one client
+// and returns how many are gone from it. It gives up on the client at its
+// first failure: one that cannot be reached would cost a timeout per torrent.
+// A disabled or removed client is not asked and nothing stays owed to it: its
+// torrents are the operator's from then on. A torrent it no longer holds is
+// gone already.
 func (d *download) removeFromClient(
 	ctx context.Context,
 	name string,
-	hashes []string,
+	owed []*ent.TitleTorrentRemoval,
 ) (int, error) {
 	dc, ok := config.FindDownloadClient(name)
 	if !ok || !dc.Enabled {
+		slog.WarnContext(
+			ctx,
+			"a deleted title's torrents stay in a client that is disabled or removed",
+			"client",
+			name,
+			"torrents.left",
+			len(owed),
+		)
+		for _, r := range owed {
+			d.settleTorrentRemoval(ctx, r)
+		}
 		return 0, nil
 	}
 	client, err := d.buildClient(dc)
 	if err != nil {
 		return 0, err
 	}
-	for i, hash := range hashes {
-		err := client.RemoveTorrent(ctx, hash, true)
+	for i, r := range owed {
+		err := client.RemoveTorrent(ctx, r.Hash, true)
 		if err != nil && !errors.Is(err, ErrTorrentNotFound) {
-			return i, fmt.Errorf("remove torrent %s: %w", hash, err)
+			return i, fmt.Errorf("remove torrent %s: %w", r.Hash, err)
 		}
+		d.settleTorrentRemoval(ctx, r)
 	}
-	return len(hashes), nil
+	return len(owed), nil
 }
 
 // SettleOwnerlessRecords dismisses the records still in flight for a title

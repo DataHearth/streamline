@@ -27,6 +27,7 @@ import (
 	"github.com/datahearth/streamline/ent/credit"
 	"github.com/datahearth/streamline/ent/downloadrecord"
 	"github.com/datahearth/streamline/ent/episode"
+	"github.com/datahearth/streamline/ent/fileremoval"
 	"github.com/datahearth/streamline/ent/importscan"
 	"github.com/datahearth/streamline/ent/importscanalbum"
 	"github.com/datahearth/streamline/ent/importscanbook"
@@ -45,6 +46,7 @@ import (
 	"github.com/datahearth/streamline/ent/scheduledjob"
 	"github.com/datahearth/streamline/ent/season"
 	"github.com/datahearth/streamline/ent/session"
+	"github.com/datahearth/streamline/ent/titletorrentremoval"
 	"github.com/datahearth/streamline/ent/torrentdataremoval"
 	"github.com/datahearth/streamline/ent/torrentsession"
 	"github.com/datahearth/streamline/ent/track"
@@ -82,6 +84,8 @@ type Client struct {
 	DownloadRecord *DownloadRecordClient
 	// Episode is the client for interacting with the Episode builders.
 	Episode *EpisodeClient
+	// FileRemoval is the client for interacting with the FileRemoval builders.
+	FileRemoval *FileRemovalClient
 	// ImportScan is the client for interacting with the ImportScan builders.
 	ImportScan *ImportScanClient
 	// ImportScanAlbum is the client for interacting with the ImportScanAlbum builders.
@@ -120,6 +124,8 @@ type Client struct {
 	Session *SessionClient
 	// TVShow is the client for interacting with the TVShow builders.
 	TVShow *TVShowClient
+	// TitleTorrentRemoval is the client for interacting with the TitleTorrentRemoval builders.
+	TitleTorrentRemoval *TitleTorrentRemovalClient
 	// TorrentDataRemoval is the client for interacting with the TorrentDataRemoval builders.
 	TorrentDataRemoval *TorrentDataRemovalClient
 	// TorrentSession is the client for interacting with the TorrentSession builders.
@@ -153,6 +159,7 @@ func (c *Client) init() {
 	c.Credit = NewCreditClient(c.config)
 	c.DownloadRecord = NewDownloadRecordClient(c.config)
 	c.Episode = NewEpisodeClient(c.config)
+	c.FileRemoval = NewFileRemovalClient(c.config)
 	c.ImportScan = NewImportScanClient(c.config)
 	c.ImportScanAlbum = NewImportScanAlbumClient(c.config)
 	c.ImportScanBook = NewImportScanBookClient(c.config)
@@ -172,6 +179,7 @@ func (c *Client) init() {
 	c.Season = NewSeasonClient(c.config)
 	c.Session = NewSessionClient(c.config)
 	c.TVShow = NewTVShowClient(c.config)
+	c.TitleTorrentRemoval = NewTitleTorrentRemovalClient(c.config)
 	c.TorrentDataRemoval = NewTorrentDataRemovalClient(c.config)
 	c.TorrentSession = NewTorrentSessionClient(c.config)
 	c.Track = NewTrackClient(c.config)
@@ -267,44 +275,46 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 	cfg := c.config
 	cfg.driver = tx
 	return &Tx{
-		ctx:                ctx,
-		config:             cfg,
-		Album:              NewAlbumClient(cfg),
-		ApiKey:             NewApiKeyClient(cfg),
-		Artist:             NewArtistClient(cfg),
-		ArtistMember:       NewArtistMemberClient(cfg),
-		Author:             NewAuthorClient(cfg),
-		Book:               NewBookClient(cfg),
-		BookContribution:   NewBookContributionClient(cfg),
-		BookEdition:        NewBookEditionClient(cfg),
-		BookSeries:         NewBookSeriesClient(cfg),
-		Credit:             NewCreditClient(cfg),
-		DownloadRecord:     NewDownloadRecordClient(cfg),
-		Episode:            NewEpisodeClient(cfg),
-		ImportScan:         NewImportScanClient(cfg),
-		ImportScanAlbum:    NewImportScanAlbumClient(cfg),
-		ImportScanBook:     NewImportScanBookClient(cfg),
-		ImportScanFile:     NewImportScanFileClient(cfg),
-		ImportScanShow:     NewImportScanShowClient(cfg),
-		IndexerSession:     NewIndexerSessionClient(cfg),
-		Invite:             NewInviteClient(cfg),
-		MediaEvent:         NewMediaEventClient(cfg),
-		MediaFile:          NewMediaFileClient(cfg),
-		MetadataChange:     NewMetadataChangeClient(cfg),
-		Movie:              NewMovieClient(cfg),
-		MusicCredit:        NewMusicCreditClient(cfg),
-		OIDCIdentity:       NewOIDCIdentityClient(cfg),
-		Person:             NewPersonClient(cfg),
-		Request:            NewRequestClient(cfg),
-		ScheduledJob:       NewScheduledJobClient(cfg),
-		Season:             NewSeasonClient(cfg),
-		Session:            NewSessionClient(cfg),
-		TVShow:             NewTVShowClient(cfg),
-		TorrentDataRemoval: NewTorrentDataRemovalClient(cfg),
-		TorrentSession:     NewTorrentSessionClient(cfg),
-		Track:              NewTrackClient(cfg),
-		TranscodeJob:       NewTranscodeJobClient(cfg),
-		User:               NewUserClient(cfg),
+		ctx:                 ctx,
+		config:              cfg,
+		Album:               NewAlbumClient(cfg),
+		ApiKey:              NewApiKeyClient(cfg),
+		Artist:              NewArtistClient(cfg),
+		ArtistMember:        NewArtistMemberClient(cfg),
+		Author:              NewAuthorClient(cfg),
+		Book:                NewBookClient(cfg),
+		BookContribution:    NewBookContributionClient(cfg),
+		BookEdition:         NewBookEditionClient(cfg),
+		BookSeries:          NewBookSeriesClient(cfg),
+		Credit:              NewCreditClient(cfg),
+		DownloadRecord:      NewDownloadRecordClient(cfg),
+		Episode:             NewEpisodeClient(cfg),
+		FileRemoval:         NewFileRemovalClient(cfg),
+		ImportScan:          NewImportScanClient(cfg),
+		ImportScanAlbum:     NewImportScanAlbumClient(cfg),
+		ImportScanBook:      NewImportScanBookClient(cfg),
+		ImportScanFile:      NewImportScanFileClient(cfg),
+		ImportScanShow:      NewImportScanShowClient(cfg),
+		IndexerSession:      NewIndexerSessionClient(cfg),
+		Invite:              NewInviteClient(cfg),
+		MediaEvent:          NewMediaEventClient(cfg),
+		MediaFile:           NewMediaFileClient(cfg),
+		MetadataChange:      NewMetadataChangeClient(cfg),
+		Movie:               NewMovieClient(cfg),
+		MusicCredit:         NewMusicCreditClient(cfg),
+		OIDCIdentity:        NewOIDCIdentityClient(cfg),
+		Person:              NewPersonClient(cfg),
+		Request:             NewRequestClient(cfg),
+		ScheduledJob:        NewScheduledJobClient(cfg),
+		Season:              NewSeasonClient(cfg),
+		Session:             NewSessionClient(cfg),
+		TVShow:              NewTVShowClient(cfg),
+		TitleTorrentRemoval: NewTitleTorrentRemovalClient(cfg),
+		TorrentDataRemoval:  NewTorrentDataRemovalClient(cfg),
+		TorrentSession:      NewTorrentSessionClient(cfg),
+		Track:               NewTrackClient(cfg),
+		TranscodeJob:        NewTranscodeJobClient(cfg),
+		User:                NewUserClient(cfg),
 	}, nil
 }
 
@@ -322,44 +332,46 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 	cfg := c.config
 	cfg.driver = &txDriver{tx: tx, drv: c.driver}
 	return &Tx{
-		ctx:                ctx,
-		config:             cfg,
-		Album:              NewAlbumClient(cfg),
-		ApiKey:             NewApiKeyClient(cfg),
-		Artist:             NewArtistClient(cfg),
-		ArtistMember:       NewArtistMemberClient(cfg),
-		Author:             NewAuthorClient(cfg),
-		Book:               NewBookClient(cfg),
-		BookContribution:   NewBookContributionClient(cfg),
-		BookEdition:        NewBookEditionClient(cfg),
-		BookSeries:         NewBookSeriesClient(cfg),
-		Credit:             NewCreditClient(cfg),
-		DownloadRecord:     NewDownloadRecordClient(cfg),
-		Episode:            NewEpisodeClient(cfg),
-		ImportScan:         NewImportScanClient(cfg),
-		ImportScanAlbum:    NewImportScanAlbumClient(cfg),
-		ImportScanBook:     NewImportScanBookClient(cfg),
-		ImportScanFile:     NewImportScanFileClient(cfg),
-		ImportScanShow:     NewImportScanShowClient(cfg),
-		IndexerSession:     NewIndexerSessionClient(cfg),
-		Invite:             NewInviteClient(cfg),
-		MediaEvent:         NewMediaEventClient(cfg),
-		MediaFile:          NewMediaFileClient(cfg),
-		MetadataChange:     NewMetadataChangeClient(cfg),
-		Movie:              NewMovieClient(cfg),
-		MusicCredit:        NewMusicCreditClient(cfg),
-		OIDCIdentity:       NewOIDCIdentityClient(cfg),
-		Person:             NewPersonClient(cfg),
-		Request:            NewRequestClient(cfg),
-		ScheduledJob:       NewScheduledJobClient(cfg),
-		Season:             NewSeasonClient(cfg),
-		Session:            NewSessionClient(cfg),
-		TVShow:             NewTVShowClient(cfg),
-		TorrentDataRemoval: NewTorrentDataRemovalClient(cfg),
-		TorrentSession:     NewTorrentSessionClient(cfg),
-		Track:              NewTrackClient(cfg),
-		TranscodeJob:       NewTranscodeJobClient(cfg),
-		User:               NewUserClient(cfg),
+		ctx:                 ctx,
+		config:              cfg,
+		Album:               NewAlbumClient(cfg),
+		ApiKey:              NewApiKeyClient(cfg),
+		Artist:              NewArtistClient(cfg),
+		ArtistMember:        NewArtistMemberClient(cfg),
+		Author:              NewAuthorClient(cfg),
+		Book:                NewBookClient(cfg),
+		BookContribution:    NewBookContributionClient(cfg),
+		BookEdition:         NewBookEditionClient(cfg),
+		BookSeries:          NewBookSeriesClient(cfg),
+		Credit:              NewCreditClient(cfg),
+		DownloadRecord:      NewDownloadRecordClient(cfg),
+		Episode:             NewEpisodeClient(cfg),
+		FileRemoval:         NewFileRemovalClient(cfg),
+		ImportScan:          NewImportScanClient(cfg),
+		ImportScanAlbum:     NewImportScanAlbumClient(cfg),
+		ImportScanBook:      NewImportScanBookClient(cfg),
+		ImportScanFile:      NewImportScanFileClient(cfg),
+		ImportScanShow:      NewImportScanShowClient(cfg),
+		IndexerSession:      NewIndexerSessionClient(cfg),
+		Invite:              NewInviteClient(cfg),
+		MediaEvent:          NewMediaEventClient(cfg),
+		MediaFile:           NewMediaFileClient(cfg),
+		MetadataChange:      NewMetadataChangeClient(cfg),
+		Movie:               NewMovieClient(cfg),
+		MusicCredit:         NewMusicCreditClient(cfg),
+		OIDCIdentity:        NewOIDCIdentityClient(cfg),
+		Person:              NewPersonClient(cfg),
+		Request:             NewRequestClient(cfg),
+		ScheduledJob:        NewScheduledJobClient(cfg),
+		Season:              NewSeasonClient(cfg),
+		Session:             NewSessionClient(cfg),
+		TVShow:              NewTVShowClient(cfg),
+		TitleTorrentRemoval: NewTitleTorrentRemovalClient(cfg),
+		TorrentDataRemoval:  NewTorrentDataRemovalClient(cfg),
+		TorrentSession:      NewTorrentSessionClient(cfg),
+		Track:               NewTrackClient(cfg),
+		TranscodeJob:        NewTranscodeJobClient(cfg),
+		User:                NewUserClient(cfg),
 	}, nil
 }
 
@@ -391,11 +403,12 @@ func (c *Client) Use(hooks ...Hook) {
 	for _, n := range []interface{ Use(...Hook) }{
 		c.Album, c.ApiKey, c.Artist, c.ArtistMember, c.Author, c.Book,
 		c.BookContribution, c.BookEdition, c.BookSeries, c.Credit, c.DownloadRecord,
-		c.Episode, c.ImportScan, c.ImportScanAlbum, c.ImportScanBook, c.ImportScanFile,
-		c.ImportScanShow, c.IndexerSession, c.Invite, c.MediaEvent, c.MediaFile,
-		c.MetadataChange, c.Movie, c.MusicCredit, c.OIDCIdentity, c.Person, c.Request,
-		c.ScheduledJob, c.Season, c.Session, c.TVShow, c.TorrentDataRemoval,
-		c.TorrentSession, c.Track, c.TranscodeJob, c.User,
+		c.Episode, c.FileRemoval, c.ImportScan, c.ImportScanAlbum, c.ImportScanBook,
+		c.ImportScanFile, c.ImportScanShow, c.IndexerSession, c.Invite, c.MediaEvent,
+		c.MediaFile, c.MetadataChange, c.Movie, c.MusicCredit, c.OIDCIdentity,
+		c.Person, c.Request, c.ScheduledJob, c.Season, c.Session, c.TVShow,
+		c.TitleTorrentRemoval, c.TorrentDataRemoval, c.TorrentSession, c.Track,
+		c.TranscodeJob, c.User,
 	} {
 		n.Use(hooks...)
 	}
@@ -407,11 +420,12 @@ func (c *Client) Intercept(interceptors ...Interceptor) {
 	for _, n := range []interface{ Intercept(...Interceptor) }{
 		c.Album, c.ApiKey, c.Artist, c.ArtistMember, c.Author, c.Book,
 		c.BookContribution, c.BookEdition, c.BookSeries, c.Credit, c.DownloadRecord,
-		c.Episode, c.ImportScan, c.ImportScanAlbum, c.ImportScanBook, c.ImportScanFile,
-		c.ImportScanShow, c.IndexerSession, c.Invite, c.MediaEvent, c.MediaFile,
-		c.MetadataChange, c.Movie, c.MusicCredit, c.OIDCIdentity, c.Person, c.Request,
-		c.ScheduledJob, c.Season, c.Session, c.TVShow, c.TorrentDataRemoval,
-		c.TorrentSession, c.Track, c.TranscodeJob, c.User,
+		c.Episode, c.FileRemoval, c.ImportScan, c.ImportScanAlbum, c.ImportScanBook,
+		c.ImportScanFile, c.ImportScanShow, c.IndexerSession, c.Invite, c.MediaEvent,
+		c.MediaFile, c.MetadataChange, c.Movie, c.MusicCredit, c.OIDCIdentity,
+		c.Person, c.Request, c.ScheduledJob, c.Season, c.Session, c.TVShow,
+		c.TitleTorrentRemoval, c.TorrentDataRemoval, c.TorrentSession, c.Track,
+		c.TranscodeJob, c.User,
 	} {
 		n.Intercept(interceptors...)
 	}
@@ -444,6 +458,8 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.DownloadRecord.mutate(ctx, m)
 	case *EpisodeMutation:
 		return c.Episode.mutate(ctx, m)
+	case *FileRemovalMutation:
+		return c.FileRemoval.mutate(ctx, m)
 	case *ImportScanMutation:
 		return c.ImportScan.mutate(ctx, m)
 	case *ImportScanAlbumMutation:
@@ -482,6 +498,8 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.Session.mutate(ctx, m)
 	case *TVShowMutation:
 		return c.TVShow.mutate(ctx, m)
+	case *TitleTorrentRemovalMutation:
+		return c.TitleTorrentRemoval.mutate(ctx, m)
 	case *TorrentDataRemovalMutation:
 		return c.TorrentDataRemoval.mutate(ctx, m)
 	case *TorrentSessionMutation:
@@ -2906,6 +2924,139 @@ func (c *EpisodeClient) mutate(ctx context.Context, m *EpisodeMutation) (Value, 
 		return (&EpisodeDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
 	default:
 		return nil, fmt.Errorf("ent: unknown Episode mutation op: %q", m.Op())
+	}
+}
+
+// FileRemovalClient is a client for the FileRemoval schema.
+type FileRemovalClient struct {
+	config
+}
+
+// NewFileRemovalClient returns a client for the FileRemoval from the given config.
+func NewFileRemovalClient(c config) *FileRemovalClient {
+	return &FileRemovalClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `fileremoval.Hooks(f(g(h())))`.
+func (c *FileRemovalClient) Use(hooks ...Hook) {
+	c.hooks.FileRemoval = append(c.hooks.FileRemoval, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `fileremoval.Intercept(f(g(h())))`.
+func (c *FileRemovalClient) Intercept(interceptors ...Interceptor) {
+	c.inters.FileRemoval = append(c.inters.FileRemoval, interceptors...)
+}
+
+// Create returns a builder for creating a FileRemoval entity.
+func (c *FileRemovalClient) Create() *FileRemovalCreate {
+	mutation := newFileRemovalMutation(c.config, OpCreate)
+	return &FileRemovalCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of FileRemoval entities.
+func (c *FileRemovalClient) CreateBulk(builders ...*FileRemovalCreate) *FileRemovalCreateBulk {
+	return &FileRemovalCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *FileRemovalClient) MapCreateBulk(slice any, setFunc func(*FileRemovalCreate, int)) *FileRemovalCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &FileRemovalCreateBulk{err: fmt.Errorf("calling to FileRemovalClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*FileRemovalCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &FileRemovalCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for FileRemoval.
+func (c *FileRemovalClient) Update() *FileRemovalUpdate {
+	mutation := newFileRemovalMutation(c.config, OpUpdate)
+	return &FileRemovalUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *FileRemovalClient) UpdateOne(_m *FileRemoval) *FileRemovalUpdateOne {
+	mutation := newFileRemovalMutation(c.config, OpUpdateOne, withFileRemoval(_m))
+	return &FileRemovalUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *FileRemovalClient) UpdateOneID(id uint32) *FileRemovalUpdateOne {
+	mutation := newFileRemovalMutation(c.config, OpUpdateOne, withFileRemovalID(id))
+	return &FileRemovalUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for FileRemoval.
+func (c *FileRemovalClient) Delete() *FileRemovalDelete {
+	mutation := newFileRemovalMutation(c.config, OpDelete)
+	return &FileRemovalDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *FileRemovalClient) DeleteOne(_m *FileRemoval) *FileRemovalDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *FileRemovalClient) DeleteOneID(id uint32) *FileRemovalDeleteOne {
+	builder := c.Delete().Where(fileremoval.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &FileRemovalDeleteOne{builder}
+}
+
+// Query returns a query builder for FileRemoval.
+func (c *FileRemovalClient) Query() *FileRemovalQuery {
+	return &FileRemovalQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeFileRemoval},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a FileRemoval entity by its id.
+func (c *FileRemovalClient) Get(ctx context.Context, id uint32) (*FileRemoval, error) {
+	return c.Query().Where(fileremoval.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *FileRemovalClient) GetX(ctx context.Context, id uint32) *FileRemoval {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *FileRemovalClient) Hooks() []Hook {
+	return c.hooks.FileRemoval
+}
+
+// Interceptors returns the client interceptors.
+func (c *FileRemovalClient) Interceptors() []Interceptor {
+	return c.inters.FileRemoval
+}
+
+func (c *FileRemovalClient) mutate(ctx context.Context, m *FileRemovalMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&FileRemovalCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&FileRemovalUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&FileRemovalUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&FileRemovalDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown FileRemoval mutation op: %q", m.Op())
 	}
 }
 
@@ -6156,6 +6307,139 @@ func (c *TVShowClient) mutate(ctx context.Context, m *TVShowMutation) (Value, er
 	}
 }
 
+// TitleTorrentRemovalClient is a client for the TitleTorrentRemoval schema.
+type TitleTorrentRemovalClient struct {
+	config
+}
+
+// NewTitleTorrentRemovalClient returns a client for the TitleTorrentRemoval from the given config.
+func NewTitleTorrentRemovalClient(c config) *TitleTorrentRemovalClient {
+	return &TitleTorrentRemovalClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `titletorrentremoval.Hooks(f(g(h())))`.
+func (c *TitleTorrentRemovalClient) Use(hooks ...Hook) {
+	c.hooks.TitleTorrentRemoval = append(c.hooks.TitleTorrentRemoval, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `titletorrentremoval.Intercept(f(g(h())))`.
+func (c *TitleTorrentRemovalClient) Intercept(interceptors ...Interceptor) {
+	c.inters.TitleTorrentRemoval = append(c.inters.TitleTorrentRemoval, interceptors...)
+}
+
+// Create returns a builder for creating a TitleTorrentRemoval entity.
+func (c *TitleTorrentRemovalClient) Create() *TitleTorrentRemovalCreate {
+	mutation := newTitleTorrentRemovalMutation(c.config, OpCreate)
+	return &TitleTorrentRemovalCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of TitleTorrentRemoval entities.
+func (c *TitleTorrentRemovalClient) CreateBulk(builders ...*TitleTorrentRemovalCreate) *TitleTorrentRemovalCreateBulk {
+	return &TitleTorrentRemovalCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *TitleTorrentRemovalClient) MapCreateBulk(slice any, setFunc func(*TitleTorrentRemovalCreate, int)) *TitleTorrentRemovalCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &TitleTorrentRemovalCreateBulk{err: fmt.Errorf("calling to TitleTorrentRemovalClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*TitleTorrentRemovalCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &TitleTorrentRemovalCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for TitleTorrentRemoval.
+func (c *TitleTorrentRemovalClient) Update() *TitleTorrentRemovalUpdate {
+	mutation := newTitleTorrentRemovalMutation(c.config, OpUpdate)
+	return &TitleTorrentRemovalUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *TitleTorrentRemovalClient) UpdateOne(_m *TitleTorrentRemoval) *TitleTorrentRemovalUpdateOne {
+	mutation := newTitleTorrentRemovalMutation(c.config, OpUpdateOne, withTitleTorrentRemoval(_m))
+	return &TitleTorrentRemovalUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *TitleTorrentRemovalClient) UpdateOneID(id uint32) *TitleTorrentRemovalUpdateOne {
+	mutation := newTitleTorrentRemovalMutation(c.config, OpUpdateOne, withTitleTorrentRemovalID(id))
+	return &TitleTorrentRemovalUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for TitleTorrentRemoval.
+func (c *TitleTorrentRemovalClient) Delete() *TitleTorrentRemovalDelete {
+	mutation := newTitleTorrentRemovalMutation(c.config, OpDelete)
+	return &TitleTorrentRemovalDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *TitleTorrentRemovalClient) DeleteOne(_m *TitleTorrentRemoval) *TitleTorrentRemovalDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *TitleTorrentRemovalClient) DeleteOneID(id uint32) *TitleTorrentRemovalDeleteOne {
+	builder := c.Delete().Where(titletorrentremoval.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &TitleTorrentRemovalDeleteOne{builder}
+}
+
+// Query returns a query builder for TitleTorrentRemoval.
+func (c *TitleTorrentRemovalClient) Query() *TitleTorrentRemovalQuery {
+	return &TitleTorrentRemovalQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeTitleTorrentRemoval},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a TitleTorrentRemoval entity by its id.
+func (c *TitleTorrentRemovalClient) Get(ctx context.Context, id uint32) (*TitleTorrentRemoval, error) {
+	return c.Query().Where(titletorrentremoval.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *TitleTorrentRemovalClient) GetX(ctx context.Context, id uint32) *TitleTorrentRemoval {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *TitleTorrentRemovalClient) Hooks() []Hook {
+	return c.hooks.TitleTorrentRemoval
+}
+
+// Interceptors returns the client interceptors.
+func (c *TitleTorrentRemovalClient) Interceptors() []Interceptor {
+	return c.inters.TitleTorrentRemoval
+}
+
+func (c *TitleTorrentRemovalClient) mutate(ctx context.Context, m *TitleTorrentRemovalMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&TitleTorrentRemovalCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&TitleTorrentRemovalUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&TitleTorrentRemovalUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&TitleTorrentRemovalDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown TitleTorrentRemoval mutation op: %q", m.Op())
+	}
+}
+
 // TorrentDataRemovalClient is a client for the TorrentDataRemoval schema.
 type TorrentDataRemovalClient struct {
 	config
@@ -6969,20 +7253,20 @@ func (c *UserClient) mutate(ctx context.Context, m *UserMutation) (Value, error)
 type (
 	hooks struct {
 		Album, ApiKey, Artist, ArtistMember, Author, Book, BookContribution,
-		BookEdition, BookSeries, Credit, DownloadRecord, Episode, ImportScan,
-		ImportScanAlbum, ImportScanBook, ImportScanFile, ImportScanShow,
+		BookEdition, BookSeries, Credit, DownloadRecord, Episode, FileRemoval,
+		ImportScan, ImportScanAlbum, ImportScanBook, ImportScanFile, ImportScanShow,
 		IndexerSession, Invite, MediaEvent, MediaFile, MetadataChange, Movie,
 		MusicCredit, OIDCIdentity, Person, Request, ScheduledJob, Season, Session,
-		TVShow, TorrentDataRemoval, TorrentSession, Track, TranscodeJob,
-		User []ent.Hook
+		TVShow, TitleTorrentRemoval, TorrentDataRemoval, TorrentSession, Track,
+		TranscodeJob, User []ent.Hook
 	}
 	inters struct {
 		Album, ApiKey, Artist, ArtistMember, Author, Book, BookContribution,
-		BookEdition, BookSeries, Credit, DownloadRecord, Episode, ImportScan,
-		ImportScanAlbum, ImportScanBook, ImportScanFile, ImportScanShow,
+		BookEdition, BookSeries, Credit, DownloadRecord, Episode, FileRemoval,
+		ImportScan, ImportScanAlbum, ImportScanBook, ImportScanFile, ImportScanShow,
 		IndexerSession, Invite, MediaEvent, MediaFile, MetadataChange, Movie,
 		MusicCredit, OIDCIdentity, Person, Request, ScheduledJob, Season, Session,
-		TVShow, TorrentDataRemoval, TorrentSession, Track, TranscodeJob,
-		User []ent.Interceptor
+		TVShow, TitleTorrentRemoval, TorrentDataRemoval, TorrentSession, Track,
+		TranscodeJob, User []ent.Interceptor
 	}
 )

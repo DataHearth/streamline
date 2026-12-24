@@ -5469,16 +5469,16 @@ func (_c *MockTx_DeleteAPIKeysByUser_Call) RunAndReturn(run func(ctx context.Con
 }
 
 // DeleteAlbum provides a mock function for the type MockTx
-func (_mock *MockTx) DeleteAlbum(ctx context.Context, id uint32) error {
-	ret := _mock.Called(ctx, id)
+func (_mock *MockTx) DeleteAlbum(ctx context.Context, id uint32, stat db.FileStat) error {
+	ret := _mock.Called(ctx, id, stat)
 
 	if len(ret) == 0 {
 		panic("no return value specified for DeleteAlbum")
 	}
 
 	var r0 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32) error); ok {
-		r0 = returnFunc(ctx, id)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32, db.FileStat) error); ok {
+		r0 = returnFunc(ctx, id, stat)
 	} else {
 		r0 = ret.Error(0)
 	}
@@ -5493,11 +5493,12 @@ type MockTx_DeleteAlbum_Call struct {
 // DeleteAlbum is a helper method to define mock.On call
 //   - ctx context.Context
 //   - id uint32
-func (_e *MockTx_Expecter) DeleteAlbum(ctx any, id any) *MockTx_DeleteAlbum_Call {
-	return &MockTx_DeleteAlbum_Call{Call: _e.mock.On("DeleteAlbum", ctx, id)}
+//   - stat db.FileStat
+func (_e *MockTx_Expecter) DeleteAlbum(ctx any, id any, stat any) *MockTx_DeleteAlbum_Call {
+	return &MockTx_DeleteAlbum_Call{Call: _e.mock.On("DeleteAlbum", ctx, id, stat)}
 }
 
-func (_c *MockTx_DeleteAlbum_Call) Run(run func(ctx context.Context, id uint32)) *MockTx_DeleteAlbum_Call {
+func (_c *MockTx_DeleteAlbum_Call) Run(run func(ctx context.Context, id uint32, stat db.FileStat)) *MockTx_DeleteAlbum_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -5507,9 +5508,14 @@ func (_c *MockTx_DeleteAlbum_Call) Run(run func(ctx context.Context, id uint32))
 		if args[1] != nil {
 			arg1 = args[1].(uint32)
 		}
+		var arg2 db.FileStat
+		if args[2] != nil {
+			arg2 = args[2].(db.FileStat)
+		}
 		run(
 			arg0,
 			arg1,
+			arg2,
 		)
 	})
 	return _c
@@ -5520,7 +5526,7 @@ func (_c *MockTx_DeleteAlbum_Call) Return(err error) *MockTx_DeleteAlbum_Call {
 	return _c
 }
 
-func (_c *MockTx_DeleteAlbum_Call) RunAndReturn(run func(ctx context.Context, id uint32) error) *MockTx_DeleteAlbum_Call {
+func (_c *MockTx_DeleteAlbum_Call) RunAndReturn(run func(ctx context.Context, id uint32, stat db.FileStat) error) *MockTx_DeleteAlbum_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -5655,8 +5661,8 @@ func (_c *MockTx_DeleteAllCompletedDownloadRecords_Call) RunAndReturn(run func(c
 }
 
 // DeleteArtist provides a mock function for the type MockTx
-func (_mock *MockTx) DeleteArtist(ctx context.Context, id uint32) ([]uint32, error) {
-	ret := _mock.Called(ctx, id)
+func (_mock *MockTx) DeleteArtist(ctx context.Context, id uint32, stat db.FileStat) ([]uint32, error) {
+	ret := _mock.Called(ctx, id, stat)
 
 	if len(ret) == 0 {
 		panic("no return value specified for DeleteArtist")
@@ -5664,18 +5670,18 @@ func (_mock *MockTx) DeleteArtist(ctx context.Context, id uint32) ([]uint32, err
 
 	var r0 []uint32
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32) ([]uint32, error)); ok {
-		return returnFunc(ctx, id)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32, db.FileStat) ([]uint32, error)); ok {
+		return returnFunc(ctx, id, stat)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32) []uint32); ok {
-		r0 = returnFunc(ctx, id)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32, db.FileStat) []uint32); ok {
+		r0 = returnFunc(ctx, id, stat)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).([]uint32)
 		}
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, uint32) error); ok {
-		r1 = returnFunc(ctx, id)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, uint32, db.FileStat) error); ok {
+		r1 = returnFunc(ctx, id, stat)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -5690,11 +5696,12 @@ type MockTx_DeleteArtist_Call struct {
 // DeleteArtist is a helper method to define mock.On call
 //   - ctx context.Context
 //   - id uint32
-func (_e *MockTx_Expecter) DeleteArtist(ctx any, id any) *MockTx_DeleteArtist_Call {
-	return &MockTx_DeleteArtist_Call{Call: _e.mock.On("DeleteArtist", ctx, id)}
+//   - stat db.FileStat
+func (_e *MockTx_Expecter) DeleteArtist(ctx any, id any, stat any) *MockTx_DeleteArtist_Call {
+	return &MockTx_DeleteArtist_Call{Call: _e.mock.On("DeleteArtist", ctx, id, stat)}
 }
 
-func (_c *MockTx_DeleteArtist_Call) Run(run func(ctx context.Context, id uint32)) *MockTx_DeleteArtist_Call {
+func (_c *MockTx_DeleteArtist_Call) Run(run func(ctx context.Context, id uint32, stat db.FileStat)) *MockTx_DeleteArtist_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -5704,9 +5711,14 @@ func (_c *MockTx_DeleteArtist_Call) Run(run func(ctx context.Context, id uint32)
 		if args[1] != nil {
 			arg1 = args[1].(uint32)
 		}
+		var arg2 db.FileStat
+		if args[2] != nil {
+			arg2 = args[2].(db.FileStat)
+		}
 		run(
 			arg0,
 			arg1,
+			arg2,
 		)
 	})
 	return _c
@@ -5717,14 +5729,14 @@ func (_c *MockTx_DeleteArtist_Call) Return(uint32s []uint32, err error) *MockTx_
 	return _c
 }
 
-func (_c *MockTx_DeleteArtist_Call) RunAndReturn(run func(ctx context.Context, id uint32) ([]uint32, error)) *MockTx_DeleteArtist_Call {
+func (_c *MockTx_DeleteArtist_Call) RunAndReturn(run func(ctx context.Context, id uint32, stat db.FileStat) ([]uint32, error)) *MockTx_DeleteArtist_Call {
 	_c.Call.Return(run)
 	return _c
 }
 
 // DeleteBook provides a mock function for the type MockTx
-func (_mock *MockTx) DeleteBook(ctx context.Context, id uint32) ([]uint32, error) {
-	ret := _mock.Called(ctx, id)
+func (_mock *MockTx) DeleteBook(ctx context.Context, id uint32, stat db.FileStat) ([]uint32, error) {
+	ret := _mock.Called(ctx, id, stat)
 
 	if len(ret) == 0 {
 		panic("no return value specified for DeleteBook")
@@ -5732,18 +5744,18 @@ func (_mock *MockTx) DeleteBook(ctx context.Context, id uint32) ([]uint32, error
 
 	var r0 []uint32
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32) ([]uint32, error)); ok {
-		return returnFunc(ctx, id)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32, db.FileStat) ([]uint32, error)); ok {
+		return returnFunc(ctx, id, stat)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32) []uint32); ok {
-		r0 = returnFunc(ctx, id)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32, db.FileStat) []uint32); ok {
+		r0 = returnFunc(ctx, id, stat)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).([]uint32)
 		}
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, uint32) error); ok {
-		r1 = returnFunc(ctx, id)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, uint32, db.FileStat) error); ok {
+		r1 = returnFunc(ctx, id, stat)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -5758,11 +5770,12 @@ type MockTx_DeleteBook_Call struct {
 // DeleteBook is a helper method to define mock.On call
 //   - ctx context.Context
 //   - id uint32
-func (_e *MockTx_Expecter) DeleteBook(ctx any, id any) *MockTx_DeleteBook_Call {
-	return &MockTx_DeleteBook_Call{Call: _e.mock.On("DeleteBook", ctx, id)}
+//   - stat db.FileStat
+func (_e *MockTx_Expecter) DeleteBook(ctx any, id any, stat any) *MockTx_DeleteBook_Call {
+	return &MockTx_DeleteBook_Call{Call: _e.mock.On("DeleteBook", ctx, id, stat)}
 }
 
-func (_c *MockTx_DeleteBook_Call) Run(run func(ctx context.Context, id uint32)) *MockTx_DeleteBook_Call {
+func (_c *MockTx_DeleteBook_Call) Run(run func(ctx context.Context, id uint32, stat db.FileStat)) *MockTx_DeleteBook_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -5772,9 +5785,14 @@ func (_c *MockTx_DeleteBook_Call) Run(run func(ctx context.Context, id uint32)) 
 		if args[1] != nil {
 			arg1 = args[1].(uint32)
 		}
+		var arg2 db.FileStat
+		if args[2] != nil {
+			arg2 = args[2].(db.FileStat)
+		}
 		run(
 			arg0,
 			arg1,
+			arg2,
 		)
 	})
 	return _c
@@ -5785,7 +5803,7 @@ func (_c *MockTx_DeleteBook_Call) Return(uint32s []uint32, err error) *MockTx_De
 	return _c
 }
 
-func (_c *MockTx_DeleteBook_Call) RunAndReturn(run func(ctx context.Context, id uint32) ([]uint32, error)) *MockTx_DeleteBook_Call {
+func (_c *MockTx_DeleteBook_Call) RunAndReturn(run func(ctx context.Context, id uint32, stat db.FileStat) ([]uint32, error)) *MockTx_DeleteBook_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -6167,6 +6185,63 @@ func (_c *MockTx_DeleteFailedDownloadRecordsBefore_Call) Return(n int, err error
 }
 
 func (_c *MockTx_DeleteFailedDownloadRecordsBefore_Call) RunAndReturn(run func(ctx context.Context, cutoff time.Time, keepHashes []string) (int, error)) *MockTx_DeleteFailedDownloadRecordsBefore_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// DeleteFileRemovals provides a mock function for the type MockTx
+func (_mock *MockTx) DeleteFileRemovals(ctx context.Context, ids []uint32) error {
+	ret := _mock.Called(ctx, ids)
+
+	if len(ret) == 0 {
+		panic("no return value specified for DeleteFileRemovals")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, []uint32) error); ok {
+		r0 = returnFunc(ctx, ids)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MockTx_DeleteFileRemovals_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'DeleteFileRemovals'
+type MockTx_DeleteFileRemovals_Call struct {
+	*mock.Call
+}
+
+// DeleteFileRemovals is a helper method to define mock.On call
+//   - ctx context.Context
+//   - ids []uint32
+func (_e *MockTx_Expecter) DeleteFileRemovals(ctx any, ids any) *MockTx_DeleteFileRemovals_Call {
+	return &MockTx_DeleteFileRemovals_Call{Call: _e.mock.On("DeleteFileRemovals", ctx, ids)}
+}
+
+func (_c *MockTx_DeleteFileRemovals_Call) Run(run func(ctx context.Context, ids []uint32)) *MockTx_DeleteFileRemovals_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 []uint32
+		if args[1] != nil {
+			arg1 = args[1].([]uint32)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockTx_DeleteFileRemovals_Call) Return(err error) *MockTx_DeleteFileRemovals_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockTx_DeleteFileRemovals_Call) RunAndReturn(run func(ctx context.Context, ids []uint32) error) *MockTx_DeleteFileRemovals_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -6601,16 +6676,16 @@ func (_c *MockTx_DeleteMediaFileAndRevertMovie_Call) RunAndReturn(run func(ctx c
 }
 
 // DeleteMovie provides a mock function for the type MockTx
-func (_mock *MockTx) DeleteMovie(ctx context.Context, id uint32) error {
-	ret := _mock.Called(ctx, id)
+func (_mock *MockTx) DeleteMovie(ctx context.Context, id uint32, stat db.FileStat) error {
+	ret := _mock.Called(ctx, id, stat)
 
 	if len(ret) == 0 {
 		panic("no return value specified for DeleteMovie")
 	}
 
 	var r0 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32) error); ok {
-		r0 = returnFunc(ctx, id)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32, db.FileStat) error); ok {
+		r0 = returnFunc(ctx, id, stat)
 	} else {
 		r0 = ret.Error(0)
 	}
@@ -6625,11 +6700,12 @@ type MockTx_DeleteMovie_Call struct {
 // DeleteMovie is a helper method to define mock.On call
 //   - ctx context.Context
 //   - id uint32
-func (_e *MockTx_Expecter) DeleteMovie(ctx any, id any) *MockTx_DeleteMovie_Call {
-	return &MockTx_DeleteMovie_Call{Call: _e.mock.On("DeleteMovie", ctx, id)}
+//   - stat db.FileStat
+func (_e *MockTx_Expecter) DeleteMovie(ctx any, id any, stat any) *MockTx_DeleteMovie_Call {
+	return &MockTx_DeleteMovie_Call{Call: _e.mock.On("DeleteMovie", ctx, id, stat)}
 }
 
-func (_c *MockTx_DeleteMovie_Call) Run(run func(ctx context.Context, id uint32)) *MockTx_DeleteMovie_Call {
+func (_c *MockTx_DeleteMovie_Call) Run(run func(ctx context.Context, id uint32, stat db.FileStat)) *MockTx_DeleteMovie_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -6639,9 +6715,14 @@ func (_c *MockTx_DeleteMovie_Call) Run(run func(ctx context.Context, id uint32))
 		if args[1] != nil {
 			arg1 = args[1].(uint32)
 		}
+		var arg2 db.FileStat
+		if args[2] != nil {
+			arg2 = args[2].(db.FileStat)
+		}
 		run(
 			arg0,
 			arg1,
+			arg2,
 		)
 	})
 	return _c
@@ -6652,7 +6733,7 @@ func (_c *MockTx_DeleteMovie_Call) Return(err error) *MockTx_DeleteMovie_Call {
 	return _c
 }
 
-func (_c *MockTx_DeleteMovie_Call) RunAndReturn(run func(ctx context.Context, id uint32) error) *MockTx_DeleteMovie_Call {
+func (_c *MockTx_DeleteMovie_Call) RunAndReturn(run func(ctx context.Context, id uint32, stat db.FileStat) error) *MockTx_DeleteMovie_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -6790,8 +6871,8 @@ func (_c *MockTx_DeletePendingDownloadRecord_Call) RunAndReturn(run func(ctx con
 }
 
 // DeleteSeries provides a mock function for the type MockTx
-func (_mock *MockTx) DeleteSeries(ctx context.Context, id uint32) ([]uint32, error) {
-	ret := _mock.Called(ctx, id)
+func (_mock *MockTx) DeleteSeries(ctx context.Context, id uint32, stat db.FileStat) ([]uint32, error) {
+	ret := _mock.Called(ctx, id, stat)
 
 	if len(ret) == 0 {
 		panic("no return value specified for DeleteSeries")
@@ -6799,18 +6880,18 @@ func (_mock *MockTx) DeleteSeries(ctx context.Context, id uint32) ([]uint32, err
 
 	var r0 []uint32
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32) ([]uint32, error)); ok {
-		return returnFunc(ctx, id)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32, db.FileStat) ([]uint32, error)); ok {
+		return returnFunc(ctx, id, stat)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32) []uint32); ok {
-		r0 = returnFunc(ctx, id)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32, db.FileStat) []uint32); ok {
+		r0 = returnFunc(ctx, id, stat)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).([]uint32)
 		}
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, uint32) error); ok {
-		r1 = returnFunc(ctx, id)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, uint32, db.FileStat) error); ok {
+		r1 = returnFunc(ctx, id, stat)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -6825,11 +6906,12 @@ type MockTx_DeleteSeries_Call struct {
 // DeleteSeries is a helper method to define mock.On call
 //   - ctx context.Context
 //   - id uint32
-func (_e *MockTx_Expecter) DeleteSeries(ctx any, id any) *MockTx_DeleteSeries_Call {
-	return &MockTx_DeleteSeries_Call{Call: _e.mock.On("DeleteSeries", ctx, id)}
+//   - stat db.FileStat
+func (_e *MockTx_Expecter) DeleteSeries(ctx any, id any, stat any) *MockTx_DeleteSeries_Call {
+	return &MockTx_DeleteSeries_Call{Call: _e.mock.On("DeleteSeries", ctx, id, stat)}
 }
 
-func (_c *MockTx_DeleteSeries_Call) Run(run func(ctx context.Context, id uint32)) *MockTx_DeleteSeries_Call {
+func (_c *MockTx_DeleteSeries_Call) Run(run func(ctx context.Context, id uint32, stat db.FileStat)) *MockTx_DeleteSeries_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -6839,9 +6921,14 @@ func (_c *MockTx_DeleteSeries_Call) Run(run func(ctx context.Context, id uint32)
 		if args[1] != nil {
 			arg1 = args[1].(uint32)
 		}
+		var arg2 db.FileStat
+		if args[2] != nil {
+			arg2 = args[2].(db.FileStat)
+		}
 		run(
 			arg0,
 			arg1,
+			arg2,
 		)
 	})
 	return _c
@@ -6852,7 +6939,7 @@ func (_c *MockTx_DeleteSeries_Call) Return(uint32s []uint32, err error) *MockTx_
 	return _c
 }
 
-func (_c *MockTx_DeleteSeries_Call) RunAndReturn(run func(ctx context.Context, id uint32) ([]uint32, error)) *MockTx_DeleteSeries_Call {
+func (_c *MockTx_DeleteSeries_Call) RunAndReturn(run func(ctx context.Context, id uint32, stat db.FileStat) ([]uint32, error)) *MockTx_DeleteSeries_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -6930,16 +7017,16 @@ func (_c *MockTx_DeleteStalePendingAdoptions_Call) RunAndReturn(run func(ctx con
 }
 
 // DeleteTVShow provides a mock function for the type MockTx
-func (_mock *MockTx) DeleteTVShow(ctx context.Context, id uint32) error {
-	ret := _mock.Called(ctx, id)
+func (_mock *MockTx) DeleteTVShow(ctx context.Context, id uint32, stat db.FileStat) error {
+	ret := _mock.Called(ctx, id, stat)
 
 	if len(ret) == 0 {
 		panic("no return value specified for DeleteTVShow")
 	}
 
 	var r0 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32) error); ok {
-		r0 = returnFunc(ctx, id)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32, db.FileStat) error); ok {
+		r0 = returnFunc(ctx, id, stat)
 	} else {
 		r0 = ret.Error(0)
 	}
@@ -6954,11 +7041,74 @@ type MockTx_DeleteTVShow_Call struct {
 // DeleteTVShow is a helper method to define mock.On call
 //   - ctx context.Context
 //   - id uint32
-func (_e *MockTx_Expecter) DeleteTVShow(ctx any, id any) *MockTx_DeleteTVShow_Call {
-	return &MockTx_DeleteTVShow_Call{Call: _e.mock.On("DeleteTVShow", ctx, id)}
+//   - stat db.FileStat
+func (_e *MockTx_Expecter) DeleteTVShow(ctx any, id any, stat any) *MockTx_DeleteTVShow_Call {
+	return &MockTx_DeleteTVShow_Call{Call: _e.mock.On("DeleteTVShow", ctx, id, stat)}
 }
 
-func (_c *MockTx_DeleteTVShow_Call) Run(run func(ctx context.Context, id uint32)) *MockTx_DeleteTVShow_Call {
+func (_c *MockTx_DeleteTVShow_Call) Run(run func(ctx context.Context, id uint32, stat db.FileStat)) *MockTx_DeleteTVShow_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 uint32
+		if args[1] != nil {
+			arg1 = args[1].(uint32)
+		}
+		var arg2 db.FileStat
+		if args[2] != nil {
+			arg2 = args[2].(db.FileStat)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockTx_DeleteTVShow_Call) Return(err error) *MockTx_DeleteTVShow_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockTx_DeleteTVShow_Call) RunAndReturn(run func(ctx context.Context, id uint32, stat db.FileStat) error) *MockTx_DeleteTVShow_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// DeleteTitleTorrentRemoval provides a mock function for the type MockTx
+func (_mock *MockTx) DeleteTitleTorrentRemoval(ctx context.Context, id uint32) error {
+	ret := _mock.Called(ctx, id)
+
+	if len(ret) == 0 {
+		panic("no return value specified for DeleteTitleTorrentRemoval")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32) error); ok {
+		r0 = returnFunc(ctx, id)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MockTx_DeleteTitleTorrentRemoval_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'DeleteTitleTorrentRemoval'
+type MockTx_DeleteTitleTorrentRemoval_Call struct {
+	*mock.Call
+}
+
+// DeleteTitleTorrentRemoval is a helper method to define mock.On call
+//   - ctx context.Context
+//   - id uint32
+func (_e *MockTx_Expecter) DeleteTitleTorrentRemoval(ctx any, id any) *MockTx_DeleteTitleTorrentRemoval_Call {
+	return &MockTx_DeleteTitleTorrentRemoval_Call{Call: _e.mock.On("DeleteTitleTorrentRemoval", ctx, id)}
+}
+
+func (_c *MockTx_DeleteTitleTorrentRemoval_Call) Run(run func(ctx context.Context, id uint32)) *MockTx_DeleteTitleTorrentRemoval_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -6976,12 +7126,12 @@ func (_c *MockTx_DeleteTVShow_Call) Run(run func(ctx context.Context, id uint32)
 	return _c
 }
 
-func (_c *MockTx_DeleteTVShow_Call) Return(err error) *MockTx_DeleteTVShow_Call {
+func (_c *MockTx_DeleteTitleTorrentRemoval_Call) Return(err error) *MockTx_DeleteTitleTorrentRemoval_Call {
 	_c.Call.Return(err)
 	return _c
 }
 
-func (_c *MockTx_DeleteTVShow_Call) RunAndReturn(run func(ctx context.Context, id uint32) error) *MockTx_DeleteTVShow_Call {
+func (_c *MockTx_DeleteTitleTorrentRemoval_Call) RunAndReturn(run func(ctx context.Context, id uint32) error) *MockTx_DeleteTitleTorrentRemoval_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -14592,6 +14742,210 @@ func (_c *MockTx_ListEligibleSeriesVolumes_Call) RunAndReturn(run func(ctx conte
 	return _c
 }
 
+// ListFileRemovalPaths provides a mock function for the type MockTx
+func (_mock *MockTx) ListFileRemovalPaths(ctx context.Context) ([]string, error) {
+	ret := _mock.Called(ctx)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListFileRemovalPaths")
+	}
+
+	var r0 []string
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context) ([]string, error)); ok {
+		return returnFunc(ctx)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context) []string); ok {
+		r0 = returnFunc(ctx)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]string)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context) error); ok {
+		r1 = returnFunc(ctx)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockTx_ListFileRemovalPaths_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListFileRemovalPaths'
+type MockTx_ListFileRemovalPaths_Call struct {
+	*mock.Call
+}
+
+// ListFileRemovalPaths is a helper method to define mock.On call
+//   - ctx context.Context
+func (_e *MockTx_Expecter) ListFileRemovalPaths(ctx any) *MockTx_ListFileRemovalPaths_Call {
+	return &MockTx_ListFileRemovalPaths_Call{Call: _e.mock.On("ListFileRemovalPaths", ctx)}
+}
+
+func (_c *MockTx_ListFileRemovalPaths_Call) Run(run func(ctx context.Context)) *MockTx_ListFileRemovalPaths_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		run(
+			arg0,
+		)
+	})
+	return _c
+}
+
+func (_c *MockTx_ListFileRemovalPaths_Call) Return(strings []string, err error) *MockTx_ListFileRemovalPaths_Call {
+	_c.Call.Return(strings, err)
+	return _c
+}
+
+func (_c *MockTx_ListFileRemovalPaths_Call) RunAndReturn(run func(ctx context.Context) ([]string, error)) *MockTx_ListFileRemovalPaths_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// ListFileRemovals provides a mock function for the type MockTx
+func (_mock *MockTx) ListFileRemovals(ctx context.Context, afterID uint32, limit int) ([]*ent.FileRemoval, error) {
+	ret := _mock.Called(ctx, afterID, limit)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListFileRemovals")
+	}
+
+	var r0 []*ent.FileRemoval
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32, int) ([]*ent.FileRemoval, error)); ok {
+		return returnFunc(ctx, afterID, limit)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32, int) []*ent.FileRemoval); ok {
+		r0 = returnFunc(ctx, afterID, limit)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]*ent.FileRemoval)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, uint32, int) error); ok {
+		r1 = returnFunc(ctx, afterID, limit)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockTx_ListFileRemovals_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListFileRemovals'
+type MockTx_ListFileRemovals_Call struct {
+	*mock.Call
+}
+
+// ListFileRemovals is a helper method to define mock.On call
+//   - ctx context.Context
+//   - afterID uint32
+//   - limit int
+func (_e *MockTx_Expecter) ListFileRemovals(ctx any, afterID any, limit any) *MockTx_ListFileRemovals_Call {
+	return &MockTx_ListFileRemovals_Call{Call: _e.mock.On("ListFileRemovals", ctx, afterID, limit)}
+}
+
+func (_c *MockTx_ListFileRemovals_Call) Run(run func(ctx context.Context, afterID uint32, limit int)) *MockTx_ListFileRemovals_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 uint32
+		if args[1] != nil {
+			arg1 = args[1].(uint32)
+		}
+		var arg2 int
+		if args[2] != nil {
+			arg2 = args[2].(int)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockTx_ListFileRemovals_Call) Return(fileRemovals []*ent.FileRemoval, err error) *MockTx_ListFileRemovals_Call {
+	_c.Call.Return(fileRemovals, err)
+	return _c
+}
+
+func (_c *MockTx_ListFileRemovals_Call) RunAndReturn(run func(ctx context.Context, afterID uint32, limit int) ([]*ent.FileRemoval, error)) *MockTx_ListFileRemovals_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// ListFileRemovalsByPathPrefix provides a mock function for the type MockTx
+func (_mock *MockTx) ListFileRemovalsByPathPrefix(ctx context.Context, prefix string) ([]*ent.FileRemoval, error) {
+	ret := _mock.Called(ctx, prefix)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListFileRemovalsByPathPrefix")
+	}
+
+	var r0 []*ent.FileRemoval
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) ([]*ent.FileRemoval, error)); ok {
+		return returnFunc(ctx, prefix)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) []*ent.FileRemoval); ok {
+		r0 = returnFunc(ctx, prefix)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]*ent.FileRemoval)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string) error); ok {
+		r1 = returnFunc(ctx, prefix)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockTx_ListFileRemovalsByPathPrefix_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListFileRemovalsByPathPrefix'
+type MockTx_ListFileRemovalsByPathPrefix_Call struct {
+	*mock.Call
+}
+
+// ListFileRemovalsByPathPrefix is a helper method to define mock.On call
+//   - ctx context.Context
+//   - prefix string
+func (_e *MockTx_Expecter) ListFileRemovalsByPathPrefix(ctx any, prefix any) *MockTx_ListFileRemovalsByPathPrefix_Call {
+	return &MockTx_ListFileRemovalsByPathPrefix_Call{Call: _e.mock.On("ListFileRemovalsByPathPrefix", ctx, prefix)}
+}
+
+func (_c *MockTx_ListFileRemovalsByPathPrefix_Call) Run(run func(ctx context.Context, prefix string)) *MockTx_ListFileRemovalsByPathPrefix_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockTx_ListFileRemovalsByPathPrefix_Call) Return(fileRemovals []*ent.FileRemoval, err error) *MockTx_ListFileRemovalsByPathPrefix_Call {
+	_c.Call.Return(fileRemovals, err)
+	return _c
+}
+
+func (_c *MockTx_ListFileRemovalsByPathPrefix_Call) RunAndReturn(run func(ctx context.Context, prefix string) ([]*ent.FileRemoval, error)) *MockTx_ListFileRemovalsByPathPrefix_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // ListHeldRecordsByCheck provides a mock function for the type MockTx
 func (_mock *MockTx) ListHeldRecordsByCheck(ctx context.Context, check string) ([]*ent.DownloadRecord, error) {
 	ret := _mock.Called(ctx, check)
@@ -15552,6 +15906,74 @@ func (_c *MockTx_ListKeptUploadPaths_Call) Return(strings []string, err error) *
 }
 
 func (_c *MockTx_ListKeptUploadPaths_Call) RunAndReturn(run func(ctx context.Context) ([]string, error)) *MockTx_ListKeptUploadPaths_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// ListMediaFilePathsFrom provides a mock function for the type MockTx
+func (_mock *MockTx) ListMediaFilePathsFrom(ctx context.Context, prefix string) ([]string, error) {
+	ret := _mock.Called(ctx, prefix)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListMediaFilePathsFrom")
+	}
+
+	var r0 []string
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) ([]string, error)); ok {
+		return returnFunc(ctx, prefix)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) []string); ok {
+		r0 = returnFunc(ctx, prefix)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]string)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string) error); ok {
+		r1 = returnFunc(ctx, prefix)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockTx_ListMediaFilePathsFrom_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListMediaFilePathsFrom'
+type MockTx_ListMediaFilePathsFrom_Call struct {
+	*mock.Call
+}
+
+// ListMediaFilePathsFrom is a helper method to define mock.On call
+//   - ctx context.Context
+//   - prefix string
+func (_e *MockTx_Expecter) ListMediaFilePathsFrom(ctx any, prefix any) *MockTx_ListMediaFilePathsFrom_Call {
+	return &MockTx_ListMediaFilePathsFrom_Call{Call: _e.mock.On("ListMediaFilePathsFrom", ctx, prefix)}
+}
+
+func (_c *MockTx_ListMediaFilePathsFrom_Call) Run(run func(ctx context.Context, prefix string)) *MockTx_ListMediaFilePathsFrom_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockTx_ListMediaFilePathsFrom_Call) Return(strings []string, err error) *MockTx_ListMediaFilePathsFrom_Call {
+	_c.Call.Return(strings, err)
+	return _c
+}
+
+func (_c *MockTx_ListMediaFilePathsFrom_Call) RunAndReturn(run func(ctx context.Context, prefix string) ([]string, error)) *MockTx_ListMediaFilePathsFrom_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -17542,6 +17964,68 @@ func (_c *MockTx_ListTVShowsStaleSince_Call) Return(tVShows []*ent.TVShow, err e
 }
 
 func (_c *MockTx_ListTVShowsStaleSince_Call) RunAndReturn(run func(ctx context.Context, cutoff time.Time) ([]*ent.TVShow, error)) *MockTx_ListTVShowsStaleSince_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// ListTitleTorrentRemovals provides a mock function for the type MockTx
+func (_mock *MockTx) ListTitleTorrentRemovals(ctx context.Context) ([]*ent.TitleTorrentRemoval, error) {
+	ret := _mock.Called(ctx)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListTitleTorrentRemovals")
+	}
+
+	var r0 []*ent.TitleTorrentRemoval
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context) ([]*ent.TitleTorrentRemoval, error)); ok {
+		return returnFunc(ctx)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context) []*ent.TitleTorrentRemoval); ok {
+		r0 = returnFunc(ctx)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]*ent.TitleTorrentRemoval)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context) error); ok {
+		r1 = returnFunc(ctx)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockTx_ListTitleTorrentRemovals_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListTitleTorrentRemovals'
+type MockTx_ListTitleTorrentRemovals_Call struct {
+	*mock.Call
+}
+
+// ListTitleTorrentRemovals is a helper method to define mock.On call
+//   - ctx context.Context
+func (_e *MockTx_Expecter) ListTitleTorrentRemovals(ctx any) *MockTx_ListTitleTorrentRemovals_Call {
+	return &MockTx_ListTitleTorrentRemovals_Call{Call: _e.mock.On("ListTitleTorrentRemovals", ctx)}
+}
+
+func (_c *MockTx_ListTitleTorrentRemovals_Call) Run(run func(ctx context.Context)) *MockTx_ListTitleTorrentRemovals_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		run(
+			arg0,
+		)
+	})
+	return _c
+}
+
+func (_c *MockTx_ListTitleTorrentRemovals_Call) Return(titleTorrentRemovals []*ent.TitleTorrentRemoval, err error) *MockTx_ListTitleTorrentRemovals_Call {
+	_c.Call.Return(titleTorrentRemovals, err)
+	return _c
+}
+
+func (_c *MockTx_ListTitleTorrentRemovals_Call) RunAndReturn(run func(ctx context.Context) ([]*ent.TitleTorrentRemoval, error)) *MockTx_ListTitleTorrentRemovals_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -20516,6 +21000,72 @@ func (_c *MockTx_PinHeldAlbumEditions_Call) Return(n int, err error) *MockTx_Pin
 }
 
 func (_c *MockTx_PinHeldAlbumEditions_Call) RunAndReturn(run func(ctx context.Context) (int, error)) *MockTx_PinHeldAlbumEditions_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// PlacingSince provides a mock function for the type MockTx
+func (_mock *MockTx) PlacingSince(ctx context.Context, since time.Time) (bool, error) {
+	ret := _mock.Called(ctx, since)
+
+	if len(ret) == 0 {
+		panic("no return value specified for PlacingSince")
+	}
+
+	var r0 bool
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, time.Time) (bool, error)); ok {
+		return returnFunc(ctx, since)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, time.Time) bool); ok {
+		r0 = returnFunc(ctx, since)
+	} else {
+		r0 = ret.Get(0).(bool)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, time.Time) error); ok {
+		r1 = returnFunc(ctx, since)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockTx_PlacingSince_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'PlacingSince'
+type MockTx_PlacingSince_Call struct {
+	*mock.Call
+}
+
+// PlacingSince is a helper method to define mock.On call
+//   - ctx context.Context
+//   - since time.Time
+func (_e *MockTx_Expecter) PlacingSince(ctx any, since any) *MockTx_PlacingSince_Call {
+	return &MockTx_PlacingSince_Call{Call: _e.mock.On("PlacingSince", ctx, since)}
+}
+
+func (_c *MockTx_PlacingSince_Call) Run(run func(ctx context.Context, since time.Time)) *MockTx_PlacingSince_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 time.Time
+		if args[1] != nil {
+			arg1 = args[1].(time.Time)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockTx_PlacingSince_Call) Return(b bool, err error) *MockTx_PlacingSince_Call {
+	_c.Call.Return(b, err)
+	return _c
+}
+
+func (_c *MockTx_PlacingSince_Call) RunAndReturn(run func(ctx context.Context, since time.Time) (bool, error)) *MockTx_PlacingSince_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -28329,80 +28879,6 @@ func (_c *MockTx_TitleCredits_Call) RunAndReturn(run func(ctx context.Context, o
 	return _c
 }
 
-// TitleTorrents provides a mock function for the type MockTx
-func (_mock *MockTx) TitleTorrents(ctx context.Context, kind db.TitleKind, id uint32) ([]db.TorrentRef, error) {
-	ret := _mock.Called(ctx, kind, id)
-
-	if len(ret) == 0 {
-		panic("no return value specified for TitleTorrents")
-	}
-
-	var r0 []db.TorrentRef
-	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, db.TitleKind, uint32) ([]db.TorrentRef, error)); ok {
-		return returnFunc(ctx, kind, id)
-	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, db.TitleKind, uint32) []db.TorrentRef); ok {
-		r0 = returnFunc(ctx, kind, id)
-	} else {
-		if ret.Get(0) != nil {
-			r0 = ret.Get(0).([]db.TorrentRef)
-		}
-	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, db.TitleKind, uint32) error); ok {
-		r1 = returnFunc(ctx, kind, id)
-	} else {
-		r1 = ret.Error(1)
-	}
-	return r0, r1
-}
-
-// MockTx_TitleTorrents_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'TitleTorrents'
-type MockTx_TitleTorrents_Call struct {
-	*mock.Call
-}
-
-// TitleTorrents is a helper method to define mock.On call
-//   - ctx context.Context
-//   - kind db.TitleKind
-//   - id uint32
-func (_e *MockTx_Expecter) TitleTorrents(ctx any, kind any, id any) *MockTx_TitleTorrents_Call {
-	return &MockTx_TitleTorrents_Call{Call: _e.mock.On("TitleTorrents", ctx, kind, id)}
-}
-
-func (_c *MockTx_TitleTorrents_Call) Run(run func(ctx context.Context, kind db.TitleKind, id uint32)) *MockTx_TitleTorrents_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		var arg0 context.Context
-		if args[0] != nil {
-			arg0 = args[0].(context.Context)
-		}
-		var arg1 db.TitleKind
-		if args[1] != nil {
-			arg1 = args[1].(db.TitleKind)
-		}
-		var arg2 uint32
-		if args[2] != nil {
-			arg2 = args[2].(uint32)
-		}
-		run(
-			arg0,
-			arg1,
-			arg2,
-		)
-	})
-	return _c
-}
-
-func (_c *MockTx_TitleTorrents_Call) Return(torrentRefs []db.TorrentRef, err error) *MockTx_TitleTorrents_Call {
-	_c.Call.Return(torrentRefs, err)
-	return _c
-}
-
-func (_c *MockTx_TitleTorrents_Call) RunAndReturn(run func(ctx context.Context, kind db.TitleKind, id uint32) ([]db.TorrentRef, error)) *MockTx_TitleTorrents_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
 // TouchAPIKey provides a mock function for the type MockTx
 func (_mock *MockTx) TouchAPIKey(ctx context.Context, id uint32, at time.Time) error {
 	ret := _mock.Called(ctx, id, at)
@@ -28775,6 +29251,69 @@ func (_c *MockTx_UpdateDownloadRecordStatus_Call) Return(err error) *MockTx_Upda
 }
 
 func (_c *MockTx_UpdateDownloadRecordStatus_Call) RunAndReturn(run func(ctx context.Context, id uint32, status downloadrecord.Status) error) *MockTx_UpdateDownloadRecordStatus_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// UpdateFileRemovalPath provides a mock function for the type MockTx
+func (_mock *MockTx) UpdateFileRemovalPath(ctx context.Context, id uint32, path string) error {
+	ret := _mock.Called(ctx, id, path)
+
+	if len(ret) == 0 {
+		panic("no return value specified for UpdateFileRemovalPath")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32, string) error); ok {
+		r0 = returnFunc(ctx, id, path)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MockTx_UpdateFileRemovalPath_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'UpdateFileRemovalPath'
+type MockTx_UpdateFileRemovalPath_Call struct {
+	*mock.Call
+}
+
+// UpdateFileRemovalPath is a helper method to define mock.On call
+//   - ctx context.Context
+//   - id uint32
+//   - path string
+func (_e *MockTx_Expecter) UpdateFileRemovalPath(ctx any, id any, path any) *MockTx_UpdateFileRemovalPath_Call {
+	return &MockTx_UpdateFileRemovalPath_Call{Call: _e.mock.On("UpdateFileRemovalPath", ctx, id, path)}
+}
+
+func (_c *MockTx_UpdateFileRemovalPath_Call) Run(run func(ctx context.Context, id uint32, path string)) *MockTx_UpdateFileRemovalPath_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 uint32
+		if args[1] != nil {
+			arg1 = args[1].(uint32)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockTx_UpdateFileRemovalPath_Call) Return(err error) *MockTx_UpdateFileRemovalPath_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockTx_UpdateFileRemovalPath_Call) RunAndReturn(run func(ctx context.Context, id uint32, path string) error) *MockTx_UpdateFileRemovalPath_Call {
 	_c.Call.Return(run)
 	return _c
 }

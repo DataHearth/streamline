@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/mock"
 
 	"github.com/datahearth/streamline/ent"
+	"github.com/datahearth/streamline/ent/fileremoval"
 	entmediafile "github.com/datahearth/streamline/ent/mediafile"
 	"github.com/datahearth/streamline/internal/config"
 	"github.com/datahearth/streamline/internal/db"
@@ -369,6 +370,9 @@ var _ = Describe("Service", Label("unit", "library"), func() {
 					}
 					return openReviews[0], nil
 				}).Maybe()
+			store.EXPECT().
+				ListFileRemovalsByPathPrefix(mock.Anything, mock.Anything).
+				Return(nil, nil).Maybe()
 		})
 
 		// Its entries name files by the old prefix: left open, every later scan
@@ -674,6 +678,42 @@ var _ = Describe("Service", Label("unit", "library"), func() {
 })
 
 var _ = Describe("Service on real rows", Label("integration", "library"), func() {
+	DescribeTable("takes the files deleted titles still owe along",
+		func(moveFiles bool, at, wantFile, wantRow string) {
+			ctx := context.Background()
+			tmp := GinkgoT().TempDir()
+			from, to := filepath.Join(tmp, "old"), filepath.Join(tmp, "new")
+			owed := filepath.Join(tmp, at, "Heat", "Heat.mkv")
+			Expect(os.MkdirAll(filepath.Dir(owed), 0o755)).To(Succeed())
+			Expect(os.WriteFile(owed, []byte("x"), 0o600)).To(Succeed())
+			configtest.SetupFile(
+				map[string]any{"library": map[string]any{"movie_path": from}},
+			)
+			client := dbtest.SetupTestDB(ctx)
+			DeferCleanup(client.Close)
+			row := client.FileRemoval.Create().
+				SetPath(filepath.Join(from, "Heat", "Heat.mkv")).
+				SetRoot(fileremoval.RootMovies).SaveX(ctx)
+
+			svc := NewService(db.New(client))
+			_, err := svc.Start(
+				ctx, Params{Root: RootMovies, To: to, MoveFiles: moveFiles},
+			)
+			Expect(err).NotTo(HaveOccurred())
+			Eventually(func() bool { return svc.Status().Running }).Should(BeFalse())
+
+			Expect(svc.Status().Error).To(BeEmpty())
+			Expect(filepath.Join(tmp, wantFile, "Heat", "Heat.mkv")).
+				To(BeAnExistingFile())
+			Expect(client.FileRemoval.GetX(ctx, row.ID).Path).
+				To(Equal(filepath.Join(tmp, wantRow, "Heat", "Heat.mkv")))
+		},
+		Entry("moving the file with a migration that moves files",
+			true, "old", "new", "new"),
+		Entry("following one the operator moved", false, "new", "new", "new"),
+		Entry("but not one left on the old root", false, "old", "old", "old"),
+	)
+
 	DescribeTable("re-points a music or book root and brings it back online",
 		func(
 			r Root,

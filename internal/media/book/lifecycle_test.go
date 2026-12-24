@@ -15,8 +15,8 @@ import (
 	"github.com/datahearth/streamline/ent/book"
 	"github.com/datahearth/streamline/ent/downloadrecord"
 	"github.com/datahearth/streamline/ent/mediafile"
-	"github.com/datahearth/streamline/internal/db"
 	"github.com/datahearth/streamline/internal/download"
+	"github.com/datahearth/streamline/internal/library/removal"
 	msmocks "github.com/datahearth/streamline/internal/mediaserver/mocks"
 	"github.com/datahearth/streamline/internal/metadata"
 )
@@ -83,7 +83,7 @@ var _ = Describe("Book lifecycle", Label("unit", "integration", "books"), func()
 
 		It("asks the media servers to rescan once its files are gone", func() {
 			ms := msmocks.NewMockRefresher(GinkgoT())
-			f.svc.ms = ms
+			f.svc.removals = syncRemovals{removal.New(f.store, f.dl, ms)}
 			done := make(chan struct{}, 2)
 			file := filepath.Join(f.dir, "ebooks", "x.epub")
 			// The ebook root only: nothing changed under the audiobook one.
@@ -104,9 +104,7 @@ var _ = Describe("Book lifecycle", Label("unit", "integration", "books"), func()
 			Consistently(done, "50ms").ShouldNot(Receive())
 		})
 
-		// Files gone with the rows still there is the one state a delete
-		// must not leave: the missing-file pass would download the book again.
-		It("removes the book when the caller hangs up as the files go", func() {
+		It("goes through when the caller hangs up in the middle", func() {
 			b := f.addBook(1, "Elantris", "")
 			epub := write(filepath.Join(f.dir, "ebooks", "x.epub"))
 			attach(b, mediafile.BookKindEbook, epub)
@@ -155,7 +153,7 @@ var _ = Describe("Book lifecycle", Label("unit", "integration", "books"), func()
 	})
 
 	Describe("DeleteBook and its torrents", func() {
-		It("hands the book's torrent over for removal with the files", func() {
+		It("owes the client the book's torrent with the files", func() {
 			b := f.addBook(1, "Elantris", "")
 			rec := f.client.DownloadRecord.Create().SetTitle("Elantris").
 				SetBookID(b.ID).SetBookKind(downloadrecord.BookKindEbook).
@@ -164,7 +162,7 @@ var _ = Describe("Book lifecycle", Label("unit", "integration", "books"), func()
 
 			Expect(f.svc.DeleteBook(f.ctx, b.ID, true)).To(Succeed())
 
-			Expect(f.torrents).To(Equal([]db.TorrentRef{{Client: "qb", Hash: "H1"}}))
+			Expect(f.owedTorrents()).To(ConsistOf("qb/H1"))
 			Expect(f.client.DownloadRecord.GetX(f.ctx, rec.ID).Status).
 				To(Equal(downloadrecord.StatusDismissed))
 		})
@@ -178,7 +176,7 @@ var _ = Describe("Book lifecycle", Label("unit", "integration", "books"), func()
 
 			Expect(f.svc.DeleteBook(f.ctx, b.ID, false)).To(Succeed())
 
-			Expect(f.torrents).To(BeEmpty())
+			Expect(f.owedTorrents()).To(BeEmpty())
 			Expect(f.client.DownloadRecord.Query().CountX(f.ctx)).To(Equal(1))
 		})
 	})
@@ -212,7 +210,7 @@ var _ = Describe("Book lifecycle", Label("unit", "integration", "books"), func()
 			},
 		)
 
-		It("hands every volume's torrent over for removal with the files", func() {
+		It("owes the client every volume's torrent with the files", func() {
 			s := addSeries(2)
 			for i, v := range s.Edges.Volumes {
 				f.client.DownloadRecord.Create().SetTitle("v").
@@ -224,14 +222,11 @@ var _ = Describe("Book lifecycle", Label("unit", "integration", "books"), func()
 
 			Expect(f.svc.DeleteSeries(f.ctx, s.ID, true)).To(Succeed())
 
-			Expect(f.torrents).To(ConsistOf(
-				db.TorrentRef{Client: "qb", Hash: "H1"},
-				db.TorrentRef{Client: "qb", Hash: "H2"},
-			))
+			Expect(f.owedTorrents()).To(ConsistOf("qb/H1", "qb/H2"))
 			Expect(f.client.DownloadRecord.Query().CountX(f.ctx)).To(Equal(2))
 		})
 
-		It("removes the series when the caller hangs up as the files go", func() {
+		It("goes through when the caller hangs up in the middle", func() {
 			s := addSeries(2)
 			cbz := write(
 				filepath.Join(f.dir, "ebooks", "Oda", "One Piece", "v1.cbz"),

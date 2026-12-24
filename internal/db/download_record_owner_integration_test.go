@@ -78,7 +78,7 @@ var _ = Describe(
 			Expect(err).NotTo(HaveOccurred())
 			return a
 		}
-		ref := func(hash string) TorrentRef { return TorrentRef{Client: "qb", Hash: hash} }
+		ref := func(hash string) torrentRef { return torrentRef{Client: "qb", Hash: hash} }
 
 		Describe("deleting the title", func() {
 			It("keeps a movie's records and dismisses the ones in flight", func() {
@@ -101,7 +101,7 @@ var _ = Describe(
 				other := record("other", downloadrecord.StatusDownloading,
 					CreateDownloadRecordParams{MovieID: movie(2)})
 
-				Expect(store.DeleteMovie(ctx, id)).To(Succeed())
+				Expect(store.DeleteMovie(ctx, id, nil)).To(Succeed())
 
 				Expect(status(done)).To(Equal(downloadrecord.StatusCompleted))
 				for _, rec := range inFlight {
@@ -122,7 +122,7 @@ var _ = Describe(
 				upgrade := record("upgrade", downloadrecord.StatusDownloading,
 					CreateDownloadRecordParams{EpisodeID: eps[1].ID})
 
-				Expect(store.DeleteTVShow(ctx, id)).To(Succeed())
+				Expect(store.DeleteTVShow(ctx, id, nil)).To(Succeed())
 
 				Expect(status(pack)).To(Equal(downloadrecord.StatusCompleted))
 				Expect(status(upgrade)).To(Equal(downloadrecord.StatusDismissed))
@@ -137,7 +137,7 @@ var _ = Describe(
 						ArtistID: a.ID, AlbumIDs: []uint32{a.Edges.Albums[0].ID},
 					})
 
-				_, err := store.DeleteArtist(ctx, a.ID)
+				_, err := store.DeleteArtist(ctx, a.ID, nil)
 				Expect(err).NotTo(HaveOccurred())
 
 				Expect(status(album)).To(Equal(downloadrecord.StatusCompleted))
@@ -153,7 +153,7 @@ var _ = Describe(
 				CreateDownloadRecordParams{MovieID: id})
 			Expect(store.FindWidenableDownloadRecordByHash(ctx, "H")).NotTo(BeNil())
 
-			Expect(store.DeleteMovie(ctx, id)).To(Succeed())
+			Expect(store.DeleteMovie(ctx, id, nil)).To(Succeed())
 
 			Expect(store.FindWidenableDownloadRecordByHash(ctx, "H")).To(BeNil())
 		})
@@ -199,7 +199,7 @@ var _ = Describe(
 			})
 		})
 
-		Describe("TitleTorrents", func() {
+		Describe("titleTorrents", func() {
 			It("lists a movie's torrents once each, whatever their state", func() {
 				id := movie(1)
 				for hash, st := range map[string]downloadrecord.Status{
@@ -220,7 +220,7 @@ var _ = Describe(
 				record("other", downloadrecord.StatusCompleted,
 					CreateDownloadRecordParams{MovieID: movie(2)})
 
-				Expect(store.TitleTorrents(ctx, TitleMovie, id)).To(ConsistOf(
+				Expect(titleTorrents(ctx, client, TitleMovie, id)).To(ConsistOf(
 					ref("done"), ref("dl"), ref("held"), ref("fail"),
 				))
 			})
@@ -238,7 +238,7 @@ var _ = Describe(
 				})
 				Expect(err).NotTo(HaveOccurred())
 
-				Expect(store.TitleTorrents(ctx, TitleMovie, id)).To(BeEmpty())
+				Expect(titleTorrents(ctx, client, TitleMovie, id)).To(BeEmpty())
 			})
 
 			It("lists a show's torrents by every episode they cover", func() {
@@ -250,7 +250,7 @@ var _ = Describe(
 				record("single", downloadrecord.StatusCompleted,
 					CreateDownloadRecordParams{EpisodeID: eps[1].ID})
 
-				Expect(store.TitleTorrents(ctx, TitleSeries, id)).
+				Expect(titleTorrents(ctx, client, TitleSeries, id)).
 					To(ConsistOf(ref("pack"), ref("single")))
 			})
 
@@ -265,7 +265,7 @@ var _ = Describe(
 						AlbumID: artist("a-2", "Hole", "rg-9").Edges.Albums[0].ID,
 					})
 
-				Expect(store.TitleTorrents(ctx, TitleArtist, a.ID)).
+				Expect(titleTorrents(ctx, client, TitleArtist, a.ID)).
 					To(ConsistOf(ref("pack"), ref("album")))
 			})
 
@@ -279,12 +279,12 @@ var _ = Describe(
 				record("kept", downloadrecord.StatusCompleted,
 					CreateDownloadRecordParams{AlbumID: kept.ID})
 
-				Expect(store.TitleTorrents(ctx, TitleAlbum, gone.ID)).
+				Expect(titleTorrents(ctx, client, TitleAlbum, gone.ID)).
 					To(ConsistOf(ref("gone")))
-				Expect(store.DeleteAlbum(ctx, gone.ID)).To(Succeed())
+				Expect(store.DeleteAlbum(ctx, gone.ID, nil)).To(Succeed())
 				Expect(store.FindAlbumByMBID(ctx, "rg-1")).To(BeNil())
 				Expect(store.FindAlbumByMBID(ctx, "rg-2")).NotTo(BeNil())
-				Expect(store.DeleteAlbum(ctx, gone.ID)).
+				Expect(store.DeleteAlbum(ctx, gone.ID, nil)).
 					To(Satisfy(ent.IsNotFound))
 			})
 
@@ -315,9 +315,9 @@ var _ = Describe(
 						BookID: alone.ID, BookKind: downloadrecord.BookKindAudiobook,
 					})
 
-				Expect(store.TitleTorrents(ctx, TitleBookSeries, s.ID)).
+				Expect(titleTorrents(ctx, client, TitleBookSeries, s.ID)).
 					To(ConsistOf(ref("v1"), ref("v2")))
-				Expect(store.TitleTorrents(ctx, TitleBook, alone.ID)).
+				Expect(titleTorrents(ctx, client, TitleBook, alone.ID)).
 					To(ConsistOf(ref("alone")))
 			})
 		})
@@ -332,7 +332,7 @@ var _ = Describe(
 					CreateDownloadRecordParams{MovieID: gone})
 				record("both", downloadrecord.StatusCompleted,
 					CreateDownloadRecordParams{MovieID: kept})
-				Expect(store.DeleteMovie(ctx, gone)).To(Succeed())
+				Expect(store.DeleteMovie(ctx, gone, nil)).To(Succeed())
 
 				Expect(
 					store.OwnedTorrentHashes(ctx, []string{"gone", "both", "never"}),
@@ -352,10 +352,10 @@ var _ = Describe(
 				record("shared", downloadrecord.StatusCompleted,
 					CreateDownloadRecordParams{AlbumID: shared.ID})
 
-				listed, err := store.TitleTorrents(ctx, TitleArtist, owner.ID)
+				listed, err := titleTorrents(ctx, client, TitleArtist, owner.ID)
 				Expect(err).NotTo(HaveOccurred())
 				Expect(listed).To(ConsistOf(ref("shared")))
-				_, err = store.DeleteArtist(ctx, owner.ID)
+				_, err = store.DeleteArtist(ctx, owner.ID, nil)
 				Expect(err).NotTo(HaveOccurred())
 
 				Expect(store.OwnedTorrentHashes(ctx, []string{"shared"})).

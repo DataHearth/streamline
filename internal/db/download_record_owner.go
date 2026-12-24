@@ -91,11 +91,15 @@ func settleOwnerlessRecords(ctx context.Context, c *ent.Client) (int, error) {
 	return n, nil
 }
 
-// deleteTitle runs del and settles the records it leaves without a title in
-// one transaction, so neither the monitor nor the importer ever reads one
+// deleteTitle records what the title owes a removal on disk (oweTitle, nothing
+// with a nil stat), runs del and settles the records it leaves without a title
+// in one transaction, so neither the monitor nor the importer ever reads one
 // still in flight.
 func (db *DB) deleteTitle(
 	ctx context.Context,
+	kind TitleKind,
+	id uint32,
+	stat FileStat,
 	del func(c *ent.Client) error,
 ) error {
 	tx, err := db.client.Tx(ctx)
@@ -103,6 +107,10 @@ func (db *DB) deleteTitle(
 		return err
 	}
 	c := tx.Client()
+	if err := oweTitle(ctx, c, kind, id, stat); err != nil {
+		tx.Rollback()
+		return err
+	}
 	if err := del(c); err != nil {
 		tx.Rollback()
 		return err
@@ -144,22 +152,23 @@ func (k TitleKind) String() string {
 	return "unknown"
 }
 
-// TorrentRef names one torrent in one download client.
-type TorrentRef struct {
+// torrentRef names one torrent in one download client.
+type torrentRef struct {
 	Client string `json:"download_client_name"`
 	Hash   string `json:"torrent_hash"`
 }
 
-// TitleTorrents lists the torrents streamline holds for a title: one entry per
+// titleTorrents lists the torrents streamline holds for a title: one entry per
 // client and hash named by a record of it, whatever the record's status but
 // pending (a proposal nobody accepted for the title) and dismissed (a torrent
 // the operator said to leave alone). It is read before the title is deleted,
 // since the records name no title afterwards.
-func (db *DB) TitleTorrents(
+func titleTorrents(
 	ctx context.Context,
+	c *ent.Client,
 	kind TitleKind,
 	id uint32,
-) ([]TorrentRef, error) {
+) ([]torrentRef, error) {
 	var owner predicate.DownloadRecord
 	switch kind {
 	case TitleMovie:
@@ -171,8 +180,8 @@ func (db *DB) TitleTorrents(
 			downloadrecord.HasEpisodesWith(inShow),
 		)
 	case TitleArtist:
-		// Albums the artist owns: one shared with a co-artist is handed over
-		// rather than deleted, and OwnedTorrentHashes then spares its torrent.
+		// Albums the artist owns. DeleteArtist reads this once the shared ones
+		// are handed to a co-artist, so their own torrents are not among them.
 		owned := album.HasArtistWith(artist.ID(id))
 		owner = downloadrecord.Or(
 			downloadrecord.HasArtistWith(artist.ID(id)),
@@ -193,8 +202,8 @@ func (db *DB) TitleTorrents(
 	default:
 		return nil, fmt.Errorf("title torrents: unknown kind %d", kind)
 	}
-	var refs []TorrentRef
-	err := db.client.DownloadRecord.Query().
+	var refs []torrentRef
+	err := c.DownloadRecord.Query().
 		Where(
 			owner,
 			downloadrecord.TorrentHashNEQ(""),

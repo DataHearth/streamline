@@ -1826,6 +1826,7 @@
 	"schedule_purge_sessions": "Supprimer de la base les sessions d'authentification expirées",
 	"schedule_purge_api_keys": "Supprimer de la base les clés API expirées",
 	"schedule_purge_uploads": "Supprimer les dossiers de téléversement temporaires que plus rien ne reçoit ni n'attend",
+	"schedule_title_removals": "Supprimer les fichiers et torrents des titres supprimés qui n'ont pas encore pu l'être",
 	"schedule_extension_cache_sweep": "Supprimer les plus anciens fichiers en cache des extensions quand un cache dépasse 1 Gio",
 	"schedule_music_tag_sync": "Écrire les tags de la bibliothèque dans les fichiers de musique en attente",
 	"schedule_refresh_movies": "Actualiser les métadonnées TMDB des films suivis",
