@@ -29,7 +29,7 @@
 	import { createQuery } from "@tanstack/svelte-query";
 	import { api } from "@lib/api";
 	import { NAV_POLL_MS, SILENT } from "@lib/query";
-	import type { PendingList, RequestCounts, SystemInfo } from "@lib/types";
+	import type { PendingList, RequestCounts } from "@lib/types";
 	import { auth } from "@lib/auth.svelte";
 	import { changeCountsQuery } from "@lib/metadata-changes";
 	import { twMerge } from "tailwind-merge";
@@ -43,8 +43,11 @@
 		type IsActiveFn,
 	} from "@lib/activity-nav";
 	import { navCountsQuery, type NavDot } from "@lib/nav-counts";
+	import { createSystemHealth, HEALTH_TONE } from "@lib/system-health.svelte";
 	import { bulkMode } from "@lib/bulk-mode.svelte";
 	import Avatar from "./Avatar.svelte";
+	import HealthCauses from "./HealthCauses.svelte";
+	import HealthHeading from "./HealthHeading.svelte";
 	import { m as i18n } from "@lib/paraglide/messages.js";
 
 	// Phone only. From md up the rail takes over (SidebarRail), and from lg the
@@ -88,14 +91,16 @@
 	}));
 	let pendingAdoptions = $derived(pendingQuery.data?.total ?? 0);
 
-	const systemQuery = createQuery<SystemInfo>(() => ({
-		queryKey: ["system", "info"],
-		queryFn: () => api<SystemInfo>("/system/info"),
-		enabled: auth.isAdmin,
-		meta: SILENT,
-		retry: false,
-	}));
-	let version = $derived(systemQuery.data?.version ?? null);
+	const health = createSystemHealth();
+	let version = $derived(health.info?.version ?? null);
+	// More carries one dot. Something wrong with the server outranks a request
+	// waiting, and an unread state shows none: nothing is known to be wrong.
+	let moreDot = $derived.by(() => {
+		if (health.state === "action" || health.state === "attention") {
+			return HEALTH_TONE[health.state];
+		}
+		return "";
+	});
 
 	type Row = {
 		label: string;
@@ -242,6 +247,18 @@
 		return section === "Library" ? libraryActive : activityActive;
 	}
 
+	let moreButton = $state<HTMLButtonElement | null>(null);
+	// The health sheet takes the More sheet's place.
+	let healthOpen = $state(false);
+	function openHealth() {
+		closeSheet();
+		healthOpen = true;
+	}
+	function closeHealth() {
+		healthOpen = false;
+		moreButton?.focus();
+	}
+
 	function closeSheet() {
 		sheet = "";
 	}
@@ -331,16 +348,25 @@
 	{/each}
 
 	<button
+		bind:this={moreButton}
 		type="button"
 		onclick={() => toggleSheet("More")}
 		aria-haspopup="dialog"
 		aria-expanded={sheet === "More"}
-		aria-label={i18n.nav_more_destinations()}
+		aria-label={moreDot
+			? i18n.nav_more_destinations_health({ state: health.summary })
+			: i18n.nav_more_destinations()}
 		class={twMerge(cellBase, moreOn ? cellOn : cellOff)}
 	>
 		<div class="relative">
 			<Ellipsis size={20} strokeWidth={moreOn ? 2 : 1.6} />
-			{#if pendingRequests > 0 && sheet !== "More"}
+			{#if moreDot && sheet !== "More"}
+				<span
+					class="health-dot absolute -right-1.5 -top-1 h-2 w-2 rounded-full"
+					style:background-color={moreDot}
+					aria-hidden="true"
+				></span>
+			{:else if pendingRequests > 0 && sheet !== "More"}
 				<span
 					class="absolute -right-1.5 -top-1 h-1.5 w-1.5 rounded-full bg-status-wanted"
 					aria-hidden="true"
@@ -444,6 +470,25 @@
 			{#if sheet === "More" && adminRows.length}
 				<div class="my-2 h-px bg-border" role="presentation"></div>
 				<ul class="flex flex-col gap-0.5">
+					<li>
+						<button
+							type="button"
+							onclick={openHealth}
+							aria-haspopup="dialog"
+							class={twMerge(rowBase, rowInactive, "w-full text-left")}
+						>
+							<Activity size={22} class="shrink-0" aria-hidden="true" />
+							<span class="min-w-0 flex-1">
+								<span class="block text-[15px] font-medium leading-tight tracking-tight text-fg">
+									{i18n.health_title()}
+								</span>
+								<span class="mt-1 block text-[12.5px]" style:color={HEALTH_TONE[health.state]}>
+									{health.summary}
+								</span>
+							</span>
+							<ChevronRight size={18} class="shrink-0 text-fg-faint" aria-hidden="true" />
+						</button>
+					</li>
 					{#each adminRows as row (row.href)}
 						{@const active = isActiveFn(row.href)}
 						<li>
@@ -503,5 +548,21 @@
 				</div>
 			{/if}
 		</div>
+	</BottomSheet>
+{/if}
+
+{#if healthOpen}
+	<BottomSheet
+		label={i18n.health_title()}
+		onClose={closeHealth}
+		hideFrom="md"
+		layerClass="z-[60]"
+		headerClass="border-b border-border pb-3 pt-5"
+		bodyClass="px-0 pb-[max(env(safe-area-inset-bottom),24px)]"
+	>
+		{#snippet header()}
+			<HealthHeading {health} touch />
+		{/snippet}
+		<HealthCauses {health} touch onNavigate={() => (healthOpen = false)} />
 	</BottomSheet>
 {/if}

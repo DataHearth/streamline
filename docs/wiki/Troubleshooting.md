@@ -24,10 +24,24 @@ Find what you're seeing in the table below, then jump straight to the fix. Order
 | Won't start after an update: `back up the database before migrating` | The pre-migration backup could not be written | [Won't start: backup before migrating failed](#wont-start-backup-before-migrating-failed) |
 | Won't start: `the secret is empty` or `the secret is shorter than 16 bytes` | `auth.session_secret` or its `_file` is blank or too short | Set at least 16 bytes, or remove the key to have one generated ([The signing secret](Authentication-and-SSO#the-signing-secret)) |
 | `unable to open database file` / general DB errors | More than one writer, or the DB is on a network filesystem | [Database is locked](#database-is-locked) |
+| The pill in the top bar is amber or red | A disk filling up, a library offline, ffprobe missing or a refused Hardcover key | [What the health pill says](#what-the-health-pill-says) |
 | Need to see what's actually happening | — | [Where the logs are](#where-the-logs-are) |
 | Ready to report a bug | — | [Filing a good bug report](#filing-a-good-bug-report) |
 
 ---
+
+## What the health pill says
+
+Administrators see a pill at the right of the top bar. Click it for the list of causes, the most serious first, each with what to do and a link to the settings page that fixes it. On a phone, a dot on **More** says there is something to read, under **More → System status**. **Check again** asks the server right away.
+
+| State | Causes |
+|---|---|
+| **Healthy** | None |
+| **Needs attention** | The volume holding `data_dir` is 70 to 89 % full, ffprobe was not found, or Hardcover rejects the API key. Streamline works, but less well |
+| **Action required** | The volume holding `data_dir` is 90 % full or more, or [a library root is offline](#a-library-root-is-offline). Something has stopped, or is about to |
+| **Unknown** | The server has not answered the check yet, or could not. That alone does not mean anything is broken |
+
+The number beside the state counts the causes. A public address without HTTPS is listed under **Good to know** and does not change the state: on a home network it can be on purpose. To clear it, put an HTTPS proxy in front and set `STREAMLINE_PUBLIC_URL`.
 
 ## Searching finds nothing at all
 
@@ -375,7 +389,7 @@ While a root is offline, nothing changes for it:
 - The missing searches and RSS make no automatic grab for it. A grab you make by hand still goes through, and its import waits.
 - Scheduled tag writes and transcodes for it wait. Renames, re-identify, applying album tags, deletes with files, uploads and import commits answer `409` with `code: library_offline`.
 
-If the volume comes back, everything resumes by itself. The health pill turns **Degraded**, and **Settings → Library** names the root, its path and the reason, with a way out for each case.
+If the volume comes back, everything resumes by itself. The [health pill](#what-the-health-pill-says) turns red, **Action required**, and **Settings → Library** names the root, its path and the reason, with a way out for each case.
 
 The log carries one `CRITICAL` line when a root goes offline and one `INFO` line when it returns. At boot, a root whose stored paths all sit under another prefix also logs:
 

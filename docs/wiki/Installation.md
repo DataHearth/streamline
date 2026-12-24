@@ -368,7 +368,7 @@ ffmpeg:
 ```
 
 If probing is enabled but ffprobe can't be found, `GET /api/v1/system/info` returns
-`ffmpeg_warn: true`, Settings → General shows a notice, and the header health pill goes amber.
+`ffmpeg_warn: true`, Settings → General shows a notice, and the [health pill](Troubleshooting#what-the-health-pill-says) lists it under **Needs attention**.
 That's the signal that `path` is wrong or the binaries aren't installed. With `enabled: false` the
 key is absent: you opted out, so it isn't a warning.
 

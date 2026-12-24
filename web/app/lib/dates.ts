@@ -150,3 +150,10 @@ export function formatArrival(iso: string | null | undefined): string {
 	if (days < 7) return weekday.format(t);
 	return dateShort.format(t);
 }
+
+const timeOnly = new Intl.DateTimeFormat(locale, { timeStyle: "short" });
+
+// The time of day alone, for something that happened moments ago on this page.
+export function formatTime(ms: number): string {
+	return timeOnly.format(ms);
+}
