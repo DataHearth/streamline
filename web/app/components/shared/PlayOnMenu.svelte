@@ -228,7 +228,7 @@
 			{disabled}
 			title={disabled ? disabledTitle : undefined}
 			onclick={toggle}
-			class="inline-flex h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-lg bg-accent px-4 text-sm font-semibold text-fg-on-accent transition active:bg-accent-pressed disabled:cursor-not-allowed disabled:bg-surface-2 disabled:text-fg-faint"
+			class="inline-flex h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-md bg-accent px-4 text-sm font-semibold text-fg-on-accent transition active:bg-accent-pressed disabled:cursor-not-allowed disabled:bg-surface-2 disabled:text-fg-faint"
 		>
 			<Play class="h-[18px] w-[18px]" aria-hidden="true" />
 			{i18n.action_play_on()}
@@ -243,12 +243,12 @@
 			{disabled}
 			title={disabled ? disabledTitle : i18n.action_play_on()}
 			onclick={toggle}
-			class="grid h-11 w-11 place-items-center rounded-lg border border-border-strong bg-bg-elevated text-fg transition focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-ring disabled:cursor-not-allowed disabled:border-border disabled:text-fg-faint"
+			class="grid h-11 w-11 place-items-center rounded-md border border-border-strong bg-bg-elevated text-fg transition focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-ring disabled:cursor-not-allowed disabled:border-border disabled:text-fg-faint"
 		>
 			<Play class="h-[18px] w-[18px] text-accent" aria-hidden="true" />
 		</button>
 	{:else}
-		<!-- Labelled from 512px of row; the row it sits in is the @container. -->
+		<!-- Labelled from 560px of row; the row it sits in is the @container. -->
 		<button
 			bind:this={triggerEl}
 			type="button"
@@ -258,15 +258,15 @@
 			{disabled}
 			title={disabled ? disabledTitle : i18n.action_play_on()}
 			onclick={toggle}
-			class="inline-flex h-10 w-11 items-center justify-center gap-2 whitespace-nowrap rounded-md border border-border-strong bg-bg-elevated text-sm font-medium max-lg:min-h-11 lg:w-10 @min-[512px]:w-auto @min-[512px]:px-4 text-fg hover:border-accent/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-ring disabled:cursor-not-allowed disabled:border-border disabled:text-fg-faint disabled:hover:border-border"
+			class="inline-flex h-10 w-11 items-center justify-center gap-2 whitespace-nowrap rounded-md border border-border-strong bg-bg-elevated text-sm font-medium max-lg:min-h-11 lg:w-10 @min-[560px]:w-auto @min-[560px]:px-4 text-fg hover:border-accent/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-ring disabled:cursor-not-allowed disabled:border-border disabled:text-fg-faint disabled:hover:border-border"
 		>
 			<span class="inline-flex items-center gap-2">
 				<Play class="h-4 w-4 text-accent" aria-hidden="true" />
-				<span class="hidden @min-[512px]:inline">{i18n.action_play_on()}</span>
+				<span class="hidden @min-[560px]:inline">{i18n.action_play_on()}</span>
 			</span>
 			<ChevronDown
 				class={twMerge(
-					"hidden h-3.5 w-3.5 text-fg-muted transition @min-[512px]:block",
+					"hidden h-3.5 w-3.5 text-fg-muted transition @min-[560px]:block",
 					open && "rotate-180",
 				)}
 				aria-hidden="true"

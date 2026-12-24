@@ -32,12 +32,10 @@
 	const isDisabled = (a: Action) => disabledActions.includes(a);
 
 	let items = $derived<KebabItem[]>([
-		{
-			key: "search",
-			label: i18n.action_search_releases_for(),
-			icon: Radar,
-			onSelect: () => onPick("search"),
-		},
+		// The page has a button for it; a card has only this menu.
+		...(variant === "card"
+			? [{ key: "search", label: i18n.action_auto_search(), icon: Radar, onSelect: () => onPick("search") }]
+			: []),
 		{
 			key: "quality",
 			label: i18n.action_change_quality_profile_ellipsis(),

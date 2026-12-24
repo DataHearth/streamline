@@ -174,7 +174,7 @@
 										backHref="/music"
 										hasFiles={a.size > 0}
 										profile={a.quality_profile}
-										searchLabel={t.wanted > 0 ? i18n.music_search_missing() : undefined}
+										searchLabel={t.wanted > 0 ? i18n.action_auto_search() : undefined}
 										onSearch={() => onSearch(a)}
 										removeBody={i18n.music_remove_body()}
 										filesLabel={i18n.music_delete_files_label()}

@@ -6,13 +6,16 @@ import (
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	"github.com/stretchr/testify/mock"
 
 	"github.com/datahearth/streamline/ent"
 	"github.com/datahearth/streamline/ent/book"
 	"github.com/datahearth/streamline/ent/downloadrecord"
+	"github.com/datahearth/streamline/ent/mediaevent"
 	"github.com/datahearth/streamline/ent/mediafile"
 	"github.com/datahearth/streamline/internal/db"
 	"github.com/datahearth/streamline/internal/download"
+	"github.com/datahearth/streamline/internal/events"
 	"github.com/datahearth/streamline/internal/indexer"
 	"github.com/datahearth/streamline/internal/metadata"
 	"github.com/datahearth/streamline/internal/testutil/configtest"
@@ -536,6 +539,35 @@ var _ = Describe("Book releases", Label("unit", "integration", "books"), func() 
 			},
 		)
 
+		DescribeTable("records what the pass came to",
+			func(found []indexer.SearchResult, grabErr error, outcome string) {
+				events.Register(f.client)
+				b := f.addBook(1, "Elantris", "ebook")
+				f.idx.EXPECT().
+					SearchBook(anyCtx, "Brandon Sanderson", "Elantris", uint16(2005), mediafile.BookKindEbook).
+					Return(found, nil).
+					Once()
+				if len(found) > 0 && found[0].Title == epub.Title {
+					f.dl.EXPECT().
+						GrabBook(anyCtx, epub, b.ID, mediafile.BookKindEbook).
+						Return(&ent.DownloadRecord{}, grabErr).
+						Once()
+				}
+
+				Expect(f.svc.SearchMissing(f.ctx)).To(Succeed())
+
+				Expect(searchedOutcomes(f)).To(Equal([]any{outcome}))
+			},
+			Entry("a grab", []indexer.SearchResult{epub}, nil, "grabbed"),
+			Entry("nothing accepted", []indexer.SearchResult{pdf}, nil, "no_match"),
+			Entry(
+				"a refused grab",
+				[]indexer.SearchResult{epub},
+				download.ErrNoWantedFiles,
+				"grab_failed",
+			),
+		)
+
 		It("does nothing without an enabled download client", func() {
 			f.addBook(1, "Elantris", "ebook")
 			cfg := bookConfig()
@@ -657,6 +689,26 @@ var _ = Describe("Book releases", Label("unit", "integration", "books"), func() 
 				}
 			},
 		)
+
+		It("records a refused grab over the volumes that found nothing", func() {
+			events.Register(f.client)
+			s := add(2)
+			f.idx.EXPECT().
+				SearchBook(anyCtx, "Eiichiro Oda", "One Piece", uint16(0), mediafile.BookKindEbook).
+				Return([]indexer.SearchResult{tome("01")}, nil).
+				Once()
+			f.idx.EXPECT().
+				SearchBook(anyCtx, "Eiichiro Oda", mock.Anything, uint16(0), mediafile.BookKindEbook).
+				Return(nil, nil)
+			f.dl.EXPECT().
+				GrabBook(anyCtx, tome("01"), s.Edges.Volumes[0].ID, mediafile.BookKindEbook).
+				Return(nil, download.ErrNoWantedFiles).
+				Once()
+
+			Expect(f.svc.SearchMissing(f.ctx)).To(Succeed())
+
+			Expect(searchedOutcomes(f)).To(Equal([]any{"grab_failed"}))
+		})
 
 		It("takes a fallback query's hit for the volume it names", func() {
 			s := add(1)
@@ -843,3 +895,16 @@ var _ = Describe("Book releases", Label("unit", "integration", "books"), func() 
 		Expect(p.Name).To(Equal("comics"))
 	})
 })
+
+// searchedOutcomes lists the outcome of every `searched` event recorded.
+func searchedOutcomes(f *fixture) []any {
+	GinkgoHelper()
+	rows := f.client.MediaEvent.Query().
+		Where(mediaevent.TypeEQ(mediaevent.TypeSearched)).
+		AllX(f.ctx)
+	out := make([]any, len(rows))
+	for i, r := range rows {
+		out[i] = r.Payload["outcome"]
+	}
+	return out
+}

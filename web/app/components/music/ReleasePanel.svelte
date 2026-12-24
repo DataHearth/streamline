@@ -1,7 +1,9 @@
 <script lang="ts">
 	import ChangeBanners from "@components/changes/ChangeBanners.svelte";
-	import Button from "@components/shared/Button.svelte";
-	import { Radar, Search, Tags, Upload } from "@lucide/svelte";
+	import type { SearchState } from "@lib/auto-search.svelte";
+	import SearchButtons from "@components/shared/SearchButtons.svelte";
+	import SearchOutcome from "@components/shared/SearchOutcome.svelte";
+	import { Tags, Upload } from "@lucide/svelte";
 	import MonitorToggle from "@components/shared/MonitorToggle.svelte";
 	import LabelPill from "@components/shared/LabelPill.svelte";
 	import AlbumEditionPicker from "./AlbumEditionPicker.svelte";
@@ -12,14 +14,14 @@
 	import { albumPosterUrl } from "@lib/posters";
 	import { m as i18n } from "@lib/paraglide/messages.js";
 
-	// The selected release, right of the list from md. Two searches, as on the
-	// series and book pages: Search now hands the release to the automatic
-	// search, Manual search lists the results to pick one. Monitoring is per
-	// release too.
+	// The selected release, right of the list from md. Two searches, as on every
+	// page (SearchButtons), the automatic one while the release is wanted.
+	// Monitoring is per release too.
 	let {
 		release: r,
 		artistId,
 		canEdit = false,
+		search,
 		onSearch,
 		onManualSearch,
 		onMonitor,
@@ -36,6 +38,8 @@
 		// The artist whose page the release is on.
 		artistId: number;
 		canEdit?: boolean;
+		// The release's own automatic search.
+		search: SearchState;
 		onSearch: () => void;
 		onManualSearch: () => void;
 		onMonitor: () => void;
@@ -113,29 +117,9 @@
 				</div>
 			{/if}
 			{#if canEdit}
-				<!-- gap-1.5: at 1024 the column is 265 and French needs 179 + 36 + 36
-				     plus the gaps, which gap-2 took to 267. -->
 				<div class="mt-4 flex flex-wrap items-center gap-1.5">
-					{#if !up && !failed}
-						<Button
-							type="button"
-							onclick={onSearch}
-						>
-							<Radar size={15} aria-hidden="true" />
-							{i18n.music_search_now()}
-						</Button>
-					{/if}
 					{#if !up}
-						<button
-							type="button"
-							onclick={onManualSearch}
-							aria-label={i18n.action_manual_search()}
-							title={i18n.action_manual_search()}
-							class="inline-flex h-11 min-w-11 items-center justify-center gap-2 rounded-lg border border-border-strong bg-white/[0.06] px-2 text-[13px] font-medium text-fg transition hover:bg-white/[0.12] lg:h-9 lg:min-w-9 @md:px-3"
-						>
-							<Search size={15} aria-hidden="true" />
-							<span class="hidden @md:inline">{i18n.action_manual_search()}</span>
-						</button>
+						<SearchButtons size="panel" labelFrom={448} onAuto={r.status === "wanted" ? onSearch : undefined} {search} onManual={onManualSearch} />
 					{/if}
 					{#if onTags && r.tracks_have > 0}
 						<button
@@ -143,7 +127,7 @@
 							onclick={onTags}
 							aria-label={i18n.music_tags_panel_button()}
 							title={i18n.music_tags_panel_button()}
-							class="inline-flex h-11 min-w-11 items-center justify-center gap-2 rounded-lg border border-border-strong bg-white/[0.06] px-2 text-[13px] font-medium text-fg transition hover:bg-white/[0.12] lg:h-9 lg:min-w-9 @md:px-3"
+							class="inline-flex h-11 min-w-11 items-center justify-center gap-2 rounded-md border border-border-strong bg-white/[0.06] px-2 text-[13px] font-medium text-fg transition hover:bg-white/[0.12] lg:h-9 lg:min-w-9 @md:px-3"
 						>
 							<Tags size={15} aria-hidden="true" />
 							<span class="hidden @md:inline">{i18n.music_tags_panel_button()}</span>
@@ -155,19 +139,20 @@
 							onclick={onUpload}
 							aria-label={i18n.upload_button()}
 							title={i18n.upload_button()}
-							class="inline-flex h-11 min-w-11 items-center justify-center gap-2 rounded-lg border border-border-strong bg-white/[0.06] px-2 text-[13px] font-medium text-fg transition hover:bg-white/[0.12] lg:h-9 lg:min-w-9 @md:px-3"
+							class="inline-flex h-11 min-w-11 items-center justify-center gap-2 rounded-md border border-border-strong bg-white/[0.06] px-2 text-[13px] font-medium text-fg transition hover:bg-white/[0.12] lg:h-9 lg:min-w-9 @md:px-3"
 						>
 							<Upload size={15} aria-hidden="true" />
 							<span class="hidden @md:inline">{i18n.upload_button()}</span>
 						</button>
 					{/if}
-					<MonitorToggle monitored={r.monitored} onToggle={onMonitor} pending={monitorPending} size="sm" />
+					<MonitorToggle monitored={r.monitored} onToggle={onMonitor} pending={monitorPending} size="sm" class="rounded-md" />
 					{#if up}
 						<span class="text-[13px] text-fg-muted">
 							{r.monitored ? i18n.music_upcoming_monitored() : i18n.music_upcoming_unmonitored()}
 						</span>
 					{/if}
 				</div>
+				<SearchOutcome {search} onRetry={onSearch} onManual={onManualSearch} class="mt-3" />
 			{/if}
 		</div>
 	</div>

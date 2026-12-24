@@ -30,7 +30,7 @@ Pick the right one — check the year, posters help — and choose a **Quality p
 Confirm, and the film lands in your library as **Wanted** and monitored, which means Streamline actively hunts for it; switch that off with the bookmark on its page. Streamline searches on a schedule, not on the spot, so nothing happens instantly.
 
 > [!TIP]
-> Impatient? Open the film and pick **Search for releases** in its actions menu to search right away instead of waiting for the next scheduled pass.
+> Impatient? Open the film and click **Auto search** to search right away instead of waiting for the next scheduled pass. See [Two searches](#two-searches).
 
 ---
 
@@ -127,9 +127,22 @@ So the expected latency for a brand-new release is *minutes*, and for something 
 
 ---
 
+## Two searches
+
+Every title's page has the same two buttons, side by side on a computer and in the bar at the bottom of the screen on a phone:
+
+- **Auto search** searches the indexers, picks the best release the quality profile accepts and downloads it, without asking. It is there only while something is missing, with the number of missing episodes, releases or volumes where a page can miss several.
+- **Manual search…** opens the list of releases and lets you pick one. It is always there.
+
+An automatic search says how it ended. A grab shows a message with the release's name. Otherwise a line beside the buttons says that no release was suitable, that no indexer answered, or that the download was refused, with a link to the list or a button to try again. When no answer came after two minutes the line says so, and the result will be in the title's **History** tab.
+
+A show's **Auto search** covers every season at once, so seasons and episodes only have a manual search. A book series has only the automatic one, and each missing volume carries its own manual search in the **Volumes** tab.
+
+---
+
 ## Searching manually
 
-Automation not finding it? Open the title and click **Manual search** — this runs a live query against every enabled indexer and shows you what came back:
+Automation not finding it? Open the title and click **Manual search…** — this runs a live query against every enabled indexer and shows you what came back:
 
 [![Manual search](https://raw.githubusercontent.com/DataHearth/streamline/main/docs/assets/manual-search.png)](https://raw.githubusercontent.com/DataHearth/streamline/main/docs/assets/manual-search.png)
 
@@ -155,7 +168,7 @@ Specials (season 0) are usually released under their own title and no number at 
 
 The season and episode tabs both know the French spellings: `Saison 04` counts as a season token, and a `Complete` / `Complète` tag attached to a named season (`S05 Complete`, `Saison 04 Complète`) is read as that season's pack rather than as a whole-series pack.
 
-From the **Episodes** tab, the season header has its own **Search season** button, which opens the release search already scoped to the season you are looking at.
+From the **Episodes** tab, the season header has its own **Manual search…** button, which opens the release search already scoped to the season you are looking at.
 
 ---
 

@@ -28,7 +28,7 @@
 		Trash2,
 	} from "@lucide/svelte";
 	import { api, errorText } from "@lib/api";
-	import { createAction, deleteFailed, monitorToast, refreshFailed, searchFailed, SERIES, updateFailed } from "@lib/actions";
+	import { createAction, deleteFailed, monitorToast, refreshFailed, SERIES, updateFailed } from "@lib/actions";
 	import MonitorToggle from "@components/shared/MonitorToggle.svelte";
 	import MonitorSplitButton from "@components/shared/MonitorSplitButton.svelte";
 	import { twMerge } from "tailwind-merge";
@@ -51,6 +51,10 @@
 	import SeasonAccordion from "@components/series/SeasonAccordion.svelte";
 	import EpisodeTable from "@components/series/EpisodeTable.svelte";
 	import EpisodeDetailModal from "@components/series/EpisodeDetailModal.svelte";
+	import { createAutoSearch } from "@lib/auto-search.svelte";
+	import PhoneActionBar from "@components/shared/PhoneActionBar.svelte";
+	import SearchButtons from "@components/shared/SearchButtons.svelte";
+	import SearchOutcome from "@components/shared/SearchOutcome.svelte";
 	import SeriesManualSearchModal from "@components/series/SeriesManualSearchModal.svelte";
 	import SeriesReleaseSearchModal from "@components/series/SeriesReleaseSearchModal.svelte";
 	import { existingFromEpisode } from "@lib/release-facts";
@@ -227,6 +231,10 @@
 	// response carries no in-flight counts, and its wanted_episodes counts an
 	// in-flight episode as wanted until its file exists.
 	let inFlight = $derived(sumTallies(seasons.map((s) => seasonTallies(s, showMonitored))));
+	// Specials are searched too, though no show-level count takes them in.
+	let anyWanted = $derived(
+		sumTallies(seasons.map((s) => seasonTallies(s, showMonitored))).wanted > 0,
+	);
 	let wantedEpisodes = $derived(
 		sumTallies(regularSeasons.map((s) => seasonTallies(s, showMonitored))).wanted,
 	);
@@ -435,12 +443,34 @@
 		succeeded: () => i18n.series_refresh_requested(),
 	}));
 
-	const searchSeries = createAction(() => ({
-		run: () => api(`/series/${seriesId}/search`, { method: "POST" }),
-		refresh: [],
-		failed: searchFailed,
-		succeeded: () => i18n.series_search_dispatched_wanted(),
-	}));
+	// One pass over every season's wanted episodes, packs first where a whole
+	// season is wanted, so a season has no automatic search of its own.
+	const autoSearch = createAutoSearch();
+	let searchKey = $derived(`series:${seriesId}`);
+	let search = $derived(autoSearch.state(searchKey));
+	const searchNow = () =>
+		void autoSearch.run(searchKey, {
+			path: `/series/${seriesId}/search`,
+			owner: `series_id=${seriesId}`,
+			// The show's own events: an episode's never says how a pass ended.
+			match: (e) => e.type === "grabbed" || !!e.series,
+			failed: i18n.search_no_indexer_answered,
+			refresh: SERIES,
+		});
+	const openManual = () => openPackSearch("series");
+
+	// A season's actions are icons until their row holds the counts and every
+	// name in French: one width for the search alone, one with "Delete files".
+	const SEASON_LABELS = {
+		one: {
+			button: "w-10 px-0 max-lg:w-11 @min-[480px]:w-auto @min-[480px]:px-4",
+			text: "hidden @min-[480px]:inline",
+		},
+		two: {
+			button: "w-10 px-0 max-lg:w-11 @min-[800px]:w-auto @min-[800px]:px-4",
+			text: "hidden @min-[800px]:inline",
+		},
+	} as const;
 
 	const del = createAction<boolean>(() => ({
 		run: (withFiles) => api(`/series/${seriesId}?delete_files=${withFiles}`, { method: "DELETE" }),
@@ -488,7 +518,7 @@
 	function onKebabPick(a: SeriesAction) {
 		switch (a) {
 			case "search":
-				searchSeries.mutate();
+				searchNow();
 				break;
 			case "quality":
 				qpOpen = true;
@@ -738,25 +768,9 @@
 				</div>
 
 				{#if auth.canAddDirectly}
-					<!-- Phone: one row. Tight gaps keep "Search N wanted" on one line. -->
-					<div class="mt-4 flex items-center gap-1.5 md:hidden">
-						<button
-							type="button"
-							onclick={() => openPackSearch("series")}
-							class="inline-flex h-11 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lg bg-accent px-2.5 text-sm font-semibold leading-tight text-fg-on-accent transition active:bg-accent-pressed"
-						>
-							<Search size={15} class="shrink-0" aria-hidden="true" />
-							{wantedEpisodes > 0
-								? i18n.series_search_wanted({ count: wantedEpisodes })
-								: i18n.action_manual_search()}
-						</button>
-						<PlayOnMenu
-							compact
-							path={`/series/${show.id}/play-on`}
-							queryKey={["series", show.id, "play-on"]}
-							disabled={!hasFiles}
-							disabledTitle={i18n.series_available_after_import()}
-						/>
+					<!-- Phone: what is monitored and the menu. The searches and Play on
+					     are in the pinned bar. -->
+					<div class="mt-4 flex items-center gap-2 md:hidden">
 						<MonitorSplitButton
 							monitored={show.monitored ?? false}
 							onToggle={() => monitor.mutate(!(show.monitored ?? false))}
@@ -772,11 +786,11 @@
 						/>
 					</div>
 
-					<!-- From md, one line: Play on is an icon and the gaps tighten below
-					     512px of row. -->
+					<!-- From md, one line: Manual search is an icon below 720px of row, Play
+					     on below 560px, and under 480px the gaps tighten. -->
 					<div class="@container mt-5 hidden md:block">
 						<fieldset
-							class="flex min-w-0 items-center gap-1.5 @min-[512px]:gap-2.5"
+							class="flex min-w-0 items-center gap-1 @min-[480px]:gap-2.5"
 							aria-label={i18n.series_actions()}
 						>
 							<MonitorSplitButton
@@ -797,20 +811,22 @@
 								disabledTitle={i18n.series_available_after_import()}
 							/>
 
-							<Button
-								type="button"
-								class="min-w-0 px-3 @min-[512px]:px-4"
-								onclick={() => openPackSearch("series")}
-							>
-								<Search size={14} class="shrink-0" aria-hidden="true" />
-								<span class="truncate">{i18n.action_manual_search()}</span>
-							</Button>
+							<SearchButtons
+								size="row"
+								labelFrom={720}
+								onAuto={anyWanted ? searchNow : undefined}
+								{search}
+								count={wantedEpisodes}
+								countLabel={wantedEpisodes > 0 ? countWanted(wantedEpisodes) : undefined}
+								onManual={openManual}
+							/>
 
 							<SeriesKebabMenu
 								onPick={onKebabPick}
 								disabledActions={hasFiles ? [] : ["rename"]}
 							/>
 						</fieldset>
+						<SearchOutcome {search} onRetry={searchNow} onManual={openManual} class="mt-3" />
 					</div>
 				{/if}
 			</div>
@@ -854,7 +870,7 @@
 
 	<div
 		use:swipeTabs={{ keys: TABS.map((t) => t.key), current: tab, onChange: (k) => (tab = k), track: tabTrack }}
-		class="min-h-[60dvh] w-full px-4 py-6 md:px-8"
+		class={twMerge("min-h-[60dvh] w-full px-4 py-6 md:px-8", auth.canAddDirectly && "pb-24 md:pb-6")}
 	>
 		{#if tab === "overview"}
 			<div
@@ -998,8 +1014,12 @@
 					<div class="flex min-w-0 flex-col gap-4">
 
 					{#if currentSeason}
-						<div class="flex flex-wrap items-center justify-between gap-3">
-							<div class="flex items-center gap-3">
+						<!-- One line at every width: the counts wrap in the space the actions
+						     leave, and an action says its name only where the row holds it
+						     (SEASON_LABELS). -->
+						<div class="@container">
+						<div data-season-row class="flex items-center justify-between gap-3">
+							<div class="flex min-w-0 items-center gap-3">
 								{#if auth.canAddDirectly}
 									<MonitorToggle
 										monitored={currentSeason.monitored}
@@ -1010,7 +1030,7 @@
 										stopLabel={i18n.action_stop_monitoring_season()}
 									/>
 								{/if}
-								<div>
+								<div class="min-w-0">
 									<h2 class="text-lg font-semibold text-fg">
 										{currentSeason.number === 0
 											? i18n.series_specials()
@@ -1020,10 +1040,10 @@
 										{/if}
 									</h2>
 									<!-- The hero's split: counts first, the states on their own
-									     line below lg (a state starting a line loses its dot the
-									     same way), one line from lg. -->
+									     line while the row is narrow (a state starting a line loses
+									     its dot the same way), one line from 600px of row. -->
 									<div
-										class="mt-0.5 flex flex-col gap-y-0.5 font-mono text-xs text-fg-muted lg:flex-row lg:flex-wrap lg:gap-x-1.5"
+										class="mt-0.5 flex flex-col gap-y-0.5 font-mono text-xs text-fg-muted @min-[600px]:flex-row @min-[600px]:flex-wrap @min-[600px]:gap-x-1.5"
 									>
 										<span class="whitespace-nowrap">
 											{NOUN_EPISODE.count(currentSeason.total ?? 0)}
@@ -1031,8 +1051,8 @@
 											{countAvailable(currentSeason.available ?? 0)}
 										</span>
 										{#if seasonTally.wanted || seasonTally.downloading || seasonTally.importing || seasonMissing || currentSeason.unaired}
-											<span class="max-lg:overflow-hidden"><span
-												class="flex flex-wrap gap-x-1.5 max-lg:-ml-[2ch]"
+											<span class="@max-[600px]:overflow-hidden"><span
+												class="flex flex-wrap gap-x-1.5 @max-[600px]:-ml-[2ch]"
 											>
 												{#if seasonTally.wanted > 0}
 													<span class="whitespace-nowrap"
@@ -1075,22 +1095,27 @@
 								</div>
 							</div>
 							{#if auth.canAddDirectly}
-								<div class="flex items-center gap-2">
+								{@const label = seasonFileEpisodes.length > 0 ? SEASON_LABELS.two : SEASON_LABELS.one}
+								<div class="flex shrink-0 items-center gap-2">
 									<Button
 										variant="secondary"
 										type="button"
+										class={label.button}
+										aria-label={i18n.action_manual_search_ellipsis()}
+										title={i18n.action_manual_search_ellipsis()}
 										onclick={() =>
 											currentSeason && openPackSearch(String(currentSeason.number))}
-									
 									>
 										<Search size={15} aria-hidden="true" />
-										{i18n.series_search_season()}
+										<span class={label.text}>{i18n.action_manual_search_ellipsis()}</span>
 									</Button>
 									{#if seasonFileEpisodes.length > 0}
 										<Button
 											variant="secondary"
-											class="hover:border-status-failed/40 hover:bg-status-failed/10 hover:text-status-failed"
+											class={`${label.button} hover:border-status-failed/40 hover:bg-status-failed/10 hover:text-status-failed`}
 											type="button"
+											aria-label={i18n.action_delete_files()}
+											title={i18n.action_delete_files()}
 											onclick={() =>
 												currentSeason &&
 												openDeleteFiles(
@@ -1099,14 +1124,14 @@
 														: seasonTitle(currentSeason.number),
 													seasonFileEpisodes,
 												)}
-										
 										>
 											<Trash2 size={15} aria-hidden="true" />
-											{i18n.action_delete_files()}
+											<span class={label.text}>{i18n.action_delete_files()}</span>
 										</Button>
 									{/if}
 								</div>
 							{/if}
+						</div>
 						</div>
 
 						<EpisodeTable
@@ -1134,6 +1159,41 @@
 			{/if}
 		{/if}
 	</div>
+
+	{#if auth.canAddDirectly}
+		<!-- Phone: the searches and Play on, as on the movie page. -->
+		<PhoneActionBar label={i18n.series_actions()}>
+			{#snippet above()}
+				<SearchOutcome {search} onRetry={searchNow} onManual={openManual} onDismiss={() => autoSearch.dismiss(searchKey)} />
+			{/snippet}
+			{#if anyWanted || search.phase === "running"}
+				<SearchButtons
+					bar
+					onAuto={searchNow}
+					{search}
+					count={wantedEpisodes}
+					countLabel={wantedEpisodes > 0 ? countWanted(wantedEpisodes) : undefined}
+					onManual={openManual}
+				/>
+				<PlayOnMenu
+					compact
+					path={`/series/${show.id}/play-on`}
+					queryKey={["series", show.id, "play-on"]}
+					disabled={!hasFiles}
+					disabledTitle={i18n.series_available_after_import()}
+				/>
+			{:else}
+				<PlayOnMenu
+					primary
+					path={`/series/${show.id}/play-on`}
+					queryKey={["series", show.id, "play-on"]}
+					disabled={!hasFiles}
+					disabledTitle={i18n.series_available_after_import()}
+				/>
+				<SearchButtons bar beside onManual={openManual} />
+			{/if}
+		</PhoneActionBar>
+	{/if}
 
 	<ReidentifyDialog
 		open={reidentifyOpen}

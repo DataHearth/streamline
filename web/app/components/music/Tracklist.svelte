@@ -171,7 +171,7 @@
 							type="button"
 							onclick={() => onManualSearch?.(t)}
 							aria-label={i18n.music_track_manual_search_for({ title: t.title })}
-							title={i18n.action_manual_search()}
+							title={i18n.action_manual_search_ellipsis()}
 							class={iconBtn}
 						>
 							<Search size={14} aria-hidden="true" />

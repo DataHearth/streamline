@@ -123,7 +123,7 @@ var shotList = []shotSpec{
 			"/movies/%d",
 			func(d *demo) int { return d.ids.movies[manualSearchMovie] },
 		),
-		prep: clickText("button", `^\s*Manual search\s*$`),
+		prep: clickText("button", `^\s*Manual search…\s*$`),
 	},
 	{name: "series", path: fixed("/series")},
 	{

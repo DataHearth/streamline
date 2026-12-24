@@ -174,13 +174,16 @@ var _ = Describe("Book format card searches", Label("e2e"), func() {
 		Expect(page.MustElements(`[data-sonner-toast]`)).To(BeEmpty())
 	})
 
-	It("runs the automatic search for its own format on Search now", func() {
+	It("runs the automatic search for its own format on Auto search", func() {
 		visibleElement(page, "#book-formats .lucide-radar").
 			MustParent().
 			MustClick()
 
-		expectToast(page, "Searching for the ebook of Volume 1")
-		Expect(searches.seen()).To(Equal([]string{"search-now?kind=ebook"}))
+		visibleElement(page, `#book-formats [data-search="auto"][aria-busy="true"]`)
+		Eventually(searches.seen).
+			WithTimeout(5 * time.Second).
+			WithPolling(50 * time.Millisecond).
+			Should(Equal([]string{"search-now?kind=ebook"}))
 		Expect(page.MustElements(`[role="dialog"]`)).To(BeEmpty())
 	})
 })

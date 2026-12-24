@@ -91,12 +91,13 @@
 		{/if}
 		{#if canEdit && onManualSearch}
 			<Button
+				variant="secondary"
 				type="button"
 				onclick={() => act(onManualSearch)}
 			
 			>
 				<Search size={15} aria-hidden="true" />
-				{i18n.action_manual_search()}
+				{i18n.action_manual_search_ellipsis()}
 			</Button>
 		{/if}
 	{/snippet}

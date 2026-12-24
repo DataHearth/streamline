@@ -1,6 +1,9 @@
 <script lang="ts">
 	import { markIndex, pendingChangesQuery } from "@lib/metadata-changes";
-	import { ChevronRight, Radar, Search, Tags, Upload } from "@lucide/svelte";
+	import type { SearchState } from "@lib/auto-search.svelte";
+	import SearchButtons from "@components/shared/SearchButtons.svelte";
+	import SearchOutcome from "@components/shared/SearchOutcome.svelte";
+	import { ChevronRight, Tags, Upload } from "@lucide/svelte";
 	import MonitorToggle from "@components/shared/MonitorToggle.svelte";
 	import { slide } from "svelte/transition";
 	import { cubicOut } from "svelte/easing";
@@ -17,14 +20,14 @@
 
 	// Phone shape of the discography, the way SeasonAccordion is for seasons:
 	// one release open at a time, its tracks inside it. An open release offers
-	// both searches — Search now (automatic), and Manual search as the icon
-	// beside it, the way the book page's pinned bar carries it.
+	// both searches (SearchButtons), in the pinned bars' shape.
 	let {
 		releases,
 		artistId,
 		openId,
 		onToggle,
 		canEdit = false,
+		searchOf,
 		onSearch,
 		onManualSearch,
 		onMonitor,
@@ -44,6 +47,8 @@
 		openId: number | undefined;
 		onToggle: (id: number) => void;
 		canEdit?: boolean;
+		// Where a release's own automatic search stands.
+		searchOf: (r: Release) => SearchState;
 		onSearch: (r: Release) => void;
 		onManualSearch: (r: Release) => void;
 		onMonitor: (r: Release) => void;
@@ -120,26 +125,8 @@
 				{/if}
 				{#if canEdit}
 					<div class="mt-3 flex gap-2">
-						{#if !up && r.status !== "failed"}
-							<button
-								type="button"
-								onclick={() => onSearch(r)}
-								class="inline-flex h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-lg bg-accent text-[14px] font-semibold text-fg-on-accent"
-							>
-								<Radar size={16} aria-hidden="true" />
-								{i18n.music_search_now()}
-							</button>
-						{/if}
 						{#if !up}
-							<button
-								type="button"
-								onclick={() => onManualSearch(r)}
-								aria-label={i18n.action_manual_search()}
-								title={i18n.action_manual_search()}
-								class="grid h-11 w-11 shrink-0 place-items-center rounded-lg border border-border-strong bg-bg-elevated text-fg-muted transition active:bg-surface"
-							>
-								<Search size={16} aria-hidden="true" />
-							</button>
+							<SearchButtons bar onAuto={r.status === "wanted" ? () => onSearch(r) : undefined} search={searchOf(r)} onManual={() => onManualSearch(r)} />
 						{/if}
 						{#if onTags && r.tracks_have > 0}
 							<button
@@ -147,7 +134,7 @@
 								onclick={() => onTags(r)}
 								aria-label={i18n.music_tags_panel_button()}
 								title={i18n.music_tags_panel_button()}
-								class="grid h-11 w-11 shrink-0 place-items-center rounded-lg border border-border-strong bg-bg-elevated text-fg-muted transition active:bg-surface"
+								class="grid h-11 w-11 shrink-0 place-items-center rounded-md border border-border-strong bg-bg-elevated text-fg-muted transition active:bg-surface"
 							>
 								<Tags size={16} aria-hidden="true" />
 							</button>
@@ -158,18 +145,19 @@
 								onclick={() => onUpload(r)}
 								aria-label={i18n.upload_button()}
 								title={i18n.upload_button()}
-								class="grid h-11 w-11 shrink-0 place-items-center rounded-lg border border-border-strong bg-bg-elevated text-fg-muted transition active:bg-surface"
+								class="grid h-11 w-11 shrink-0 place-items-center rounded-md border border-border-strong bg-bg-elevated text-fg-muted transition active:bg-surface"
 							>
 								<Upload size={16} aria-hidden="true" />
 							</button>
 						{/if}
-						<MonitorToggle monitored={r.monitored} onToggle={() => onMonitor(r)} pending={monitorPending} />
+						<MonitorToggle monitored={r.monitored} onToggle={() => onMonitor(r)} pending={monitorPending} class="rounded-md" />
 						{#if up}
 							<p class="self-center text-[12.5px] leading-snug text-fg-muted">
 								{r.monitored ? i18n.music_upcoming_monitored() : i18n.music_upcoming_unmonitored()}
 							</p>
 						{/if}
 					</div>
+					<SearchOutcome search={searchOf(r)} onRetry={() => onSearch(r)} onManual={() => onManualSearch(r)} class="mt-3" />
 				{/if}
 				<div class="mt-3">
 					{#if r.tracks?.length}

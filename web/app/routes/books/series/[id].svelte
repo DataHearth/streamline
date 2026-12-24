@@ -1,11 +1,16 @@
 <script lang="ts">
-	import Button from "@components/shared/Button.svelte";
+	import { createAutoSearch } from "@lib/auto-search.svelte";
+	import Modal from "@components/modals/Modal.svelte";
+	import PhoneActionBar from "@components/shared/PhoneActionBar.svelte";
+	import ReleasesTable from "@components/shared/ReleasesTable.svelte";
+	import SearchButtons from "@components/shared/SearchButtons.svelte";
+	import SearchOutcome from "@components/shared/SearchOutcome.svelte";
 	import { oneOf, param, setParam, syncRouteQuery } from "@lib/url-state.svelte";
 	import { createQuery } from "@tanstack/svelte-query";
 	import { Search, Send } from "@lucide/svelte";
 	import { api, errorText } from "@lib/api";
 	import { auth } from "@lib/auth.svelte";
-	import { BOOKS, createAction, monitorToast, searchFailed, updateFailed } from "@lib/actions";
+	import { BOOKS, createAction, monitorToast, updateFailed } from "@lib/actions";
 	import { twMerge } from "tailwind-merge";
 	import { formatDate, formatDateShort, formatRelative } from "@lib/dates";
 	import { bookPosterUrl } from "@lib/posters";
@@ -38,6 +43,7 @@
 		type BookSeries,
 		type SeriesSendPlan,
 		type SeriesMonitor,
+		type Volume,
 	} from "@lib/music-books";
 	import { toast } from "@lib/toast";
 	import { m as i18n } from "@lib/paraglide/messages.js";
@@ -80,6 +86,7 @@
 	let out = $derived(s ? s.volumes.filter((v) => v.status !== "upcoming") : []);
 	let have = $derived(out.filter((v) => v.status === "available").length);
 	let wanted = $derived(out.filter((v) => v.status === "wanted").length);
+	let wantedLabel = $derived(i18n.nav_count_wanted_other({ count: String(wanted) }));
 	let next = $derived(s?.volumes.find((v) => v.status === "upcoming"));
 	let tabTrack = $state<HTMLElement | null>(null);
 	let tabs = $derived([
@@ -110,12 +117,21 @@
 			patch({ monitor: "none" });
 		}
 	}
-	const searchNow = createAction(() => ({
-		run: () => api(`/books/series/${id}/search-now`, { method: "POST" }),
-		refresh: [],
-		failed: searchFailed,
-		succeeded: () => (s ? i18n.music_search_started({ title: s.title }) : undefined),
-	}));
+	// One event for the whole pass, however many volumes it searched. A series
+	// has no release list of its own, so its manual search is each volume's.
+	const autoSearch = createAutoSearch();
+	let searchKey = $derived(`book-series:${id}`);
+	let search = $derived(autoSearch.state(searchKey));
+	const searchMissing = () =>
+		void autoSearch.run(searchKey, {
+			path: `/books/series/${id}/search-now`,
+			owner: `book_series_id=${id}`,
+			match: (e) => e.type === "grabbed" || !!e.book_series,
+			expected: 1,
+			failed: i18n.search_no_indexer_answered,
+			refresh: BOOKS,
+		});
+	let manual = $state<Volume | null>(null);
 	let skipped = $state<SeriesSendPlan["skipped"]>([]);
 	let skippedOpen = $state(false);
 	const sendSeries = createAction<void, SeriesSendPlan>(() => ({
@@ -136,7 +152,6 @@
 		},
 	}));
 	let noDevice = $derived(!auth.user?.device_email);
-	const searchMissing = () => searchNow.mutate();
 
 	let meta = $derived.by(() => {
 		if (!s) return [];
@@ -265,20 +280,16 @@
 					     DOM order, so a phone keeps label over select + bookmark + menu;
 					     the search lives in the pinned bar there. The edition is a
 					     setting, not an action, and keeps its own line. -->
+					<div class="@container flex flex-col gap-3">
 					<div class="flex flex-wrap items-center gap-2 md:gap-x-2.5 md:gap-y-3">
 						<span class="basis-full eyebrow text-[10.5px] text-fg-subtle md:basis-auto">{i18n.action_monitor()}</span>
 						<MonitorSelect value={s.monitor} options={MONITOR} onChange={(v) => patch({ monitor: v })} label={i18n.action_monitor()} class="flex-1 md:flex-none" />
 						<MonitorToggle monitored={s.monitor !== "none"} onToggle={toggleMonitor} pending={update.isPending} />
 						{#if wanted > 0}
 							<span class="hidden h-0 basis-full md:block" aria-hidden="true"></span>
-							<Button
-								class="hidden h-11 md:inline-flex"
-								type="button"
-								onclick={searchMissing}
-							>
-								<Search size={16} aria-hidden="true" />
-								{i18n.music_search_missing()}
-							</Button>
+							<span class="hidden md:contents">
+								<SearchButtons onAuto={searchMissing} {search} count={wanted} countLabel={wantedLabel} />
+							</span>
 						{/if}
 						<LibraryActions
 							base={`/books/series/${s.id}`}
@@ -291,6 +302,8 @@
 							removeBody={i18n.books_series_remove_body()}
 							filesLabel={i18n.books_series_delete_files_label()}
 						/>
+					</div>
+					<SearchOutcome {search} onRetry={searchMissing} class="hidden md:flex" />
 					</div>
 					<div class="flex flex-col gap-2 md:flex-row md:items-center md:gap-2.5">
 						<span class="eyebrow text-[10.5px] text-fg-subtle">{i18n.books_edition()}</span>
@@ -337,6 +350,20 @@
 								<span class="absolute bottom-1.5 left-1.5"><LabelPill token="unaired" label={formatDateShort(v.release_date)} /></span>
 							{:else if missing}
 								<span class="absolute bottom-1.5 left-1.5"><LabelPill token="wanted" label={i18n.status_wanted()} /></span>
+								{#if canEdit}
+									<!-- 44px to a thumb around the 32px disc. -->
+									<button
+										type="button"
+										onclick={() => (manual = v)}
+										aria-label={i18n.series_manual_search_for({ code: volumeLabel(v.number) })}
+										title={i18n.action_manual_search_ellipsis()}
+										class="absolute right-0 top-0 grid h-11 w-11 place-items-center lg:h-10 lg:w-10"
+									>
+										<span class="grid h-8 w-8 place-items-center rounded-full border border-white/10 bg-bg-deep text-fg transition hover:bg-bg-elevated">
+											<Search size={14} aria-hidden="true" />
+										</span>
+									</button>
+								{/if}
 							{/if}
 						</div>
 						<p class={twMerge("mt-1.5 font-mono text-[11px]", missing ? "text-status-wanted" : up ? "text-fg-subtle" : "text-fg-muted")}>
@@ -371,20 +398,35 @@
 		</div>
 
 		{#if canEdit && wanted > 0}
-			<div
-				class="fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+3.5rem)] z-30 flex items-center gap-2 border-t border-border bg-bg-elevated/95 px-3 pb-4 pt-2.5 backdrop-blur-md md:hidden"
-			>
-				<button
-					type="button"
-					onclick={searchMissing}
-					class="inline-flex h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-lg bg-accent text-[14px] font-semibold text-fg-on-accent"
-				>
-					<Search size={16} aria-hidden="true" />
-					{i18n.music_search_missing()}
-				</button>
-			</div>
+			<PhoneActionBar label={i18n.books_actions()}>
+				{#snippet above()}
+					<SearchOutcome {search} onRetry={searchMissing} onDismiss={() => autoSearch.dismiss(searchKey)} />
+				{/snippet}
+				<SearchButtons bar onAuto={searchMissing} {search} count={wanted} countLabel={wantedLabel} />
+			</PhoneActionBar>
 		{/if}
 	</div>
+
+	{#if canEdit}
+		<Modal
+			open={!!manual}
+			title={manual ? i18n.manual_search_scope({ scope: `${s.title} · ${volumeLabel(manual.number)}` }) : ""}
+			size="4xl"
+			onClose={() => (manual = null)}
+		>
+			{#if manual}
+				<ReleasesTable
+					searchPath={`/books/${manual.id}/search`}
+					grabPath={`/books/${manual.id}/grab`}
+					queryKey={["releases", "book", manual.id, "all"]}
+					existingCount={0}
+					enabled
+					onGrabbed={() => (manual = null)}
+					media="books"
+				/>
+			{/if}
+		</Modal>
+	{/if}
 {/if}
 
 <Dialog

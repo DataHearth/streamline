@@ -187,7 +187,7 @@ func (s *Service) searchSlot(
 		))
 	defer span.End()
 
-	outcome, results := "no_match", 0
+	outcome, results := outcomeNoMatch, 0
 	defer func() {
 		if err := events.Record(
 			ctx, nil, events.TypeSearched, events.ScopeBook, b.ID,
@@ -224,11 +224,8 @@ func (s *Service) searchSlot(
 			"book.id", b.ID, "book.kind", kind, "error", err)
 	}
 	sortReleases(releases)
-	if s.grabBest(ctx, span, b, kind, namingBook(releases, b)) {
-		outcome = "grabbed"
-		return true, nil
-	}
-	return false, nil
+	outcome = s.grabBest(ctx, span, b, kind, namingBook(releases, b))
+	return outcome == outcomeGrabbed, nil
 }
 
 // namingBook keeps the releases whose name is this book by this author. An
@@ -246,8 +243,17 @@ func namingBook(releases []ReleaseResult, b *ent.Book) []ReleaseResult {
 	})
 }
 
+// What an automatic pick came to, as the `searched` event's outcome says it.
+const (
+	outcomeGrabbed         = "grabbed"
+	outcomeNoMatch         = "no_match"
+	outcomeGrabFailed      = "grab_failed"
+	outcomeBlocklistFailed = "blocklist_failed"
+)
+
 // grabBest grabs the first accepted release of a sorted list, counts a strike
 // on a refusal that is about the release, and clears the strikes on success.
+// It returns which of the outcomes above that came to.
 // A release the user rejected for the book from the held-download dialog is
 // passed over for the next one; without the blocklist nothing is grabbed.
 func (s *Service) grabBest(
@@ -256,18 +262,18 @@ func (s *Service) grabBest(
 	b *ent.Book,
 	kind string,
 	releases []ReleaseResult,
-) bool {
+) string {
 	if !slices.ContainsFunc(releases, func(r ReleaseResult) bool {
 		return !r.Rejected
 	}) {
-		return false
+		return outcomeNoMatch
 	}
 	blocklist, err := s.db.RejectedReleases(ctx)
 	if err != nil {
 		otelx.RecordSpanError(span, err)
 		slog.WarnContext(ctx, "book missing-search: rejected releases unavailable",
 			"book.id", b.ID, "error", err)
-		return false
+		return outcomeBlocklistFailed
 	}
 	var pick *ReleaseResult
 	for i := range releases {
@@ -284,7 +290,7 @@ func (s *Service) grabBest(
 		break
 	}
 	if pick == nil {
-		return false
+		return outcomeNoMatch
 	}
 	if err := s.GrabBookRelease(
 		ctx, b.ID, GrabParams{Kind: kind, Result: pick.SearchResult},
@@ -306,13 +312,13 @@ func (s *Service) grabBest(
 				)
 			}
 		}
-		return false
+		return outcomeGrabFailed
 	}
 	if err := s.db.ResetBookSlotGrabFailures(ctx, b.ID, kind); err != nil {
 		slog.WarnContext(ctx, "book missing-search: reset grab_failures failed",
 			"book.id", b.ID, "book.kind", kind, "error", err)
 	}
-	return true
+	return outcomeGrabbed
 }
 
 // volumeReleases groups what a series query returned by the volume each
@@ -381,10 +387,22 @@ func (s *Service) searchSeriesVolumes(
 	}
 	// One series-scoped row for the pass, however many volumes it covered:
 	// per-volume rows would be one for every wanted volume on every tick.
-	outcome, grabbed := "no_match", 0
+	outcome, grabbed := outcomeNoMatch, 0
+	// take counts one volume's pick. A volume that found nothing leaves the
+	// outcome of one whose release was refused standing.
+	take := func(picked string) bool {
+		if picked == outcomeGrabbed {
+			grabbed++
+			return true
+		}
+		if picked != outcomeNoMatch {
+			outcome = picked
+		}
+		return false
+	}
 	defer func() {
 		if grabbed > 0 {
-			outcome = "grabbed"
+			outcome = outcomeGrabbed
 		}
 		if err := events.Record(
 			ctx, nil, events.TypeSearched, events.ScopeBookSeries, series.ID,
@@ -445,8 +463,7 @@ func (s *Service) searchSeriesVolumes(
 				"book.id", v.ID)
 			continue
 		}
-		if s.grabBest(ctx, span, v, slotEbook, releases) {
-			grabbed++
+		if take(s.grabBest(ctx, span, v, slotEbook, releases)) {
 			continue
 		}
 		missed = append(missed, v)
@@ -473,8 +490,8 @@ func (s *Service) searchSeriesVolumes(
 			v,
 			volumeReleases(more, series)[*v.SeriesPosition],
 		)
-		if ok && s.grabBest(ctx, span, v, slotEbook, releases) {
-			grabbed++
+		if ok {
+			take(s.grabBest(ctx, span, v, slotEbook, releases))
 		}
 	}
 	span.SetAttributes(attribute.Int("series.grabbed", grabbed))

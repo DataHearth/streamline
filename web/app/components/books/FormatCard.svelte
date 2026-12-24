@@ -1,6 +1,8 @@
 <script lang="ts">
-	import Button from "@components/shared/Button.svelte";
-	import { BookOpen, Eye, Headphones, Info, Radar, Search } from "@lucide/svelte";
+	import type { SearchState } from "@lib/auto-search.svelte";
+	import SearchButtons from "@components/shared/SearchButtons.svelte";
+	import SearchOutcome from "@components/shared/SearchOutcome.svelte";
+	import { BookOpen, Eye, Headphones, Info } from "@lucide/svelte";
 	import { formatBytes } from "@lib/format";
 	import LabelPill from "@components/shared/LabelPill.svelte";
 	import LangChip from "./LangChip.svelte";
@@ -19,6 +21,7 @@
 		preferred,
 		noLocal = false,
 		canEdit = false,
+		search,
 		onSearchNow,
 		onManualSearch,
 		onChangeEdition,
@@ -30,6 +33,8 @@
 		preferred: string;
 		noLocal?: boolean;
 		canEdit?: boolean;
+		// The format's own automatic search.
+		search: SearchState;
 		onSearchNow: () => void;
 		onManualSearch: () => void;
 		onChangeEdition: () => void;
@@ -54,10 +59,10 @@
 		return p.filter(Boolean).join(" · ");
 	});
 	const ghost =
-		"inline-flex h-11 items-center gap-2 rounded-lg border border-border bg-bg-elevated/80 px-3 text-[13px] font-medium text-fg transition hover:border-border-strong lg:h-9";
+		"inline-flex h-11 items-center gap-2 rounded-md border border-border-strong bg-surface px-3 text-[13px] font-medium text-fg transition hover:border-border-strong lg:h-9";
 </script>
 
-<div class="rounded-lg border border-border bg-bg-elevated/70 p-4">
+<div class="@container rounded-lg border border-border bg-bg-elevated/70 p-4">
 	<div class="flex items-center gap-2.5">
 		<span class="grid h-8 w-8 shrink-0 place-items-center rounded-md bg-surface-2 text-fg-muted">
 			{#if slot.format === "ebook"}
@@ -112,20 +117,20 @@
 		{/if}
 		{#if canEdit}
 			<div class="mt-4 flex flex-wrap gap-2">
-				{#if slot.state === "wanted"}
-					<Button type="button" onclick={onSearchNow}>
-						<Radar size={15} aria-hidden="true" />
-						{i18n.books_search_now()}
-					</Button>
-					<button type="button" onclick={onManualSearch} class={ghost}>
-						<Search size={15} class="text-fg-subtle" aria-hidden="true" />
-						{i18n.action_manual_search()}
-					</button>
+				{#if slot.state === "wanted" || search.phase === "running"}
+					<!-- A phone keeps the pinned bar's shape, on a line of its own. -->
+					<span class="flex w-full gap-2 md:hidden">
+						<SearchButtons bar onAuto={onSearchNow} {search} onManual={onManualSearch} />
+					</span>
+					<span class="hidden md:contents">
+						<SearchButtons size="panel" labelFrom={448} onAuto={onSearchNow} {search} onManual={onManualSearch} />
+					</span>
 				{/if}
 				{#if editionCount > 1}
 					<button type="button" onclick={onChangeEdition} class={ghost}>{i18n.books_change_edition()}</button>
 				{/if}
 			</div>
+			<SearchOutcome {search} onRetry={onSearchNow} onManual={onManualSearch} class="mt-3" />
 		{/if}
 	{/if}
 </div>

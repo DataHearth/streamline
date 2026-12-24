@@ -51,13 +51,24 @@
 	let detail = $state<Episode | null>(null);
 </script>
 
-<!-- overflow-x-auto, not hidden: inside the tablet two-pane the table can be
-     wider than its cell, and clipping put the Actions column out of reach. The
-     column hiding below is container-based for the same reason — a viewport media
-     query says nothing about how much room this pane has — and the thresholds
-     leave Actions visible at the ~460px the tablet pane gives it. dragScroll so
-     any remaining overflow is reachable with a pointer: below lg the app hides
-     every scrollbar. -->
+{#snippet status(ep: Episode)}
+	{@const meta = STATUS_META[episodeStatus(ep, showMonitored)]}
+	<LabelPill token={meta.token} label={meta.label} variant="translucent" live={meta.live} />
+	{#if ep.missing_from_disk}
+		<span class="mt-1 block">
+			<LabelPill token="wanted" label={i18n.file_missing_from_disk()} variant="translucent" />
+		</span>
+	{/if}
+{/snippet}
+
+<!-- What shows follows the width of this pane, not of the screen: the seasons
+     beside it leave 390px of a 768px screen and 674px of a 1280px one. Each
+     width below is what the columns take with three actions, the longest status
+     and a readable title: the size and the absolute number come in at 800px, the
+     air date at 640px, and under 480px the status sits below the title, as on a
+     phone. The detail modal has all of them. overflow-x-auto and dragScroll only
+     keep the actions reachable should a row still be wider, since below lg the
+     app hides every scrollbar. -->
 <div
 	use:dragScroll
 	class="@container overflow-x-auto overflow-y-hidden rounded-lg border border-border bg-bg-elevated/70 backdrop-blur-md"
@@ -67,30 +78,34 @@
 			class="bg-bg-elevated/95 text-[10px] uppercase tracking-[0.12em] text-fg-subtle"
 		>
 			<tr class="border-b border-border">
-				<th scope="col" class="w-10 px-2 py-2.5" aria-hidden="true"></th>
-				<th scope="col" class="w-28 px-3 py-2.5 text-left font-medium">#</th>
-				<th scope="col" class="px-3 py-2.5 text-left font-medium">{i18n.common_title()}</th>
+				<th scope="col" class="w-10 px-2 py-2.5 @max-[480px]:px-1" aria-hidden="true"></th>
+				<th scope="col" class="w-28 px-3 py-2.5 text-left font-medium @max-[480px]:px-2">#</th>
+				<th scope="col" class="px-3 py-2.5 text-left font-medium @max-[480px]:px-2">{i18n.common_title()}</th>
 				<th
 					scope="col"
-					class="hidden w-36 px-3 py-2.5 text-left font-medium @xl:table-cell"
+					class="hidden w-36 px-3 py-2.5 text-left font-medium @min-[640px]:table-cell"
 				>
 					{i18n.series_air_date()}
 				</th>
-				<th scope="col" class="w-28 px-3 py-2.5 text-left font-medium">{i18n.common_status()}</th>
 				<th
 					scope="col"
-					class="hidden w-20 px-3 py-2.5 text-right font-medium @lg:table-cell"
+					class="hidden w-28 px-3 py-2.5 text-left font-medium @min-[480px]:table-cell"
+				>
+					{i18n.common_status()}
+				</th>
+				<th
+					scope="col"
+					class="hidden w-20 px-3 py-2.5 text-right font-medium @min-[800px]:table-cell"
 				>
 					{i18n.common_size()}
 				</th>
-				<th scope="col" class="w-20 px-2 py-2.5 text-right font-medium">
+				<th scope="col" class="w-20 px-2 py-2.5 text-right font-medium @max-[480px]:px-1">
 					{i18n.common_actions()}
 				</th>
 			</tr>
 		</thead>
 		<tbody>
 			{#each episodes as ep (ep.id)}
-				{@const meta = STATUS_META[episodeStatus(ep, showMonitored)]}
 				{@const monitorDisabled = ep.status === "unaired" && !seasonMonitored}
 				<tr
 					class={twMerge(
@@ -98,7 +113,7 @@
 						ep.status === "unaired" && "opacity-70",
 					)}
 				>
-					<td class="px-2 py-2.5">
+					<td class="px-2 py-2.5 @max-[480px]:px-1">
 						<MonitorToggle
 							monitored={ep.monitored}
 							onToggle={() => onMonitorEpisode(ep)}
@@ -110,10 +125,10 @@
 							stopLabel={i18n.action_stop_monitoring_episode()}
 						/>
 					</td>
-					<td class="whitespace-nowrap px-3 py-2.5 font-mono text-xs tabular text-fg-muted">
+					<td class="whitespace-nowrap px-3 py-2.5 font-mono text-xs tabular text-fg-muted @max-[480px]:px-2">
 						{epCode(ep)}
 						{#if ep.absolute_number && seriesType !== "anime"}
-							<span class="hidden text-fg-subtle @lg:inline">· #{ep.absolute_number}</span>
+							<span class="hidden text-fg-subtle @min-[800px]:inline">· #{ep.absolute_number}</span>
 						{/if}
 					</td>
 					<!-- max-w-0 + w-full, not min-w-0: the table lays out auto, where a
@@ -121,7 +136,7 @@
 					     title widened the column and scrolled the whole table sideways.
 					     Zero max-width leaves the cell taking only what the fixed
 					     columns don't, which is what lets truncate engage. -->
-					<td class="w-full max-w-0 px-3 py-2.5">
+					<td class="w-full max-w-0 px-3 py-2.5 @max-[480px]:px-2">
 						<button
 							type="button"
 							onclick={() => (detail = ep)}
@@ -130,9 +145,10 @@
 						>
 							{episodeTitle(ep)}
 						</button>
+						<div class="mt-1 @min-[480px]:hidden">{@render status(ep)}</div>
 					</td>
 					<td
-						class="hidden whitespace-nowrap px-3 py-2.5 font-mono text-xs text-fg-muted @xl:table-cell"
+						class="hidden whitespace-nowrap px-3 py-2.5 font-mono text-xs text-fg-muted @min-[640px]:table-cell"
 					>
 						{#if ep.air_date}
 							{formatDateShort(ep.air_date)}
@@ -141,20 +157,15 @@
 							—
 						{/if}
 					</td>
-					<td class="px-3 py-2.5">
-						<LabelPill token={meta.token} label={meta.label} variant="translucent" live={meta.live} />
-						{#if ep.missing_from_disk}
-							<span class="mt-1 block">
-								<LabelPill token="wanted" label={i18n.file_missing_from_disk()} variant="translucent" />
-							</span>
-						{/if}
+					<td class="hidden px-3 py-2.5 @min-[480px]:table-cell">
+						{@render status(ep)}
 					</td>
 					<td
-						class="hidden whitespace-nowrap px-3 py-2.5 text-right font-mono text-xs tabular text-fg-muted @lg:table-cell"
+						class="hidden whitespace-nowrap px-3 py-2.5 text-right font-mono text-xs tabular text-fg-muted @min-[800px]:table-cell"
 					>
 						{formatBytes(ep.size)}
 					</td>
-					<td class="px-2 py-2.5">
+					<td class="px-2 py-2.5 @max-[480px]:px-1">
 						<div class="flex items-center justify-end gap-0.5">
 							<Button
 								variant="ghost"
@@ -174,7 +185,7 @@
 									type="button"
 									onclick={() => onManualSearch(ep)}
 									aria-label={i18n.series_manual_search_for({ code: epCode(ep) })}
-									title={i18n.action_manual_search()}
+									title={i18n.action_manual_search_ellipsis()}
 								
 								>
 									<Search size={14} aria-hidden="true" />
