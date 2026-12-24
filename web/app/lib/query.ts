@@ -3,6 +3,7 @@ import {
 	QueryClient,
 	type InvalidateOptions,
 	type InvalidateQueryFilters,
+	type Query,
 	type QueryKey,
 } from "@tanstack/svelte-query";
 import { ApiError } from "./api";
@@ -31,6 +32,11 @@ export const SILENT = { silent: true } as const;
 // their own rate — the torrents page polls its list every 2 s and the nav rides
 // that same cache entry while you are on it.
 export const NAV_POLL_MS = 15_000;
+
+// A `refetchInterval` for a query that is not polled: asked again on the nav's
+// cadence for as long as its last answer is a failure, and left alone once one
+// succeeds.
+export const pollWhileFailed = (q: Pick<Query, "state">) => (q.state.status === "error" ? NAV_POLL_MS : false);
 
 // The dashboard's ledger, one answer about all four libraries.
 export const LIBRARY_SUMMARY_KEY = ["library", "summary"] as const;

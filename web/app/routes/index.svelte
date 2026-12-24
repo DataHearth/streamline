@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { createQuery } from "@tanstack/svelte-query";
 	import { api, PAGE_LIMIT, type Paginated } from "@lib/api";
-	import { LIBRARY_SUMMARY_KEY, SILENT } from "@lib/query";
+	import { LIBRARY_SUMMARY_KEY, pollWhileFailed, SILENT } from "@lib/query";
 	import { auth } from "@lib/auth.svelte";
 	import type {
 		DownloadQueue,
@@ -45,6 +45,7 @@
 	const summaryQuery = createQuery<LibrarySummary>(() => ({
 		queryKey: LIBRARY_SUMMARY_KEY,
 		queryFn: () => api<LibrarySummary>("/library/summary"),
+		refetchInterval: pollWhileFailed,
 		meta: SILENT,
 	}));
 
@@ -54,6 +55,7 @@
 		queryKey: ["movies", "failed"],
 		queryFn: () => api<Paginated<Movie>>(`/movies?status=failed&limit=${PAGE_LIMIT}`),
 		enabled: auth.canAddDirectly,
+		refetchInterval: pollWhileFailed,
 		meta: SILENT,
 	}));
 
@@ -109,7 +111,13 @@
 	let arrivals = $derived(arrivalsQuery.data?.items ?? []);
 	let upcoming = $derived(upcomingEvents(upcomingQuery.data));
 
-	let ledger = $derived(ledgerEntries(summaryQuery));
+	let askingSummary = $state(false);
+	async function askSummary() {
+		askingSummary = true;
+		await summaryQuery.refetch();
+		askingSummary = false;
+	}
+	let ledger = $derived(ledgerEntries(summaryQuery, askingSummary, askSummary));
 
 	const word = (count: number, one: () => string, other: () => string) => (count === 1 ? one : other)();
 

@@ -185,15 +185,16 @@ export type LedgerEntry = { key: LedgerRow["key"]; token: KindToken; label: stri
 );
 
 // What the ledger reads of the summary query. Data once read keeps its rows
-// through a failed refetch; a query asked again after a failure is loading.
+// through a failed refetch. Without any, a failure is read off its count and
+// not `isError`, which every new attempt clears: the error lines stand through
+// the automatic ones, and only `asking`, a person's own retry, swaps them for
+// the skeletons.
 export type LedgerSource = {
 	data: LibrarySummary | undefined;
-	isError: boolean;
-	isFetching: boolean;
-	refetch: () => unknown;
+	errorUpdateCount: number;
 };
 
-export function ledgerEntries(q: LedgerSource): LedgerEntry[] {
+export function ledgerEntries(q: LedgerSource, asking: boolean, retry: () => void): LedgerEntry[] {
 	const rows = q.data && {
 		movies: movieRow(q.data.movies),
 		series: seriesRow(q.data.series),
@@ -203,7 +204,7 @@ export function ledgerEntries(q: LedgerSource): LedgerEntry[] {
 	return LEDGER_KINDS.map(({ key, token, label }) => {
 		const base = { key, token, label: label() };
 		if (rows) return { ...base, state: "ready", row: rows[key] };
-		if (q.isError && !q.isFetching) return { ...base, state: "error", retry: () => void q.refetch() };
+		if (q.errorUpdateCount > 0 && !asking) return { ...base, state: "error", retry };
 		return { ...base, state: "loading" };
 	});
 }
