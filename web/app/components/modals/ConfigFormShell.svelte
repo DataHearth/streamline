@@ -98,6 +98,8 @@
 		lockScroll();
 		const onKey = (e: KeyboardEvent) => {
 			if (e.key === "Escape") {
+				// A sheet opened from the form closes first, on its own handler.
+				if (panel?.querySelector('[aria-modal="true"]')) return;
 				e.stopPropagation();
 				onClose();
 			}
@@ -186,7 +188,7 @@
 			>
 				{#snippet left()}
 					{#if test}
-						<div class="sm:mr-auto">{@render test("inline")}</div>
+						{@render test("inline")}
 					{/if}
 					{@render note?.()}
 				{/snippet}

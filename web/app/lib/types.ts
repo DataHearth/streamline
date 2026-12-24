@@ -1495,6 +1495,23 @@ export type DownloadClientType =
 	| "builtin";
 export type DownloadClientAuth = "password" | "api_key";
 
+// Added to a connection test that succeeded: new downloads would not be
+// imported from where the client saves them.
+export type DownloadClientSaveWarning = {
+	code:
+		| "manual_management"
+		| "category_no_path"
+		| "folder_unreachable"
+		| "outside_allowed_roots";
+	client_path: string;
+	mapped_path: string;
+	download_path: string;
+};
+
+export type DownloadClientTestResult = {
+	warning?: DownloadClientSaveWarning;
+};
+
 export type DownloadClient = {
 	name: string;
 	client_type: DownloadClientType;

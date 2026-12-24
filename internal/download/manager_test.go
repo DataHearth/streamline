@@ -625,7 +625,7 @@ var _ = Describe("Manager", Label("unit", "downloads"), func() {
 			It("returns ErrUnsupportedClient", func() {
 				// Free-form TestParams bypass config's oneof validation, so an
 				// unknown type still reaches buildClient's default guard.
-				err := mgr.Test(ctx, TestParams{
+				_, err := mgr.Test(ctx, TestParams{
 					ClientType: "rtorrent",
 					Host:       "rt.local",
 				})
@@ -638,8 +638,8 @@ var _ = Describe("Manager", Label("unit", "downloads"), func() {
 		When("the entry is missing", func() {
 			It("returns ErrDownloadClientNotFound", func() {
 				configtest.Setup()
-				Expect(mgr.TestByName(ctx, "ghost")).
-					To(MatchError(ContainSubstring("not found")))
+				_, err := mgr.TestByName(ctx, "ghost")
+				Expect(err).To(MatchError(ContainSubstring("not found")))
 			})
 		})
 	})

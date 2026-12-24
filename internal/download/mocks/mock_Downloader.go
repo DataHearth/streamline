@@ -1306,20 +1306,31 @@ func (_c *MockDownloader_SettleOwnerlessRecords_Call) RunAndReturn(run func(ctx 
 }
 
 // Test provides a mock function for the type MockDownloader
-func (_mock *MockDownloader) Test(ctx context.Context, p download.TestParams) error {
+func (_mock *MockDownloader) Test(ctx context.Context, p download.TestParams) (*download.SaveWarning, error) {
 	ret := _mock.Called(ctx, p)
 
 	if len(ret) == 0 {
 		panic("no return value specified for Test")
 	}
 
-	var r0 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, download.TestParams) error); ok {
+	var r0 *download.SaveWarning
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, download.TestParams) (*download.SaveWarning, error)); ok {
+		return returnFunc(ctx, p)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, download.TestParams) *download.SaveWarning); ok {
 		r0 = returnFunc(ctx, p)
 	} else {
-		r0 = ret.Error(0)
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*download.SaveWarning)
+		}
 	}
-	return r0
+	if returnFunc, ok := ret.Get(1).(func(context.Context, download.TestParams) error); ok {
+		r1 = returnFunc(ctx, p)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
 }
 
 // MockDownloader_Test_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Test'
@@ -1352,31 +1363,42 @@ func (_c *MockDownloader_Test_Call) Run(run func(ctx context.Context, p download
 	return _c
 }
 
-func (_c *MockDownloader_Test_Call) Return(err error) *MockDownloader_Test_Call {
-	_c.Call.Return(err)
+func (_c *MockDownloader_Test_Call) Return(saveWarning *download.SaveWarning, err error) *MockDownloader_Test_Call {
+	_c.Call.Return(saveWarning, err)
 	return _c
 }
 
-func (_c *MockDownloader_Test_Call) RunAndReturn(run func(ctx context.Context, p download.TestParams) error) *MockDownloader_Test_Call {
+func (_c *MockDownloader_Test_Call) RunAndReturn(run func(ctx context.Context, p download.TestParams) (*download.SaveWarning, error)) *MockDownloader_Test_Call {
 	_c.Call.Return(run)
 	return _c
 }
 
 // TestByName provides a mock function for the type MockDownloader
-func (_mock *MockDownloader) TestByName(ctx context.Context, name string) error {
+func (_mock *MockDownloader) TestByName(ctx context.Context, name string) (*download.SaveWarning, error) {
 	ret := _mock.Called(ctx, name)
 
 	if len(ret) == 0 {
 		panic("no return value specified for TestByName")
 	}
 
-	var r0 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string) error); ok {
+	var r0 *download.SaveWarning
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) (*download.SaveWarning, error)); ok {
+		return returnFunc(ctx, name)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) *download.SaveWarning); ok {
 		r0 = returnFunc(ctx, name)
 	} else {
-		r0 = ret.Error(0)
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*download.SaveWarning)
+		}
 	}
-	return r0
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string) error); ok {
+		r1 = returnFunc(ctx, name)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
 }
 
 // MockDownloader_TestByName_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'TestByName'
@@ -1409,12 +1431,12 @@ func (_c *MockDownloader_TestByName_Call) Run(run func(ctx context.Context, name
 	return _c
 }
 
-func (_c *MockDownloader_TestByName_Call) Return(err error) *MockDownloader_TestByName_Call {
-	_c.Call.Return(err)
+func (_c *MockDownloader_TestByName_Call) Return(saveWarning *download.SaveWarning, err error) *MockDownloader_TestByName_Call {
+	_c.Call.Return(saveWarning, err)
 	return _c
 }
 
-func (_c *MockDownloader_TestByName_Call) RunAndReturn(run func(ctx context.Context, name string) error) *MockDownloader_TestByName_Call {
+func (_c *MockDownloader_TestByName_Call) RunAndReturn(run func(ctx context.Context, name string) (*download.SaveWarning, error)) *MockDownloader_TestByName_Call {
 	_c.Call.Return(run)
 	return _c
 }

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"mime/multipart"
 	"net/http"
@@ -613,6 +614,153 @@ func (q *QBittorrent) TestConnection(ctx context.Context) error {
 	default:
 		return q.login(ctx)
 	}
+}
+
+// getOnce is one GET with the credentials the connection test just proved.
+// doRequest answers a 403 with a fresh login and another try, without end when
+// the 403 is about the resource, as for a folder qBittorrent may not read.
+func (q *QBittorrent) getOnce(
+	ctx context.Context,
+	path string,
+) (*http.Response, error) {
+	if q.mode == qbAuthPassword && q.sid == nil {
+		if err := q.login(ctx); err != nil {
+			return nil, err
+		}
+	}
+	req, err := http.NewRequestWithContext(
+		ctx, http.MethodGet, q.baseURL+path, nil,
+	)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Referer", q.baseURL)
+	switch q.mode {
+	case qbAuthAPIKey:
+		req.Header.Set("Authorization", "Bearer "+q.apiKey)
+	default:
+		req.AddCookie(q.sid)
+	}
+	return q.client.Do(req)
+}
+
+func (q *QBittorrent) getJSON(ctx context.Context, path string, out any) error {
+	resp, err := q.getOnce(ctx, path)
+	if err != nil {
+		return fmt.Errorf("qbittorrent %s: %w", path, err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("qbittorrent %s: %w: status %d",
+			path, ErrUnexpectedStatus, resp.StatusCode)
+	}
+	if err := otelx.DecodeJSON(resp.Body, maxFileListResponse, out); err != nil {
+		return fmt.Errorf("qbittorrent %s: %w: %w", path, ErrBadResponse, err)
+	}
+	return nil
+}
+
+// SaveFolder works out where qBittorrent puts an add that carries the managed
+// category and nothing else, as AddTorrent sends it. The category's folder
+// applies under Automatic management, or under Manual with "use category paths
+// in Manual mode"; without a path of its own it is a subfolder of the default
+// one named after the category.
+func (q *QBittorrent) SaveFolder(ctx context.Context) (SaveFolder, error) {
+	var prefs struct {
+		SavePath            string `json:"save_path"`
+		AutoTMM             bool   `json:"auto_tmm_enabled"`
+		CategoryPathsManual bool   `json:"use_category_paths_in_manual_mode"`
+	}
+	if err := q.getJSON(ctx, "/api/v2/app/preferences", &prefs); err != nil {
+		return SaveFolder{}, err
+	}
+	if prefs.SavePath == "" {
+		return SaveFolder{}, fmt.Errorf(
+			"qbittorrent preferences: %w: no save_path", ErrBadResponse)
+	}
+	folder := SaveFolder{
+		Path:    prefs.SavePath,
+		Default: prefs.SavePath,
+		Cause:   SaveWarningManualManagement,
+	}
+	if !prefs.AutoTMM && !prefs.CategoryPathsManual {
+		return folder, nil
+	}
+
+	var categories map[string]struct {
+		SavePath string `json:"savePath"`
+	}
+	if err := q.getJSON(
+		ctx, "/api/v2/torrents/categories", &categories,
+	); err != nil {
+		return SaveFolder{}, err
+	}
+	sub := categories[managedCategory].SavePath
+	folder.Cause = SaveWarningFolderUnreachable
+	if sub == "" {
+		sub = managedCategory
+		folder.Cause = SaveWarningCategoryNoPath
+	}
+	if qbAbsolute(sub) {
+		folder.Path = sub
+	} else {
+		folder.Path = strings.TrimRight(prefs.SavePath, `/\`) + "/" + sub
+	}
+	return folder, nil
+}
+
+// qbAbsolute reports whether qBittorrent, on whichever system it runs, reads p
+// as absolute.
+func qbAbsolute(p string) bool {
+	return strings.HasPrefix(p, "/") || strings.HasPrefix(p, `\`) ||
+		(len(p) > 2 && p[1] == ':' && (p[2] == '/' || p[2] == '\\'))
+}
+
+// ListFolder reads a folder through app/getDirectoryContent, which qBittorrent
+// has from 5.0. A 404 is that folder missing, or an older version without the
+// endpoint; asked again without its required parameter, only a version that
+// has it answers 400.
+func (q *QBittorrent) ListFolder(
+	ctx context.Context,
+	path string,
+) ([]string, error) {
+	const endpoint = "/api/v2/app/getDirectoryContent"
+	resp, err := q.getOnce(ctx, endpoint+"?dirPath="+url.QueryEscape(path))
+	if err != nil {
+		return nil, fmt.Errorf("qbittorrent list folder: %w", err)
+	}
+	defer resp.Body.Close()
+	switch resp.StatusCode {
+	case http.StatusOK:
+	case http.StatusNotFound:
+		probe, err := q.getOnce(ctx, endpoint)
+		if err != nil {
+			return nil, fmt.Errorf("qbittorrent list folder: %w", err)
+		}
+		probe.Body.Close()
+		if probe.StatusCode == http.StatusBadRequest {
+			return nil, fmt.Errorf("qbittorrent list folder: %w", fs.ErrNotExist)
+		}
+		return nil, fmt.Errorf("qbittorrent list folder: %w", ErrNotSupported)
+	default:
+		return nil, fmt.Errorf("qbittorrent list folder: %w: status %d",
+			ErrUnexpectedStatus, resp.StatusCode)
+	}
+
+	var entries []string
+	if err := otelx.DecodeJSON(
+		resp.Body, maxFileListResponse, &entries,
+	); err != nil {
+		return nil, fmt.Errorf(
+			"qbittorrent list folder: %w: %w",
+			ErrBadResponse,
+			err,
+		)
+	}
+	for i, e := range entries {
+		entries[i] = e[strings.LastIndexAny(e, `/\`)+1:]
+	}
+	return entries, nil
 }
 
 // qbFile is one entry of qBittorrent's /api/v2/torrents/files response.

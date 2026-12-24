@@ -237,6 +237,20 @@ func (s *Server) DeleteDownloadClient(
 	return DeleteDownloadClient204Response{}, nil
 }
 
+func downloadClientTestToAPI(
+	w *download.SaveWarning,
+) DownloadClientTestOKJSONResponse {
+	if w == nil {
+		return DownloadClientTestOKJSONResponse{}
+	}
+	return DownloadClientTestOKJSONResponse{Warning: &DownloadClientSaveWarning{
+		Code:         DownloadClientSaveWarningCode(w.Code),
+		ClientPath:   w.ClientPath,
+		MappedPath:   w.MappedPath,
+		DownloadPath: w.DownloadPath,
+	}}
+}
+
 func (s *Server) TestDownloadClient(
 	ctx context.Context,
 	request TestDownloadClientRequestObject,
@@ -246,10 +260,12 @@ func (s *Server) TestDownloadClient(
 			ForbiddenJSONResponse: notAdminResp,
 		}, nil
 	}
-	err := s.downloads.TestByName(ctx, request.Name)
+	warning, err := s.downloads.TestByName(ctx, request.Name)
 	switch {
 	case err == nil:
-		return TestDownloadClient200Response{}, nil
+		return TestDownloadClient200JSONResponse{
+			DownloadClientTestOKJSONResponse: downloadClientTestToAPI(warning),
+		}, nil
 	case errors.Is(err, config.ErrDownloadClientNotFound):
 		return TestDownloadClient404JSONResponse{
 			NotFoundJSONResponse: errNotFound("download client not found"),
@@ -313,9 +329,12 @@ func (s *Server) TestDraftDownloadClient(
 		}, nil
 	}
 
-	switch err := s.downloads.Test(ctx, p); {
+	warning, err := s.downloads.Test(ctx, p)
+	switch {
 	case err == nil:
-		return TestDraftDownloadClient200Response{}, nil
+		return TestDraftDownloadClient200JSONResponse{
+			DownloadClientTestOKJSONResponse: downloadClientTestToAPI(warning),
+		}, nil
 	case errors.Is(err, download.ErrUnsupportedClient),
 		errors.Is(err, download.ErrUnreachable),
 		errors.Is(err, download.ErrUnauthorized),

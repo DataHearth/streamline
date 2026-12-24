@@ -283,8 +283,10 @@ type SelectionResolver interface {
 // Downloader is the consumer-facing surface used by HTTP handlers and the
 // scheduler. Implemented by the unexported download struct.
 type Downloader interface {
-	Test(ctx context.Context, p TestParams) error
-	TestByName(ctx context.Context, name string) error
+	// Test and TestByName report whether the client answers, with a warning
+	// when it does but its downloads would not be imported.
+	Test(ctx context.Context, p TestParams) (*SaveWarning, error)
+	TestByName(ctx context.Context, name string) (*SaveWarning, error)
 	Grab(
 		ctx context.Context,
 		result indexer.SearchResult,
@@ -2578,7 +2580,7 @@ type TestParams struct {
 // Test runs a connection check against the supplied params without
 // touching the database. Returns ErrUnsupportedClient when the type isn't
 // implemented or one of the typed transport errors when the probe fails.
-func (d *download) Test(ctx context.Context, p TestParams) error {
+func (d *download) Test(ctx context.Context, p TestParams) (*SaveWarning, error) {
 	ctx, span := tracer.Start(ctx, "download.test",
 		trace.WithAttributes(
 			attribute.String("download_client.type", p.ClientType),
@@ -2606,20 +2608,33 @@ func (d *download) Test(ctx context.Context, p TestParams) error {
 	})
 	if err != nil {
 		record("unsupported")
-		return otelx.RecordSpanError(span, err)
+		return nil, otelx.RecordSpanError(span, err)
 	}
 	if err := client.TestConnection(ctx); err != nil {
 		record("error")
-		return otelx.RecordSpanError(span, err)
+		return nil, otelx.RecordSpanError(span, err)
 	}
 	record("success")
-	return nil
+	reporter, ok := client.(SaveFolderReporter)
+	if !ok {
+		return nil, nil
+	}
+	warning := checkSaveFolder(ctx, reporter)
+	if warning != nil {
+		span.SetAttributes(attribute.String(
+			"download_client.save_warning", string(warning.Code),
+		))
+	}
+	return warning, nil
 }
 
 // TestByName loads the named download client from config and runs Test
 // against its credentials. Returns ErrDownloadClientNotFound when the entry
 // is missing.
-func (d *download) TestByName(ctx context.Context, name string) error {
+func (d *download) TestByName(
+	ctx context.Context,
+	name string,
+) (*SaveWarning, error) {
 	ctx, span := tracer.Start(ctx, "download.test_by_name",
 		trace.WithAttributes(attribute.String("download_client.name", name)),
 	)
@@ -2627,7 +2642,7 @@ func (d *download) TestByName(ctx context.Context, name string) error {
 
 	dc, ok := config.FindDownloadClient(name)
 	if !ok {
-		return otelx.RecordSpanError(span, config.ErrDownloadClientNotFound)
+		return nil, otelx.RecordSpanError(span, config.ErrDownloadClientNotFound)
 	}
 	return d.Test(ctx, TestParams{
 		ClientType: dc.ClientType,

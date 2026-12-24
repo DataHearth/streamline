@@ -733,6 +733,30 @@ func (e DownloadClientCreateClientType) Valid() bool {
 	}
 }
 
+// Defines values for DownloadClientSaveWarningCode.
+const (
+	DownloadClientSaveWarningCodeCategoryNoPath      DownloadClientSaveWarningCode = "category_no_path"
+	DownloadClientSaveWarningCodeFolderUnreachable   DownloadClientSaveWarningCode = "folder_unreachable"
+	DownloadClientSaveWarningCodeManualManagement    DownloadClientSaveWarningCode = "manual_management"
+	DownloadClientSaveWarningCodeOutsideAllowedRoots DownloadClientSaveWarningCode = "outside_allowed_roots"
+)
+
+// Valid indicates whether the value is a known member of the DownloadClientSaveWarningCode enum.
+func (e DownloadClientSaveWarningCode) Valid() bool {
+	switch e {
+	case DownloadClientSaveWarningCodeCategoryNoPath:
+		return true
+	case DownloadClientSaveWarningCodeFolderUnreachable:
+		return true
+	case DownloadClientSaveWarningCodeManualManagement:
+		return true
+	case DownloadClientSaveWarningCodeOutsideAllowedRoots:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for EbookFormat.
 const (
 	EbookFormatAZW3 EbookFormat = "AZW3"
@@ -5943,6 +5967,30 @@ type DownloadClientCreateAuthMethod string
 
 // DownloadClientCreateClientType defines model for DownloadClientCreate.ClientType.
 type DownloadClientCreateClientType string
+
+// DownloadClientSaveWarning New downloads will not be imported from where the client saves them.
+type DownloadClientSaveWarning struct {
+	// ClientPath The folder as the client names it.
+	ClientPath string `json:"client_path"`
+
+	// Code `manual_management`: the client is in Manual torrent management and ignores the `streamline` category's save path. `category_no_path`: that category has no save path. `folder_unreachable`: Streamline cannot open the category's folder. `outside_allowed_roots`: Streamline can open the folder, but `library.allowed_download_roots` does not cover it.
+	Code DownloadClientSaveWarningCode `json:"code"`
+
+	// DownloadPath `library.download_path`, where Streamline looks.
+	DownloadPath string `json:"download_path"`
+
+	// MappedPath `client_path` through `download.path_mappings`; the same path when no mapping applies.
+	MappedPath string `json:"mapped_path"`
+}
+
+// DownloadClientSaveWarningCode `manual_management`: the client is in Manual torrent management and ignores the `streamline` category's save path. `category_no_path`: that category has no save path. `folder_unreachable`: Streamline cannot open the category's folder. `outside_allowed_roots`: Streamline can open the folder, but `library.allowed_download_roots` does not cover it.
+type DownloadClientSaveWarningCode string
+
+// DownloadClientTestResult defines model for DownloadClientTestResult.
+type DownloadClientTestResult struct {
+	// Warning New downloads will not be imported from where the client saves them.
+	Warning *DownloadClientSaveWarning `json:"warning,omitempty"`
+}
 
 // DownloadConfigPatch Only provided fields are applied.
 type DownloadConfigPatch struct {
@@ -11461,6 +11509,9 @@ type BookShelfPage = PaginatedShelf
 
 // Conflict defines model for Conflict.
 type Conflict = Error
+
+// DownloadClientTestOK defines model for DownloadClientTestOK.
+type DownloadClientTestOK = DownloadClientTestResult
 
 // DownloadConfig defines model for DownloadConfig.
 type DownloadConfig = DownloadConfigView
@@ -25500,6 +25551,8 @@ type ConflictJSONResponse Error
 type ConnectionTestOKResponse struct {
 }
 
+type DownloadClientTestOKJSONResponse DownloadClientTestResult
+
 type DownloadConfigJSONResponse DownloadConfigView
 
 type DownloadHistoryJSONResponse DownloadHistory
@@ -32205,11 +32258,20 @@ type TestDraftDownloadClientResponseObject interface {
 	VisitTestDraftDownloadClientResponse(w http.ResponseWriter) error
 }
 
-type TestDraftDownloadClient200Response = ConnectionTestOKResponse
+type TestDraftDownloadClient200JSONResponse struct {
+	DownloadClientTestOKJSONResponse
+}
 
-func (response TestDraftDownloadClient200Response) VisitTestDraftDownloadClientResponse(w http.ResponseWriter) error {
+func (response TestDraftDownloadClient200JSONResponse) VisitTestDraftDownloadClientResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.DownloadClientTestOKJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(200)
-	return nil
+	_, err := buf.WriteTo(w)
+	return err
 }
 
 type TestDraftDownloadClient403JSONResponse struct{ ForbiddenJSONResponse }
@@ -32431,11 +32493,20 @@ type TestDownloadClientResponseObject interface {
 	VisitTestDownloadClientResponse(w http.ResponseWriter) error
 }
 
-type TestDownloadClient200Response = ConnectionTestOKResponse
+type TestDownloadClient200JSONResponse struct {
+	DownloadClientTestOKJSONResponse
+}
 
-func (response TestDownloadClient200Response) VisitTestDownloadClientResponse(w http.ResponseWriter) error {
+func (response TestDownloadClient200JSONResponse) VisitTestDownloadClientResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.DownloadClientTestOKJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(200)
-	return nil
+	_, err := buf.WriteTo(w)
+	return err
 }
 
 type TestDownloadClient403JSONResponse struct{ ForbiddenJSONResponse }

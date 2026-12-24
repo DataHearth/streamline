@@ -4026,11 +4026,17 @@ paths:
     post:
       operationId: testDownloadClient
       summary: Test download client connection
-      description: Attempts to authenticate and connect to the download client.
+      description: |
+        Attempts to authenticate and connect to the download client. For
+        qBittorrent, a successful test also says when new downloads would not
+        be imported from where the client saves them (`warning`); the
+        connection itself works. To tell one folder mounted under two names
+        from two folders, it may create an empty folder in
+        `library.download_path` and remove it before answering.
       tags: [download-clients]
       responses:
         "200":
-          $ref: "#/components/responses/ConnectionTestOK"
+          $ref: "#/components/responses/DownloadClientTestOK"
         "403":
           $ref: "#/components/responses/Forbidden"
         "404":
@@ -4046,13 +4052,14 @@ paths:
       summary: Test a draft download client connection
       description: |
         Attempts to authenticate and connect to an unsaved download client.
-        Used by the create form before the row exists.
+        Used by the create form before the row exists. Answers the same
+        `warning` as the test of a saved client.
       tags: [download-clients]
       requestBody:
         $ref: "#/components/requestBodies/CreateDownloadClient"
       responses:
         "200":
-          $ref: "#/components/responses/ConnectionTestOK"
+          $ref: "#/components/responses/DownloadClientTestOK"
         "403":
           $ref: "#/components/responses/Forbidden"
         "413":
@@ -9178,6 +9185,13 @@ components:
     ConnectionTestOK:
       description: Connection successful.
 
+    DownloadClientTestOK:
+      description: Connection successful, with a warning when there is one.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/DownloadClientTestResult"
+
     MediaServerTestOK:
       description: Connection successful.
 
@@ -14260,6 +14274,44 @@ components:
           description: >-
             On an update, absent keeps the stored proxy and an empty string
             clears it.
+
+    DownloadClientTestResult:
+      type: object
+      properties:
+        warning:
+          $ref: "#/components/schemas/DownloadClientSaveWarning"
+
+    DownloadClientSaveWarning:
+      type: object
+      description: >-
+        New downloads will not be imported from where the client saves them.
+      required: [code, client_path, mapped_path, download_path]
+      properties:
+        code:
+          type: string
+          enum:
+            - manual_management
+            - category_no_path
+            - folder_unreachable
+            - outside_allowed_roots
+          description: >-
+            `manual_management`: the client is in Manual torrent management and
+            ignores the `streamline` category's save path. `category_no_path`:
+            that category has no save path. `folder_unreachable`: Streamline
+            cannot open the category's folder. `outside_allowed_roots`:
+            Streamline can open the folder, but `library.allowed_download_roots`
+            does not cover it.
+        client_path:
+          type: string
+          description: The folder as the client names it.
+        mapped_path:
+          type: string
+          description: >-
+            `client_path` through `download.path_mappings`; the same path when
+            no mapping applies.
+        download_path:
+          type: string
+          description: "`library.download_path`, where Streamline looks."
 
     DownloadClient:
       type: object

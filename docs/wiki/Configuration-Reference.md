@@ -151,7 +151,8 @@ Some config is hot — changed through the UI or API, applied immediately, persi
 | `library.book_language` | ✅ Applies to books added from then on | Settings → Library (Books) |
 | `library.import_mode`, `keep_torrent_seeding`, `import_max_attempts`, `allowed_download_roots` | ✅ | Settings → Library |
 | `library.no_match_cooldown`, `max_grab_failures`, `drift_grace_ticks`, `missing_file_redownload_after` | ✅ | Settings → Library |
-| `download.selective_files`, `download.selection_grace`, `download.space_check`, `download.space_reserve_gb`, `download.path_mappings` | ✅ | Settings → Library |
+| `download.selective_files`, `download.selection_grace`, `download.space_check`, `download.space_reserve_gb` | ✅ | Settings → Library |
+| `download.path_mappings` | ✅ | The config file, or `PATCH /api/v1/config/download`; no settings page has it |
 | `ffmpeg.enabled` | ✅ | Settings → Media probe |
 | `ffmpeg.path` | ⚠️ Accepted immediately, but only picked up by the process's prober on the next restart | Settings → Media probe |
 | `transcoding.{enabled,max_concurrent,max_failures,defer_seeding,hw_accel,hw_device,verify.*}` | ✅ Read on every worker tick — no restart | Settings → Transcoding |
