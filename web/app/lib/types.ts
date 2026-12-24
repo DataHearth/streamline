@@ -865,6 +865,8 @@ export type QueueEntry = {
 	progress: number;
 	download_speed?: number;
 	eta?: number;
+	// Seconds without receiving anything, pauses and the like left out.
+	idle_seconds?: number;
 	failure_reason?: string;
 	hold_reasons?: HoldReason[];
 	// Omitted entirely when "skipped" — no selection was ever applied, and the

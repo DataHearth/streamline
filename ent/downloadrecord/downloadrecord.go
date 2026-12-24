@@ -75,6 +75,10 @@ const (
 	FieldRejectedReason = "rejected_reason"
 	// FieldUploaded holds the string denoting the uploaded field in the database.
 	FieldUploaded = "uploaded"
+	// FieldProgressBytes holds the string denoting the progress_bytes field in the database.
+	FieldProgressBytes = "progress_bytes"
+	// FieldIdleSeconds holds the string denoting the idle_seconds field in the database.
+	FieldIdleSeconds = "idle_seconds"
 	// EdgeMovie holds the string denoting the movie edge name in mutations.
 	EdgeMovie = "movie"
 	// EdgeAlbum holds the string denoting the album edge name in mutations.
@@ -180,6 +184,8 @@ var Columns = []string{
 	FieldRejectedAt,
 	FieldRejectedReason,
 	FieldUploaded,
+	FieldProgressBytes,
+	FieldIdleSeconds,
 }
 
 // ForeignKeys holds the SQL foreign-keys that are owned by the "download_records"
@@ -234,6 +240,10 @@ var (
 	DefaultRejected bool
 	// DefaultUploaded holds the default value on creation for the "uploaded" field.
 	DefaultUploaded bool
+	// DefaultProgressBytes holds the default value on creation for the "progress_bytes" field.
+	DefaultProgressBytes int64
+	// DefaultIdleSeconds holds the default value on creation for the "idle_seconds" field.
+	DefaultIdleSeconds uint32
 )
 
 // Status defines the type for the "status" enum field.
@@ -524,6 +534,16 @@ func ByRejectedReason(opts ...sql.OrderTermOption) OrderOption {
 // ByUploaded orders the results by the uploaded field.
 func ByUploaded(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldUploaded, opts...).ToFunc()
+}
+
+// ByProgressBytes orders the results by the progress_bytes field.
+func ByProgressBytes(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldProgressBytes, opts...).ToFunc()
+}
+
+// ByIdleSeconds orders the results by the idle_seconds field.
+func ByIdleSeconds(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldIdleSeconds, opts...).ToFunc()
 }
 
 // ByMovieField orders the results by movie field.

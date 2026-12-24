@@ -17,7 +17,7 @@
 	import { twMerge } from "tailwind-merge";
 	import { formatBytes } from "@lib/format";
 	import { formatDateTime } from "@lib/dates";
-	import { blockedReason, canBlockRelease, entryHref } from "@lib/activity-touch";
+	import { blockedReason, canBlockRelease, entryHref, formatIdle } from "@lib/activity-touch";
 	import type { QueueEntry, HistoryEntry } from "@lib/types";
 	import { m as i18n } from "@lib/paraglide/messages.js";
 
@@ -102,6 +102,11 @@
 			{ label: i18n.common_size(), value: sizeValue },
 			{ label: i18n.common_created(), value: formatDateTime(item.created_at) },
 		);
+		if (view === "queue" && item.status === "stalled" && ((item as QueueEntry).idle_seconds ?? 0) >= 60)
+			out.push({
+				label: i18n.queue_no_data_for(),
+				value: formatIdle((item as QueueEntry).idle_seconds ?? 0),
+			});
 		if (view === "history") {
 			const h = item as HistoryEntry;
 			out.push({

@@ -20,6 +20,8 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
+	"golang.org/x/time/rate"
+
 	"github.com/datahearth/streamline/ent/torrentsession"
 	"github.com/datahearth/streamline/internal/config"
 	"github.com/datahearth/streamline/internal/db"
@@ -80,6 +82,16 @@ func newSeeder(dir string) ([]byte, int) {
 
 func newSeederOfSize(dir string, size int, pieceLen int64) ([]byte, int) {
 	GinkgoHelper()
+	b, port, _ := newLeavingSeeder(dir, size, pieceLen, nil)
+	return b, port
+}
+
+// newLeavingSeeder is newSeederOfSize with an optional upload limit and the
+// func that takes the seeder away.
+func newLeavingSeeder(
+	dir string, size int, pieceLen int64, limit *rate.Limiter,
+) ([]byte, int, func()) {
+	GinkgoHelper()
 	content := make([]byte, size)
 	for i := range content {
 		content[i] = byte(i % 251)
@@ -115,14 +127,18 @@ func newSeederOfSize(dir string, size int, pieceLen int64) ([]byte, int) {
 	// listener; the engine under test binds its own dual-stack socket.
 	cc.DisableIPv6 = !nettest.IPv6()
 	cc.Slogger = engineSlogger()
+	if limit != nil {
+		cc.UploadRateLimiter = limit
+	}
 	seeder, err := antorrent.NewClient(cc)
 	Expect(err).NotTo(HaveOccurred())
 	var st *antorrent.Torrent
-	DeferCleanup(func() { closeSeeder(seeder, st) })
+	leave := sync.OnceFunc(func() { closeSeeder(seeder, st) })
+	DeferCleanup(leave)
 	st, err = seeder.AddTorrent(&mi)
 	Expect(err).NotTo(HaveOccurred())
 	<-st.GotInfo()
-	return buf.Bytes(), seeder.LocalPort()
+	return buf.Bytes(), seeder.LocalPort(), leave
 }
 
 // newTCPOnlySeeder is newSeederOfSize with uTP turned off, so the only way a
@@ -407,6 +423,55 @@ var _ = Describe("Engine download flow", Label("integration", "bittorrent"), fun
 		for _, s := range sessions {
 			Expect(s.InfoHash).NotTo(Equal(hash))
 		}
+	})
+
+	It("holds its byte count, still trying, once its only seeder leaves", func() {
+		seedDir := GinkgoT().TempDir()
+		b, port, leave := newLeavingSeeder(
+			seedDir, 4<<20, 64<<10, rate.NewLimiter(1<<20, 128<<10),
+		)
+		hash, err := engine.AddTorrent(ctx, download.TorrentSource{Bytes: b})
+		Expect(err).NotTo(HaveOccurred())
+		get := func() *download.Torrent {
+			GinkgoHelper()
+			t, err := engine.GetTorrent(ctx, hash)
+			Expect(err).NotTo(HaveOccurred())
+			return t
+		}
+		connectToSeeder(engine, hash, port)
+		Eventually(func() int64 { return get().Done }).
+			WithTimeout(15 * time.Second).WithPolling(20 * time.Millisecond).
+			Should(BeNumerically(">", 512<<10))
+
+		leave()
+		Eventually(func() download.TorrentStatus { return get().Status }).
+			WithTimeout(15 * time.Second).WithPolling(20 * time.Millisecond).
+			Should(Equal(download.StatusStalled))
+		left := get()
+		Expect(left.Done).To(BeNumerically("<", 4<<20))
+		Expect(left.Halted).To(BeFalse())
+		Consistently(func() int64 { return get().Done }).
+			WithTimeout(300 * time.Millisecond).Should(Equal(left.Done))
+
+		By("being halted while paused, and trying again once resumed")
+		Expect(engine.PauseTorrent(ctx, hash)).To(Succeed())
+		Expect(get().Halted).To(BeTrue())
+		Expect(get().Done).To(Equal(left.Done))
+		Expect(engine.ResumeTorrent(ctx, hash)).To(Succeed())
+		Eventually(func() bool { return get().Halted }).Should(BeFalse())
+	})
+
+	It("is trying while it fetches a magnet's metadata", func() {
+		hash, err := engine.AddTorrent(ctx, download.TorrentSource{
+			Magnet: "magnet:?xt=urn:btih:" +
+				"aabbccddeeff00112233445566778899aabbccde",
+		})
+		Expect(err).NotTo(HaveOccurred())
+		t, err := engine.GetTorrent(ctx, hash)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(t.Status).To(Equal(download.StatusFetching))
+		Expect(t.Halted).To(BeFalse())
+		Expect(t.Size).To(BeZero())
 	})
 
 	It("downloads a torrent to completion and reports status", func() {

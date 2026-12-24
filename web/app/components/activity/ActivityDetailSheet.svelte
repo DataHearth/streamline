@@ -7,7 +7,7 @@
 	import ProgressRing from "./ProgressRing.svelte";
 	import StatusPill from "@components/shared/StatusPill.svelte";
 	import { twMerge } from "tailwind-merge";
-	import { blockedReason, canBlockRelease, entryHeading, entryHref, entryRelease, historyMeta, queueMeta } from "@lib/activity-touch";
+	import { blockedReason, canBlockRelease, entryHeading, entryHref, entryRelease, formatIdle, historyMeta, queueMeta } from "@lib/activity-touch";
 	import { formatBytes, pillStatus } from "@lib/format";
 	import { formatDateTime } from "@lib/dates";
 	import type { HistoryEntry, QueueEntry } from "@lib/types";
@@ -104,6 +104,11 @@
 					{ label: i18n.common_indexer(), value: item.indexer || "—" },
 				];
 		out.push({ label: i18n.common_created(), value: formatDateTime(item.created_at) });
+		if (view === "queue" && item.status === "stalled" && ((item as QueueEntry).idle_seconds ?? 0) >= 60)
+			out.push({
+				label: i18n.queue_no_data_for(),
+				value: formatIdle((item as QueueEntry).idle_seconds ?? 0),
+			});
 		if (view === "history") {
 			out.push({
 				label: i18n.activity_imported(),

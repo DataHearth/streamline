@@ -3416,5 +3416,7 @@
 	"block_release_confirm": "Refuser cette release ?",
 	"block_release_body": "Les recherches automatiques ne reprendront plus {title} pour ce titre. Vos fichiers ne changent pas. Vous pourrez l'autoriser à nouveau dans l'onglet Refusées.",
 	"activity_delete_entry_blocked": "Sa release n'est plus refusée non plus : les recherches automatiques peuvent la reprendre.",
-	"bulk_remove_history_blocked": "Les releases refusées par ces entrées ne le sont plus : les recherches automatiques peuvent les reprendre."
+	"bulk_remove_history_blocked": "Les releases refusées par ces entrées ne le sont plus : les recherches automatiques peuvent les reprendre.",
+	"queue_stalled_for": "bloqué depuis {time}",
+	"queue_no_data_for": "Rien reçu depuis"
 }

@@ -5,7 +5,7 @@
 	import ProgressBar from "@components/shared/ProgressBar.svelte";
 	import SelectBox from "@components/shared/SelectBox.svelte";
 	import { twMerge } from "tailwind-merge";
-	import { entryHeading, entryHref, entryRelease, holdSummary } from "@lib/activity-touch";
+	import { entryHeading, entryHref, entryRelease, holdSummary, stalledLabel } from "@lib/activity-touch";
 	import { pillStatus, formatBytes, formatSpeed, formatEta } from "@lib/format";
 	import { formatRelative, formatDateTime } from "@lib/dates";
 	import type { QueueEntry, HistoryEntry } from "@lib/types";
@@ -40,6 +40,7 @@
 	let history = $derived(item as HistoryEntry);
 
 	let speedEta = $derived.by(() => {
+		if (queue.status === "stalled") return stalledLabel(queue);
 		const parts = [
 			formatSpeed(queue.download_speed),
 			formatEta(queue.eta),
@@ -132,13 +133,13 @@
 				</span>
 			</div>
 			{#if speedEta}
-				<div class="mt-1 tabular-nums text-[11px] text-fg-subtle @3xl:hidden">
+				<div class={twMerge("mt-1 tabular-nums text-[11px] text-fg-subtle @3xl:hidden", queue.status === "stalled" && "text-status-stalled")}>
 					{speedEta}
 				</div>
 			{/if}
 			{/if}
 		</td>
-		<td class={twMerge("hidden px-2 tabular-nums text-xs text-fg-muted @3xl:table-cell", tight, pad)}>
+		<td class={twMerge("hidden px-2 tabular-nums text-xs text-fg-muted @3xl:table-cell", tight, pad, queue.status === "stalled" && "text-status-stalled")}>
 			{held ? "—" : speedEta || "—"}
 		</td>
 		<td class={twMerge("hidden px-2 text-xs text-fg-subtle @3xl:table-cell", tight, pad)}>

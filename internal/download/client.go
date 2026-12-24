@@ -26,6 +26,12 @@ type Torrent struct {
 	Progress float64
 	Size     int64
 	SavePath string
+	// Done is the bytes of the wanted files the client holds, checked.
+	Done int64
+	// Halted reports a torrent its client is not trying to download just now:
+	// paused, queued, checking or moving data, or in error. Fetching a
+	// magnet's metadata is trying.
+	Halted bool
 	// DownloadSpeed is bytes/sec (0 when idle/unknown). ETA is seconds to
 	// completion; the qBittorrent ∞ sentinel (8640000) is normalized to 0.
 	DownloadSpeed int64

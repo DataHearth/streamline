@@ -554,6 +554,48 @@ func (_u *DownloadRecordUpdate) SetNillableUploaded(v *bool) *DownloadRecordUpda
 	return _u
 }
 
+// SetProgressBytes sets the "progress_bytes" field.
+func (_u *DownloadRecordUpdate) SetProgressBytes(v int64) *DownloadRecordUpdate {
+	_u.mutation.ResetProgressBytes()
+	_u.mutation.SetProgressBytes(v)
+	return _u
+}
+
+// SetNillableProgressBytes sets the "progress_bytes" field if the given value is not nil.
+func (_u *DownloadRecordUpdate) SetNillableProgressBytes(v *int64) *DownloadRecordUpdate {
+	if v != nil {
+		_u.SetProgressBytes(*v)
+	}
+	return _u
+}
+
+// AddProgressBytes adds value to the "progress_bytes" field.
+func (_u *DownloadRecordUpdate) AddProgressBytes(v int64) *DownloadRecordUpdate {
+	_u.mutation.AddProgressBytes(v)
+	return _u
+}
+
+// SetIdleSeconds sets the "idle_seconds" field.
+func (_u *DownloadRecordUpdate) SetIdleSeconds(v uint32) *DownloadRecordUpdate {
+	_u.mutation.ResetIdleSeconds()
+	_u.mutation.SetIdleSeconds(v)
+	return _u
+}
+
+// SetNillableIdleSeconds sets the "idle_seconds" field if the given value is not nil.
+func (_u *DownloadRecordUpdate) SetNillableIdleSeconds(v *uint32) *DownloadRecordUpdate {
+	if v != nil {
+		_u.SetIdleSeconds(*v)
+	}
+	return _u
+}
+
+// AddIdleSeconds adds value to the "idle_seconds" field.
+func (_u *DownloadRecordUpdate) AddIdleSeconds(v int32) *DownloadRecordUpdate {
+	_u.mutation.AddIdleSeconds(v)
+	return _u
+}
+
 // SetMovieID sets the "movie" edge to the Movie entity by ID.
 func (_u *DownloadRecordUpdate) SetMovieID(id uint32) *DownloadRecordUpdate {
 	_u.mutation.SetMovieID(id)
@@ -1045,6 +1087,18 @@ func (_u *DownloadRecordUpdate) sqlSave(ctx context.Context) (_node int, err err
 	}
 	if value, ok := _u.mutation.Uploaded(); ok {
 		_spec.SetField(downloadrecord.FieldUploaded, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.ProgressBytes(); ok {
+		_spec.SetField(downloadrecord.FieldProgressBytes, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.AddedProgressBytes(); ok {
+		_spec.AddField(downloadrecord.FieldProgressBytes, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.IdleSeconds(); ok {
+		_spec.SetField(downloadrecord.FieldIdleSeconds, field.TypeUint32, value)
+	}
+	if value, ok := _u.mutation.AddedIdleSeconds(); ok {
+		_spec.AddField(downloadrecord.FieldIdleSeconds, field.TypeUint32, value)
 	}
 	if _u.mutation.MovieCleared() {
 		edge := &sqlgraph.EdgeSpec{
@@ -1849,6 +1903,48 @@ func (_u *DownloadRecordUpdateOne) SetNillableUploaded(v *bool) *DownloadRecordU
 	return _u
 }
 
+// SetProgressBytes sets the "progress_bytes" field.
+func (_u *DownloadRecordUpdateOne) SetProgressBytes(v int64) *DownloadRecordUpdateOne {
+	_u.mutation.ResetProgressBytes()
+	_u.mutation.SetProgressBytes(v)
+	return _u
+}
+
+// SetNillableProgressBytes sets the "progress_bytes" field if the given value is not nil.
+func (_u *DownloadRecordUpdateOne) SetNillableProgressBytes(v *int64) *DownloadRecordUpdateOne {
+	if v != nil {
+		_u.SetProgressBytes(*v)
+	}
+	return _u
+}
+
+// AddProgressBytes adds value to the "progress_bytes" field.
+func (_u *DownloadRecordUpdateOne) AddProgressBytes(v int64) *DownloadRecordUpdateOne {
+	_u.mutation.AddProgressBytes(v)
+	return _u
+}
+
+// SetIdleSeconds sets the "idle_seconds" field.
+func (_u *DownloadRecordUpdateOne) SetIdleSeconds(v uint32) *DownloadRecordUpdateOne {
+	_u.mutation.ResetIdleSeconds()
+	_u.mutation.SetIdleSeconds(v)
+	return _u
+}
+
+// SetNillableIdleSeconds sets the "idle_seconds" field if the given value is not nil.
+func (_u *DownloadRecordUpdateOne) SetNillableIdleSeconds(v *uint32) *DownloadRecordUpdateOne {
+	if v != nil {
+		_u.SetIdleSeconds(*v)
+	}
+	return _u
+}
+
+// AddIdleSeconds adds value to the "idle_seconds" field.
+func (_u *DownloadRecordUpdateOne) AddIdleSeconds(v int32) *DownloadRecordUpdateOne {
+	_u.mutation.AddIdleSeconds(v)
+	return _u
+}
+
 // SetMovieID sets the "movie" edge to the Movie entity by ID.
 func (_u *DownloadRecordUpdateOne) SetMovieID(id uint32) *DownloadRecordUpdateOne {
 	_u.mutation.SetMovieID(id)
@@ -2370,6 +2466,18 @@ func (_u *DownloadRecordUpdateOne) sqlSave(ctx context.Context) (_node *Download
 	}
 	if value, ok := _u.mutation.Uploaded(); ok {
 		_spec.SetField(downloadrecord.FieldUploaded, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.ProgressBytes(); ok {
+		_spec.SetField(downloadrecord.FieldProgressBytes, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.AddedProgressBytes(); ok {
+		_spec.AddField(downloadrecord.FieldProgressBytes, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.IdleSeconds(); ok {
+		_spec.SetField(downloadrecord.FieldIdleSeconds, field.TypeUint32, value)
+	}
+	if value, ok := _u.mutation.AddedIdleSeconds(); ok {
+		_spec.AddField(downloadrecord.FieldIdleSeconds, field.TypeUint32, value)
 	}
 	if _u.mutation.MovieCleared() {
 		edge := &sqlgraph.EdgeSpec{

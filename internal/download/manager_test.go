@@ -490,6 +490,44 @@ var _ = Describe("Manager", Label("unit", "downloads"), func() {
 				})
 		})
 
+		When("a download is still in flight", func() {
+			It("measures how long it has received nothing, and saves it", func() {
+				configtest.Setup(map[string]any{
+					"download_clients": []map[string]any{{
+						"name": "embedded", "client_type": "builtin",
+						"download_dir": "/downloads", "enabled": true,
+					}},
+				})
+				client := &fakePassClient{torrent: &Torrent{
+					Hash: "abc", Status: StatusDownloading, Size: 10, Done: 5,
+				}}
+				idleMgr := New(store, client).(*download)
+				rec := &ent.DownloadRecord{
+					ID: 7, TorrentHash: "abc", DownloadClientName: "embedded",
+					ProgressBytes: 5, IdleSeconds: 3600,
+				}
+				store.EXPECT().ListDownloadingRecordsWithMovie(mock.Anything).
+					Return([]*ent.DownloadRecord{rec}, nil).Twice()
+				store.EXPECT().
+					SyncDownloadStateForRecord(mock.Anything, uint32(7), false).
+					Return(nil).Twice()
+
+				_, err := idleMgr.CheckStatus(ctx)
+				Expect(err).NotTo(HaveOccurred())
+				Expect(idleMgr.idle.get(rec)).To(Equal(time.Hour))
+
+				store.EXPECT().
+					SetDownloadRecordIdle(
+						mock.Anything, uint32(7), int64(9), uint32(0),
+					).
+					Return(nil).Once()
+				client.torrent.Done = 9
+				_, err = idleMgr.CheckStatus(ctx)
+				Expect(err).NotTo(HaveOccurred())
+				Expect(idleMgr.idle.get(rec)).To(BeZero())
+			})
+		})
+
 		When(
 			"a client-paused torrent belongs to a pending-selection record",
 			func() {

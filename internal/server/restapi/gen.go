@@ -9388,13 +9388,18 @@ type QueueEntry struct {
 	FailureReason *string     `json:"failure_reason,omitempty"`
 
 	// HoldReasons Present only on a held entry, one item per failed check.
-	HoldReasons  *[]HoldReason `json:"hold_reasons,omitempty"`
-	Id           uint32        `json:"id"`
-	Indexer      *string       `json:"indexer,omitempty"`
-	Movie        Movie         `json:"movie"`
-	Progress     float64       `json:"progress"`
-	Quality      *string       `json:"quality,omitempty"`
-	ReleaseGroup *string       `json:"release_group,omitempty"`
+	HoldReasons *[]HoldReason `json:"hold_reasons,omitempty"`
+	Id          uint32        `json:"id"`
+
+	// IdleSeconds How long the download has received nothing, the time its client was
+	// not trying (paused, queued, checking, unreachable) left out.
+	// Measured about every 30 seconds; absent at zero.
+	IdleSeconds  *int64  `json:"idle_seconds,omitempty"`
+	Indexer      *string `json:"indexer,omitempty"`
+	Movie        Movie   `json:"movie"`
+	Progress     float64 `json:"progress"`
+	Quality      *string `json:"quality,omitempty"`
+	ReleaseGroup *string `json:"release_group,omitempty"`
 
 	// SelectedBytes Bytes covered by the kept files. Present only when
 	// selection_state is "applied". Compare against size for
@@ -9412,7 +9417,9 @@ type QueueEntry struct {
 
 	// Status "held" means the download finished but failed import verification
 	// and is waiting on a decision (POST /downloads/{id}/resolve).
-	// "stalled" means the client reports the download is not moving.
+	// "stalled" means the download is not moving: its client says so,
+	// or it has received nothing for ten minutes while its client was
+	// trying.
 	Status QueueEntryStatus `json:"status"`
 	Title  string           `json:"title"`
 
@@ -9435,7 +9442,9 @@ type QueueEntrySelectionState string
 
 // QueueEntryStatus "held" means the download finished but failed import verification
 // and is waiting on a decision (POST /downloads/{id}/resolve).
-// "stalled" means the client reports the download is not moving.
+// "stalled" means the download is not moving: its client says so,
+// or it has received nothing for ten minutes while its client was
+// trying.
 type QueueEntryStatus string
 
 // ReidentifyResult defines model for ReidentifyResult.

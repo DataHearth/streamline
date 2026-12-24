@@ -3416,5 +3416,7 @@
 	"block_release_confirm": "Block this release?",
 	"block_release_body": "Automatic searches will not pick {title} again for this title. Your files do not change. You can allow it again from the Blocked tab.",
 	"activity_delete_entry_blocked": "Its release is no longer blocked either, so automatic searches may pick it again.",
-	"bulk_remove_history_blocked": "Releases blocked by these entries are no longer blocked, so automatic searches may pick them again."
+	"bulk_remove_history_blocked": "Releases blocked by these entries are no longer blocked, so automatic searches may pick them again.",
+	"queue_stalled_for": "stalled for {time}",
+	"queue_no_data_for": "No data for"
 }

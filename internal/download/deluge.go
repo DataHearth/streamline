@@ -303,6 +303,7 @@ func (d *Deluge) FetchMagnetMetadata(
 var delugeKeys = []string{
 	"name", "progress", "total_size", "save_path",
 	"download_payload_rate", "eta", "state", "is_finished",
+	"total_done",
 }
 
 type delugeTorrent struct {
@@ -314,6 +315,7 @@ type delugeTorrent struct {
 	Eta                 float64 `json:"eta"`
 	State               string  `json:"state"`
 	IsFinished          bool    `json:"is_finished"`
+	TotalDone           int64   `json:"total_done"`
 	// Label is the Label plugin's status field; absent without the plugin.
 	Label string `json:"label"`
 }
@@ -325,6 +327,8 @@ func (st delugeTorrent) toTorrent(hash string) Torrent {
 		Status:        mapDelugeState(st.State, st.IsFinished),
 		Progress:      st.Progress / 100,
 		Size:          st.TotalSize,
+		Done:          st.TotalDone,
+		Halted:        st.State != "Downloading",
 		SavePath:      st.SavePath,
 		DownloadSpeed: int64(st.DownloadPayloadRate),
 		ETA:           max(int64(st.Eta), 0),

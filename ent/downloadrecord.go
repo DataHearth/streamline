@@ -85,6 +85,10 @@ type DownloadRecord struct {
 	RejectedReason downloadrecord.RejectedReason `json:"rejected_reason,omitempty"`
 	// Uploaded holds the value of the "uploaded" field.
 	Uploaded bool `json:"uploaded,omitempty"`
+	// ProgressBytes holds the value of the "progress_bytes" field.
+	ProgressBytes int64 `json:"progress_bytes,omitempty"`
+	// IdleSeconds holds the value of the "idle_seconds" field.
+	IdleSeconds uint32 `json:"idle_seconds,omitempty"`
 	// Edges holds the relations/edges for other nodes in the graph.
 	// The values are being populated by the DownloadRecordQuery when eager-loading is set.
 	Edges                    DownloadRecordEdges `json:"edges"`
@@ -213,7 +217,7 @@ func (*DownloadRecord) scanValues(columns []string) ([]any, error) {
 			values[i] = new([]byte)
 		case downloadrecord.FieldVerificationBypassed, downloadrecord.FieldRejected, downloadrecord.FieldUploaded:
 			values[i] = new(sql.NullBool)
-		case downloadrecord.FieldID, downloadrecord.FieldSize, downloadrecord.FieldImportAttempts, downloadrecord.FieldSelectedBytes:
+		case downloadrecord.FieldID, downloadrecord.FieldSize, downloadrecord.FieldImportAttempts, downloadrecord.FieldSelectedBytes, downloadrecord.FieldProgressBytes, downloadrecord.FieldIdleSeconds:
 			values[i] = new(sql.NullInt64)
 		case downloadrecord.FieldTitle, downloadrecord.FieldQuality, downloadrecord.FieldStatus, downloadrecord.FieldTorrentHash, downloadrecord.FieldReleaseGroup, downloadrecord.FieldSavePath, downloadrecord.FieldFailureReason, downloadrecord.FieldIndexerName, downloadrecord.FieldDownloadClientName, downloadrecord.FieldReplaceMode, downloadrecord.FieldHeldBuild, downloadrecord.FieldSelectionState, downloadrecord.FieldBookKind, downloadrecord.FieldScope, downloadrecord.FieldRejectedReason:
 			values[i] = new(sql.NullString)
@@ -444,6 +448,18 @@ func (_m *DownloadRecord) assignValues(columns []string, values []any) error {
 			} else if value.Valid {
 				_m.Uploaded = value.Bool
 			}
+		case downloadrecord.FieldProgressBytes:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field progress_bytes", values[i])
+			} else if value.Valid {
+				_m.ProgressBytes = value.Int64
+			}
+		case downloadrecord.FieldIdleSeconds:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field idle_seconds", values[i])
+			} else if value.Valid {
+				_m.IdleSeconds = uint32(value.Int64)
+			}
 		case downloadrecord.ForeignKeys[0]:
 			if value, ok := values[i].(*sql.NullInt64); !ok {
 				return fmt.Errorf("unexpected type %T for edge-field album_download_records", value)
@@ -655,6 +671,12 @@ func (_m *DownloadRecord) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("uploaded=")
 	builder.WriteString(fmt.Sprintf("%v", _m.Uploaded))
+	builder.WriteString(", ")
+	builder.WriteString("progress_bytes=")
+	builder.WriteString(fmt.Sprintf("%v", _m.ProgressBytes))
+	builder.WriteString(", ")
+	builder.WriteString("idle_seconds=")
+	builder.WriteString(fmt.Sprintf("%v", _m.IdleSeconds))
 	builder.WriteByte(')')
 	return builder.String()
 }

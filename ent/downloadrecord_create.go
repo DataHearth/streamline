@@ -399,6 +399,34 @@ func (_c *DownloadRecordCreate) SetNillableUploaded(v *bool) *DownloadRecordCrea
 	return _c
 }
 
+// SetProgressBytes sets the "progress_bytes" field.
+func (_c *DownloadRecordCreate) SetProgressBytes(v int64) *DownloadRecordCreate {
+	_c.mutation.SetProgressBytes(v)
+	return _c
+}
+
+// SetNillableProgressBytes sets the "progress_bytes" field if the given value is not nil.
+func (_c *DownloadRecordCreate) SetNillableProgressBytes(v *int64) *DownloadRecordCreate {
+	if v != nil {
+		_c.SetProgressBytes(*v)
+	}
+	return _c
+}
+
+// SetIdleSeconds sets the "idle_seconds" field.
+func (_c *DownloadRecordCreate) SetIdleSeconds(v uint32) *DownloadRecordCreate {
+	_c.mutation.SetIdleSeconds(v)
+	return _c
+}
+
+// SetNillableIdleSeconds sets the "idle_seconds" field if the given value is not nil.
+func (_c *DownloadRecordCreate) SetNillableIdleSeconds(v *uint32) *DownloadRecordCreate {
+	if v != nil {
+		_c.SetIdleSeconds(*v)
+	}
+	return _c
+}
+
 // SetID sets the "id" field.
 func (_c *DownloadRecordCreate) SetID(v uint32) *DownloadRecordCreate {
 	_c.mutation.SetID(v)
@@ -620,6 +648,14 @@ func (_c *DownloadRecordCreate) defaults() {
 		v := downloadrecord.DefaultUploaded
 		_c.mutation.SetUploaded(v)
 	}
+	if _, ok := _c.mutation.ProgressBytes(); !ok {
+		v := downloadrecord.DefaultProgressBytes
+		_c.mutation.SetProgressBytes(v)
+	}
+	if _, ok := _c.mutation.IdleSeconds(); !ok {
+		v := downloadrecord.DefaultIdleSeconds
+		_c.mutation.SetIdleSeconds(v)
+	}
 }
 
 // check runs all checks and user-defined validators on the builder.
@@ -688,6 +724,12 @@ func (_c *DownloadRecordCreate) check() error {
 	}
 	if _, ok := _c.mutation.Uploaded(); !ok {
 		return &ValidationError{Name: "uploaded", err: errors.New(`ent: missing required field "DownloadRecord.uploaded"`)}
+	}
+	if _, ok := _c.mutation.ProgressBytes(); !ok {
+		return &ValidationError{Name: "progress_bytes", err: errors.New(`ent: missing required field "DownloadRecord.progress_bytes"`)}
+	}
+	if _, ok := _c.mutation.IdleSeconds(); !ok {
+		return &ValidationError{Name: "idle_seconds", err: errors.New(`ent: missing required field "DownloadRecord.idle_seconds"`)}
 	}
 	return nil
 }
@@ -840,6 +882,14 @@ func (_c *DownloadRecordCreate) createSpec() (*DownloadRecord, *sqlgraph.CreateS
 	if value, ok := _c.mutation.Uploaded(); ok {
 		_spec.SetField(downloadrecord.FieldUploaded, field.TypeBool, value)
 		_node.Uploaded = value
+	}
+	if value, ok := _c.mutation.ProgressBytes(); ok {
+		_spec.SetField(downloadrecord.FieldProgressBytes, field.TypeInt64, value)
+		_node.ProgressBytes = value
+	}
+	if value, ok := _c.mutation.IdleSeconds(); ok {
+		_spec.SetField(downloadrecord.FieldIdleSeconds, field.TypeUint32, value)
+		_node.IdleSeconds = value
 	}
 	if nodes := _c.mutation.MovieIDs(); len(nodes) > 0 {
 		edge := &sqlgraph.EdgeSpec{

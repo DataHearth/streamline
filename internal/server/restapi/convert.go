@@ -962,6 +962,9 @@ func toQueueEntry(e download.QueueEntry) QueueEntry {
 		eta := e.ETA
 		out.Eta = &eta
 	}
+	if idle := int64(e.Idle / time.Second); idle > 0 {
+		out.IdleSeconds = &idle
+	}
 	if e.Quality != "" {
 		out.Quality = &e.Quality
 	}

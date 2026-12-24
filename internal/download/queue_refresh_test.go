@@ -88,6 +88,35 @@ var _ = Describe("Queue refresh", Label("unit", "downloads"), func() {
 		return nil, ctx.Err()
 	}
 
+	Describe("a download its client calls downloading", func() {
+		reading := func(t Torrent) func(context.Context) (*Torrent, error) {
+			t.Status = StatusDownloading
+			return func(context.Context) (*Torrent, error) { return &t, nil }
+		}
+		status := func(idle time.Duration, t Torrent) string {
+			GinkgoHelper()
+			mgr.idle.m = map[uint32]*idleState{5: {idle: idle}}
+			client.get = reading(t)
+			expire()
+			snap, err := mgr.Queue(ctx)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(snap.Items[0].Idle).To(Equal(idle))
+			return snap.Items[0].Status
+		}
+
+		It("shows as stalled after ten minutes with no data", func() {
+			Expect(status(9*time.Minute, Torrent{})).To(Equal("downloading"))
+			Expect(status(10*time.Minute, Torrent{})).To(Equal("stalled"))
+		})
+
+		It("does not while it is halted, or receiving again", func() {
+			Expect(status(time.Hour, Torrent{Halted: true})).
+				To(Equal("downloading"))
+			Expect(status(time.Hour, Torrent{DownloadSpeed: 10})).
+				To(Equal("downloading"))
+		})
+	})
+
 	It("answers within the read timeout when a client does not", func() {
 		client.get = blocked
 

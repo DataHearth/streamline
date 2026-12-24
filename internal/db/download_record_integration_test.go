@@ -934,6 +934,23 @@ var _ = Describe("Download record store", Label("integration", "db"), func() {
 		})
 	})
 
+	Describe("SetDownloadRecordIdle", func() {
+		It("saves a download in flight and nothing else", func() {
+			live := client.DownloadRecord.Create().SetTitle("live").SaveX(ctx)
+			done := client.DownloadRecord.Create().SetTitle("done").
+				SetStatus(downloadrecord.StatusImporting).SaveX(ctx)
+			for _, id := range []uint32{live.ID, done.ID} {
+				Expect(store.SetDownloadRecordIdle(ctx, id, 1<<40, 3600)).
+					To(Succeed())
+			}
+			live = client.DownloadRecord.GetX(ctx, live.ID)
+			Expect(live.ProgressBytes).To(BeEquivalentTo(1 << 40))
+			Expect(live.IdleSeconds).To(BeEquivalentTo(3600))
+			Expect(client.DownloadRecord.GetX(ctx, done.ID).IdleSeconds).
+				To(BeZero())
+		})
+	})
+
 	Describe("SetDownloadRecordSavePath", func() {
 		It("persists the path", func() {
 			rec := createRec("abc", downloadrecord.StatusDownloading)

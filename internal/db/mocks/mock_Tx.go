@@ -26164,6 +26164,75 @@ func (_c *MockTx_SetBookTitles_Call) RunAndReturn(run func(ctx context.Context, 
 	return _c
 }
 
+// SetDownloadRecordIdle provides a mock function for the type MockTx
+func (_mock *MockTx) SetDownloadRecordIdle(ctx context.Context, id uint32, progressBytes int64, idleSeconds uint32) error {
+	ret := _mock.Called(ctx, id, progressBytes, idleSeconds)
+
+	if len(ret) == 0 {
+		panic("no return value specified for SetDownloadRecordIdle")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32, int64, uint32) error); ok {
+		r0 = returnFunc(ctx, id, progressBytes, idleSeconds)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MockTx_SetDownloadRecordIdle_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'SetDownloadRecordIdle'
+type MockTx_SetDownloadRecordIdle_Call struct {
+	*mock.Call
+}
+
+// SetDownloadRecordIdle is a helper method to define mock.On call
+//   - ctx context.Context
+//   - id uint32
+//   - progressBytes int64
+//   - idleSeconds uint32
+func (_e *MockTx_Expecter) SetDownloadRecordIdle(ctx any, id any, progressBytes any, idleSeconds any) *MockTx_SetDownloadRecordIdle_Call {
+	return &MockTx_SetDownloadRecordIdle_Call{Call: _e.mock.On("SetDownloadRecordIdle", ctx, id, progressBytes, idleSeconds)}
+}
+
+func (_c *MockTx_SetDownloadRecordIdle_Call) Run(run func(ctx context.Context, id uint32, progressBytes int64, idleSeconds uint32)) *MockTx_SetDownloadRecordIdle_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 uint32
+		if args[1] != nil {
+			arg1 = args[1].(uint32)
+		}
+		var arg2 int64
+		if args[2] != nil {
+			arg2 = args[2].(int64)
+		}
+		var arg3 uint32
+		if args[3] != nil {
+			arg3 = args[3].(uint32)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *MockTx_SetDownloadRecordIdle_Call) Return(err error) *MockTx_SetDownloadRecordIdle_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockTx_SetDownloadRecordIdle_Call) RunAndReturn(run func(ctx context.Context, id uint32, progressBytes int64, idleSeconds uint32) error) *MockTx_SetDownloadRecordIdle_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // SetDownloadRecordReplaceMode provides a mock function for the type MockTx
 func (_mock *MockTx) SetDownloadRecordReplaceMode(ctx context.Context, id uint32, mode downloadrecord.ReplaceMode) error {
 	ret := _mock.Called(ctx, id, mode)

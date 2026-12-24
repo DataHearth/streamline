@@ -13,6 +13,7 @@ var _ = Describe("mapQBState", Label("unit", "downloads"), func() {
 		// Downloading bucket
 		Entry("downloading", "downloading", StatusDownloading),
 		Entry("metaDL", "metaDL", StatusDownloading),
+		Entry("forcedMetaDL", "forcedMetaDL", StatusDownloading),
 		Entry("forcedDL", "forcedDL", StatusDownloading),
 		Entry("allocating", "allocating", StatusDownloading),
 		Entry("stalledDL", "stalledDL", StatusDownloading),
@@ -46,5 +47,27 @@ var _ = Describe("mapQBState", Label("unit", "downloads"), func() {
 		// Fallthrough / unrecognized states -> error
 		Entry("unknown state string", "not-a-qb-state", StatusError),
 		Entry("empty string", "", StatusError),
+	)
+})
+
+var _ = Describe("qbDownloading", Label("unit", "downloads"), func() {
+	DescribeTable("tells a torrent qBittorrent is trying to download",
+		func(state string, want bool) {
+			Expect(qbDownloading(state)).To(Equal(want))
+		},
+		Entry("downloading", "downloading", true),
+		Entry("forcedDL", "forcedDL", true),
+		Entry("no peer", "stalledDL", true),
+		Entry("fetching metadata", "metaDL", true),
+		Entry("fetching metadata, forced", "forcedMetaDL", true),
+		Entry("paused, 4.x", "pausedDL", false),
+		Entry("stopped, 5.x", "stoppedDL", false),
+		Entry("queued", "queuedDL", false),
+		Entry("checking", "checkingDL", false),
+		Entry("checking resume data", "checkingResumeData", false),
+		Entry("allocating", "allocating", false),
+		Entry("moving", "moving", false),
+		Entry("error", "error", false),
+		Entry("missing files", "missingFiles", false),
 	)
 })

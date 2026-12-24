@@ -106,6 +106,12 @@ func (DownloadRecord) Fields() []ent.Field {
 		// A client-less record whose files were uploaded into a staging
 		// folder; the importer always copies from it.
 		field.Bool("uploaded").Default(false),
+		// The most bytes the client reported while downloading, and how long
+		// the download has gone without passing that since, the time the client
+		// was not trying left out. Written at most every five minutes, so a
+		// restart carries on from them (download.idleTracker).
+		field.Int64("progress_bytes").Default(0),
+		field.Uint32("idle_seconds").Default(0),
 	}
 }
 

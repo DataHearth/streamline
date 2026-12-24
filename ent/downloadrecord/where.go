@@ -150,6 +150,16 @@ func Uploaded(v bool) predicate.DownloadRecord {
 	return predicate.DownloadRecord(sql.FieldEQ(FieldUploaded, v))
 }
 
+// ProgressBytes applies equality check predicate on the "progress_bytes" field. It's identical to ProgressBytesEQ.
+func ProgressBytes(v int64) predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldEQ(FieldProgressBytes, v))
+}
+
+// IdleSeconds applies equality check predicate on the "idle_seconds" field. It's identical to IdleSecondsEQ.
+func IdleSeconds(v uint32) predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldEQ(FieldIdleSeconds, v))
+}
+
 // CreateTimeEQ applies the EQ predicate on the "create_time" field.
 func CreateTimeEQ(v time.Time) predicate.DownloadRecord {
 	return predicate.DownloadRecord(sql.FieldEQ(FieldCreateTime, v))
@@ -1363,6 +1373,86 @@ func UploadedEQ(v bool) predicate.DownloadRecord {
 // UploadedNEQ applies the NEQ predicate on the "uploaded" field.
 func UploadedNEQ(v bool) predicate.DownloadRecord {
 	return predicate.DownloadRecord(sql.FieldNEQ(FieldUploaded, v))
+}
+
+// ProgressBytesEQ applies the EQ predicate on the "progress_bytes" field.
+func ProgressBytesEQ(v int64) predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldEQ(FieldProgressBytes, v))
+}
+
+// ProgressBytesNEQ applies the NEQ predicate on the "progress_bytes" field.
+func ProgressBytesNEQ(v int64) predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldNEQ(FieldProgressBytes, v))
+}
+
+// ProgressBytesIn applies the In predicate on the "progress_bytes" field.
+func ProgressBytesIn(vs ...int64) predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldIn(FieldProgressBytes, vs...))
+}
+
+// ProgressBytesNotIn applies the NotIn predicate on the "progress_bytes" field.
+func ProgressBytesNotIn(vs ...int64) predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldNotIn(FieldProgressBytes, vs...))
+}
+
+// ProgressBytesGT applies the GT predicate on the "progress_bytes" field.
+func ProgressBytesGT(v int64) predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldGT(FieldProgressBytes, v))
+}
+
+// ProgressBytesGTE applies the GTE predicate on the "progress_bytes" field.
+func ProgressBytesGTE(v int64) predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldGTE(FieldProgressBytes, v))
+}
+
+// ProgressBytesLT applies the LT predicate on the "progress_bytes" field.
+func ProgressBytesLT(v int64) predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldLT(FieldProgressBytes, v))
+}
+
+// ProgressBytesLTE applies the LTE predicate on the "progress_bytes" field.
+func ProgressBytesLTE(v int64) predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldLTE(FieldProgressBytes, v))
+}
+
+// IdleSecondsEQ applies the EQ predicate on the "idle_seconds" field.
+func IdleSecondsEQ(v uint32) predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldEQ(FieldIdleSeconds, v))
+}
+
+// IdleSecondsNEQ applies the NEQ predicate on the "idle_seconds" field.
+func IdleSecondsNEQ(v uint32) predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldNEQ(FieldIdleSeconds, v))
+}
+
+// IdleSecondsIn applies the In predicate on the "idle_seconds" field.
+func IdleSecondsIn(vs ...uint32) predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldIn(FieldIdleSeconds, vs...))
+}
+
+// IdleSecondsNotIn applies the NotIn predicate on the "idle_seconds" field.
+func IdleSecondsNotIn(vs ...uint32) predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldNotIn(FieldIdleSeconds, vs...))
+}
+
+// IdleSecondsGT applies the GT predicate on the "idle_seconds" field.
+func IdleSecondsGT(v uint32) predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldGT(FieldIdleSeconds, v))
+}
+
+// IdleSecondsGTE applies the GTE predicate on the "idle_seconds" field.
+func IdleSecondsGTE(v uint32) predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldGTE(FieldIdleSeconds, v))
+}
+
+// IdleSecondsLT applies the LT predicate on the "idle_seconds" field.
+func IdleSecondsLT(v uint32) predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldLT(FieldIdleSeconds, v))
+}
+
+// IdleSecondsLTE applies the LTE predicate on the "idle_seconds" field.
+func IdleSecondsLTE(v uint32) predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldLTE(FieldIdleSeconds, v))
 }
 
 // HasMovie applies the HasEdge predicate on the "movie" edge.

@@ -199,6 +199,24 @@ export function holdFileCount(reasons: HoldReason[] | undefined): number {
 	return files.size;
 }
 
+// How long something has been still, in as few units as say it: "12 min",
+// "2 h 05", "11 h".
+export function formatIdle(seconds: number): string {
+	const min = Math.max(1, Math.floor(seconds / 60));
+	const h = Math.floor(min / 60);
+	if (h === 0) return `${min} min`;
+	if (h >= 6 || min % 60 === 0) return `${h} h`;
+	return `${h} h ${String(min % 60).padStart(2, "0")}`;
+}
+
+// The builtin engine calls a torrent stalled the moment it has no peer, so the
+// time is left out until there is a minute of it.
+export function stalledLabel(item: QueueEntry): string {
+	return (item.idle_seconds ?? 0) >= 60
+		? i18n.queue_stalled_for({ time: formatIdle(item.idle_seconds ?? 0) })
+		: i18n.lc_stalled();
+}
+
 export function queueMeta(item: QueueEntry): MetaLine {
 	if (item.status === "error") {
 		return {
@@ -236,7 +254,7 @@ export function queueMeta(item: QueueEntry): MetaLine {
 	return {
 		color: item.status === "stalled" ? "var(--status-stalled)" : undefined,
 		text: joinDot([
-			item.status === "stalled" ? i18n.lc_stalled() : formatSpeed(item.download_speed),
+			item.status === "stalled" ? stalledLabel(item) : formatSpeed(item.download_speed),
 			eta ? i18n.queue_time_left({ eta }) : "",
 			total > 0
 				? i18n.queue_of_total({

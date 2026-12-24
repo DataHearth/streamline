@@ -88,7 +88,7 @@ A queue entry is in one of six states:
 | Status | Meaning |
 | --- | --- |
 | **Downloading** | Normal progress |
-| **Stalled** | The download client reports the download is not moving — usually no peers |
+| **Stalled** | The download is not moving, usually because nobody shares it any more: it received nothing for ten minutes, or the built-in client has no peer for it. The entry says for how long |
 | **Importing** | Downloaded; Streamline is moving it into your library |
 | **Held** | Downloaded, but it failed import verification and is waiting on your decision |
 | **Paused** | Suspended, by you or by the client |
@@ -101,6 +101,8 @@ A download whose files are at neither of the paths Streamline looks in is held t
 See [Configuration Reference](Configuration-Reference#import-verification) for the checks and how to turn them up or off (including `always_ask`, which holds every import for review).
 
 > [!TIP]
+> The time a download spends paused, queued in its client or being checked does not count as stalled time.
+>
 > A torrent stuck at the same percentage with no speed has no peers. Remove it and let Streamline find another release, or search manually and pick one with more seeders.
 
 ---

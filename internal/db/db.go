@@ -925,6 +925,12 @@ type Store interface {
 	BlockDownloadRecord(ctx context.Context, id uint32) error
 	UnblockDownloadRecord(ctx context.Context, id uint32) error
 	SetDownloadRecordSavePath(ctx context.Context, id uint32, path string) error
+	SetDownloadRecordIdle(
+		ctx context.Context,
+		id uint32,
+		progressBytes int64,
+		idleSeconds uint32,
+	) error
 	CountLiveDownloadRecords(ctx context.Context) (int, error)
 	// ListDownloadRecordsByPathPrefix returns records whose save_path sits
 	// under prefix. Used by the library path migration.

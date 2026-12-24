@@ -791,6 +791,8 @@ type liveStats struct {
 	status         download.TorrentStatus
 	progress       float64
 	size           int64
+	completed      int64
+	halted         bool
 	downloadSpeed  int64
 	uploadSpeed    int64
 	uploaded       int64
@@ -820,11 +822,16 @@ func (e *Engine) live(t *antorrent.Torrent) liveStats {
 	down, up, eta = shownRates(status, down, up, eta)
 	st := e.getState(hash)
 	return liveStats{
-		hash:           hash,
-		name:           t.Name(),
-		status:         status,
-		progress:       progress,
-		size:           size,
+		hash:      hash,
+		name:      t.Name(),
+		status:    status,
+		progress:  progress,
+		size:      size,
+		completed: completed,
+		halted: status == download.StatusPaused ||
+			status == download.StatusChecking ||
+			// Registered with the client, its files not yet asked for.
+			t.Info() != nil && !st.prioritized,
 		downloadSpeed:  down,
 		uploadSpeed:    up,
 		uploaded:       st.uploadedBase + sessionUp,
@@ -846,6 +853,8 @@ func (e *Engine) view(t *antorrent.Torrent) download.Torrent {
 		Status:         l.status,
 		Progress:       l.progress,
 		Size:           l.size,
+		Done:           l.completed,
+		Halted:         l.halted,
 		SavePath:       e.downloadDir,
 		DownloadSpeed:  l.downloadSpeed,
 		ETA:            l.eta,

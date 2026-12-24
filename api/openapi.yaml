@@ -17848,7 +17848,9 @@ components:
           description: |
             "held" means the download finished but failed import verification
             and is waiting on a decision (POST /downloads/{id}/resolve).
-            "stalled" means the client reports the download is not moving.
+            "stalled" means the download is not moving: its client says so,
+            or it has received nothing for ten minutes while its client was
+            trying.
           enum: [downloading, stalled, importing, paused, error, held]
         title: { type: string }
         quality: { type: string }
@@ -17879,6 +17881,13 @@ components:
         progress: { type: number, format: double }
         download_speed: { type: integer, format: int64 }
         eta: { type: integer, format: int64 }
+        idle_seconds:
+          type: integer
+          format: int64
+          description: |
+            How long the download has received nothing, the time its client was
+            not trying (paused, queued, checking, unreachable) left out.
+            Measured about every 30 seconds; absent at zero.
         failure_reason: { type: string }
         hold_reasons:
           type: array

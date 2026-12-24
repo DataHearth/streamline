@@ -355,6 +355,14 @@ func init() {
 	downloadrecordDescUploaded := downloadrecordFields[27].Descriptor()
 	// downloadrecord.DefaultUploaded holds the default value on creation for the uploaded field.
 	downloadrecord.DefaultUploaded = downloadrecordDescUploaded.Default.(bool)
+	// downloadrecordDescProgressBytes is the schema descriptor for progress_bytes field.
+	downloadrecordDescProgressBytes := downloadrecordFields[28].Descriptor()
+	// downloadrecord.DefaultProgressBytes holds the default value on creation for the progress_bytes field.
+	downloadrecord.DefaultProgressBytes = downloadrecordDescProgressBytes.Default.(int64)
+	// downloadrecordDescIdleSeconds is the schema descriptor for idle_seconds field.
+	downloadrecordDescIdleSeconds := downloadrecordFields[29].Descriptor()
+	// downloadrecord.DefaultIdleSeconds holds the default value on creation for the idle_seconds field.
+	downloadrecord.DefaultIdleSeconds = downloadrecordDescIdleSeconds.Default.(uint32)
 	episodeMixin := schema.Episode{}.Mixin()
 	episodeMixinFields1 := episodeMixin[1].Fields()
 	_ = episodeMixinFields1

@@ -376,6 +376,35 @@ var _ = Describe("Transmission Client", Label("unit", "downloads"), func() {
 			Expect(t.SavePath).To(Equal("/downloads"))
 		})
 
+		DescribeTable("tells the bytes it holds and whether it is trying",
+			func(status, errCode int, halted bool) {
+				srv := trServer(func(string, json.RawMessage) (string, any) {
+					return "success", map[string]any{
+						"torrents": []map[string]any{{
+							"hashString": "abc", "percentDone": 0.4,
+							"totalSize": 1000, "sizeWhenDone": 500,
+							"leftUntilDone": 299,
+							"status":        status, "error": errCode,
+						}},
+					}
+				})
+				DeferCleanup(srv.Close)
+
+				t, err := NewTransmission(srv.URL, "", "").
+					GetTorrent(context.Background(), "abc")
+				Expect(err).NotTo(HaveOccurred())
+				Expect(t.Done).To(Equal(int64(201)))
+				Expect(t.Halted).To(Equal(halted))
+			},
+			Entry("stopped", 0, 0, true),
+			Entry("waiting to be checked", 1, 0, true),
+			Entry("being checked", 2, 0, true),
+			Entry("queued", 3, 0, true),
+			Entry("downloading", 4, 0, false),
+			Entry("downloading, its tracker failing", 4, 2, false),
+			Entry("in error", 4, 3, true),
+		)
+
 		It("returns ErrTorrentNotFound for an empty torrents list", func() {
 			srv := trServer(func(_ string, _ json.RawMessage) (string, any) {
 				return "success", map[string]any{"torrents": []any{}}

@@ -423,6 +423,7 @@ type download struct {
 	reachable  sync.Map
 	gaugesOnce sync.Once
 
+	idle     idleTracker
 	grabbing hashLocks
 	rotateMu sync.Mutex
 
@@ -519,6 +520,9 @@ type QueueEntry struct {
 	Progress      float64
 	DownloadSpeed int64
 	ETA           int64
+	// Idle is how long the download has gone without receiving anything, the
+	// time its client was not trying left out.
+	Idle          time.Duration
 	FailureReason string
 	CreatedAt     time.Time
 	// SelectionState mirrors download_record.selection_state.
@@ -611,6 +615,9 @@ func (d *download) refreshQueue(
 	)
 	for i, rec := range records {
 		entries[i] = baseQueueEntry(rec)
+		if rec.Status == downloadrecord.StatusDownloading {
+			entries[i].Idle = d.idle.get(rec)
+		}
 		dc, ok := config.FindDownloadClient(rec.DownloadClientName)
 		if rec.Status != downloadrecord.StatusDownloading ||
 			!ok || rec.TorrentHash == "" {
@@ -644,6 +651,10 @@ func (d *download) refreshQueue(
 			entries[i].DownloadSpeed = t.DownloadSpeed
 			entries[i].ETA = t.ETA
 			entries[i].Status = liveQueueStatus(t.Status)
+			if entries[i].Status == "downloading" && !t.Halted &&
+				t.DownloadSpeed == 0 && entries[i].Idle >= stalledAfter {
+				entries[i].Status = "stalled"
+			}
 		})
 	}
 	wg.Wait()
@@ -1751,6 +1762,12 @@ func (d *download) CheckStatus(ctx context.Context) ([]CompletedDownload, error)
 		attribute.Int("tracked.count", len(records)),
 		attribute.Int("location_held.count", len(held)),
 	)
+	tracked := make(map[uint32]struct{}, len(records))
+	for _, record := range records {
+		tracked[record.ID] = struct{}{}
+	}
+	d.idle.keep(tracked)
+	offline := offlineRoots(ctx)
 	records = append(records, held...)
 
 	var (
@@ -1814,6 +1831,7 @@ func (d *download) CheckStatus(ctx context.Context) ([]CompletedDownload, error)
 						"failed to get torrent status",
 						"hash", record.TorrentHash, "error", err)
 				}
+				d.idle.interrupt(record.ID)
 				return
 			}
 
@@ -1840,6 +1858,7 @@ func (d *download) CheckStatus(ctx context.Context) ([]CompletedDownload, error)
 					slog.WarnContext(ctx, "sync paused episode state failed",
 						"record.id", record.ID, "error", serr)
 				}
+				d.trackIdle(ctx, record, torrent, offline)
 				return
 			}
 

@@ -16011,6 +16011,10 @@ type DownloadRecordMutation struct {
 	rejected_at              *time.Time
 	rejected_reason          *downloadrecord.RejectedReason
 	uploaded                 *bool
+	progress_bytes           *int64
+	addprogress_bytes        *int64
+	idle_seconds             *uint32
+	addidle_seconds          *int32
 	clearedFields            map[string]struct{}
 	movie                    *uint32
 	clearedmovie             bool
@@ -17589,6 +17593,118 @@ func (m *DownloadRecordMutation) ResetUploaded() {
 	m.uploaded = nil
 }
 
+// SetProgressBytes sets the "progress_bytes" field.
+func (m *DownloadRecordMutation) SetProgressBytes(i int64) {
+	m.progress_bytes = &i
+	m.addprogress_bytes = nil
+}
+
+// ProgressBytes returns the value of the "progress_bytes" field in the mutation.
+func (m *DownloadRecordMutation) ProgressBytes() (r int64, exists bool) {
+	v := m.progress_bytes
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldProgressBytes returns the old "progress_bytes" field's value of the DownloadRecord entity.
+// If the DownloadRecord object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DownloadRecordMutation) OldProgressBytes(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldProgressBytes is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldProgressBytes requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldProgressBytes: %w", err)
+	}
+	return oldValue.ProgressBytes, nil
+}
+
+// AddProgressBytes adds i to the "progress_bytes" field.
+func (m *DownloadRecordMutation) AddProgressBytes(i int64) {
+	if m.addprogress_bytes != nil {
+		*m.addprogress_bytes += i
+	} else {
+		m.addprogress_bytes = &i
+	}
+}
+
+// AddedProgressBytes returns the value that was added to the "progress_bytes" field in this mutation.
+func (m *DownloadRecordMutation) AddedProgressBytes() (r int64, exists bool) {
+	v := m.addprogress_bytes
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetProgressBytes resets all changes to the "progress_bytes" field.
+func (m *DownloadRecordMutation) ResetProgressBytes() {
+	m.progress_bytes = nil
+	m.addprogress_bytes = nil
+}
+
+// SetIdleSeconds sets the "idle_seconds" field.
+func (m *DownloadRecordMutation) SetIdleSeconds(u uint32) {
+	m.idle_seconds = &u
+	m.addidle_seconds = nil
+}
+
+// IdleSeconds returns the value of the "idle_seconds" field in the mutation.
+func (m *DownloadRecordMutation) IdleSeconds() (r uint32, exists bool) {
+	v := m.idle_seconds
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldIdleSeconds returns the old "idle_seconds" field's value of the DownloadRecord entity.
+// If the DownloadRecord object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DownloadRecordMutation) OldIdleSeconds(ctx context.Context) (v uint32, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldIdleSeconds is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldIdleSeconds requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldIdleSeconds: %w", err)
+	}
+	return oldValue.IdleSeconds, nil
+}
+
+// AddIdleSeconds adds u to the "idle_seconds" field.
+func (m *DownloadRecordMutation) AddIdleSeconds(u int32) {
+	if m.addidle_seconds != nil {
+		*m.addidle_seconds += u
+	} else {
+		m.addidle_seconds = &u
+	}
+}
+
+// AddedIdleSeconds returns the value that was added to the "idle_seconds" field in this mutation.
+func (m *DownloadRecordMutation) AddedIdleSeconds() (r int32, exists bool) {
+	v := m.addidle_seconds
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetIdleSeconds resets all changes to the "idle_seconds" field.
+func (m *DownloadRecordMutation) ResetIdleSeconds() {
+	m.idle_seconds = nil
+	m.addidle_seconds = nil
+}
+
 // SetMovieID sets the "movie" edge to the Movie entity by id.
 func (m *DownloadRecordMutation) SetMovieID(id uint32) {
 	m.movie = &id
@@ -17965,7 +18081,7 @@ func (m *DownloadRecordMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *DownloadRecordMutation) Fields() []string {
-	fields := make([]string, 0, 30)
+	fields := make([]string, 0, 32)
 	if m.create_time != nil {
 		fields = append(fields, downloadrecord.FieldCreateTime)
 	}
@@ -18056,6 +18172,12 @@ func (m *DownloadRecordMutation) Fields() []string {
 	if m.uploaded != nil {
 		fields = append(fields, downloadrecord.FieldUploaded)
 	}
+	if m.progress_bytes != nil {
+		fields = append(fields, downloadrecord.FieldProgressBytes)
+	}
+	if m.idle_seconds != nil {
+		fields = append(fields, downloadrecord.FieldIdleSeconds)
+	}
 	return fields
 }
 
@@ -18124,6 +18246,10 @@ func (m *DownloadRecordMutation) Field(name string) (ent.Value, bool) {
 		return m.RejectedReason()
 	case downloadrecord.FieldUploaded:
 		return m.Uploaded()
+	case downloadrecord.FieldProgressBytes:
+		return m.ProgressBytes()
+	case downloadrecord.FieldIdleSeconds:
+		return m.IdleSeconds()
 	}
 	return nil, false
 }
@@ -18193,6 +18319,10 @@ func (m *DownloadRecordMutation) OldField(ctx context.Context, name string) (ent
 		return m.OldRejectedReason(ctx)
 	case downloadrecord.FieldUploaded:
 		return m.OldUploaded(ctx)
+	case downloadrecord.FieldProgressBytes:
+		return m.OldProgressBytes(ctx)
+	case downloadrecord.FieldIdleSeconds:
+		return m.OldIdleSeconds(ctx)
 	}
 	return nil, fmt.Errorf("unknown DownloadRecord field %s", name)
 }
@@ -18412,6 +18542,20 @@ func (m *DownloadRecordMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetUploaded(v)
 		return nil
+	case downloadrecord.FieldProgressBytes:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetProgressBytes(v)
+		return nil
+	case downloadrecord.FieldIdleSeconds:
+		v, ok := value.(uint32)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetIdleSeconds(v)
+		return nil
 	}
 	return fmt.Errorf("unknown DownloadRecord field %s", name)
 }
@@ -18429,6 +18573,12 @@ func (m *DownloadRecordMutation) AddedFields() []string {
 	if m.addselected_bytes != nil {
 		fields = append(fields, downloadrecord.FieldSelectedBytes)
 	}
+	if m.addprogress_bytes != nil {
+		fields = append(fields, downloadrecord.FieldProgressBytes)
+	}
+	if m.addidle_seconds != nil {
+		fields = append(fields, downloadrecord.FieldIdleSeconds)
+	}
 	return fields
 }
 
@@ -18443,6 +18593,10 @@ func (m *DownloadRecordMutation) AddedField(name string) (ent.Value, bool) {
 		return m.AddedImportAttempts()
 	case downloadrecord.FieldSelectedBytes:
 		return m.AddedSelectedBytes()
+	case downloadrecord.FieldProgressBytes:
+		return m.AddedProgressBytes()
+	case downloadrecord.FieldIdleSeconds:
+		return m.AddedIdleSeconds()
 	}
 	return nil, false
 }
@@ -18472,6 +18626,20 @@ func (m *DownloadRecordMutation) AddField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.AddSelectedBytes(v)
+		return nil
+	case downloadrecord.FieldProgressBytes:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddProgressBytes(v)
+		return nil
+	case downloadrecord.FieldIdleSeconds:
+		v, ok := value.(int32)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddIdleSeconds(v)
 		return nil
 	}
 	return fmt.Errorf("unknown DownloadRecord numeric field %s", name)
@@ -18712,6 +18880,12 @@ func (m *DownloadRecordMutation) ResetField(name string) error {
 		return nil
 	case downloadrecord.FieldUploaded:
 		m.ResetUploaded()
+		return nil
+	case downloadrecord.FieldProgressBytes:
+		m.ResetProgressBytes()
+		return nil
+	case downloadrecord.FieldIdleSeconds:
+		m.ResetIdleSeconds()
 		return nil
 	}
 	return fmt.Errorf("unknown DownloadRecord field %s", name)

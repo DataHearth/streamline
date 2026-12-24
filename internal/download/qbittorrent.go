@@ -532,6 +532,8 @@ func (q *QBittorrent) listWithFilter(
 			Status:        mapQBState(t.State),
 			Progress:      t.Progress,
 			Size:          t.Size,
+			Done:          t.Completed,
+			Halted:        !qbDownloading(t.State),
 			SavePath:      t.SavePath,
 			DownloadSpeed: t.Dlspeed,
 			ETA:           eta,
@@ -997,11 +999,23 @@ func (q *QBittorrent) FreeSpace(ctx context.Context) (int64, error) {
 // folder on completion), and the destination already exists partly written.
 // Read as finished, the monitor would import half a payload and the
 // transcoder would treat its source as idle.
+// qbDownloading reports whether qBittorrent is trying to download a torrent in
+// this state, metadata included. stalledDL is trying: it has no peer to
+// download from.
+func qbDownloading(state string) bool {
+	switch state {
+	case "downloading", "forcedDL", "stalledDL", "metaDL", "forcedMetaDL":
+		return true
+	}
+	return false
+}
+
 func mapQBState(state string) TorrentStatus {
 	switch state {
 	case "downloading",
 		"moving",
 		"metaDL",
+		"forcedMetaDL",
 		"forcedDL",
 		"allocating",
 		"stalledDL",
@@ -1027,9 +1041,11 @@ type qbTorrent struct {
 	State    string  `json:"state"`
 	Progress float64 `json:"progress"`
 	Size     int64   `json:"size"`
-	SavePath string  `json:"save_path"`
-	Dlspeed  int64   `json:"dlspeed"`
-	Eta      int64   `json:"eta"`
+	// Completed is the bytes of the selected files it holds.
+	Completed int64  `json:"completed"`
+	SavePath  string `json:"save_path"`
+	Dlspeed   int64  `json:"dlspeed"`
+	Eta       int64  `json:"eta"`
 }
 
 // qbEtaInfinity is qBittorrent's "no ETA" sentinel (8640000s). Normalized

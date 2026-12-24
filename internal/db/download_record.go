@@ -1949,6 +1949,24 @@ func (db *DB) SetDownloadRecordSavePath(
 	return db.client.DownloadRecord.UpdateOneID(id).SetSavePath(path).Exec(ctx)
 }
 
+// SetDownloadRecordIdle saves how far a download got and how long it has gone
+// without receiving anything. A record that left "downloading" is not touched.
+func (db *DB) SetDownloadRecordIdle(
+	ctx context.Context,
+	id uint32,
+	progressBytes int64,
+	idleSeconds uint32,
+) error {
+	return db.client.DownloadRecord.Update().
+		Where(
+			downloadrecord.ID(id),
+			downloadrecord.StatusEQ(downloadrecord.StatusDownloading),
+		).
+		SetProgressBytes(progressBytes).
+		SetIdleSeconds(idleSeconds).
+		Exec(ctx)
+}
+
 // CountLiveDownloadRecords counts records whose save_path something will
 // still read: in-flight downloads and pending adoption proposals. Terminal
 // rows (completed, failed, dismissed) keep the path they were created with
