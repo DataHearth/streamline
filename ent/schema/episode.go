@@ -77,9 +77,11 @@ func (Episode) Edges() []ent.Edge {
 func (Episode) Indexes() []ent.Index {
 	// episodes is the largest table in the schema. status is scanned twice per
 	// /series/counts and twice per 30s monitor tick
-	// (RevertOrphanedDownloadingEpisodes).
+	// (RevertOrphanedDownloadingEpisodes). The columns behind it are the rest
+	// of what the dashboard's summary reads of every episode, so that scan
+	// stays in the index and off the overviews.
 	return []ent.Index{
 		index.Edges("season"),
-		index.Fields("status"),
+		index.Fields("status", "monitored", "air_date").Edges("season"),
 	}
 }

@@ -6,9 +6,9 @@
 	// The four libraries on the same columns: what each holds, what it still
 	// wants, what is on its way — each in the unit that medium is counted in.
 	// A row opens its library. Phone stacks each row; from md it is a table.
-	// The four lines are there from the first paint, in one order: a library
-	// whose list is not read yet holds its place with a skeleton, and one whose
-	// list failed says so and offers to ask again.
+	// The four lines are there from the first paint, in one order: until the
+	// figures are read each holds its place with a skeleton, and when they
+	// cannot be each says so and offers to ask again.
 	let {
 		entries,
 		free,

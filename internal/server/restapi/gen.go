@@ -5454,6 +5454,19 @@ type BookSlotFile struct {
 	Size int64 `json:"size"`
 }
 
+// BookSummary Counted in shelf titles, where a series is one title. `total` is
+// `books` plus `series`.
+type BookSummary struct {
+	Available uint32 `json:"available"`
+
+	// Books Standalone books.
+	Books       uint32 `json:"books"`
+	Downloading uint32 `json:"downloading"`
+	Series      uint32 `json:"series"`
+	Total       uint32 `json:"total"`
+	Wanted      uint32 `json:"wanted"`
+}
+
 // BookVolume defines model for BookVolume.
 type BookVolume struct {
 	// Id The volume's Book id; the SPA builds its cover from it.
@@ -7203,6 +7216,24 @@ type LibraryOfflineRootReason string
 // LibraryOfflineRootRoot defines model for LibraryOfflineRoot.Root.
 type LibraryOfflineRootRoot string
 
+// LibrarySummary defines model for LibrarySummary.
+type LibrarySummary struct {
+	// Books Counted in shelf titles, where a series is one title. `total` is
+	// `books` plus `series`.
+	Books BookSummary `json:"books"`
+
+	// Movies Counted in movies.
+	Movies MovieSummary `json:"movies"`
+
+	// Music Counted in releases that are out and either monitored or on disk. A
+	// release several library artists share counts once.
+	Music MusicSummary `json:"music"`
+
+	// Series Counted in episodes, the sums of the series list's rollups. Specials
+	// count in `downloading` only.
+	Series SeriesSummary `json:"series"`
+}
+
 // ListenPortUpdate defines model for ListenPortUpdate.
 type ListenPortUpdate struct {
 	// Port Peer listening port the builtin engine should move to. Applied to
@@ -7768,6 +7799,18 @@ type MovieSelectionRow struct {
 	Id        uint32 `json:"id"`
 	Monitored bool   `json:"monitored"`
 	SizeBytes int64  `json:"size_bytes"`
+}
+
+// MovieSummary Counted in movies.
+type MovieSummary struct {
+	Available uint32 `json:"available"`
+
+	// Downloading Movies downloading or importing.
+	Downloading uint32 `json:"downloading"`
+	Total       uint32 `json:"total"`
+
+	// Wanted Wanted and monitored; an unmonitored one is never searched.
+	Wanted uint32 `json:"wanted"`
 }
 
 // MusicAlbum defines model for MusicAlbum.
@@ -8428,6 +8471,20 @@ type MusicReleaseSearchResultList struct {
 type MusicRenamePlan struct {
 	ArtistId   uint32            `json:"artist_id"`
 	Operations []RenameOperation `json:"operations"`
+}
+
+// MusicSummary Counted in releases that are out and either monitored or on disk. A
+// release several library artists share counts once.
+type MusicSummary struct {
+	Artists   uint32 `json:"artists"`
+	Available uint32 `json:"available"`
+
+	// Downloading Releases downloading or paused.
+	Downloading uint32 `json:"downloading"`
+	Total       uint32 `json:"total"`
+
+	// Wanted Monitored releases the missing search looks for.
+	Wanted uint32 `json:"wanted"`
 }
 
 // MusicTagFile defines model for MusicTagFile.
@@ -9722,6 +9779,25 @@ type SeriesSendSkipped struct {
 	BookId uint32 `json:"book_id"`
 	Reason string `json:"reason"`
 	Title  string `json:"title"`
+}
+
+// SeriesSummary Counted in episodes, the sums of the series list's rollups. Specials
+// count in `downloading` only.
+type SeriesSummary struct {
+	// Available Episodes holding a file.
+	Available uint32 `json:"available"`
+
+	// Downloading Episodes downloading or importing, specials and unmonitored ones
+	// included.
+	Downloading uint32 `json:"downloading"`
+	Shows       uint32 `json:"shows"`
+
+	// Total Episodes monitored in a monitored show, or on disk.
+	Total uint32 `json:"total"`
+
+	// Wanted Monitored, aired episodes without a file, in monitored shows. One
+	// in flight still counts; one with no air date does not.
+	Wanted uint32 `json:"wanted"`
 }
 
 // Session defines model for Session.
@@ -13390,6 +13466,9 @@ type ServerInterface interface {
 	// AcceptLibraryRootMissing Accept that the files of an offline library root are really gone.
 	// (POST /library/roots/{root}/accept-missing)
 	AcceptLibraryRootMissing(w http.ResponseWriter, r *http.Request, root AcceptLibraryRootMissingParamsRoot)
+	// GetLibrarySummary What each library holds, still wants and has on its way.
+	// (GET /library/summary)
+	GetLibrarySummary(w http.ResponseWriter, r *http.Request)
 	// ListMediaServers List configured media servers
 	// (GET /media-servers)
 	ListMediaServers(w http.ResponseWriter, r *http.Request)
@@ -14656,6 +14735,12 @@ func (_ Unimplemented) ListLibraryArrivals(w http.ResponseWriter, r *http.Reques
 // AcceptLibraryRootMissing Accept that the files of an offline library root are really gone.
 // (POST /library/roots/{root}/accept-missing)
 func (_ Unimplemented) AcceptLibraryRootMissing(w http.ResponseWriter, r *http.Request, root AcceptLibraryRootMissingParamsRoot) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetLibrarySummary What each library holds, still wants and has on its way.
+// (GET /library/summary)
+func (_ Unimplemented) GetLibrarySummary(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -19494,6 +19579,20 @@ func (siw *ServerInterfaceWrapper) AcceptLibraryRootMissing(w http.ResponseWrite
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.AcceptLibraryRootMissing(w, r, root)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetLibrarySummary operation middleware
+func (siw *ServerInterfaceWrapper) GetLibrarySummary(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetLibrarySummary(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -25171,6 +25270,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Get(options.BaseURL+"/library/recent", wrapper.ListLibraryArrivals)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/library/summary", wrapper.GetLibrarySummary)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/library/imports", wrapper.ListImports)
 	})
 	r.Group(func(r chi.Router) {
@@ -25469,6 +25571,8 @@ type JWTRotatedJSONResponse JWTRotated
 type LibraryArrivalsJSONResponse LibraryArrivals
 
 type LibraryConfigJSONResponse LibraryConfigView
+
+type LibrarySummaryJSONResponse LibrarySummary
 
 type LookupDetailResponseJSONResponse LookupDetail
 
@@ -35234,6 +35338,55 @@ func (response AcceptLibraryRootMissing409JSONResponse) VisitAcceptLibraryRootMi
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetLibrarySummaryRequestObject struct {
+}
+
+type GetLibrarySummaryResponseObject interface {
+	VisitGetLibrarySummaryResponse(w http.ResponseWriter) error
+}
+
+type GetLibrarySummary200JSONResponse struct{ LibrarySummaryJSONResponse }
+
+func (response GetLibrarySummary200JSONResponse) VisitGetLibrarySummaryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.LibrarySummaryJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetLibrarySummary401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response GetLibrarySummary401JSONResponse) VisitGetLibrarySummaryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetLibrarySummary403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response GetLibrarySummary403JSONResponse) VisitGetLibrarySummaryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -46339,6 +46492,9 @@ type StrictServerInterface interface {
 	// AcceptLibraryRootMissing Accept that the files of an offline library root are really gone.
 	// (POST /library/roots/{root}/accept-missing)
 	AcceptLibraryRootMissing(ctx context.Context, request AcceptLibraryRootMissingRequestObject) (AcceptLibraryRootMissingResponseObject, error)
+	// GetLibrarySummary What each library holds, still wants and has on its way.
+	// (GET /library/summary)
+	GetLibrarySummary(ctx context.Context, request GetLibrarySummaryRequestObject) (GetLibrarySummaryResponseObject, error)
 	// ListMediaServers List configured media servers
 	// (GET /media-servers)
 	ListMediaServers(ctx context.Context, request ListMediaServersRequestObject) (ListMediaServersResponseObject, error)
@@ -50716,6 +50872,30 @@ func (sh *strictHandler) AcceptLibraryRootMissing(w http.ResponseWriter, r *http
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(AcceptLibraryRootMissingResponseObject); ok {
 		if err := validResponse.VisitAcceptLibraryRootMissingResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetLibrarySummary operation middleware
+func (sh *strictHandler) GetLibrarySummary(w http.ResponseWriter, r *http.Request) {
+	var request GetLibrarySummaryRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetLibrarySummary(ctx, request.(GetLibrarySummaryRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetLibrarySummary")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetLibrarySummaryResponseObject); ok {
+		if err := validResponse.VisitGetLibrarySummaryResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

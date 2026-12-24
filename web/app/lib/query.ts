@@ -1,4 +1,11 @@
-import { MutationCache, QueryClient } from "@tanstack/svelte-query";
+import {
+	MutationCache,
+	QueryClient,
+	type InvalidateOptions,
+	type InvalidateQueryFilters,
+	type Query,
+	type QueryKey,
+} from "@tanstack/svelte-query";
 import { ApiError } from "./api";
 
 // Keys the nav badges read (lib/nav-counts.ts). They are always-mounted
@@ -26,7 +33,44 @@ export const SILENT = { silent: true } as const;
 // that same cache entry while you are on it.
 export const NAV_POLL_MS = 15_000;
 
-export const queryClient = new QueryClient({
+// A `refetchInterval` for a query that is not polled: asked again on the nav's
+// cadence for as long as its last answer is a failure, and left alone once one
+// succeeds.
+export const pollWhileFailed = (q: Pick<Query, "state">) => (q.state.status === "error" ? NAV_POLL_MS : false);
+
+// The dashboard's ledger, one answer about all four libraries.
+export const LIBRARY_SUMMARY_KEY = ["library", "summary"] as const;
+
+// The families a change to a library invalidates (lib/actions.ts names the
+// same ones). A query sits under one key and the summary depends on four, so
+// the client refreshes it with whichever is invalidated.
+const LIBRARY_ROOTS: readonly unknown[] = ["movies", "series", "music", "books"];
+const isLibraryRoot = (key: QueryKey | undefined) => key?.length === 1 && LIBRARY_ROOTS.includes(key[0]);
+
+class LibraryQueryClient extends QueryClient {
+	#summaryStale = false;
+
+	override invalidateQueries<TTaggedQueryKey extends QueryKey = QueryKey>(
+		filters?: InvalidateQueryFilters<TTaggedQueryKey>,
+		options?: InvalidateOptions,
+	): Promise<void> {
+		if (isLibraryRoot(filters?.queryKey)) this.#refreshSummary();
+		return super.invalidateQueries(filters, options);
+	}
+
+	// Once per run of calls: a queue change invalidates the four families in a
+	// row, and each invalidation of a mounted query is a request.
+	#refreshSummary() {
+		if (this.#summaryStale) return;
+		this.#summaryStale = true;
+		queueMicrotask(() => {
+			this.#summaryStale = false;
+			void super.invalidateQueries({ queryKey: LIBRARY_SUMMARY_KEY });
+		});
+	}
+}
+
+export const queryClient = new LibraryQueryClient({
 	mutationCache: new MutationCache({
 		onSuccess: () => {
 			for (const queryKey of NAV_COUNT_KEYS) {
