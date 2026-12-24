@@ -1,3 +1,4 @@
+import { untrack } from "svelte";
 import { m as i18n } from "./paraglide/messages.js";
 import { SETTINGS_TITLES } from "./settings-nav.svelte";
 
@@ -77,7 +78,9 @@ let docClaims = $state.raw<DocClaim[]>([]);
 export const documentTitle = {
 	claim(path: string | null, parts: (string | null | undefined)[]): () => void {
 		const token = { path, parts: parts.filter((p): p is string => !!p) };
-		docClaims = [...docClaims, token];
+		// Pages claim inside an $effect. A tracked read here would make that effect
+		// depend on the list it writes, and it would re-run itself without end.
+		docClaims = [...untrack(() => docClaims), token];
 		return () => {
 			docClaims = docClaims.filter((c) => c !== token);
 		};

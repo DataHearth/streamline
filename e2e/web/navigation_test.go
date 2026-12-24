@@ -132,4 +132,29 @@ var _ = Describe("Document title", Label("e2e"), func() {
 		page := newSessionPage(fmt.Sprintf("/movies/%d", id))
 		Eventually(title(page)).Should(Equal(fakes.MovieTitle + " · Streamline"))
 	})
+
+	It("claims a record's title without re-running its own effect", func() {
+		id := seedMovie()
+		page := newSessionPage("/")
+		// Svelte breaks the loop off by throwing effect_update_depth_exceeded,
+		// and the title is right all the same.
+		page.MustEvalOnNewDocument(`window.pageErrors = [];
+			addEventListener("error", (e) => pageErrors.push(e.message));
+			addEventListener("unhandledrejection", (e) => pageErrors.push(String(e.reason)));`)
+		pageErrors := func() []string {
+			var out []string
+			Expect(
+				page.MustEval(`() => window.pageErrors`).Unmarshal(&out),
+			).To(Succeed())
+			return out
+		}
+
+		for _, path := range []string{fmt.Sprintf("/movies/%d", id), "/search?q=fake"} {
+			By("opening " + path)
+			page = page.CancelTimeout().Timeout(pageBudget)
+			page.MustNavigate(baseURL + path)
+			Eventually(title(page)).Should(HaveSuffix(" · Streamline"))
+			Consistently(pageErrors, "1s").Should(BeEmpty())
+		}
+	})
 })
