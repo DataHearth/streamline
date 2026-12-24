@@ -29,6 +29,9 @@ func (TitleTorrentRemoval) Fields() []ent.Field {
 		// The torrent stalled and its record was refused, its title still in
 		// the library: only another record that uses the torrent spares it.
 		field.Bool("stalled").Default(false),
+		// A person asked for the replacement, so the torrent goes whether or
+		// not it carries streamline's mark in its client.
+		field.Bool("by_hand").Default(false),
 	}
 }
 

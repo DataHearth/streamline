@@ -632,7 +632,7 @@ func (d *download) refreshQueue(
 		}
 		i, rec, dc := i, rec, dc
 		wg.Go(func() {
-			t, err := d.queueTorrent(readCtx, dc, rec.TorrentHash)
+			t, client, err := d.queueTorrent(readCtx, dc, rec.TorrentHash)
 			if err != nil {
 				if errors.Is(err, ErrTorrentNotFound) {
 					slog.WarnContext(ctx,
@@ -664,7 +664,8 @@ func (d *download) refreshQueue(
 			}
 			if entries[i].Status == "stalled" {
 				entries[i].NextStep, entries[i].NextStepAt = d.nextStep(
-					readCtx, rec, entries[i].Idle, time.Now())
+					readCtx, rec, entries[i].Idle,
+					markStep(readCtx, dc, client, t), time.Now())
 			}
 		})
 	}
@@ -684,15 +685,16 @@ func (d *download) queueTorrent(
 	ctx context.Context,
 	dc config.DownloadClientEntry,
 	hash string,
-) (*Torrent, error) {
+) (*Torrent, Client, error) {
 	client, err := d.buildClient(dc)
 	if err != nil {
-		return nil, fmt.Errorf("build client: %w", err)
+		return nil, nil, fmt.Errorf("build client: %w", err)
 	}
 	if r, ok := client.(Restorer); ok && r.Restoring() {
-		return nil, errClientRestoring
+		return nil, nil, errClientRestoring
 	}
-	return client.GetTorrent(ctx, hash)
+	t, err := client.GetTorrent(ctx, hash)
+	return t, client, err
 }
 
 // liveQueueEntry reports whether status is one a client read gives a

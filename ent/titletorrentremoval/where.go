@@ -79,6 +79,11 @@ func Stalled(v bool) predicate.TitleTorrentRemoval {
 	return predicate.TitleTorrentRemoval(sql.FieldEQ(FieldStalled, v))
 }
 
+// ByHand applies equality check predicate on the "by_hand" field. It's identical to ByHandEQ.
+func ByHand(v bool) predicate.TitleTorrentRemoval {
+	return predicate.TitleTorrentRemoval(sql.FieldEQ(FieldByHand, v))
+}
+
 // CreateTimeEQ applies the EQ predicate on the "create_time" field.
 func CreateTimeEQ(v time.Time) predicate.TitleTorrentRemoval {
 	return predicate.TitleTorrentRemoval(sql.FieldEQ(FieldCreateTime, v))
@@ -297,6 +302,16 @@ func StalledEQ(v bool) predicate.TitleTorrentRemoval {
 // StalledNEQ applies the NEQ predicate on the "stalled" field.
 func StalledNEQ(v bool) predicate.TitleTorrentRemoval {
 	return predicate.TitleTorrentRemoval(sql.FieldNEQ(FieldStalled, v))
+}
+
+// ByHandEQ applies the EQ predicate on the "by_hand" field.
+func ByHandEQ(v bool) predicate.TitleTorrentRemoval {
+	return predicate.TitleTorrentRemoval(sql.FieldEQ(FieldByHand, v))
+}
+
+// ByHandNEQ applies the NEQ predicate on the "by_hand" field.
+func ByHandNEQ(v bool) predicate.TitleTorrentRemoval {
+	return predicate.TitleTorrentRemoval(sql.FieldNEQ(FieldByHand, v))
 }
 
 // And groups predicates with the AND operator between them.

@@ -3436,7 +3436,6 @@
 	"replace_none": "No other release found. Nothing changed.",
 	"replace_busy": "This download is already being replaced.",
 	"replace_finished": "This download has finished. Nothing changed.",
-	"replace_not_ours": "This torrent no longer has Streamline's category or label in your download client. Nothing changed.",
 	"replace_not_possible": "This download can no longer be replaced.",
 	"activity_replaced_by": "Replaced by",
 	"activity_no_data_for": "No data for {time}",
@@ -3445,5 +3444,7 @@
 	"evt_replaced": "Download replaced",
 	"evt_replaced_detail": "replaces {title}",
 	"library_stall_timeout": "Replace a stalled download after",
-	"library_stall_timeout_help": "How long a download can receive no data before Streamline blocks its release and takes the next best one. 6h is 6 hours, 1h is the shortest, off turns it off. If there is no other release, the download stays. Downloads you picked by hand are never replaced on their own."
+	"library_stall_timeout_help": "How long a download can receive no data before Streamline blocks its release and takes the next best one. 6h is 6 hours, 1h is the shortest, off turns it off. If there is no other release, the download stays. Downloads you picked by hand are never replaced on their own.",
+	"queue_next_unmarked": "Not replaced on its own: this torrent no longer has the streamline label in your download client. You can replace it yourself.",
+	"queue_next_old_client": "Not replaced on its own: before version 4, Transmission cannot mark which torrents are Streamline's. You can replace it yourself."
 }

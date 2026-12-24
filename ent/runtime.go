@@ -900,6 +900,10 @@ func init() {
 	titletorrentremovalDescStalled := titletorrentremovalFields[2].Descriptor()
 	// titletorrentremoval.DefaultStalled holds the default value on creation for the stalled field.
 	titletorrentremoval.DefaultStalled = titletorrentremovalDescStalled.Default.(bool)
+	// titletorrentremovalDescByHand is the schema descriptor for by_hand field.
+	titletorrentremovalDescByHand := titletorrentremovalFields[3].Descriptor()
+	// titletorrentremoval.DefaultByHand holds the default value on creation for the by_hand field.
+	titletorrentremoval.DefaultByHand = titletorrentremovalDescByHand.Default.(bool)
 	torrentdataremovalMixin := schema.TorrentDataRemoval{}.Mixin()
 	torrentdataremovalMixinFields1 := torrentdataremovalMixin[1].Fields()
 	_ = torrentdataremovalMixinFields1

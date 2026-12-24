@@ -1,7 +1,7 @@
 -- disable the enforcement of foreign-keys constraints
 PRAGMA foreign_keys = off;
 -- create "new_title_torrent_removals" table
-CREATE TABLE `new_title_torrent_removals` (`id` integer NOT NULL PRIMARY KEY AUTOINCREMENT, `create_time` datetime NOT NULL, `update_time` datetime NOT NULL, `client` text NOT NULL, `hash` text NOT NULL, `stalled` bool NOT NULL DEFAULT (false));
+CREATE TABLE `new_title_torrent_removals` (`id` integer NOT NULL PRIMARY KEY AUTOINCREMENT, `create_time` datetime NOT NULL, `update_time` datetime NOT NULL, `client` text NOT NULL, `hash` text NOT NULL, `stalled` bool NOT NULL DEFAULT (false), `by_hand` bool NOT NULL DEFAULT (false));
 -- copy rows from old table "title_torrent_removals" to new temporary table "new_title_torrent_removals"
 INSERT INTO `new_title_torrent_removals` (`id`, `create_time`, `update_time`, `client`, `hash`) SELECT `id`, `create_time`, `update_time`, `client`, `hash` FROM `title_torrent_removals`;
 -- drop "title_torrent_removals" table after copying rows

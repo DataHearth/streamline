@@ -508,6 +508,24 @@ var _ = Describe("Transmission Client", Label("unit", "downloads"), func() {
 	})
 })
 
+var _ = DescribeTable("Transmission.IgnoresMark",
+	Label("unit", "downloads"),
+	func(version int, want bool) {
+		srv := trServer(func(method string, _ json.RawMessage) (string, any) {
+			Expect(method).To(Equal("session-get"))
+			return "success", map[string]any{"rpc-version": version}
+		})
+		DeferCleanup(srv.Close)
+		got, err := NewTransmission(srv.URL, "", "").
+			IgnoresMark(context.Background())
+		Expect(err).NotTo(HaveOccurred())
+		Expect(got).To(Equal(want))
+	},
+	Entry("3.00", 16, true),
+	Entry("4.0.0", 17, false),
+	Entry("4.1.0", 18, false),
+)
+
 var _ = Describe("mapTransmissionState", Label("unit", "downloads"), func() {
 	DescribeTable(
 		"maps Transmission status to TorrentStatus",

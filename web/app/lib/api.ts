@@ -70,7 +70,6 @@ const BY_CODE: Record<string, () => string> = {
 	no_other_release: i18n.replace_none,
 	replace_busy: i18n.replace_busy,
 	still_downloading: i18n.replace_finished,
-	torrent_not_ours: i18n.replace_not_ours,
 	not_replaceable: i18n.replace_not_possible,
 	album_listed: i18n.err_album_listed,
 	smtp_not_configured: i18n.account_device_unconfigured,

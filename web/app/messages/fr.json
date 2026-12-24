@@ -3436,7 +3436,6 @@
 	"replace_none": "Aucune autre release trouvée. Rien n'a changé.",
 	"replace_busy": "Ce téléchargement est déjà en cours de remplacement.",
 	"replace_finished": "Ce téléchargement est terminé. Rien n'a changé.",
-	"replace_not_ours": "Ce torrent n'a plus la catégorie ou l'étiquette de Streamline dans votre client de téléchargement. Rien n'a changé.",
 	"replace_not_possible": "Ce téléchargement ne peut plus être remplacé.",
 	"activity_replaced_by": "Remplacé par",
 	"activity_no_data_for": "Rien reçu pendant {time}",
@@ -3445,5 +3444,7 @@
 	"evt_replaced": "Téléchargement remplacé",
 	"evt_replaced_detail": "remplace {title}",
 	"library_stall_timeout": "Remplacer un téléchargement bloqué après",
-	"library_stall_timeout_help": "Combien de temps un téléchargement peut ne rien recevoir avant que Streamline refuse sa release et prenne la meilleure suivante. 6h correspond à 6 heures, 1h est le minimum, off pour désactiver. S'il n'y a pas d'autre release, le téléchargement reste. Ceux que vous avez choisis à la main ne sont jamais remplacés tout seuls."
+	"library_stall_timeout_help": "Combien de temps un téléchargement peut ne rien recevoir avant que Streamline refuse sa release et prenne la meilleure suivante. 6h correspond à 6 heures, 1h est le minimum, off pour désactiver. S'il n'y a pas d'autre release, le téléchargement reste. Ceux que vous avez choisis à la main ne sont jamais remplacés tout seuls.",
+	"queue_next_unmarked": "Pas de remplacement automatique : ce torrent n'a plus l'étiquette streamline dans votre client de téléchargement. Vous pouvez le remplacer vous-même.",
+	"queue_next_old_client": "Pas de remplacement automatique : avant la version 4, Transmission ne permet pas de marquer les torrents de Streamline. Vous pouvez le remplacer vous-même."
 }

@@ -2848,16 +2848,20 @@ func (e QualityProfileCreatePreferredResolution) Valid() bool {
 // Defines values for QueueEntryNextStep.
 const (
 	QueueEntryNextStepLimit       QueueEntryNextStep = "limit"
+	QueueEntryNextStepOldClient   QueueEntryNextStep = "old_client"
 	QueueEntryNextStepRefuse      QueueEntryNextStep = "refuse"
 	QueueEntryNextStepReplace     QueueEntryNextStep = "replace"
 	QueueEntryNextStepSearchAgain QueueEntryNextStep = "search_again"
 	QueueEntryNextStepStays       QueueEntryNextStep = "stays"
+	QueueEntryNextStepUnmarked    QueueEntryNextStep = "unmarked"
 )
 
 // Valid indicates whether the value is a known member of the QueueEntryNextStep enum.
 func (e QueueEntryNextStep) Valid() bool {
 	switch e {
 	case QueueEntryNextStepLimit:
+		return true
+	case QueueEntryNextStepOldClient:
 		return true
 	case QueueEntryNextStepRefuse:
 		return true
@@ -2866,6 +2870,8 @@ func (e QueueEntryNextStep) Valid() bool {
 	case QueueEntryNextStepSearchAgain:
 		return true
 	case QueueEntryNextStepStays:
+		return true
+	case QueueEntryNextStepUnmarked:
 		return true
 	default:
 		return false
@@ -9454,7 +9460,10 @@ type QueueEntry struct {
 	// and removed at next_step_at with nothing in its place.
 	// search_again: no other release was found, the next search is at
 	// next_step_at. stays: no automatic search picked it, so it is left
-	// alone. limit: it already follows three stalled downloads in a row.
+	// alone. unmarked: the torrent lost streamline's label in its
+	// client, so it is left alone. old_client: the client is too old to
+	// keep that label (Transmission before 4.0), so nothing is replaced
+	// there. limit: it already follows three stalled downloads in a row.
 	// Absent when nothing is planned: `download.stall_timeout` is off,
 	// or the download is of a kind that is never replaced.
 	NextStep     *QueueEntryNextStep `json:"next_step,omitempty"`
@@ -9504,7 +9513,10 @@ type QueueEntry struct {
 // and removed at next_step_at with nothing in its place.
 // search_again: no other release was found, the next search is at
 // next_step_at. stays: no automatic search picked it, so it is left
-// alone. limit: it already follows three stalled downloads in a row.
+// alone. unmarked: the torrent lost streamline's label in its
+// client, so it is left alone. old_client: the client is too old to
+// keep that label (Transmission before 4.0), so nothing is replaced
+// there. limit: it already follows three stalled downloads in a row.
 // Absent when nothing is planned: `download.stall_timeout` is off,
 // or the download is of a kind that is never replaced.
 type QueueEntryNextStep string

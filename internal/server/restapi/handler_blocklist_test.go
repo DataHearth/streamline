@@ -191,7 +191,6 @@ var _ = Describe("Handler: ReplaceQueueItem", Label("unit", "server"), func() {
 		Entry(nil, failover.ErrNotReplaceable, 409, "not_replaceable"),
 		Entry(nil, db.ErrNotDownloading, 409, "not_replaceable"),
 		Entry(nil, download.ErrStillDownloading, 409, "still_downloading"),
-		Entry(nil, download.ErrNotOurs, 409, "torrent_not_ours"),
 		Entry(nil, &indexer.UnavailableError{Failures: []indexer.IndexerFailure{{
 			Indexer: "A", Outcome: "timeout", Err: indexer.ErrUnreachable,
 		}}}, 504, "indexers_unavailable"),

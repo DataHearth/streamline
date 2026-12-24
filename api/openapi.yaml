@@ -6260,15 +6260,14 @@ paths:
 
         Works on a movie, an episode, a season pack, an album or a book slot
         still downloading (`can_replace` on the queue entry), whoever picked
-        it. Takes as long as the indexers do.
+        it and whether or not its torrent carries streamline's mark in its
+        client. Takes as long as the indexers do.
 
         422 with `code: no_other_release` when nothing else was found, and
         `code: grab_rejected` when the client refuses any (no space, full).
         409 with a `code`: `not_replaceable` (no longer downloading, or not of
-        those kinds), `replace_busy` (being replaced already),
-        `still_downloading` (it has finished downloading) or
-        `torrent_not_ours` (the torrent lost streamline's category or label
-        in its client). 502 with `code: indexers_unavailable` when no enabled
+        those kinds), `replace_busy` (being replaced already) or
+        `still_downloading` (it has finished downloading). 502 with `code: indexers_unavailable` when no enabled
         indexer answered, 504 when every one timed out. Admin only.
       tags: [activity]
       responses:
@@ -17966,10 +17965,13 @@ components:
             and removed at next_step_at with nothing in its place.
             search_again: no other release was found, the next search is at
             next_step_at. stays: no automatic search picked it, so it is left
-            alone. limit: it already follows three stalled downloads in a row.
+            alone. unmarked: the torrent lost streamline's label in its
+            client, so it is left alone. old_client: the client is too old to
+            keep that label (Transmission before 4.0), so nothing is replaced
+            there. limit: it already follows three stalled downloads in a row.
             Absent when nothing is planned: `download.stall_timeout` is off,
             or the download is of a kind that is never replaced.
-          enum: [replace, refuse, search_again, stays, limit]
+          enum: [replace, refuse, search_again, stays, unmarked, old_client, limit]
         next_step_at: { type: string, format: date-time }
         failure_reason: { type: string }
         hold_reasons:

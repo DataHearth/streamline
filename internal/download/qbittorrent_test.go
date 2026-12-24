@@ -1289,3 +1289,47 @@ var _ = Describe("qBittorrent pause/resume", Label("unit", "downloads"), func() 
 		Expect(startCalls).To(Equal(1))
 	})
 })
+
+// qbServerWith answers every torrent listing with the given body.
+func qbServerWith(listing string) string {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/api/v2/auth/login",
+		func(w http.ResponseWriter, _ *http.Request) {
+			http.SetCookie(w, &http.Cookie{Name: "SID", Value: "s"})
+		})
+	mux.HandleFunc("/api/v2/torrents/info",
+		func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = w.Write([]byte(listing))
+		})
+	srv := httptest.NewServer(mux)
+	DeferCleanup(srv.Close)
+	return srv.URL
+}
+
+var _ = Describe("QBittorrent.ListAllTorrents", Label("unit", "downloads"), func() {
+	It("lists every category, marking what is not streamline's", func() {
+		srv := qbServerWith(`[
+			{"hash":"a","name":"ours","category":"streamline"},
+			{"hash":"b","name":"theirs","category":"linux"},
+			{"hash":"c","name":"bare","category":""}]`)
+		got, err := NewQBittorrentPassword(srv, "u", "p").
+			ListAllTorrents(context.Background())
+		Expect(err).NotTo(HaveOccurred())
+		foreign := map[string]bool{}
+		for _, t := range got {
+			foreign[t.Name] = t.Foreign
+		}
+		Expect(foreign).To(Equal(map[string]bool{
+			"ours": false, "theirs": true, "bare": true,
+		}))
+	})
+
+	It("takes a listing filtered on the category as streamline's", func() {
+		srv := qbServerWith(`[{"hash":"a","name":"no category field"}]`)
+		got, err := NewQBittorrentPassword(srv, "u", "p").
+			ListTorrents(context.Background())
+		Expect(err).NotTo(HaveOccurred())
+		Expect(got).To(HaveLen(1))
+		Expect(got[0].Foreign).To(BeFalse())
+	})
+})

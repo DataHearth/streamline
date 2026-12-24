@@ -872,7 +872,7 @@ export type QueueEntry = {
 	can_replace?: boolean;
 	// What will become of a stalled download on its own, and when; absent when
 	// nothing is planned.
-	next_step?: "replace" | "refuse" | "search_again" | "stays" | "limit";
+	next_step?: "replace" | "refuse" | "search_again" | "stays" | "unmarked" | "old_client" | "limit";
 	next_step_at?: string;
 	failure_reason?: string;
 	hold_reasons?: HoldReason[];

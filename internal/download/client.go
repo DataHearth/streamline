@@ -49,9 +49,10 @@ type Torrent struct {
 	// its client: Transmission's `streamline` label, or Deluge's Label-plugin
 	// `streamline` label. It is somebody else's torrent, so adoption never
 	// proposes, imports or removes it; the seeding set and the free-space
-	// check still count it, since it holds files and disk all the same. Set
-	// by ListTorrents only. qBittorrent lists its `streamline` category alone
-	// and the builtin engine holds nothing else, so both leave it false.
+	// check still count it, since it holds files and disk all the same.
+	// qBittorrent's ListTorrents and GetTorrent see its `streamline` category
+	// alone, so only ListAllTorrents reports one there; the builtin engine
+	// holds nothing else. Deluge's GetTorrent leaves it false.
 	Foreign bool
 }
 
@@ -111,6 +112,19 @@ type Client interface {
 // host. A client without it is never refused a grab for space.
 type FreeSpacer interface {
 	FreeSpace(ctx context.Context) (int64, error)
+}
+
+// AllLister is an optional Client capability: every torrent the client holds,
+// for a client whose ListTorrents answers a part of them.
+type AllLister interface {
+	ListAllTorrents(ctx context.Context) ([]Torrent, error)
+}
+
+// MarkIgnorer is an optional Client capability: whether the client drops the
+// mark streamline puts on the torrents it adds, so that a missing one says
+// nothing about who a torrent belongs to.
+type MarkIgnorer interface {
+	IgnoresMark(ctx context.Context) (bool, error)
 }
 
 // TorrentLimiter is an optional Client capability: how many torrents the

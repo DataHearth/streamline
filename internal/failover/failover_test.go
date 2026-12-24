@@ -254,10 +254,10 @@ var _ = Describe("Service", Label("unit", "downloads"), func() {
 			Expect(err).To(MatchError(ErrNotReplaceable))
 		})
 
-		It("searches nothing for a torrent it must not touch", func() {
-			downloads.check = download.ErrNotOurs
+		It("searches nothing for a download that finished", func() {
+			downloads.check = download.ErrStillDownloading
 			_, err := svc.Replace(ctx, 1)
-			Expect(err).To(MatchError(download.ErrNotOurs))
+			Expect(err).To(MatchError(download.ErrStillDownloading))
 			Expect(search.asked).To(BeEmpty())
 		})
 

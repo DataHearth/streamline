@@ -507,7 +507,22 @@ func (q *QBittorrent) listWithFilter(
 		params = url.Values{}
 	}
 	params.Set("category", managedCategory)
+	return q.info(ctx, params)
+}
+
+// ListAllTorrents lists every torrent of the client, those outside streamline's
+// category marked Torrent.Foreign.
+func (q *QBittorrent) ListAllTorrents(ctx context.Context) ([]Torrent, error) {
+	return q.info(ctx, url.Values{})
+}
+
+func (q *QBittorrent) info(
+	ctx context.Context,
+	params url.Values,
+) ([]Torrent, error) {
 	path := "/api/v2/torrents/info?" + params.Encode()
+	// A listing filtered on the category holds streamline's torrents only.
+	filtered := params.Has("category")
 
 	resp, err := q.doRequest(ctx, http.MethodGet, path, nil)
 	if err != nil {
@@ -537,6 +552,7 @@ func (q *QBittorrent) listWithFilter(
 			SavePath:      t.SavePath,
 			DownloadSpeed: t.Dlspeed,
 			ETA:           eta,
+			Foreign:       !filtered && t.Category != managedCategory,
 		})
 	}
 
@@ -670,6 +686,7 @@ func (q *QBittorrent) getJSON(ctx context.Context, path string, out any) error {
 func (q *QBittorrent) SaveFolder(ctx context.Context) (SaveFolder, error) {
 	var prefs struct {
 		SavePath            string `json:"save_path"`
+		Category            string `json:"category"`
 		AutoTMM             bool   `json:"auto_tmm_enabled"`
 		CategoryPathsManual bool   `json:"use_category_paths_in_manual_mode"`
 	}
@@ -999,17 +1016,6 @@ func (q *QBittorrent) FreeSpace(ctx context.Context) (int64, error) {
 // folder on completion), and the destination already exists partly written.
 // Read as finished, the monitor would import half a payload and the
 // transcoder would treat its source as idle.
-// qbDownloading reports whether qBittorrent is trying to download a torrent in
-// this state, metadata included. stalledDL is trying: it has no peer to
-// download from.
-func qbDownloading(state string) bool {
-	switch state {
-	case "downloading", "forcedDL", "stalledDL", "metaDL", "forcedMetaDL":
-		return true
-	}
-	return false
-}
-
 func mapQBState(state string) TorrentStatus {
 	switch state {
 	case "downloading",
@@ -1035,6 +1041,17 @@ func mapQBState(state string) TorrentStatus {
 	}
 }
 
+// qbDownloading reports whether qBittorrent is trying to download a torrent in
+// this state, metadata included. stalledDL is trying: it has no peer to
+// download from.
+func qbDownloading(state string) bool {
+	switch state {
+	case "downloading", "forcedDL", "stalledDL", "metaDL", "forcedMetaDL":
+		return true
+	}
+	return false
+}
+
 type qbTorrent struct {
 	Hash     string  `json:"hash"`
 	Name     string  `json:"name"`
@@ -1044,6 +1061,7 @@ type qbTorrent struct {
 	// Completed is the bytes of the selected files it holds.
 	Completed int64  `json:"completed"`
 	SavePath  string `json:"save_path"`
+	Category  string `json:"category"`
 	Dlspeed   int64  `json:"dlspeed"`
 	Eta       int64  `json:"eta"`
 }

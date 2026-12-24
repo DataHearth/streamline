@@ -1791,6 +1791,7 @@ var (
 		{Name: "client", Type: field.TypeString},
 		{Name: "hash", Type: field.TypeString},
 		{Name: "stalled", Type: field.TypeBool, Default: false},
+		{Name: "by_hand", Type: field.TypeBool, Default: false},
 	}
 	// TitleTorrentRemovalsTable holds the schema information for the "title_torrent_removals" table.
 	TitleTorrentRemovalsTable = &schema.Table{

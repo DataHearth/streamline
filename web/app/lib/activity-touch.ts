@@ -311,6 +311,10 @@ export function nextStep(item: QueueEntry, now = Date.now()): string {
 			return soon ? i18n.queue_next_search_soon() : i18n.queue_next_search({ time });
 		case "stays":
 			return i18n.queue_next_stays();
+		case "unmarked":
+			return i18n.queue_next_unmarked();
+		case "old_client":
+			return i18n.queue_next_old_client();
 		case "limit":
 			return i18n.queue_next_limit({ count: 3 });
 		default:

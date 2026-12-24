@@ -23,6 +23,8 @@ const (
 	FieldHash = "hash"
 	// FieldStalled holds the string denoting the stalled field in the database.
 	FieldStalled = "stalled"
+	// FieldByHand holds the string denoting the by_hand field in the database.
+	FieldByHand = "by_hand"
 	// Table holds the table name of the titletorrentremoval in the database.
 	Table = "title_torrent_removals"
 )
@@ -35,6 +37,7 @@ var Columns = []string{
 	FieldClient,
 	FieldHash,
 	FieldStalled,
+	FieldByHand,
 }
 
 // ValidColumn reports if the column name is valid (part of the table columns).
@@ -60,6 +63,8 @@ var (
 	HashValidator func(string) error
 	// DefaultStalled holds the default value on creation for the "stalled" field.
 	DefaultStalled bool
+	// DefaultByHand holds the default value on creation for the "by_hand" field.
+	DefaultByHand bool
 )
 
 // OrderOption defines the ordering options for the TitleTorrentRemoval queries.
@@ -93,4 +98,9 @@ func ByHash(opts ...sql.OrderTermOption) OrderOption {
 // ByStalled orders the results by the stalled field.
 func ByStalled(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldStalled, opts...).ToFunc()
+}
+
+// ByByHand orders the results by the by_hand field.
+func ByByHand(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldByHand, opts...).ToFunc()
 }

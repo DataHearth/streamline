@@ -284,6 +284,27 @@ func (t *Transmission) TestConnection(ctx context.Context) error {
 	return err
 }
 
+// labelsOnAdd is the RPC version (Transmission 4.0.0) from which torrent-add
+// takes labels.
+const labelsOnAdd = 17
+
+// IgnoresMark reports a daemon older than labelsOnAdd, whose torrents all come
+// back without streamline's label.
+func (t *Transmission) IgnoresMark(ctx context.Context) (bool, error) {
+	raw, err := t.call(ctx, "session-get",
+		map[string]any{"fields": []string{"rpc-version"}})
+	if err != nil {
+		return false, fmt.Errorf("transmission version: %w", err)
+	}
+	var session struct {
+		RPCVersion int `json:"rpc-version"`
+	}
+	if err := json.Unmarshal(raw, &session); err != nil {
+		return false, fmt.Errorf("transmission version: %w: %w", ErrBadResponse, err)
+	}
+	return session.RPCVersion < labelsOnAdd, nil
+}
+
 // FreeSpace asks free-space about the daemon's own download-dir, which is
 // where streamline's torrents land since it never sends a path on add.
 func (t *Transmission) FreeSpace(ctx context.Context) (int64, error) {

@@ -109,7 +109,7 @@ func replaceDownloadRecord(
 		return nil, fmt.Errorf("refuse the stalled record: %w", err)
 	}
 	return rec, oweStalledTorrent(
-		ctx, c, stalled.DownloadClientName, stalled.TorrentHash)
+		ctx, c, stalled.DownloadClientName, stalled.TorrentHash, byHand)
 }
 
 // RefuseStalledRecord fails a stalled download with its release blocked for
@@ -140,7 +140,7 @@ func (db *DB) RefuseStalledRecord(ctx context.Context, old StalledRecord) error 
 				return err
 			}
 			return oweStalledTorrent(
-				ctx, c, rec.DownloadClientName, rec.TorrentHash)
+				ctx, c, rec.DownloadClientName, rec.TorrentHash, false)
 		},
 	)
 	if ent.IsNotFound(err) {
@@ -155,13 +155,14 @@ func (db *DB) OweTorrentRemoval(
 	ctx context.Context,
 	clientName, hash string,
 ) error {
-	return oweStalledTorrent(ctx, db.client, clientName, hash)
+	return oweStalledTorrent(ctx, db.client, clientName, hash, false)
 }
 
 func oweStalledTorrent(
 	ctx context.Context,
 	c *ent.Client,
 	clientName, hash string,
+	byHand bool,
 ) error {
 	if hash == "" || clientName == "" {
 		return nil
@@ -182,6 +183,7 @@ func oweStalledTorrent(
 		SetClient(clientName).
 		SetHash(hash).
 		SetStalled(true).
+		SetByHand(byHand).
 		Exec(ctx); err != nil {
 		return fmt.Errorf("record torrent removal: %w", err)
 	}

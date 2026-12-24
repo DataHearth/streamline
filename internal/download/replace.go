@@ -36,11 +36,12 @@ const (
 )
 
 var (
-	// ErrStillDownloading answers a replacement of a download that received
-	// data, or finished, since it was found stalled.
-	ErrStillDownloading = errors.New("the download is receiving data again")
-	// ErrNotOurs answers a replacement of a torrent its client no longer lists
-	// as streamline's: whoever took the mark off wants it left alone.
+	// ErrStillDownloading answers a replacement of a download that finished
+	// or, on its own, received data or was halted since it was found stalled.
+	ErrStillDownloading = errors.New("the download moved on since it stalled")
+	// ErrNotOurs answers an automatic replacement of a torrent that does not
+	// carry streamline's mark in its client: whoever took it off wants the
+	// torrent left alone.
 	ErrNotOurs = errors.New(
 		"the torrent is not marked as streamline's in its download client",
 	)
@@ -91,8 +92,8 @@ type Replacer interface {
 	// received nothing for download.stall_timeout and that may be acted on now,
 	// the longest stalled first.
 	DueStalled(ctx context.Context) ([]StalledDownload, error)
-	// CheckStalled is what must hold for rec to be replaced by hand: its
-	// torrent is ours and has not finished.
+	// CheckStalled is what must hold for rec to be replaced by hand: its client
+	// answers and its torrent has not finished.
 	CheckStalled(ctx context.Context, rec *ent.DownloadRecord) error
 	// ReplaceStalled downloads result in place of rec. When it returns an
 	// error rec and its torrent are as they were.
@@ -124,12 +125,13 @@ func replacingFrom(ctx context.Context) *replacing {
 	return r
 }
 
-// stalledTorrent finds rec's torrent in its client's own listing, which is
-// what says whether the torrent is still streamline's. A torrent the client no
-// longer has is a nil one.
+// stalledTorrent finds rec's torrent among everything its client holds. One
+// the client no longer has is nil. Unless byHand, one that lost streamline's
+// mark is ErrNotOurs.
 func (d *download) stalledTorrent(
 	ctx context.Context,
 	rec *ent.DownloadRecord,
+	byHand bool,
 ) (*Torrent, Client, error) {
 	dc, ok := config.FindDownloadClient(rec.DownloadClientName)
 	if !ok {
@@ -140,44 +142,45 @@ func (d *download) stalledTorrent(
 	if err != nil {
 		return nil, nil, err
 	}
-	torrents, err := client.ListTorrents(ctx)
+	torrents, err := listAll(ctx, client)
 	if err != nil {
-		return nil, nil, fmt.Errorf("list torrents: %w", err)
+		return nil, nil, err
 	}
-	t, err := ownTorrent(ctx, dc, client, torrents, rec.TorrentHash)
-	return t, client, err
+	t := findTorrent(torrents, rec.TorrentHash)
+	if t != nil && !byHand && unmarked(dc, t) {
+		return nil, nil, ErrNotOurs
+	}
+	return t, client, nil
 }
 
-// ownTorrent picks hash out of its client's listing: nil when the client no
-// longer has it, ErrNotOurs when it is no longer marked as streamline's.
-//
-// Deluge has no mark: streamline sets none there and every torrent lists as
-// Foreign, so the record that added the torrent is the only proof there is.
-// qBittorrent lists the streamline category alone, so a torrent it holds and
-// does not list was moved out of it.
-func ownTorrent(
-	ctx context.Context,
-	dc config.DownloadClientEntry,
-	client Client,
-	torrents []Torrent,
-	hash string,
-) (*Torrent, error) {
+// listAll is every torrent the client holds, streamline's or not: what says
+// whether a hash or a name on disk is taken.
+func listAll(ctx context.Context, client Client) ([]Torrent, error) {
+	list := client.ListTorrents
+	if l, ok := client.(AllLister); ok {
+		list = l.ListAllTorrents
+	}
+	torrents, err := list(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list torrents: %w", err)
+	}
+	return torrents, nil
+}
+
+func findTorrent(torrents []Torrent, hash string) *Torrent {
 	for i := range torrents {
-		if !strings.EqualFold(torrents[i].Hash, hash) {
-			continue
+		if strings.EqualFold(torrents[i].Hash, hash) {
+			return &torrents[i]
 		}
-		if torrents[i].Foreign && dc.ClientType != "deluge" {
-			return nil, ErrNotOurs
-		}
-		return &torrents[i], nil
 	}
-	switch _, err := client.GetTorrent(ctx, hash); {
-	case errors.Is(err, ErrTorrentNotFound):
-		return nil, nil
-	case err != nil:
-		return nil, err
-	}
-	return nil, ErrNotOurs
+	return nil
+}
+
+// unmarked reports a torrent without the mark streamline puts on its own.
+// Deluge has none to put: every torrent there is Foreign, and the record is the
+// proof, since AddTorrent refuses a torrent the daemon already holds.
+func unmarked(dc config.DownloadClientEntry, t *Torrent) bool {
+	return t.Foreign && dc.ClientType != "deluge"
 }
 
 // finished reports a torrent with nothing left to download.
@@ -189,7 +192,7 @@ func (d *download) CheckStalled(
 	ctx context.Context,
 	rec *ent.DownloadRecord,
 ) error {
-	t, _, err := d.stalledTorrent(ctx, rec)
+	t, _, err := d.stalledTorrent(ctx, rec, true)
 	if err != nil {
 		return err
 	}
@@ -283,7 +286,7 @@ func (d *download) releaseAtFault(
 	ctx context.Context,
 	rec *ent.DownloadRecord,
 ) (bool, error) {
-	t, client, err := d.stalledTorrent(ctx, rec)
+	t, client, err := d.stalledTorrent(ctx, rec, false)
 	if err != nil {
 		return false, err
 	}
@@ -345,7 +348,7 @@ func (d *download) ReplaceStalled(
 	defer span.End()
 
 	rep := &replacing{rec: rec, byHand: byHand}
-	t, _, err := d.stalledTorrent(ctx, rec)
+	t, _, err := d.stalledTorrent(ctx, rec, byHand)
 	if err != nil {
 		return nil, otelx.RecordSpanError(span, err)
 	}
@@ -497,15 +500,12 @@ func (d *download) checkReplacement(
 	if len(used) > 0 {
 		return ErrTorrentAlreadyExists
 	}
-	switch _, err := client.GetTorrent(ctx, hash); {
-	case err == nil:
-		return ErrTorrentAlreadyExists
-	case !errors.Is(err, ErrTorrentNotFound) && !errors.Is(err, ErrTorrentRefused):
+	torrents, err := listAll(ctx, client)
+	if err != nil {
 		return err
 	}
-	torrents, err := client.ListTorrents(ctx)
-	if err != nil {
-		return fmt.Errorf("list torrents: %w", err)
+	if findTorrent(torrents, hash) != nil {
+		return ErrTorrentAlreadyExists
 	}
 	if name := torrentName(src); name != "" &&
 		slices.ContainsFunc(
@@ -527,10 +527,8 @@ func removeWithOwnData(
 	hash string,
 ) error {
 	var name string
-	for _, t := range torrents {
-		if strings.EqualFold(t.Hash, hash) {
-			name = t.Name
-		}
+	if t := findTorrent(torrents, hash); t != nil {
+		name = t.Name
 	}
 	shared := slices.ContainsFunc(torrents, func(t Torrent) bool {
 		return name != "" && t.Name == name && !strings.EqualFold(t.Hash, hash)
@@ -560,7 +558,7 @@ func (d *download) fileReplacement(
 	// The caller may have hung up; its torrent must go all the same.
 	undo, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
 	defer cancel()
-	torrents, rerr := client.ListTorrents(undo)
+	torrents, rerr := listAll(undo, client)
 	if rerr == nil {
 		rerr = removeWithOwnData(undo, client, torrents, p.TorrentHash)
 	}
@@ -592,12 +590,13 @@ func (d *download) fileReplacementRecord(
 	rep *replacing,
 	p db.CreateDownloadRecordParams,
 ) (*ent.DownloadRecord, error) {
-	t, _, err := d.stalledTorrent(ctx, rep.rec)
+	t, _, err := d.stalledTorrent(ctx, rep.rec, rep.byHand)
 	if err != nil {
 		return nil, err
 	}
 	// By hand, a trickle of data does not call off what a person asked for.
-	if t != nil && (finished(t) || !rep.byHand && t.Done > rep.done) ||
+	if t != nil && (finished(t) ||
+		!rep.byHand && (t.Done > rep.done || t.Halted)) ||
 		t == nil && !rep.byHand {
 		return nil, ErrStillDownloading
 	}
@@ -627,6 +626,12 @@ const (
 	NextSearch NextStep = "search_again"
 	// NextNothing: a person picked it, so it stays.
 	NextNothing NextStep = "stays"
+	// NextUnmarked: its torrent lost streamline's mark in its client, so it is
+	// left to whoever took it off.
+	NextUnmarked NextStep = "unmarked"
+	// NextOldClient: its client is too old to keep streamline's mark, so
+	// nothing tells its own torrents from others.
+	NextOldClient NextStep = "old_client"
 	// NextLimit: it already follows MaxReplacements stalled downloads.
 	NextLimit NextStep = "limit"
 )
@@ -642,13 +647,38 @@ func SearchAgainAfter(wait time.Duration) time.Duration {
 	return max(wait, cooldown)
 }
 
+// markStep says why the mark of t, rec's torrent, keeps rec from being replaced
+// on its own; empty when it does not.
+func markStep(
+	ctx context.Context,
+	dc config.DownloadClientEntry,
+	client Client,
+	t *Torrent,
+) NextStep {
+	if !unmarked(dc, t) {
+		return ""
+	}
+	if c, ok := client.(MarkIgnorer); ok {
+		old, err := c.IgnoresMark(ctx)
+		if err != nil {
+			slog.DebugContext(ctx, "queue: the client's version is unknown",
+				"client", dc.Name, "error", err)
+		}
+		if old {
+			return NextOldClient
+		}
+	}
+	return NextUnmarked
+}
+
 // nextStep says what will become of rec, stalled for idle, and when. The zero
 // step is a download nothing is planned for: the setting is off, or its kind
-// is never replaced.
+// is never replaced. blocked is what markStep says of its torrent.
 func (d *download) nextStep(
 	ctx context.Context,
 	rec *ent.DownloadRecord,
 	idle time.Duration,
+	blocked NextStep,
 	now time.Time,
 ) (NextStep, time.Time) {
 	wait, off := config.Get().Download.StallWait()
@@ -657,6 +687,9 @@ func (d *download) nextStep(
 	}
 	if !rec.Automatic {
 		return NextNothing, time.Time{}
+	}
+	if blocked != "" {
+		return blocked, time.Time{}
 	}
 	steady := d.idle.steadyAt(rec.ID, now)
 	notBefore := func(at time.Time) time.Time {

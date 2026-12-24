@@ -101,7 +101,6 @@ var replaceConflicts = []struct {
 	{failover.ErrNotReplaceable, "not_replaceable"},
 	{db.ErrNotDownloading, "not_replaceable"},
 	{download.ErrStillDownloading, "still_downloading"},
-	{download.ErrNotOurs, "torrent_not_ours"},
 }
 
 // ReplaceQueueItem swaps a download for the best other release of its title.

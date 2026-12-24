@@ -49432,6 +49432,7 @@ type TitleTorrentRemovalMutation struct {
 	client        *string
 	hash          *string
 	stalled       *bool
+	by_hand       *bool
 	clearedFields map[string]struct{}
 	done          bool
 	oldValue      func(context.Context) (*TitleTorrentRemoval, error)
@@ -49722,6 +49723,42 @@ func (m *TitleTorrentRemovalMutation) ResetStalled() {
 	m.stalled = nil
 }
 
+// SetByHand sets the "by_hand" field.
+func (m *TitleTorrentRemovalMutation) SetByHand(b bool) {
+	m.by_hand = &b
+}
+
+// ByHand returns the value of the "by_hand" field in the mutation.
+func (m *TitleTorrentRemovalMutation) ByHand() (r bool, exists bool) {
+	v := m.by_hand
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldByHand returns the old "by_hand" field's value of the TitleTorrentRemoval entity.
+// If the TitleTorrentRemoval object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *TitleTorrentRemovalMutation) OldByHand(ctx context.Context) (v bool, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldByHand is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldByHand requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldByHand: %w", err)
+	}
+	return oldValue.ByHand, nil
+}
+
+// ResetByHand resets all changes to the "by_hand" field.
+func (m *TitleTorrentRemovalMutation) ResetByHand() {
+	m.by_hand = nil
+}
+
 // Where appends a list predicates to the TitleTorrentRemovalMutation builder.
 func (m *TitleTorrentRemovalMutation) Where(ps ...predicate.TitleTorrentRemoval) {
 	m.predicates = append(m.predicates, ps...)
@@ -49756,7 +49793,7 @@ func (m *TitleTorrentRemovalMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *TitleTorrentRemovalMutation) Fields() []string {
-	fields := make([]string, 0, 5)
+	fields := make([]string, 0, 6)
 	if m.create_time != nil {
 		fields = append(fields, titletorrentremoval.FieldCreateTime)
 	}
@@ -49771,6 +49808,9 @@ func (m *TitleTorrentRemovalMutation) Fields() []string {
 	}
 	if m.stalled != nil {
 		fields = append(fields, titletorrentremoval.FieldStalled)
+	}
+	if m.by_hand != nil {
+		fields = append(fields, titletorrentremoval.FieldByHand)
 	}
 	return fields
 }
@@ -49790,6 +49830,8 @@ func (m *TitleTorrentRemovalMutation) Field(name string) (ent.Value, bool) {
 		return m.Hash()
 	case titletorrentremoval.FieldStalled:
 		return m.Stalled()
+	case titletorrentremoval.FieldByHand:
+		return m.ByHand()
 	}
 	return nil, false
 }
@@ -49809,6 +49851,8 @@ func (m *TitleTorrentRemovalMutation) OldField(ctx context.Context, name string)
 		return m.OldHash(ctx)
 	case titletorrentremoval.FieldStalled:
 		return m.OldStalled(ctx)
+	case titletorrentremoval.FieldByHand:
+		return m.OldByHand(ctx)
 	}
 	return nil, fmt.Errorf("unknown TitleTorrentRemoval field %s", name)
 }
@@ -49852,6 +49896,13 @@ func (m *TitleTorrentRemovalMutation) SetField(name string, value ent.Value) err
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetStalled(v)
+		return nil
+	case titletorrentremoval.FieldByHand:
+		v, ok := value.(bool)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetByHand(v)
 		return nil
 	}
 	return fmt.Errorf("unknown TitleTorrentRemoval field %s", name)
@@ -49916,6 +49967,9 @@ func (m *TitleTorrentRemovalMutation) ResetField(name string) error {
 		return nil
 	case titletorrentremoval.FieldStalled:
 		m.ResetStalled()
+		return nil
+	case titletorrentremoval.FieldByHand:
+		m.ResetByHand()
 		return nil
 	}
 	return fmt.Errorf("unknown TitleTorrentRemoval field %s", name)

@@ -150,7 +150,7 @@ Time the download spends paused, queued, being checked, or while your client can
 **By hand.** An admin can press **Replace** on any stalled download of those kinds, whoever picked it. It does the same at once. If there is no other release, you are told and nothing changes.
 
 > [!NOTE]
-> In **qBittorrent** and **Transmission**, a torrent that lost its `streamline` category or label is taken as yours: it is neither replaced nor removed. Transmission before 4.0 does not take the label when Streamline adds a torrent, so nothing is replaced there. Deluge has no such mark; Streamline goes by the downloads it started itself.
+> In **qBittorrent** and **Transmission**, a torrent that lost its `streamline` category or label is taken as yours: nothing replaces or removes it on its own. **Replace** still works on it, since it is you asking, and removes it like **Cancel** does. Transmission before 4.0 does not take the label when Streamline adds a torrent, so there nothing is replaced on its own; the entry's **Next step** says so. Deluge has no such mark, and Streamline goes by the downloads it started itself.
 
 ---
 

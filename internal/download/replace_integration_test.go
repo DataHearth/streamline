@@ -20,7 +20,6 @@ import (
 	"github.com/datahearth/streamline/ent/hook"
 	"github.com/datahearth/streamline/ent/mediafile"
 	"github.com/datahearth/streamline/ent/movie"
-	"github.com/datahearth/streamline/internal/config"
 	"github.com/datahearth/streamline/internal/db"
 	"github.com/datahearth/streamline/internal/events"
 	"github.com/datahearth/streamline/internal/indexer"
@@ -40,6 +39,8 @@ type swarmClient struct {
 	down     error // what everything answers
 	noRemove error // what a removal answers
 	onAdd    func()
+	partial  bool // ListTorrents leaves out what is not streamline's
+	old      bool // too old to keep the mark
 }
 
 func (c *swarmClient) FreeSpace(context.Context) (int64, error) {
@@ -84,8 +85,20 @@ func (c *swarmClient) GetTorrent(
 	return nil, ErrTorrentNotFound
 }
 
-func (c *swarmClient) ListTorrents(context.Context) ([]Torrent, error) {
+func (c *swarmClient) ListAllTorrents(context.Context) ([]Torrent, error) {
 	return slices.Clone(c.torrents), c.down
+}
+
+func (c *swarmClient) ListTorrents(context.Context) ([]Torrent, error) {
+	out := slices.Clone(c.torrents)
+	if c.partial {
+		out = slices.DeleteFunc(out, func(t Torrent) bool { return t.Foreign })
+	}
+	return out, c.down
+}
+
+func (c *swarmClient) IgnoresMark(context.Context) (bool, error) {
+	return c.old, c.down
 }
 
 func (c *swarmClient) RemoveTorrent(
@@ -98,10 +111,6 @@ func (c *swarmClient) RemoveTorrent(
 	c.torrents = slices.DeleteFunc(c.torrents,
 		func(t Torrent) bool { return t.Hash == hash })
 	return nil
-}
-
-func configEntry(clientType string) config.DownloadClientEntry {
-	return config.DownloadClientEntry{Name: "x", ClientType: clientType}
 }
 
 var _ = Describe("Replacing a stalled download",
@@ -381,6 +390,9 @@ var _ = Describe("Replacing a stalled download",
 						SetStatus(downloadrecord.StatusImporting).
 						ExecX(events.SuppressDownloadStatus(ctx))
 				}, db.ErrNotDownloading),
+				Entry("it was paused", false, func(uint32) {
+					client.find(hashA).Halted = true
+				}, ErrStillDownloading),
 				Entry("its torrent lost the mark", false, func(uint32) {
 					client.find(hashA).Foreign = true
 				}, ErrNotOurs),
@@ -464,33 +476,37 @@ var _ = Describe("Replacing a stalled download",
 					}),
 			)
 
-			DescribeTable("a torrent that lost its mark in the client",
-				func(clientType string, want error) {
-					t := []Torrent{{Hash: hashA, Name: "Old", Foreign: true}}
-					dc := configEntry(clientType)
-					got, err := ownTorrent(ctx, dc, client, t, hashA)
-					if want != nil {
-						Expect(err).To(MatchError(want))
-						return
-					}
-					Expect(err).NotTo(HaveOccurred())
-					Expect(got).NotTo(BeNil())
-				},
-				Entry("is not ours in Transmission", "transmission", ErrNotOurs),
-				// Deluge has no mark to lose.
-				Entry("is ours in Deluge", "deluge", nil),
-			)
+			Describe("a torrent without streamline's mark", func() {
+				BeforeEach(func() { client.torrents[0].Foreign = true })
 
-			It("takes a torrent moved out of qBittorrent's category as not ours",
-				func() {
-					// The listing is the category's; the torrent is still there.
-					_, err := ownTorrent(
-						ctx, configEntry("qbittorrent"), client, nil, hashA)
+				It("is not replaced on its own", func() {
+					rec := stalled(7*time.Hour, nil)
+					_, err := mgr.ReplaceStalled(ctx, rec, other(), false)
 					Expect(err).To(MatchError(ErrNotOurs))
-					got, err := ownTorrent(
-						ctx, configEntry("qbittorrent"), client, nil, hashB)
+					Expect(client.log).To(BeEmpty())
+					untouched(rec.ID)
+				})
+
+				It("is replaced, and removed, when a person asks", func() {
+					rec := stalled(7*time.Hour, nil)
+					Expect(mgr.CheckStalled(ctx, rec)).To(Succeed())
+					_, err := mgr.ReplaceStalled(ctx, rec, other(), true)
 					Expect(err).NotTo(HaveOccurred())
-					Expect(got).To(BeNil())
+					Expect(client.log).
+						To(Equal([]string{"add b", "remove a files=true"}))
+				})
+			})
+
+			It("refuses a release named like a torrent that is not streamline's",
+				func() {
+					rec := stalled(7*time.Hour, nil)
+					client.torrents = append(client.torrents, Torrent{
+						Hash: strings.Repeat("c", 40), Name: "New", Foreign: true,
+					})
+					client.partial = true
+					_, err := mgr.ReplaceStalled(ctx, rec, other(), true)
+					Expect(err).To(MatchError(errSameName))
+					Expect(client.log).To(BeEmpty())
 				})
 		})
 
@@ -530,6 +546,22 @@ var _ = Describe("Replacing a stalled download",
 			It("leaves a torrent no longer marked as streamline's", func() {
 				owe()
 				client.torrents[0].Foreign = true
+				Expect(mgr.RemoveOwedTorrents(ctx)).To(Succeed())
+				Expect(client.log).To(BeEmpty())
+				Expect(ec.TitleTorrentRemoval.Query().CountX(ctx)).To(BeZero())
+			})
+
+			It("removes it all the same when a person asked", func() {
+				owe()
+				ec.TitleTorrentRemoval.Update().SetByHand(true).ExecX(ctx)
+				client.torrents[0].Foreign = true
+				Expect(mgr.RemoveOwedTorrents(ctx)).To(Succeed())
+				Expect(client.log).To(Equal([]string{"remove a files=true"}))
+			})
+
+			It("keeps a torrent that finished before it could be removed", func() {
+				owe()
+				client.torrents[0].Status = StatusSeeding
 				Expect(mgr.RemoveOwedTorrents(ctx)).To(Succeed())
 				Expect(client.log).To(BeEmpty())
 				Expect(ec.TitleTorrentRemoval.Query().CountX(ctx)).To(BeZero())
@@ -814,10 +846,28 @@ var _ = Describe("Replacing a stalled download",
 				NextLimit, time.Duration(0)),
 		)
 
+		DescribeTable("says so when the mark is what keeps it from being replaced",
+			func(automatic, old bool, want NextStep) {
+				stalled(5*time.Hour, func(q *ent.DownloadRecordCreate) {
+					q.SetMovie(m).SetAutomatic(automatic)
+				})
+				client.torrents[0].Foreign = true
+				client.old = old
+				snap, err := mgr.Queue(ctx)
+				Expect(err).NotTo(HaveOccurred())
+				Expect(snap.Items[0].NextStep).To(Equal(want))
+				Expect(snap.Items[0].NextStepAt).To(BeZero())
+				Expect(snap.Items[0].Replaceable).To(BeTrue())
+			},
+			Entry("taken off", true, false, NextUnmarked),
+			Entry("never kept, by an old client", true, true, NextOldClient),
+			Entry("on a release a person picked", false, false, NextNothing),
+		)
+
 		It("announces no time before it may act", func() {
 			rec := stalled(7*time.Hour, nil)
 			mgr.idle.m[rec.ID].steadySince = time.Now().Add(-10 * time.Minute)
-			_, at := mgr.nextStep(ctx, rec, 7*time.Hour, time.Now())
+			_, at := mgr.nextStep(ctx, rec, 7*time.Hour, "", time.Now())
 			Expect(at).To(BeTemporally(
 				"~", time.Now().Add(20*time.Minute), time.Second))
 		})

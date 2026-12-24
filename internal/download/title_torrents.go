@@ -147,7 +147,7 @@ func (d *download) removeFromClient(
 	for i, r := range owed {
 		var err error
 		if r.Stalled {
-			err = d.removeStalled(ctx, dc, client, r.Hash)
+			err = d.removeStalled(ctx, dc, client, r)
 		} else {
 			err = client.RemoveTorrent(ctx, r.Hash, true)
 		}
@@ -159,34 +159,38 @@ func (d *download) removeFromClient(
 	return len(owed), nil
 }
 
-// removeStalled removes a refused release's torrent with its data. One that is
-// no longer marked as streamline's is left alone for good.
+// removeStalled removes a refused release's torrent with its data. One that
+// lost streamline's mark is left alone for good, unless a person asked for the
+// replacement, and so is one that finished before its client let it go: its
+// data is whole, and only unfinished data was given up.
 func (d *download) removeStalled(
 	ctx context.Context,
 	dc config.DownloadClientEntry,
 	client Client,
-	hash string,
+	r *ent.TitleTorrentRemoval,
 ) error {
-	torrents, err := client.ListTorrents(ctx)
+	torrents, err := listAll(ctx, client)
 	if err != nil {
-		return fmt.Errorf("list torrents: %w", err)
+		return err
 	}
-	t, err := ownTorrent(ctx, dc, client, torrents, hash)
-	if errors.Is(err, ErrNotOurs) {
+	t := findTorrent(torrents, r.Hash)
+	switch {
+	case t == nil:
+		return nil
+	case finished(t), !r.ByHand && unmarked(dc, t):
 		slog.InfoContext(
 			ctx,
-			"a refused release's torrent was kept: it is no longer marked as streamline's",
+			"a refused release's torrent was kept: it finished, or is not marked as streamline's",
 			"client",
 			dc.Name,
 			"hash",
-			hash,
+			r.Hash,
+			"torrent.status",
+			t.Status,
 		)
 		return nil
 	}
-	if err != nil || t == nil {
-		return err
-	}
-	return removeWithOwnData(ctx, client, torrents, hash)
+	return removeWithOwnData(ctx, client, torrents, r.Hash)
 }
 
 // SettleOwnerlessRecords dismisses the records still in flight for a title

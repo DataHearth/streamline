@@ -74,6 +74,20 @@ func (_c *TitleTorrentRemovalCreate) SetNillableStalled(v *bool) *TitleTorrentRe
 	return _c
 }
 
+// SetByHand sets the "by_hand" field.
+func (_c *TitleTorrentRemovalCreate) SetByHand(v bool) *TitleTorrentRemovalCreate {
+	_c.mutation.SetByHand(v)
+	return _c
+}
+
+// SetNillableByHand sets the "by_hand" field if the given value is not nil.
+func (_c *TitleTorrentRemovalCreate) SetNillableByHand(v *bool) *TitleTorrentRemovalCreate {
+	if v != nil {
+		_c.SetByHand(*v)
+	}
+	return _c
+}
+
 // SetID sets the "id" field.
 func (_c *TitleTorrentRemovalCreate) SetID(v uint32) *TitleTorrentRemovalCreate {
 	_c.mutation.SetID(v)
@@ -127,6 +141,10 @@ func (_c *TitleTorrentRemovalCreate) defaults() {
 		v := titletorrentremoval.DefaultStalled
 		_c.mutation.SetStalled(v)
 	}
+	if _, ok := _c.mutation.ByHand(); !ok {
+		v := titletorrentremoval.DefaultByHand
+		_c.mutation.SetByHand(v)
+	}
 }
 
 // check runs all checks and user-defined validators on the builder.
@@ -155,6 +173,9 @@ func (_c *TitleTorrentRemovalCreate) check() error {
 	}
 	if _, ok := _c.mutation.Stalled(); !ok {
 		return &ValidationError{Name: "stalled", err: errors.New(`ent: missing required field "TitleTorrentRemoval.stalled"`)}
+	}
+	if _, ok := _c.mutation.ByHand(); !ok {
+		return &ValidationError{Name: "by_hand", err: errors.New(`ent: missing required field "TitleTorrentRemoval.by_hand"`)}
 	}
 	return nil
 }
@@ -207,6 +228,10 @@ func (_c *TitleTorrentRemovalCreate) createSpec() (*TitleTorrentRemoval, *sqlgra
 	if value, ok := _c.mutation.Stalled(); ok {
 		_spec.SetField(titletorrentremoval.FieldStalled, field.TypeBool, value)
 		_node.Stalled = value
+	}
+	if value, ok := _c.mutation.ByHand(); ok {
+		_spec.SetField(titletorrentremoval.FieldByHand, field.TypeBool, value)
+		_node.ByHand = value
 	}
 	return _node, _spec
 }
