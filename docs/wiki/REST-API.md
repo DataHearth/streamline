@@ -546,9 +546,9 @@ It describes the file's **main** video track and its first audio track. Embedded
 
 **`ffmpeg_warn`** on `GET /system/info` is `true` when `ffmpeg.enabled` is true but ffprobe wasn't found on this process — a misconfigured `ffmpeg.path` or a custom build missing the binaries. The key is absent when `ffmpeg.enabled` is false; the operator opted out, so it's not a warning.
 
-**`library_offline`** on `GET /system/info` lists the library roots that look gone, each with `root`, `path`, `tracked` and `reason` (`path_missing`, `path_empty` or `files_missing`), and is absent while every root is online. The header pill turns degraded. See [A library root is offline](Troubleshooting#a-library-root-is-offline).
+**`library_offline`** on `GET /system/info` lists the library roots that look gone, each with `root`, `path`, `tracked` and `reason` (`path_missing`, `path_empty` or `files_missing`), and is absent while every root is online. The health pill turns red. See [A library root is offline](Troubleshooting#a-library-root-is-offline).
 
-**`hardcover_auth_warn`** on `GET /system/info` is `true` when Hardcover's most recent answer was HTTP 401, which means the configured token was rejected or has expired. The header pill turns amber and Settings → General shows a notice; the flag clears on the next successful Hardcover call. Absent when no 401 is outstanding.
+**`hardcover_auth_warn`** on `GET /system/info` is `true` when Hardcover's most recent answer was HTTP 401, which means the configured token was rejected or has expired. The health pill lists it under **Needs attention** and Settings → General shows a notice; the flag clears on the next successful Hardcover call. Absent when no 401 is outstanding.
 
 **`GET`/`PATCH /config/ffmpeg`** (admin) reads and edits the runtime config:
 

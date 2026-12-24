@@ -1,9 +1,9 @@
 <script lang="ts">
 	import Button from "@components/shared/Button.svelte";
+	import HealthPill from "./HealthPill.svelte";
 	import { onMount, tick, onDestroy } from "svelte";
 	import { fade, fly } from "svelte/transition";
 	import { cubicOut } from "svelte/easing";
-	import { createQuery } from "@tanstack/svelte-query";
 	import { activeRoute } from "@roxi/routify";
 	import {
 		Search,
@@ -15,13 +15,11 @@
 		FolderInput,
 		X,
 	} from "@lucide/svelte";
-	import { api } from "@lib/api";
 	import { auth } from "@lib/auth.svelte";
 	import { SETTINGS_TITLES } from "@lib/settings-nav.svelte";
 	import { pageTitle, sectionFor } from "@lib/page-title.svelte";
 	import { selectionHeader } from "@lib/selection-header.svelte";
 	import { twMerge } from "tailwind-merge";
-	import type { SystemInfo } from "@lib/types";
 	import { toast } from "@lib/toast";
 	import { isApple, modKey } from "@lib/platform";
 	import { openAdd } from "@lib/add-flow";
@@ -103,44 +101,6 @@
 		});
 		return trail;
 	});
-
-	const systemQuery = createQuery<SystemInfo>(() => ({
-		queryKey: ["system", "info"],
-		queryFn: () => api<SystemInfo>("/system/info"),
-		enabled: auth.isAdmin,
-		retry: false,
-	}));
-
-	type Health = "healthy" | "degraded" | "down" | "unknown";
-	// Without an answer from /system/info nothing was measured, so the chip says
-	// so: `unknown` covers the first load and a failed one alike. An answer kept
-	// from an earlier fetch still counts.
-	let health = $derived.by<Health>(() => {
-		const info = systemQuery.data;
-		if (!info) return "unknown";
-		const kinds = [info.data_usage?.kind, info.db_usage?.kind];
-		if (kinds.includes("err")) return "down";
-		if (kinds.includes("warn") || info.https_warn || info.ffmpeg_warn || info.hardcover_auth_warn || info.library_offline?.length) return "degraded";
-		return "healthy";
-	});
-
-	// `health` stays the enum — it drives the `health-${health}` class. Display
-	// text goes through a separate lookup.
-	const HEALTH_LABELS: Record<Health, string> = {
-		healthy: i18n.lc_healthy(),
-		degraded: i18n.lc_degraded(),
-		down: i18n.lc_down(),
-		unknown: i18n.lc_unknown(),
-	};
-	let healthLabel = $derived(HEALTH_LABELS[health]);
-	// The unknown chip's tooltip tells a read still under way from one that failed.
-	let healthTitle = $derived(
-		health !== "unknown"
-			? i18n.health_system({ state: healthLabel })
-			: systemQuery.isError
-				? i18n.health_unreadable()
-				: i18n.health_checking(),
-	);
 
 	// Shared by the search bar's two forms (link and palette button); each adds
 	// the display that shows it for its pointer.
@@ -412,13 +372,7 @@
 		</button>
 
 		{#if auth.isAdmin}
-			<div
-				class={`health-pill health-${health} hidden items-center gap-2 rounded-full px-3 py-1.5 font-mono text-[11px] uppercase tracking-[0.08em] md:inline-flex`}
-				title={healthTitle}
-			>
-				<span aria-hidden="true" class="health-dot h-1.5 w-1.5 rounded-full"></span>
-				<span>{healthLabel}</span>
-			</div>
+			<HealthPill />
 		{/if}
 	</div>
 
@@ -523,56 +477,5 @@
 		top: var(--menu-top);
 		right: var(--menu-right);
 		width: var(--menu-width);
-	}
-	.health-pill.health-healthy {
-		background-color: rgb(34 197 94 / 0.1);
-		border: 1px solid rgb(34 197 94 / 0.22);
-		color: var(--status-available);
-	}
-	.health-pill.health-degraded {
-		background-color: rgb(245 158 11 / 0.1);
-		border: 1px solid rgb(245 158 11 / 0.22);
-		color: var(--status-wanted);
-	}
-	.health-pill.health-down {
-		background-color: rgb(239 68 68 / 0.1);
-		border: 1px solid rgb(239 68 68 / 0.22);
-		color: var(--status-failed);
-	}
-	/* No hue of its own: the paused grey of the status palette, and text one
-	   grey up since it sits on a translucent fill. */
-	.health-pill.health-unknown {
-		background-color: color-mix(in srgb, var(--status-paused) 15%, transparent);
-		border: 1px solid color-mix(in srgb, var(--status-paused) 25%, transparent);
-		color: var(--fg-muted);
-	}
-	.health-pill.health-unknown .health-dot {
-		background-color: var(--status-paused);
-	}
-	.health-pill.health-healthy .health-dot {
-		background-color: var(--status-available);
-		animation: health-pulse 2s var(--ease) infinite;
-	}
-	.health-pill.health-degraded .health-dot {
-		background-color: var(--status-wanted);
-	}
-	.health-pill.health-down .health-dot {
-		background-color: var(--status-failed);
-	}
-	@keyframes health-pulse {
-		0% {
-			box-shadow: 0 0 0 0 rgb(34 197 94 / 0.4);
-		}
-		70% {
-			box-shadow: 0 0 0 6px rgb(34 197 94 / 0);
-		}
-		100% {
-			box-shadow: 0 0 0 0 rgb(34 197 94 / 0);
-		}
-	}
-	@media (prefers-reduced-motion: reduce) {
-		.health-pill.health-healthy .health-dot {
-			animation: none;
-		}
 	}
 </style>
