@@ -251,6 +251,58 @@ var _ = Describe("Detail hero actions", Label("e2e"), func() {
 			[]string{"Recherche manuelle…", "Supprimer les fichiers"}),
 	)
 
+	// The table lives in a pane beside the seasons, far narrower than the
+	// screen, and a file adds a third action to its row.
+	DescribeTable("keep an episode's actions inside the table",
+		func(locale string, files int) {
+			page := openInLocale(
+				locale,
+				"/series/1?tab=episodes",
+				func(page *rod.Page) { stubSeriesWith(page, nil, files) },
+			)
+			actions := 2
+			if files > 0 {
+				actions = 3
+			}
+			for _, width := range []int{768, 820, 1024, 1280, 1440} {
+				By(fmt.Sprintf("at %dpx", width))
+				page.MustSetViewport(width, 900, 1, false)
+				visibleElement(page, "table")
+				var table struct {
+					Overflow int
+					Actions  int
+					Reached  int
+					Status   bool
+				}
+				Expect(page.MustEval(`() => {
+					const table = [...document.querySelectorAll("table")].find((t) => t.offsetWidth);
+					const frame = table.parentElement;
+					const row = table.tBodies[0].rows[0];
+					row.scrollIntoView({ block: "center" });
+					const buttons = [...row.lastElementChild.querySelectorAll("button")];
+					return {
+						Overflow: frame.scrollWidth - frame.clientWidth,
+						Actions: buttons.length,
+						Reached: buttons.filter((b) => {
+							const r = b.getBoundingClientRect();
+							return [r.left + 2, r.right - 2].every((x) =>
+								b.contains(document.elementFromPoint(x, r.top + r.height / 2)));
+						}).length,
+						Status: [...row.querySelectorAll(".pill")].filter((p) => p.offsetWidth).length === 1,
+					};
+				}`).Unmarshal(&table)).To(Succeed())
+				Expect(table.Overflow).To(BeZero(), "the table scrolls sideways")
+				Expect(table.Actions).To(Equal(actions))
+				Expect(table.Reached).To(Equal(actions), "an action is out of reach")
+				Expect(table.Status).To(BeTrue(), "the status shows once")
+			}
+		},
+		Entry("in English, with no file", "en", 0),
+		Entry("in English, with files", "en", 12),
+		Entry("in French, with no file", "fr", 0),
+		Entry("in French, with files", "fr", 12),
+	)
+
 	DescribeTable("stay on their line on the book page",
 		func(locale string) {
 			page := openInLocale(
