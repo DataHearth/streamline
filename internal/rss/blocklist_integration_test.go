@@ -51,7 +51,11 @@ var _ = Describe("rejected releases", Label("integration", "rss"), func() {
 			File: "/dl/f.mkv", Check: "codec", Expected: "hevc", Actual: "h264",
 		}})).To(Succeed())
 		Expect(store.FailHeldDownloadRecord(
-			ctx, rec.ID, "rejected by user (re-grab)", true,
+			ctx,
+			rec.ID,
+			downloadrecord.RejectedReasonHeld,
+			"rejected by user (re-grab)",
+			true,
 		)).To(Succeed())
 	}
 

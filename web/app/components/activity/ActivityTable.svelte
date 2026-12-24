@@ -26,6 +26,8 @@
 		onResume,
 		onRemove,
 		onRetry,
+		onBlock,
+		onUnblock,
 		onResolve,
 		selected,
 		onToggle,
@@ -42,11 +44,13 @@
 		// Where a row's torrent opens on the torrents page, null when it has none.
 		torrentHref?: (item: QueueEntry | HistoryEntry) => string | null;
 		onLoadMore: () => void;
-		onCancel: (id: number) => void;
+		onCancel: (id: number, blocklist: boolean) => void;
 		onPause: (id: number) => void;
 		onResume: (id: number) => void;
 		onRemove: (id: number) => void;
 		onRetry: (id: number) => void;
+		onBlock: (id: number) => void;
+		onUnblock: (id: number) => void;
 		onResolve?: (item: QueueEntry) => void;
 		// Bulk selection: given, the table grows a checkbox column.
 		selected?: Set<number>;
@@ -355,6 +359,8 @@
 							{onResume}
 							{onRemove}
 							{onRetry}
+							{onBlock}
+							{onUnblock}
 						/>
 					{/if}
 				{/each}

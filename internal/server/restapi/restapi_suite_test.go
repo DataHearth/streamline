@@ -168,6 +168,10 @@ func newAPIKeyApp() *apiKeyApp {
 		EditionSettingsChanged(mock.Anything, mock.Anything, mock.Anything).
 		Maybe()
 
+	// Every release search marks what the blocklist holds; the specs that
+	// care expect the read before this one.
+	a.store.EXPECT().RejectedReleases(mock.Anything).Return(nil, nil).Maybe()
+
 	rsrv := New(Deps{
 		Auth:           a.auth,
 		Movies:         a.movies,

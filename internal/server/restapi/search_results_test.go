@@ -32,6 +32,7 @@ var _ = Describe("toSearchResults", Label("unit", "server"), func() {
 	BeforeEach(func() {
 		ctx = context.Background()
 		store = dbmocks.NewMockStore(GinkgoT())
+		store.EXPECT().RejectedReleases(mock.Anything).Return(nil, nil).Maybe()
 		srv = &Server{store: store}
 		configtest.Setup(map[string]any{
 			"indexers": []map[string]any{

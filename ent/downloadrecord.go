@@ -79,6 +79,10 @@ type DownloadRecord struct {
 	Scope downloadrecord.Scope `json:"scope,omitempty"`
 	// Rejected holds the value of the "rejected" field.
 	Rejected bool `json:"rejected,omitempty"`
+	// RejectedAt holds the value of the "rejected_at" field.
+	RejectedAt *time.Time `json:"rejected_at,omitempty"`
+	// RejectedReason holds the value of the "rejected_reason" field.
+	RejectedReason downloadrecord.RejectedReason `json:"rejected_reason,omitempty"`
 	// Uploaded holds the value of the "uploaded" field.
 	Uploaded bool `json:"uploaded,omitempty"`
 	// Edges holds the relations/edges for other nodes in the graph.
@@ -211,9 +215,9 @@ func (*DownloadRecord) scanValues(columns []string) ([]any, error) {
 			values[i] = new(sql.NullBool)
 		case downloadrecord.FieldID, downloadrecord.FieldSize, downloadrecord.FieldImportAttempts, downloadrecord.FieldSelectedBytes:
 			values[i] = new(sql.NullInt64)
-		case downloadrecord.FieldTitle, downloadrecord.FieldQuality, downloadrecord.FieldStatus, downloadrecord.FieldTorrentHash, downloadrecord.FieldReleaseGroup, downloadrecord.FieldSavePath, downloadrecord.FieldFailureReason, downloadrecord.FieldIndexerName, downloadrecord.FieldDownloadClientName, downloadrecord.FieldReplaceMode, downloadrecord.FieldHeldBuild, downloadrecord.FieldSelectionState, downloadrecord.FieldBookKind, downloadrecord.FieldScope:
+		case downloadrecord.FieldTitle, downloadrecord.FieldQuality, downloadrecord.FieldStatus, downloadrecord.FieldTorrentHash, downloadrecord.FieldReleaseGroup, downloadrecord.FieldSavePath, downloadrecord.FieldFailureReason, downloadrecord.FieldIndexerName, downloadrecord.FieldDownloadClientName, downloadrecord.FieldReplaceMode, downloadrecord.FieldHeldBuild, downloadrecord.FieldSelectionState, downloadrecord.FieldBookKind, downloadrecord.FieldScope, downloadrecord.FieldRejectedReason:
 			values[i] = new(sql.NullString)
-		case downloadrecord.FieldCreateTime, downloadrecord.FieldUpdateTime, downloadrecord.FieldImportedAt:
+		case downloadrecord.FieldCreateTime, downloadrecord.FieldUpdateTime, downloadrecord.FieldImportedAt, downloadrecord.FieldRejectedAt:
 			values[i] = new(sql.NullTime)
 		case downloadrecord.ForeignKeys[0]: // album_download_records
 			values[i] = new(sql.NullInt64)
@@ -421,6 +425,19 @@ func (_m *DownloadRecord) assignValues(columns []string, values []any) error {
 			} else if value.Valid {
 				_m.Rejected = value.Bool
 			}
+		case downloadrecord.FieldRejectedAt:
+			if value, ok := values[i].(*sql.NullTime); !ok {
+				return fmt.Errorf("unexpected type %T for field rejected_at", values[i])
+			} else if value.Valid {
+				_m.RejectedAt = new(time.Time)
+				*_m.RejectedAt = value.Time
+			}
+		case downloadrecord.FieldRejectedReason:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field rejected_reason", values[i])
+			} else if value.Valid {
+				_m.RejectedReason = downloadrecord.RejectedReason(value.String)
+			}
 		case downloadrecord.FieldUploaded:
 			if value, ok := values[i].(*sql.NullBool); !ok {
 				return fmt.Errorf("unexpected type %T for field uploaded", values[i])
@@ -627,6 +644,14 @@ func (_m *DownloadRecord) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("rejected=")
 	builder.WriteString(fmt.Sprintf("%v", _m.Rejected))
+	builder.WriteString(", ")
+	if v := _m.RejectedAt; v != nil {
+		builder.WriteString("rejected_at=")
+		builder.WriteString(v.Format(time.ANSIC))
+	}
+	builder.WriteString(", ")
+	builder.WriteString("rejected_reason=")
+	builder.WriteString(fmt.Sprintf("%v", _m.RejectedReason))
 	builder.WriteString(", ")
 	builder.WriteString("uploaded=")
 	builder.WriteString(fmt.Sprintf("%v", _m.Uploaded))

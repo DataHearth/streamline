@@ -1049,3 +1049,63 @@ var _ = Describe(
 		)
 	},
 )
+
+// blocklistEntriesVersion dates the entries of a blocklist that kept neither
+// when nor why, from what their records say.
+const blocklistEntriesVersion = 20261224212736
+
+var _ = Describe("blocklist entries backfill", Label("integration", "db"), func() {
+	It("dates and names the entries that exist, and only them", func() {
+		sqlDB, err := sql.Open(
+			"sqlite",
+			"file:"+filepath.Join(GinkgoT().TempDir(), "blocklist.db"),
+		)
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(func() { Expect(sqlDB.Close()).To(Succeed()) })
+		src, err := iofs.New(migrationsFS, "migrations")
+		Expect(err).NotTo(HaveOccurred())
+		previous, err := src.Prev(blocklistEntriesVersion)
+		Expect(err).NotTo(HaveOccurred())
+		drv, err := sqlite.WithInstance(sqlDB, &sqlite.Config{})
+		Expect(err).NotTo(HaveOccurred())
+		m, err := migrate.NewWithInstance("iofs", src, "sqlite", drv)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(m.Migrate(previous)).To(Succeed())
+
+		for id, r := range map[int]struct {
+			rejected bool
+			reason   string
+		}{
+			1: {true, "rejected by user (re-grab)"},
+			2: {true, "removed and blocklisted by hand"},
+			3: {true, "release is a disc image with a CUE sheet; splitting it"},
+			4: {false, "rejected by user"},
+		} {
+			_, err := sqlDB.Exec(
+				"INSERT INTO download_records (id, create_time, update_time, title,"+
+					" status, rejected, failure_reason) VALUES (?, '2026-11-01',"+
+					" '2026-11-02 10:00:00', 'T', 'failed', ?, ?)",
+				id, r.rejected, r.reason,
+			)
+			Expect(err).NotTo(HaveOccurred())
+		}
+		Expect(m.Migrate(blocklistEntriesVersion)).To(Succeed())
+
+		type entry struct{ At, Reason sql.NullString }
+		read := func(id int) (e entry) {
+			GinkgoHelper()
+			Expect(sqlDB.QueryRow(
+				"SELECT CAST(rejected_at AS TEXT), rejected_reason"+
+					" FROM download_records WHERE id = ?", id,
+			).Scan(&e.At, &e.Reason)).To(Succeed())
+			return e
+		}
+		for id, want := range map[int]string{1: "held", 2: "by_hand", 3: "unusable"} {
+			Expect(read(id)).To(Equal(entry{
+				At:     sql.NullString{String: "2026-11-02 10:00:00", Valid: true},
+				Reason: sql.NullString{String: want, Valid: true},
+			}))
+		}
+		Expect(read(4)).To(Equal(entry{}))
+	})
+})

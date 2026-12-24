@@ -106,6 +106,30 @@ export function torrentHref(t: Torrent): string | undefined {
 	}
 }
 
+// Only a finished download that names a release and a title can be blocked.
+export function canBlockRelease(
+	view: "queue" | "history",
+	item: QueueEntry | HistoryEntry,
+): boolean {
+	return (
+		view === "history" &&
+		!(item as HistoryEntry).blocked_at &&
+		!item.uploaded &&
+		entryHref(item) !== undefined
+	);
+}
+
+export function blockedReason(item: HistoryEntry): string {
+	switch (item.blocked_reason) {
+		case "held":
+			return i18n.blocked_reason_held();
+		case "unusable":
+			return i18n.blocked_reason_unusable();
+		default:
+			return i18n.blocked_reason_by_hand();
+	}
+}
+
 export type RingGlyph =
 	| "check"
 	| "cross"

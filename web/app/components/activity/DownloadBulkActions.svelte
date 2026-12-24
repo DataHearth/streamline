@@ -108,6 +108,9 @@
 			);
 	}
 
+	let anyBlocked = $derived(
+		view === "history" && picked.some((i) => (i as HistoryEntry).blocked_at),
+	);
 	let confirmCount = $derived(view === "queue" ? live.length : count);
 
 	const btn =
@@ -274,7 +277,9 @@
 		: i18n.bulk_remove_history_title({ items: NOUN_DOWNLOAD.count(confirmCount) })}
 	body={view === "queue"
 		? i18n.bulk_cancel_body()
-		: i18n.bulk_remove_history_body()}
+		: anyBlocked
+			? `${i18n.bulk_remove_history_body()} ${i18n.bulk_remove_history_blocked()}`
+			: i18n.bulk_remove_history_body()}
 	onClose={() => (confirmOpen = false)}
 	actions={[
 		{

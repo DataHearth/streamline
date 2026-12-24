@@ -140,6 +140,11 @@ func Rejected(v bool) predicate.DownloadRecord {
 	return predicate.DownloadRecord(sql.FieldEQ(FieldRejected, v))
 }
 
+// RejectedAt applies equality check predicate on the "rejected_at" field. It's identical to RejectedAtEQ.
+func RejectedAt(v time.Time) predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldEQ(FieldRejectedAt, v))
+}
+
 // Uploaded applies equality check predicate on the "uploaded" field. It's identical to UploadedEQ.
 func Uploaded(v bool) predicate.DownloadRecord {
 	return predicate.DownloadRecord(sql.FieldEQ(FieldUploaded, v))
@@ -1268,6 +1273,86 @@ func RejectedEQ(v bool) predicate.DownloadRecord {
 // RejectedNEQ applies the NEQ predicate on the "rejected" field.
 func RejectedNEQ(v bool) predicate.DownloadRecord {
 	return predicate.DownloadRecord(sql.FieldNEQ(FieldRejected, v))
+}
+
+// RejectedAtEQ applies the EQ predicate on the "rejected_at" field.
+func RejectedAtEQ(v time.Time) predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldEQ(FieldRejectedAt, v))
+}
+
+// RejectedAtNEQ applies the NEQ predicate on the "rejected_at" field.
+func RejectedAtNEQ(v time.Time) predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldNEQ(FieldRejectedAt, v))
+}
+
+// RejectedAtIn applies the In predicate on the "rejected_at" field.
+func RejectedAtIn(vs ...time.Time) predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldIn(FieldRejectedAt, vs...))
+}
+
+// RejectedAtNotIn applies the NotIn predicate on the "rejected_at" field.
+func RejectedAtNotIn(vs ...time.Time) predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldNotIn(FieldRejectedAt, vs...))
+}
+
+// RejectedAtGT applies the GT predicate on the "rejected_at" field.
+func RejectedAtGT(v time.Time) predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldGT(FieldRejectedAt, v))
+}
+
+// RejectedAtGTE applies the GTE predicate on the "rejected_at" field.
+func RejectedAtGTE(v time.Time) predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldGTE(FieldRejectedAt, v))
+}
+
+// RejectedAtLT applies the LT predicate on the "rejected_at" field.
+func RejectedAtLT(v time.Time) predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldLT(FieldRejectedAt, v))
+}
+
+// RejectedAtLTE applies the LTE predicate on the "rejected_at" field.
+func RejectedAtLTE(v time.Time) predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldLTE(FieldRejectedAt, v))
+}
+
+// RejectedAtIsNil applies the IsNil predicate on the "rejected_at" field.
+func RejectedAtIsNil() predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldIsNull(FieldRejectedAt))
+}
+
+// RejectedAtNotNil applies the NotNil predicate on the "rejected_at" field.
+func RejectedAtNotNil() predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldNotNull(FieldRejectedAt))
+}
+
+// RejectedReasonEQ applies the EQ predicate on the "rejected_reason" field.
+func RejectedReasonEQ(v RejectedReason) predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldEQ(FieldRejectedReason, v))
+}
+
+// RejectedReasonNEQ applies the NEQ predicate on the "rejected_reason" field.
+func RejectedReasonNEQ(v RejectedReason) predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldNEQ(FieldRejectedReason, v))
+}
+
+// RejectedReasonIn applies the In predicate on the "rejected_reason" field.
+func RejectedReasonIn(vs ...RejectedReason) predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldIn(FieldRejectedReason, vs...))
+}
+
+// RejectedReasonNotIn applies the NotIn predicate on the "rejected_reason" field.
+func RejectedReasonNotIn(vs ...RejectedReason) predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldNotIn(FieldRejectedReason, vs...))
+}
+
+// RejectedReasonIsNil applies the IsNil predicate on the "rejected_reason" field.
+func RejectedReasonIsNil() predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldIsNull(FieldRejectedReason))
+}
+
+// RejectedReasonNotNil applies the NotNil predicate on the "rejected_reason" field.
+func RejectedReasonNotNil() predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldNotNull(FieldRejectedReason))
 }
 
 // UploadedEQ applies the EQ predicate on the "uploaded" field.

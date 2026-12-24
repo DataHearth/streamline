@@ -11,6 +11,7 @@ Where to look when you want to know what Streamline is doing, what it did, and w
 - [The event feed](#the-event-feed)
 - [The queue](#the-queue)
 - [History](#history)
+- [Blocked releases](#blocked-releases)
 - [Adopted torrents](#adopted-torrents)
 - [Metadata changes](#metadata-changes)
 - [Torrents (built-in client)](#torrents-built-in-client)
@@ -76,7 +77,7 @@ Rows are purged by the `cleanup` job after `events.retention` (default 90 days).
 
 **Queue & History → Queue.** A live snapshot of everything currently downloading, read from your download clients every 2 seconds while the page is open. Each row shows progress, speed, ETA, size, which download client is handling it, and what it's for. Held and errored entries waiting on you come first, then imports, then downloads furthest along first, then stalled and paused ones.
 
-An admin can **pause**, **resume** and **cancel** items directly — these act on your actual download client, so pausing here pauses in qBittorrent. Cancelling asks first, then removes the torrent and its partial files from the client; the title goes back to wanted if it has no file yet. Members see the queue without these actions.
+An admin can **pause**, **resume** and **cancel** items directly — these act on your actual download client, so pausing here pauses in qBittorrent. Cancelling asks first, then removes the torrent and its partial files from the client; the title goes back to wanted if it has no file yet. Tick **Block this release** in the same dialog when the release itself is the problem, or the next search may pick it again ([Blocked releases](#blocked-releases)); on a stalled download it is ticked already. Members see the queue without these actions.
 
 To act on several at once, tick their checkboxes (or the header box for every row the filters show) and use the bar that appears at the bottom: **Pause**, **Resume** or **Cancel download**. On a phone, press and hold a row to start selecting, then tap the others. Each action only touches the entries it applies to — Pause skips what is already paused, Resume takes only paused entries, and **held** entries are left out of all three, since resolving them is a decision per entry.
 
@@ -93,7 +94,7 @@ A queue entry is in one of six states:
 | **Paused** | Suspended, by you or by the client |
 | **Error** | Something failed — the entry carries a failure reason |
 
-**Held** entries are the only ones whose next move is yours. Streamline probed the finished file and it disagrees with what the release claimed — a 720p file sold as 1080p, a truncated runtime, a codec your profile doesn't allow, or a file ffprobe cannot read at all. An album is also held when its files don't line up with its tracks, and a discography pack when its folders don't line up with its albums (see [Searching and grabbing](Music-and-Books#searching-and-grabbing)). Nothing was moved into your library. Open the entry and choose: **check again**, **import anyway**, or delete it — with or without searching for a replacement. **Check again** runs the checks once more: the files are imported if they pass, and the entry is held again if they do not. It is not offered on an entry held only by **always ask**, which asks for your approval and nothing else. Streamline also checks held entries again by itself after an upgrade, so a fixed check releases what it wrongly held without you resolving each one. It leaves alone the entries held only for their location or by **always ask**, a download meant to replace a file when the title holds a file now (it may be one you added since), a movie or single-episode download that replaces nothing when its movie or episode holds a file now (checking it again could only fail it, so it stays for you to delete), and those it cannot check again: files that are gone, a check that needs ffprobe while ffprobe is off or missing, or a music or audiobook file held for its quality that ffprobe cannot read (**Check again** says so). Checking again does not add a new line to the history when the entry is held for the same reasons. Deleting it marks the release as rejected for that title: the automatic searches and the RSS feeds skip it from then on and take the next-best release, while a manual search still lists it if you want it after all. Retrying or removing the entry in **History** lifts the rejection. A season pack is held whole, listing every file that failed.
+**Held** entries are the only ones whose next move is yours. Streamline probed the finished file and it disagrees with what the release claimed — a 720p file sold as 1080p, a truncated runtime, a codec your profile doesn't allow, or a file ffprobe cannot read at all. An album is also held when its files don't line up with its tracks, and a discography pack when its folders don't line up with its albums (see [Searching and grabbing](Music-and-Books#searching-and-grabbing)). Nothing was moved into your library. Open the entry and choose: **check again**, **import anyway**, or delete it — with or without searching for a replacement. **Check again** runs the checks once more: the files are imported if they pass, and the entry is held again if they do not. It is not offered on an entry held only by **always ask**, which asks for your approval and nothing else. Streamline also checks held entries again by itself after an upgrade, so a fixed check releases what it wrongly held without you resolving each one. It leaves alone the entries held only for their location or by **always ask**, a download meant to replace a file when the title holds a file now (it may be one you added since), a movie or single-episode download that replaces nothing when its movie or episode holds a file now (checking it again could only fail it, so it stays for you to delete), and those it cannot check again: files that are gone, a check that needs ffprobe while ffprobe is off or missing, or a music or audiobook file held for its quality that ffprobe cannot read (**Check again** says so). Checking again does not add a new line to the history when the entry is held for the same reasons. Deleting it [blocks the release](#blocked-releases) for that title. A season pack is held whole, listing every file that failed.
 
 A download whose files are at neither of the paths Streamline looks in is held too, with the reason `location` and both paths. That one can't be imported as it is: it imports by itself once the files are at either path, so fix the client's save path or add a download path mapping.
 
@@ -110,11 +111,29 @@ See [Configuration Reference](Configuration-Reference#import-verification) for t
 
 Filter by status, or by title or release name, and scroll back through time. This is where you find *why* something failed — an import error records the actual reason (permission denied, cross-device link, destination exists), which is far more useful than the status word on the queue.
 
-**Retry import** is on a failed entry whose files are still there (not a rejected release, whose torrent was removed with its files, nor a download that never finished): expand the row and it hands the record back to the importer with a clean attempt counter. Use it once you've fixed whatever the failure reason names — it reads the same files as before, so retrying an unchanged failure just fails again. The movie or episode comes back to *importing* with it, an album to *downloading*.
+**Retry import** is on a failed entry whose files are still there (not a blocked release, nor a download that never finished): expand the row and it hands the record back to the importer with a clean attempt counter. Use it once you've fixed whatever the failure reason names — it reads the same files as before, so retrying an unchanged failure just fails again. The movie or episode comes back to *importing* with it, an album to *downloading*.
 
 Select entries the same way as on the queue to **remove** several history records at once; the titles and their files are not touched.
 
-**Clear completed** tidies out successful entries and leaves the failures. An entry whose torrent is still seeding stays, completed or failed, both here and in the automatic clean-up (completed entries after 30 days, failed ones after 14, rejected ones never): without it, Streamline would no longer recognise the torrent as its own and list it under *Needs attention*. Events also age out on their own after `events.retention` (default 90 days).
+**Clear completed** tidies out successful entries and leaves the failures. An entry whose torrent is still seeding stays, completed or failed, both here and in the automatic clean-up (completed entries after 30 days, failed ones after 14, blocked ones never): without it, Streamline would no longer recognise the torrent as its own and list it under *Needs attention*. Events also age out on their own after `events.retention` (default 90 days).
+
+---
+
+## Blocked releases
+
+**Queue & History → Blocked.** The releases Streamline must not take again, newest first, each with the title it was for and why it is there:
+
+| Reason | How it got there |
+| --- | --- |
+| **Blocked by hand** | You chose **Block this release** on a history entry, or ticked it while cancelling a download |
+| **Rejected at review** | You deleted a held download, with or without searching for another |
+| **Cannot be imported** | Streamline refused the download itself, such as an album that is one disc image with a CUE sheet |
+
+A blocked release is skipped by the automatic searches and the RSS feeds **for that title only**, and they take the next-best one. It is never hidden from you: a manual search still lists it, marked **Blocked** with the date, and you can still select it.
+
+An admin blocks a finished or failed download from its entry in **History**. The files already in your library stay as they are. **Allow** takes the release off the list, from the Blocked tab or from its history entry; its history stays. Removing the history entry allows the release again too, and the dialog says so.
+
+Releases rejected before this list existed are in it, dated from the last change to their history entry.
 
 ---
 

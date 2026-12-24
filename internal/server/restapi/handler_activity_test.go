@@ -421,7 +421,7 @@ var _ = Describe("Handler: resolve held downloads",
 				app.store.EXPECT().FindDownloadRecordByID(mock.Anything, uint32(2)).
 					Return(held(2), nil).Once()
 				claim := app.store.EXPECT().
-					FailHeldDownloadRecord(mock.Anything, uint32(2), mock.Anything, true).
+					FailHeldDownloadRecord(mock.Anything, uint32(2), downloadrecord.RejectedReasonHeld, mock.Anything, true).
 					Return(nil).Once()
 				app.downloads.EXPECT().
 					RemoveTorrent(mock.Anything, "qb", "H", true).Return(nil).Once().
@@ -437,7 +437,7 @@ var _ = Describe("Handler: resolve held downloads",
 				app.store.EXPECT().FindDownloadRecordByID(mock.Anything, uint32(3)).
 					Return(held(3), nil).Once()
 				claim := app.store.EXPECT().
-					FailHeldDownloadRecord(mock.Anything, uint32(3), mock.Anything, false).
+					FailHeldDownloadRecord(mock.Anything, uint32(3), downloadrecord.RejectedReasonHeld, mock.Anything, false).
 					Return(nil).Once()
 				app.downloads.EXPECT().
 					RemoveTorrent(mock.Anything, "qb", "H", true).Return(nil).Once().
@@ -456,7 +456,7 @@ var _ = Describe("Handler: resolve held downloads",
 						Return(held(4), nil).
 						Once()
 					app.store.EXPECT().
-						FailHeldDownloadRecord(mock.Anything, uint32(4), mock.Anything, action == "regrab").
+						FailHeldDownloadRecord(mock.Anything, uint32(4), downloadrecord.RejectedReasonHeld, mock.Anything, action == "regrab").
 						Return(&ent.NotFoundError{}).Once()
 
 					// No RemoveTorrent expectation: the mock fails the spec on a call.

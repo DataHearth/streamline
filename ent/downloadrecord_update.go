@@ -500,6 +500,46 @@ func (_u *DownloadRecordUpdate) SetNillableRejected(v *bool) *DownloadRecordUpda
 	return _u
 }
 
+// SetRejectedAt sets the "rejected_at" field.
+func (_u *DownloadRecordUpdate) SetRejectedAt(v time.Time) *DownloadRecordUpdate {
+	_u.mutation.SetRejectedAt(v)
+	return _u
+}
+
+// SetNillableRejectedAt sets the "rejected_at" field if the given value is not nil.
+func (_u *DownloadRecordUpdate) SetNillableRejectedAt(v *time.Time) *DownloadRecordUpdate {
+	if v != nil {
+		_u.SetRejectedAt(*v)
+	}
+	return _u
+}
+
+// ClearRejectedAt clears the value of the "rejected_at" field.
+func (_u *DownloadRecordUpdate) ClearRejectedAt() *DownloadRecordUpdate {
+	_u.mutation.ClearRejectedAt()
+	return _u
+}
+
+// SetRejectedReason sets the "rejected_reason" field.
+func (_u *DownloadRecordUpdate) SetRejectedReason(v downloadrecord.RejectedReason) *DownloadRecordUpdate {
+	_u.mutation.SetRejectedReason(v)
+	return _u
+}
+
+// SetNillableRejectedReason sets the "rejected_reason" field if the given value is not nil.
+func (_u *DownloadRecordUpdate) SetNillableRejectedReason(v *downloadrecord.RejectedReason) *DownloadRecordUpdate {
+	if v != nil {
+		_u.SetRejectedReason(*v)
+	}
+	return _u
+}
+
+// ClearRejectedReason clears the value of the "rejected_reason" field.
+func (_u *DownloadRecordUpdate) ClearRejectedReason() *DownloadRecordUpdate {
+	_u.mutation.ClearRejectedReason()
+	return _u
+}
+
 // SetUploaded sets the "uploaded" field.
 func (_u *DownloadRecordUpdate) SetUploaded(v bool) *DownloadRecordUpdate {
 	_u.mutation.SetUploaded(v)
@@ -809,6 +849,11 @@ func (_u *DownloadRecordUpdate) check() error {
 			return &ValidationError{Name: "scope", err: fmt.Errorf(`ent: validator failed for field "DownloadRecord.scope": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.RejectedReason(); ok {
+		if err := downloadrecord.RejectedReasonValidator(v); err != nil {
+			return &ValidationError{Name: "rejected_reason", err: fmt.Errorf(`ent: validator failed for field "DownloadRecord.rejected_reason": %w`, err)}
+		}
+	}
 	return nil
 }
 
@@ -985,6 +1030,18 @@ func (_u *DownloadRecordUpdate) sqlSave(ctx context.Context) (_node int, err err
 	}
 	if value, ok := _u.mutation.Rejected(); ok {
 		_spec.SetField(downloadrecord.FieldRejected, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.RejectedAt(); ok {
+		_spec.SetField(downloadrecord.FieldRejectedAt, field.TypeTime, value)
+	}
+	if _u.mutation.RejectedAtCleared() {
+		_spec.ClearField(downloadrecord.FieldRejectedAt, field.TypeTime)
+	}
+	if value, ok := _u.mutation.RejectedReason(); ok {
+		_spec.SetField(downloadrecord.FieldRejectedReason, field.TypeEnum, value)
+	}
+	if _u.mutation.RejectedReasonCleared() {
+		_spec.ClearField(downloadrecord.FieldRejectedReason, field.TypeEnum)
 	}
 	if value, ok := _u.mutation.Uploaded(); ok {
 		_spec.SetField(downloadrecord.FieldUploaded, field.TypeBool, value)
@@ -1738,6 +1795,46 @@ func (_u *DownloadRecordUpdateOne) SetNillableRejected(v *bool) *DownloadRecordU
 	return _u
 }
 
+// SetRejectedAt sets the "rejected_at" field.
+func (_u *DownloadRecordUpdateOne) SetRejectedAt(v time.Time) *DownloadRecordUpdateOne {
+	_u.mutation.SetRejectedAt(v)
+	return _u
+}
+
+// SetNillableRejectedAt sets the "rejected_at" field if the given value is not nil.
+func (_u *DownloadRecordUpdateOne) SetNillableRejectedAt(v *time.Time) *DownloadRecordUpdateOne {
+	if v != nil {
+		_u.SetRejectedAt(*v)
+	}
+	return _u
+}
+
+// ClearRejectedAt clears the value of the "rejected_at" field.
+func (_u *DownloadRecordUpdateOne) ClearRejectedAt() *DownloadRecordUpdateOne {
+	_u.mutation.ClearRejectedAt()
+	return _u
+}
+
+// SetRejectedReason sets the "rejected_reason" field.
+func (_u *DownloadRecordUpdateOne) SetRejectedReason(v downloadrecord.RejectedReason) *DownloadRecordUpdateOne {
+	_u.mutation.SetRejectedReason(v)
+	return _u
+}
+
+// SetNillableRejectedReason sets the "rejected_reason" field if the given value is not nil.
+func (_u *DownloadRecordUpdateOne) SetNillableRejectedReason(v *downloadrecord.RejectedReason) *DownloadRecordUpdateOne {
+	if v != nil {
+		_u.SetRejectedReason(*v)
+	}
+	return _u
+}
+
+// ClearRejectedReason clears the value of the "rejected_reason" field.
+func (_u *DownloadRecordUpdateOne) ClearRejectedReason() *DownloadRecordUpdateOne {
+	_u.mutation.ClearRejectedReason()
+	return _u
+}
+
 // SetUploaded sets the "uploaded" field.
 func (_u *DownloadRecordUpdateOne) SetUploaded(v bool) *DownloadRecordUpdateOne {
 	_u.mutation.SetUploaded(v)
@@ -2060,6 +2157,11 @@ func (_u *DownloadRecordUpdateOne) check() error {
 			return &ValidationError{Name: "scope", err: fmt.Errorf(`ent: validator failed for field "DownloadRecord.scope": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.RejectedReason(); ok {
+		if err := downloadrecord.RejectedReasonValidator(v); err != nil {
+			return &ValidationError{Name: "rejected_reason", err: fmt.Errorf(`ent: validator failed for field "DownloadRecord.rejected_reason": %w`, err)}
+		}
+	}
 	return nil
 }
 
@@ -2253,6 +2355,18 @@ func (_u *DownloadRecordUpdateOne) sqlSave(ctx context.Context) (_node *Download
 	}
 	if value, ok := _u.mutation.Rejected(); ok {
 		_spec.SetField(downloadrecord.FieldRejected, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.RejectedAt(); ok {
+		_spec.SetField(downloadrecord.FieldRejectedAt, field.TypeTime, value)
+	}
+	if _u.mutation.RejectedAtCleared() {
+		_spec.ClearField(downloadrecord.FieldRejectedAt, field.TypeTime)
+	}
+	if value, ok := _u.mutation.RejectedReason(); ok {
+		_spec.SetField(downloadrecord.FieldRejectedReason, field.TypeEnum, value)
+	}
+	if _u.mutation.RejectedReasonCleared() {
+		_spec.ClearField(downloadrecord.FieldRejectedReason, field.TypeEnum)
 	}
 	if value, ok := _u.mutation.Uploaded(); ok {
 		_spec.SetField(downloadrecord.FieldUploaded, field.TypeBool, value)

@@ -136,7 +136,7 @@ export const RECOMMEND_MIN_SEEDERS = 10;
 export function recommendedOf(rows: SearchResult[]): SearchResult | undefined {
 	let best: SearchResult | undefined;
 	for (const r of rows) {
-		if (r.rejected || r.score === undefined) continue;
+		if (r.rejected || r.blocked_at || r.score === undefined) continue;
 		if (r.seeders < RECOMMEND_MIN_SEEDERS) continue;
 		if (
 			!best ||

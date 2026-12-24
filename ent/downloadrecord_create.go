@@ -357,6 +357,34 @@ func (_c *DownloadRecordCreate) SetNillableRejected(v *bool) *DownloadRecordCrea
 	return _c
 }
 
+// SetRejectedAt sets the "rejected_at" field.
+func (_c *DownloadRecordCreate) SetRejectedAt(v time.Time) *DownloadRecordCreate {
+	_c.mutation.SetRejectedAt(v)
+	return _c
+}
+
+// SetNillableRejectedAt sets the "rejected_at" field if the given value is not nil.
+func (_c *DownloadRecordCreate) SetNillableRejectedAt(v *time.Time) *DownloadRecordCreate {
+	if v != nil {
+		_c.SetRejectedAt(*v)
+	}
+	return _c
+}
+
+// SetRejectedReason sets the "rejected_reason" field.
+func (_c *DownloadRecordCreate) SetRejectedReason(v downloadrecord.RejectedReason) *DownloadRecordCreate {
+	_c.mutation.SetRejectedReason(v)
+	return _c
+}
+
+// SetNillableRejectedReason sets the "rejected_reason" field if the given value is not nil.
+func (_c *DownloadRecordCreate) SetNillableRejectedReason(v *downloadrecord.RejectedReason) *DownloadRecordCreate {
+	if v != nil {
+		_c.SetRejectedReason(*v)
+	}
+	return _c
+}
+
 // SetUploaded sets the "uploaded" field.
 func (_c *DownloadRecordCreate) SetUploaded(v bool) *DownloadRecordCreate {
 	_c.mutation.SetUploaded(v)
@@ -653,6 +681,11 @@ func (_c *DownloadRecordCreate) check() error {
 	if _, ok := _c.mutation.Rejected(); !ok {
 		return &ValidationError{Name: "rejected", err: errors.New(`ent: missing required field "DownloadRecord.rejected"`)}
 	}
+	if v, ok := _c.mutation.RejectedReason(); ok {
+		if err := downloadrecord.RejectedReasonValidator(v); err != nil {
+			return &ValidationError{Name: "rejected_reason", err: fmt.Errorf(`ent: validator failed for field "DownloadRecord.rejected_reason": %w`, err)}
+		}
+	}
 	if _, ok := _c.mutation.Uploaded(); !ok {
 		return &ValidationError{Name: "uploaded", err: errors.New(`ent: missing required field "DownloadRecord.uploaded"`)}
 	}
@@ -795,6 +828,14 @@ func (_c *DownloadRecordCreate) createSpec() (*DownloadRecord, *sqlgraph.CreateS
 	if value, ok := _c.mutation.Rejected(); ok {
 		_spec.SetField(downloadrecord.FieldRejected, field.TypeBool, value)
 		_node.Rejected = value
+	}
+	if value, ok := _c.mutation.RejectedAt(); ok {
+		_spec.SetField(downloadrecord.FieldRejectedAt, field.TypeTime, value)
+		_node.RejectedAt = &value
+	}
+	if value, ok := _c.mutation.RejectedReason(); ok {
+		_spec.SetField(downloadrecord.FieldRejectedReason, field.TypeEnum, value)
+		_node.RejectedReason = value
 	}
 	if value, ok := _c.mutation.Uploaded(); ok {
 		_spec.SetField(downloadrecord.FieldUploaded, field.TypeBool, value)

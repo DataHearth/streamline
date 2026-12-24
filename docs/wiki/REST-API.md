@@ -345,7 +345,10 @@ The `cast` array on a stored movie or series (`GET /movies/{id}`, `GET /series/{
 | --- | --- | --- | --- |
 | `GET` | `/activity` | Event feed (movies, episodes, series, artists, albums, books and book series; filter with `?movie_id=`, `?series_id=`, `?artist_id=`, `?book_id=` or `?book_series_id=` — a series, artist or book series also matches its episodes', albums' or volumes' events; also `?type=`, `?since=` and `?before=`) | Authenticated |
 | `GET` | `/activity/queue` · `/activity/history` | Queue and history views (history is cursor-paged and carries `total`, every terminal record). Each entry names what it is for: `movie`, `episode` (show + season/episode of the one episode the record is filed under, and `scope`: `episode`, `season` or `series`, what the download covers; absent on a record made before the field existed), `album` (with its artist), `track` (beside its `album`, for an upload to one track), `artist` (a discography pack, with the number of albums it covers) or `book` (with the slot it fills and, for a volume, its series); `movie` is always present and is an empty placeholder on every non-movie record. `torrent_hash` is the record's lower-case info hash in its `download_client`, absent when it has none; under the built-in client it is the key of `/torrents/{hash}` | Authenticated |
-| `DELETE` | `/activity/queue/{id}` · `/activity/history/{id}` | Remove a queue or history entry | 🔒 Admin |
+| `DELETE` | `/activity/queue/{id}` · `/activity/history/{id}` | Remove a queue or history entry. `?blocklist=true` on a queue entry also blocks its release for the title; removing the history entry of a blocked release allows it again | 🔒 Admin |
+| `GET` | `/activity/blocklist` | The blocked releases, newest first (`page`, `limit` 1–100, `total`): history entries with `blocked_at` and `blocked_reason` (`held`, `by_hand`, `unusable`) | Authenticated |
+| `POST` | `/activity/history/{id}/block` | Block a finished or failed download's release for its title (`409` when it is blocked already, or was an upload) | 🔒 Admin |
+| `DELETE` | `/activity/blocklist/{id}` | Allow a blocked release again; its history entry stays (`404` when it is not blocked) | 🔒 Admin |
 | `POST` | `/activity/queue/{id}/pause` · `/resume` · `/activity/history/clear-completed` | Pause/resume a download, or clear completed history (a record whose torrent a client still seeds is kept; `503` and nothing cleared when a client cannot be listed) | 🔒 Admin |
 | `GET` | `/activity/pending` | List adoption proposals (`page`, `limit` 1–100, default 50; `total` counts them all) | Authenticated |
 | `GET` | `/activity/pending/{id}/preview` | What importing a series proposal would do, file by file (`409` for any other, `422` `code: connection_failed` when its download client cannot list the files) | Authenticated |
@@ -354,7 +357,7 @@ The `cast` array on a stored movie or series (`GET /movies/{id}`, `GET /series/{
 | `DELETE` | `/activity/pending/{id}` | Forget a proposal so its torrent can be adopted again | 🔒 Admin |
 | `POST` | `/downloads/{id}/resolve` | Release a held download (see [Resolving a held download](#resolving-a-held-download)) | 🔒 Admin |
 | `GET` | `/downloads/{id}/track-plan` · `/folder-plan` | A held album's files, each with the track it would most likely fill / a held discography pack's folders, each with the album it names. `409` for a record that is not held or not of that kind | 🔒 Admin |
-| `POST` | `/activity/history/{id}/retry` | Re-run a failed import — clears the attempt counter and re-queues the record (`409` unless it failed and its files are still there: `retryable` on the history entry) | 🔒 Admin |
+| `POST` | `/activity/history/{id}/retry` | Re-run a failed import — clears the attempt counter and re-queues the record (`409` when its release is blocked, and unless it failed and its files are still there: `retryable` on the history entry) | 🔒 Admin |
 | `GET` | `/metadata-changes` | Provider changes a refresh left for you (`media=music\|series\|movies\|books`, `kind`, `page`, `limit` 1–100); each names its item (`owner`) and what changed (`details`) | 🔒 Admin |
 | `GET` | `/metadata-changes/counts` | Pending changes by media and by kind | 🔒 Admin |
 | `POST` | `/metadata-changes/{id}/follow` | Apply the provider's change; `409 not_followable` for an item the provider removed, `409 change_conflict` when it cannot be applied as it stands; a book's change answers `404` when Hardcover no longer has the book, and `429` or `503` as the other Hardcover calls, staying listed to follow again. `?delete_files=true` on a `tracks_unlisted` change removes the tracks' files from disk too (`409 outside_root` when one lies outside the music root, nothing deleted; `422 delete_files_unsupported` on any other kind) | 🔒 Admin |
@@ -727,11 +730,14 @@ Full mental model, condition types and the built-in format library: [Quality Pro
   "matched_formats": ["remux", "hdr"],
   "indexer": "my-tracker",
   "indexer_private": true,
-  "previously_grabbed_at": "2026-09-20T18:04:11Z"
+  "previously_grabbed_at": "2026-09-20T18:04:11Z",
+  "blocked_at": "2026-09-21T07:12:40Z"
 }
 ```
 
 </details>
+
+`blocked_at` is there only when the release is [blocked](Activity-and-Calendar#blocked-releases) for the title: the automatic searches skip it, a grab of it still works.
 
 Results are sorted `score` descending, ties broken by seeders — not by seeders alone. `rejected: true` releases (resolution outside the profile band, or score below `min_score`) are still returned with a `reject_reason`, so an operator can grab one deliberately; `score`/`rejected`/`reject_reason`/`matched_formats` are all ignored if sent back on a grab request body.
 
@@ -874,10 +880,10 @@ search. Both mark the release **rejected**: the missing searches and the RSS
 feeds skip it for that title from then on — matched by info hash, or by title
 when either side has none — so a `regrab` takes the next-best release instead
 of the same one. A manual search still lists it and a manual grab still takes
-it. The rejection lasts as long as the history entry: deleting it
-(`DELETE /activity/history/{id}`) lets the release be grabbed again, and the
-failed-record cleanup leaves rejected entries alone. A rejected entry cannot be
-retried, since its files are gone. Admin only. `204` on
+it, with `blocked_at` on the result. The release is then listed by
+`GET /activity/blocklist`; `DELETE /activity/blocklist/{id}` or deleting the
+history entry lets it be grabbed again, and the automatic history cleanup
+leaves blocked entries alone. A blocked entry cannot be retried. Admin only. `204` on
 success, `400` for an action other than the four above or a `reverify` carrying
 assignments, `409` when the record exists but is not held, `409` on `import` or
 `reverify` for a location hold, and `409` on `reverify` when its files are gone

@@ -6288,7 +6288,8 @@ paths:
         `code: assignment_rejected`. Both deleting actions
         mark the release rejected: the missing searches and the RSS feeds skip
         it for that title from then on (matched by info hash, else by title),
-        until the record is removed from the history. Manual search
+        until it is taken off the blocklist (DELETE /activity/blocklist/{id})
+        or the record is removed from the history. Manual search
         and grab are unaffected. 400 when the action is missing or
         unrecognised, or when `reverify` carries assignments; 409 when the
         record exists but is not held, and 409 on `import` or `reverify` for a
@@ -6412,6 +6413,69 @@ paths:
         "500":
           $ref: "#/components/responses/InternalError"
 
+  /activity/history/{id}/block:
+    parameters:
+      - $ref: "#/components/parameters/ResourceID"
+    post:
+      operationId: blockHistoryRelease
+      summary: Block the release of a finished download for its title.
+      description: |
+        No automatic search or feed takes the release for that title again;
+        manual search still lists it (`blocked_at`) and a manual grab still
+        takes it. Neither the record's status nor any file changes. 409 when
+        the release is already blocked, or when the record names no release or
+        no title: an upload, or a download whose title was deleted.
+      tags: [activity]
+      responses:
+        "204":
+          $ref: "#/components/responses/NoContent"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /activity/blocklist:
+    get:
+      operationId: listBlockedReleases
+      summary: Releases blocked for their title, newest first.
+      description: |
+        Every release the automatic searches and feeds skip for the title it
+        was grabbed for: rejected with its download, or blocked by hand. Each
+        entry is its history record, with `blocked_at` and `blocked_reason`.
+      tags: [activity]
+      parameters:
+        - $ref: "#/components/parameters/RequestPage"
+        - $ref: "#/components/parameters/RequestLimit"
+      responses:
+        "200":
+          $ref: "#/components/responses/BlockedReleaseList"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  /activity/blocklist/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ResourceID"
+    delete:
+      operationId: unblockRelease
+      summary: Take a release off the blocklist.
+      description: |
+        The automatic searches and feeds may take it again for its title. The
+        history record stays. 404 when no such release is blocked.
+      tags: [activity]
+      responses:
+        "204":
+          $ref: "#/components/responses/NoContent"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
   /activity/history/{id}/retry:
     parameters:
       - $ref: "#/components/parameters/ResourceID"
@@ -6450,7 +6514,8 @@ paths:
       description: |
         A record whose torrent an enabled download client still lists is
         kept: without it, the next adoption pass would file that torrent as
-        a proposal. Nothing is deleted when a client cannot be listed (503).
+        a proposal. So is one whose release is blocked: it is the blocklist
+        entry. Nothing is deleted when a client cannot be listed (503).
       tags: [activity]
       responses:
         "200":
@@ -9000,6 +9065,13 @@ components:
 
     FileDeleted:
       description: Media file deleted.
+
+    BlockedReleaseList:
+      description: Blocked releases.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/BlockedReleaseList"
 
     PendingList:
       description: Pending adoption proposals.
@@ -13603,6 +13675,14 @@ components:
             download record carry one, otherwise on the release title
             (case-insensitive). Adoption proposals do not count. Absent when
             it was never grabbed. Ignored on grab request bodies.
+        blocked_at:
+          type: string
+          format: date-time
+          description: >-
+            When this release was blocked for the queried item, matched like
+            previously_grabbed_at. The automatic searches skip it; a manual
+            grab still takes it. Absent when it is not blocked. Ignored on
+            grab request bodies.
 
     PlayOnLinkList:
       type: object
@@ -18043,6 +18123,20 @@ components:
           description: |
             Whether POST /activity/history/{id}/retry would run: the import
             failed and its files are still there to read.
+        blocked_at:
+          type: string
+          format: date-time
+          description: |
+            When the release was blocked for its title, so that no automatic
+            search or feed takes it again. Absent when it is not blocked.
+        blocked_reason:
+          type: string
+          description: |
+            held: rejected from the held-download dialog. by_hand: blocked
+            from the queue, the history or the torrents page. unusable:
+            Streamline cannot import what it holds, a disc image with a CUE
+            sheet. Present with blocked_at.
+          enum: [held, by_hand, unusable]
         title: { type: string }
         quality: { type: string }
         release_group: { type: string }
@@ -18087,6 +18181,17 @@ components:
             offset to derive it from, and a page that fills its limit is
             indistinguishable from a library that holds exactly that many.
           type: integer
+
+    BlockedReleaseList:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/HistoryEntry" }
+        total:
+          type: integer
+          x-go-type: uint32
 
     ClearCompletedResult:
       type: object

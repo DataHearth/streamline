@@ -9,6 +9,7 @@ import (
 
 	"go.opentelemetry.io/otel/attribute"
 
+	"github.com/datahearth/streamline/ent/downloadrecord"
 	"github.com/datahearth/streamline/internal/config"
 	"github.com/datahearth/streamline/internal/library"
 	"github.com/datahearth/streamline/internal/otelx"
@@ -92,7 +93,8 @@ func (d *download) RejectCueImages(ctx context.Context) error {
 			continue
 		}
 		if err := d.db.RejectDownloadingRecord(
-			ctx, rec.ID, "release is a "+library.CueImageReason,
+			ctx, rec.ID, downloadrecord.RejectedReasonUnusable,
+			"release is a "+library.CueImageReason,
 		); err != nil {
 			slog.WarnContext(ctx, "cue image: reject record failed",
 				"record.id", rec.ID, "error", err)

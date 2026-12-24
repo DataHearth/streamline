@@ -1,13 +1,13 @@
 <script lang="ts">
 	import BottomSheet from "@components/shared/BottomSheet.svelte";
-	import { ArrowUpRight, Ban, ExternalLink, LoaderCircle, Pause, Play, RotateCw, Trash2 } from "@lucide/svelte";
+	import { ArrowUpRight, Ban, ExternalLink, LoaderCircle, Pause, Play, RotateCcw, RotateCw, Trash2 } from "@lucide/svelte";
 	import DownloadConfirmDialog, {
 		type DownloadConfirm,
 	} from "./DownloadConfirmDialog.svelte";
 	import ProgressRing from "./ProgressRing.svelte";
 	import StatusPill from "@components/shared/StatusPill.svelte";
 	import { twMerge } from "tailwind-merge";
-	import { entryHeading, entryHref, entryRelease, historyMeta, queueMeta } from "@lib/activity-touch";
+	import { blockedReason, canBlockRelease, entryHeading, entryHref, entryRelease, historyMeta, queueMeta } from "@lib/activity-touch";
 	import { formatBytes, pillStatus } from "@lib/format";
 	import { formatDateTime } from "@lib/dates";
 	import type { HistoryEntry, QueueEntry } from "@lib/types";
@@ -28,6 +28,8 @@
 		onResume,
 		onRemove,
 		onRetry,
+		onBlock,
+		onUnblock,
 	}: {
 		item: QueueEntry | HistoryEntry | null;
 		view: "queue" | "history";
@@ -36,11 +38,13 @@
 		// The torrents page entry for this record's torrent; null hides the link.
 		torrentHref?: string | null;
 		onClose: () => void;
-		onCancel: (id: number) => void;
+		onCancel: (id: number, blocklist: boolean) => void;
 		onPause: (id: number) => void;
 		onResume: (id: number) => void;
 		onRemove: (id: number) => void;
 		onRetry: (id: number) => void;
+		onBlock: (id: number) => void;
+		onUnblock: (id: number) => void;
 	} = $props();
 
 	// Mounted with the page; open while it has an item. A watcher armed while closed
@@ -86,6 +90,9 @@
 			: null,
 	);
 
+	const blockClass =
+		"inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-xl border border-border bg-surface text-[14px] font-semibold text-fg transition active:bg-surface-2 disabled:opacity-50";
+
 	type KV = { label: string; value: string; tone?: string };
 	let rows = $derived.by<KV[]>(() => {
 		if (!item) return [];
@@ -102,6 +109,11 @@
 				label: i18n.activity_imported(),
 				value: history?.imported_at ? formatDateTime(history.imported_at) : "—",
 			});
+			if (history?.blocked_at)
+				out.push({
+					label: i18n.blocked_when(),
+					value: `${formatDateTime(history.blocked_at)} · ${blockedReason(history)}`,
+				});
 		}
 		if (item.failure_reason) {
 			out.push({
@@ -113,6 +125,30 @@
 		return out;
 	});
 </script>
+
+{#snippet blockButton(entry: QueueEntry | HistoryEntry)}
+	{#if canControl && history?.blocked_at}
+		<button
+			type="button"
+			disabled={busy}
+			onclick={() => onUnblock(entry.id)}
+			class={blockClass}
+		>
+			<RotateCcw size={16} aria-hidden="true" />
+			{i18n.action_allow_release()}
+		</button>
+	{:else if canControl && canBlockRelease(view, entry)}
+		<button
+			type="button"
+			disabled={busy}
+			onclick={() => (confirm = "block")}
+			class={blockClass}
+		>
+			<Ban size={16} aria-hidden="true" />
+			{i18n.action_block_release()}
+		</button>
+	{/if}
+{/snippet}
 
 {#if item}
 	<BottomSheet
@@ -213,6 +249,10 @@
 				{i18n.activity_open_torrent()}
 			</a>
 		{/if}
+		<!-- Beside Retry and Remove it would be a third label on one phone line. -->
+		{#if canRetry}
+			<div class="mt-3.5 flex">{@render blockButton(item)}</div>
+		{/if}
 		{#snippet footer()}
 			{#if canControl && !isHeld}
 				{#if view === "queue"}
@@ -254,6 +294,7 @@
 							{i18n.activity_retry_import()}
 						</button>
 					{/if}
+					{#if !canRetry}{@render blockButton(item)}{/if}
 					<button
 						type="button"
 						disabled={busy}
@@ -263,7 +304,7 @@
 						)}
 					>
 						<Trash2 size={16} aria-hidden="true" />
-						{i18n.action_remove_from_history()}
+						{canBlockRelease(view, item) || history?.blocked_at ? i18n.common_remove() : i18n.action_remove_from_history()}
 					</button>
 				{/if}
 			{:else}
@@ -280,9 +321,10 @@
 		kind={confirm}
 		{item}
 		onClose={() => (confirm = null)}
-		onConfirm={(kind, id) => {
-			if (kind === "cancel") onCancel(id);
+		onConfirm={(kind, id, blocklist) => {
+			if (kind === "cancel") onCancel(id, blocklist);
 			else if (kind === "retry") onRetry(id);
+			else if (kind === "block") onBlock(id);
 			else onRemove(id);
 			onClose();
 		}}

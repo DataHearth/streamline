@@ -1,6 +1,6 @@
 <script lang="ts">
 	import Button from "@components/shared/Button.svelte";
-	import { ChevronRight } from "@lucide/svelte";
+	import { Ban, ChevronRight } from "@lucide/svelte";
 	import StatusPill from "@components/shared/StatusPill.svelte";
 	import ProgressBar from "@components/shared/ProgressBar.svelte";
 	import SelectBox from "@components/shared/SelectBox.svelte";
@@ -98,6 +98,12 @@
 		<div class="truncate font-mono text-[11px] text-fg-subtle">
 			{entryRelease(item)}
 		</div>
+		{#if view === "history" && history.blocked_at}
+			<div class="mt-0.5 flex items-center gap-1 text-[11px] text-status-wanted">
+				<Ban size={11} aria-hidden="true" />
+				{i18n.blocked_mark()}
+			</div>
+		{/if}
 	</td>
 
 	{#if view === "queue"}

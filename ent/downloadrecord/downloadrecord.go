@@ -69,6 +69,10 @@ const (
 	FieldScope = "scope"
 	// FieldRejected holds the string denoting the rejected field in the database.
 	FieldRejected = "rejected"
+	// FieldRejectedAt holds the string denoting the rejected_at field in the database.
+	FieldRejectedAt = "rejected_at"
+	// FieldRejectedReason holds the string denoting the rejected_reason field in the database.
+	FieldRejectedReason = "rejected_reason"
 	// FieldUploaded holds the string denoting the uploaded field in the database.
 	FieldUploaded = "uploaded"
 	// EdgeMovie holds the string denoting the movie edge name in mutations.
@@ -173,6 +177,8 @@ var Columns = []string{
 	FieldBookKind,
 	FieldScope,
 	FieldRejected,
+	FieldRejectedAt,
+	FieldRejectedReason,
 	FieldUploaded,
 }
 
@@ -363,6 +369,30 @@ func ScopeValidator(s Scope) error {
 	}
 }
 
+// RejectedReason defines the type for the "rejected_reason" enum field.
+type RejectedReason string
+
+// RejectedReason values.
+const (
+	RejectedReasonHeld     RejectedReason = "held"
+	RejectedReasonByHand   RejectedReason = "by_hand"
+	RejectedReasonUnusable RejectedReason = "unusable"
+)
+
+func (rr RejectedReason) String() string {
+	return string(rr)
+}
+
+// RejectedReasonValidator is a validator for the "rejected_reason" field enum values. It is called by the builders before save.
+func RejectedReasonValidator(rr RejectedReason) error {
+	switch rr {
+	case RejectedReasonHeld, RejectedReasonByHand, RejectedReasonUnusable:
+		return nil
+	default:
+		return fmt.Errorf("downloadrecord: invalid enum value for rejected_reason field: %q", rr)
+	}
+}
+
 // OrderOption defines the ordering options for the DownloadRecord queries.
 type OrderOption func(*sql.Selector)
 
@@ -479,6 +509,16 @@ func ByScope(opts ...sql.OrderTermOption) OrderOption {
 // ByRejected orders the results by the rejected field.
 func ByRejected(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldRejected, opts...).ToFunc()
+}
+
+// ByRejectedAt orders the results by the rejected_at field.
+func ByRejectedAt(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldRejectedAt, opts...).ToFunc()
+}
+
+// ByRejectedReason orders the results by the rejected_reason field.
+func ByRejectedReason(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldRejectedReason, opts...).ToFunc()
 }
 
 // ByUploaded orders the results by the uploaded field.

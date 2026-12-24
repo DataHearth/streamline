@@ -922,6 +922,27 @@ func (e HTTPLogConfigFormat) Valid() bool {
 	}
 }
 
+// Defines values for HistoryEntryBlockedReason.
+const (
+	HistoryEntryBlockedReasonByHand   HistoryEntryBlockedReason = "by_hand"
+	HistoryEntryBlockedReasonHeld     HistoryEntryBlockedReason = "held"
+	HistoryEntryBlockedReasonUnusable HistoryEntryBlockedReason = "unusable"
+)
+
+// Valid indicates whether the value is a known member of the HistoryEntryBlockedReason enum.
+func (e HistoryEntryBlockedReason) Valid() bool {
+	switch e {
+	case HistoryEntryBlockedReasonByHand:
+		return true
+	case HistoryEntryBlockedReasonHeld:
+		return true
+	case HistoryEntryBlockedReasonUnusable:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for HistoryEntryStatus.
 const (
 	HistoryEntryStatusCompleted HistoryEntryStatus = "completed"
@@ -5055,6 +5076,12 @@ type AuthConfigViewDefaultRole string
 // AuthConfigViewRegistrationMode defines model for AuthConfigView.RegistrationMode.
 type AuthConfigViewRegistrationMode string
 
+// BlockedReleaseList defines model for BlockedReleaseList.
+type BlockedReleaseList struct {
+	Items []HistoryEntry `json:"items"`
+	Total uint32         `json:"total"`
+}
+
 // Book Book detail; also the response of add, patch and refresh. The cover is `/posters/books/{id}/poster.jpg`.
 type Book struct {
 	AddedAt time.Time `json:"added_at"`
@@ -6442,6 +6469,16 @@ type HistoryEntry struct {
 	// Artist The artist a discography pack is for. Absent on every other record.
 	Artist *ActivityArtistRef `json:"artist,omitempty"`
 
+	// BlockedAt When the release was blocked for its title, so that no automatic
+	// search or feed takes it again. Absent when it is not blocked.
+	BlockedAt *time.Time `json:"blocked_at,omitempty"`
+
+	// BlockedReason held: rejected from the held-download dialog. by_hand: blocked
+	// from the queue, the history or the torrents page. unusable:
+	// Streamline cannot import what it holds, a disc image with a CUE
+	// sheet. Present with blocked_at.
+	BlockedReason *HistoryEntryBlockedReason `json:"blocked_reason,omitempty"`
+
 	// Book The book a book download or activity event is for. Absent on every
 	// other record.
 	Book           *ActivityBookRef `json:"book,omitempty"`
@@ -6480,6 +6517,12 @@ type HistoryEntry struct {
 	// Uploaded The files were uploaded to Streamline, not downloaded; indexer and download_client are absent.
 	Uploaded *bool `json:"uploaded,omitempty"`
 }
+
+// HistoryEntryBlockedReason held: rejected from the held-download dialog. by_hand: blocked
+// from the queue, the history or the torrents page. unusable:
+// Streamline cannot import what it holds, a disc image with a CUE
+// sheet. Present with blocked_at.
+type HistoryEntryBlockedReason string
 
 // HistoryEntryStatus defines model for HistoryEntry.Status.
 type HistoryEntryStatus string
@@ -9668,7 +9711,10 @@ type SearchResult struct {
 
 	// BitrateKbps Audiobook only, when the release name states a bit rate; absent otherwise.
 	BitrateKbps *uint32 `json:"bitrate_kbps,omitempty"`
-	Codec       *string `json:"codec,omitempty"`
+
+	// BlockedAt When this release was blocked for the queried item, matched like previously_grabbed_at. The automatic searches skip it; a manual grab still takes it. Absent when it is not blocked. Ignored on grab request bodies.
+	BlockedAt *time.Time `json:"blocked_at,omitempty"`
+	Codec     *string    `json:"codec,omitempty"`
 
 	// DownloadUrl In a search or browse response, an opaque handle (prefixed `slr1.`) standing in for the indexer's download link, which authenticates with the indexer's API key. Post it back unchanged in a grab body. Handles stop opening when the session secret rotates; search again. A grab body may also carry a plain magnet or a link to a configured indexer.
 	DownloadUrl string  `json:"download_url"`
@@ -11921,6 +11967,12 @@ type ListActivityParams struct {
 	Cursor       *ActivityCursor       `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
+// ListBlockedReleasesParams defines parameters for ListBlockedReleases.
+type ListBlockedReleasesParams struct {
+	Page  *RequestPage  `form:"page,omitempty" json:"page,omitempty"`
+	Limit *RequestLimit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // ListDownloadHistoryParams defines parameters for ListDownloadHistory.
 type ListDownloadHistoryParams struct {
 	Limit  *ActivityLimit  `form:"limit,omitempty" json:"limit,omitempty"`
@@ -13122,6 +13174,12 @@ type ServerInterface interface {
 	// ListActivity Library activity events.
 	// (GET /activity)
 	ListActivity(w http.ResponseWriter, r *http.Request, params ListActivityParams)
+	// ListBlockedReleases Releases blocked for their title, newest first.
+	// (GET /activity/blocklist)
+	ListBlockedReleases(w http.ResponseWriter, r *http.Request, params ListBlockedReleasesParams)
+	// UnblockRelease Take a release off the blocklist.
+	// (DELETE /activity/blocklist/{id})
+	UnblockRelease(w http.ResponseWriter, r *http.Request, id ResourceID)
 	// ListDownloadHistory Terminal download history (completed/failed), paginated.
 	// (GET /activity/history)
 	ListDownloadHistory(w http.ResponseWriter, r *http.Request, params ListDownloadHistoryParams)
@@ -13131,6 +13189,9 @@ type ServerInterface interface {
 	// DeleteHistoryItem Delete one history record.
 	// (DELETE /activity/history/{id})
 	DeleteHistoryItem(w http.ResponseWriter, r *http.Request, id ResourceID)
+	// BlockHistoryRelease Block the release of a finished download for its title.
+	// (POST /activity/history/{id}/block)
+	BlockHistoryRelease(w http.ResponseWriter, r *http.Request, id ResourceID)
 	// RetryFailedImport Re-run the import for a failed download record.
 	// (POST /activity/history/{id}/retry)
 	RetryFailedImport(w http.ResponseWriter, r *http.Request, id ResourceID)
@@ -14006,6 +14067,18 @@ func (_ Unimplemented) ListActivity(w http.ResponseWriter, r *http.Request, para
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// ListBlockedReleases Releases blocked for their title, newest first.
+// (GET /activity/blocklist)
+func (_ Unimplemented) ListBlockedReleases(w http.ResponseWriter, r *http.Request, params ListBlockedReleasesParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// UnblockRelease Take a release off the blocklist.
+// (DELETE /activity/blocklist/{id})
+func (_ Unimplemented) UnblockRelease(w http.ResponseWriter, r *http.Request, id ResourceID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // ListDownloadHistory Terminal download history (completed/failed), paginated.
 // (GET /activity/history)
 func (_ Unimplemented) ListDownloadHistory(w http.ResponseWriter, r *http.Request, params ListDownloadHistoryParams) {
@@ -14021,6 +14094,12 @@ func (_ Unimplemented) ClearCompletedHistory(w http.ResponseWriter, r *http.Requ
 // DeleteHistoryItem Delete one history record.
 // (DELETE /activity/history/{id})
 func (_ Unimplemented) DeleteHistoryItem(w http.ResponseWriter, r *http.Request, id ResourceID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// BlockHistoryRelease Block the release of a finished download for its title.
+// (POST /activity/history/{id}/block)
+func (_ Unimplemented) BlockHistoryRelease(w http.ResponseWriter, r *http.Request, id ResourceID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -15941,6 +16020,78 @@ func (siw *ServerInterfaceWrapper) ListActivity(w http.ResponseWriter, r *http.R
 	handler.ServeHTTP(w, r)
 }
 
+// ListBlockedReleases operation middleware
+func (siw *ServerInterfaceWrapper) ListBlockedReleases(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListBlockedReleasesParams
+
+	// ------------- Optional query parameter "page" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "page", r.URL.Query(), &params.Page, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "page"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListBlockedReleases(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UnblockRelease operation middleware
+func (siw *ServerInterfaceWrapper) UnblockRelease(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id ResourceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UnblockRelease(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListDownloadHistory operation middleware
 func (siw *ServerInterfaceWrapper) ListDownloadHistory(w http.ResponseWriter, r *http.Request) {
 
@@ -16018,6 +16169,32 @@ func (siw *ServerInterfaceWrapper) DeleteHistoryItem(w http.ResponseWriter, r *h
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.DeleteHistoryItem(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// BlockHistoryRelease operation middleware
+func (siw *ServerInterfaceWrapper) BlockHistoryRelease(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id ResourceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.BlockHistoryRelease(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -25443,6 +25620,15 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Delete(options.BaseURL+"/activity/history/{id}", wrapper.DeleteHistoryItem)
 	})
 	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/activity/history/{id}/block", wrapper.BlockHistoryRelease)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/activity/blocklist", wrapper.ListBlockedReleases)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/activity/blocklist/{id}", wrapper.UnblockRelease)
+	})
+	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/activity/history/{id}/retry", wrapper.RetryFailedImport)
 	})
 	r.Group(func(r chi.Router) {
@@ -25536,6 +25722,8 @@ type AuthConfigJSONResponse AuthConfigView
 type BadGatewayJSONResponse Error
 
 type BadRequestJSONResponse Error
+
+type BlockedReleaseListJSONResponse BlockedReleaseList
 
 type BookCountsResponseJSONResponse BookCounts
 
@@ -26138,6 +26326,99 @@ func (response ListActivity400JSONResponse) VisitListActivityResponse(w http.Res
 	return err
 }
 
+type ListBlockedReleasesRequestObject struct {
+	Params ListBlockedReleasesParams
+}
+
+type ListBlockedReleasesResponseObject interface {
+	VisitListBlockedReleasesResponse(w http.ResponseWriter) error
+}
+
+type ListBlockedReleases200JSONResponse struct{ BlockedReleaseListJSONResponse }
+
+func (response ListBlockedReleases200JSONResponse) VisitListBlockedReleasesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BlockedReleaseListJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBlockedReleases400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ListBlockedReleases400JSONResponse) VisitListBlockedReleasesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnblockReleaseRequestObject struct {
+	Id ResourceID `json:"id"`
+}
+
+type UnblockReleaseResponseObject interface {
+	VisitUnblockReleaseResponse(w http.ResponseWriter) error
+}
+
+type UnblockRelease204Response = NoContentResponse
+
+func (response UnblockRelease204Response) VisitUnblockReleaseResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type UnblockRelease403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response UnblockRelease403JSONResponse) VisitUnblockReleaseResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnblockRelease404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response UnblockRelease404JSONResponse) VisitUnblockReleaseResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnblockRelease500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response UnblockRelease500JSONResponse) VisitUnblockReleaseResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListDownloadHistoryRequestObject struct {
 	Params ListDownloadHistoryParams
 }
@@ -26271,6 +26552,77 @@ func (response DeleteHistoryItem404JSONResponse) VisitDeleteHistoryItemResponse(
 type DeleteHistoryItem500JSONResponse struct{ InternalErrorJSONResponse }
 
 func (response DeleteHistoryItem500JSONResponse) VisitDeleteHistoryItemResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type BlockHistoryReleaseRequestObject struct {
+	Id ResourceID `json:"id"`
+}
+
+type BlockHistoryReleaseResponseObject interface {
+	VisitBlockHistoryReleaseResponse(w http.ResponseWriter) error
+}
+
+type BlockHistoryRelease204Response = NoContentResponse
+
+func (response BlockHistoryRelease204Response) VisitBlockHistoryReleaseResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type BlockHistoryRelease403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response BlockHistoryRelease403JSONResponse) VisitBlockHistoryReleaseResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type BlockHistoryRelease404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response BlockHistoryRelease404JSONResponse) VisitBlockHistoryReleaseResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type BlockHistoryRelease409JSONResponse struct{ ConflictJSONResponse }
+
+func (response BlockHistoryRelease409JSONResponse) VisitBlockHistoryReleaseResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type BlockHistoryRelease500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response BlockHistoryRelease500JSONResponse) VisitBlockHistoryReleaseResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
@@ -46185,6 +46537,12 @@ type StrictServerInterface interface {
 	// ListActivity Library activity events.
 	// (GET /activity)
 	ListActivity(ctx context.Context, request ListActivityRequestObject) (ListActivityResponseObject, error)
+	// ListBlockedReleases Releases blocked for their title, newest first.
+	// (GET /activity/blocklist)
+	ListBlockedReleases(ctx context.Context, request ListBlockedReleasesRequestObject) (ListBlockedReleasesResponseObject, error)
+	// UnblockRelease Take a release off the blocklist.
+	// (DELETE /activity/blocklist/{id})
+	UnblockRelease(ctx context.Context, request UnblockReleaseRequestObject) (UnblockReleaseResponseObject, error)
 	// ListDownloadHistory Terminal download history (completed/failed), paginated.
 	// (GET /activity/history)
 	ListDownloadHistory(ctx context.Context, request ListDownloadHistoryRequestObject) (ListDownloadHistoryResponseObject, error)
@@ -46194,6 +46552,9 @@ type StrictServerInterface interface {
 	// DeleteHistoryItem Delete one history record.
 	// (DELETE /activity/history/{id})
 	DeleteHistoryItem(ctx context.Context, request DeleteHistoryItemRequestObject) (DeleteHistoryItemResponseObject, error)
+	// BlockHistoryRelease Block the release of a finished download for its title.
+	// (POST /activity/history/{id}/block)
+	BlockHistoryRelease(ctx context.Context, request BlockHistoryReleaseRequestObject) (BlockHistoryReleaseResponseObject, error)
 	// RetryFailedImport Re-run the import for a failed download record.
 	// (POST /activity/history/{id}/retry)
 	RetryFailedImport(ctx context.Context, request RetryFailedImportRequestObject) (RetryFailedImportResponseObject, error)
@@ -47206,6 +47567,58 @@ func (sh *strictHandler) ListActivity(w http.ResponseWriter, r *http.Request, pa
 	}
 }
 
+// ListBlockedReleases operation middleware
+func (sh *strictHandler) ListBlockedReleases(w http.ResponseWriter, r *http.Request, params ListBlockedReleasesParams) {
+	var request ListBlockedReleasesRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListBlockedReleases(ctx, request.(ListBlockedReleasesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListBlockedReleases")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListBlockedReleasesResponseObject); ok {
+		if err := validResponse.VisitListBlockedReleasesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UnblockRelease operation middleware
+func (sh *strictHandler) UnblockRelease(w http.ResponseWriter, r *http.Request, id ResourceID) {
+	var request UnblockReleaseRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UnblockRelease(ctx, request.(UnblockReleaseRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UnblockRelease")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UnblockReleaseResponseObject); ok {
+		if err := validResponse.VisitUnblockReleaseResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListDownloadHistory operation middleware
 func (sh *strictHandler) ListDownloadHistory(w http.ResponseWriter, r *http.Request, params ListDownloadHistoryParams) {
 	var request ListDownloadHistoryRequestObject
@@ -47275,6 +47688,32 @@ func (sh *strictHandler) DeleteHistoryItem(w http.ResponseWriter, r *http.Reques
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(DeleteHistoryItemResponseObject); ok {
 		if err := validResponse.VisitDeleteHistoryItemResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// BlockHistoryRelease operation middleware
+func (sh *strictHandler) BlockHistoryRelease(w http.ResponseWriter, r *http.Request, id ResourceID) {
+	var request BlockHistoryReleaseRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.BlockHistoryRelease(ctx, request.(BlockHistoryReleaseRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "BlockHistoryRelease")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(BlockHistoryReleaseResponseObject); ok {
+		if err := validResponse.VisitBlockHistoryReleaseResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -89,11 +89,20 @@ func (DownloadRecord) Fields() []ent.Field {
 		// one of its own episodes. Unset on every other record, and on a TV
 		// record written before the field existed.
 		field.Enum("scope").Values("episode", "season", "series").Optional(),
-		// Set when the user rejected the release from the held-download
-		// dialog. The automatic grab paths skip a release matching a rejected
+		// The release is blocked for the title: rejected with its download, or
+		// blocked from the history with its files left alone. The automatic
+		// grab paths skip a release matching a rejected
 		// record of the same item (by info hash, else by title), so the next
 		// missing search or feed tick does not take the same release again.
 		field.Bool("rejected").Default(false),
+		// When and why the release was rejected, set and cleared with rejected.
+		// held: a person rejected it from the held-download dialog. by_hand:
+		// they blocked it from the queue, the history or the torrents page.
+		// unusable: Streamline cannot import what it holds (a CUE disc image).
+		field.Time("rejected_at").Optional().Nillable(),
+		field.Enum("rejected_reason").
+			Values("held", "by_hand", "unusable").
+			Optional(),
 		// A client-less record whose files were uploaded into a staging
 		// folder; the importer always copies from it.
 		field.Bool("uploaded").Default(false),

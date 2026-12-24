@@ -678,6 +678,7 @@ type reverifyingStore struct {
 func (s *reverifyingStore) FailHeldDownloadRecord(
 	ctx context.Context,
 	id uint32,
+	why downloadrecord.RejectedReason,
 	reason string,
 	requeue bool,
 ) error {
@@ -687,5 +688,11 @@ func (s *reverifyingStore) FailHeldDownloadRecord(
 		Expect(err).NotTo(HaveOccurred())
 		Expect(moved).To(BeTrue())
 	}
-	return s.Store.FailHeldDownloadRecord(ctx, id, reason, requeue)
+	return s.Store.FailHeldDownloadRecord(
+		ctx,
+		id,
+		downloadrecord.RejectedReasonHeld,
+		reason,
+		requeue,
+	)
 }

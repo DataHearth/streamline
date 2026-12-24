@@ -432,6 +432,9 @@ export type SearchResult = {
 	// When this exact release was last grabbed for the queried item, from its
 	// download history. Absent when it never was.
 	previously_grabbed_at?: string;
+	// When this release was blocked for the queried item. A manual grab still
+	// takes it.
+	blocked_at?: string;
 };
 
 // A season or whole-series release's torrent read against the show before
@@ -907,11 +910,18 @@ export type PendingPreview = {
 	unmatched: number;
 };
 
+// held: rejected from the held-download dialog. unusable: Streamline cannot
+// import what it holds.
+export type BlockedReason = "held" | "by_hand" | "unusable";
 export type HistoryEntry = {
 	id: number;
 	status: "completed" | "failed";
 	// The import can run again: it failed, and its files are still there.
 	retryable: boolean;
+	// Set when the release is blocked for its title: the automatic searches
+	// skip it.
+	blocked_at?: string;
+	blocked_reason?: BlockedReason;
 	title: string;
 	quality?: string;
 	release_group?: string;

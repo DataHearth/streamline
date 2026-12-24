@@ -16008,6 +16008,8 @@ type DownloadRecordMutation struct {
 	book_kind                *downloadrecord.BookKind
 	scope                    *downloadrecord.Scope
 	rejected                 *bool
+	rejected_at              *time.Time
+	rejected_reason          *downloadrecord.RejectedReason
 	uploaded                 *bool
 	clearedFields            map[string]struct{}
 	movie                    *uint32
@@ -17453,6 +17455,104 @@ func (m *DownloadRecordMutation) ResetRejected() {
 	m.rejected = nil
 }
 
+// SetRejectedAt sets the "rejected_at" field.
+func (m *DownloadRecordMutation) SetRejectedAt(t time.Time) {
+	m.rejected_at = &t
+}
+
+// RejectedAt returns the value of the "rejected_at" field in the mutation.
+func (m *DownloadRecordMutation) RejectedAt() (r time.Time, exists bool) {
+	v := m.rejected_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldRejectedAt returns the old "rejected_at" field's value of the DownloadRecord entity.
+// If the DownloadRecord object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DownloadRecordMutation) OldRejectedAt(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldRejectedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldRejectedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldRejectedAt: %w", err)
+	}
+	return oldValue.RejectedAt, nil
+}
+
+// ClearRejectedAt clears the value of the "rejected_at" field.
+func (m *DownloadRecordMutation) ClearRejectedAt() {
+	m.rejected_at = nil
+	m.clearedFields[downloadrecord.FieldRejectedAt] = struct{}{}
+}
+
+// RejectedAtCleared returns if the "rejected_at" field was cleared in this mutation.
+func (m *DownloadRecordMutation) RejectedAtCleared() bool {
+	_, ok := m.clearedFields[downloadrecord.FieldRejectedAt]
+	return ok
+}
+
+// ResetRejectedAt resets all changes to the "rejected_at" field.
+func (m *DownloadRecordMutation) ResetRejectedAt() {
+	m.rejected_at = nil
+	delete(m.clearedFields, downloadrecord.FieldRejectedAt)
+}
+
+// SetRejectedReason sets the "rejected_reason" field.
+func (m *DownloadRecordMutation) SetRejectedReason(dr downloadrecord.RejectedReason) {
+	m.rejected_reason = &dr
+}
+
+// RejectedReason returns the value of the "rejected_reason" field in the mutation.
+func (m *DownloadRecordMutation) RejectedReason() (r downloadrecord.RejectedReason, exists bool) {
+	v := m.rejected_reason
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldRejectedReason returns the old "rejected_reason" field's value of the DownloadRecord entity.
+// If the DownloadRecord object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DownloadRecordMutation) OldRejectedReason(ctx context.Context) (v downloadrecord.RejectedReason, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldRejectedReason is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldRejectedReason requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldRejectedReason: %w", err)
+	}
+	return oldValue.RejectedReason, nil
+}
+
+// ClearRejectedReason clears the value of the "rejected_reason" field.
+func (m *DownloadRecordMutation) ClearRejectedReason() {
+	m.rejected_reason = nil
+	m.clearedFields[downloadrecord.FieldRejectedReason] = struct{}{}
+}
+
+// RejectedReasonCleared returns if the "rejected_reason" field was cleared in this mutation.
+func (m *DownloadRecordMutation) RejectedReasonCleared() bool {
+	_, ok := m.clearedFields[downloadrecord.FieldRejectedReason]
+	return ok
+}
+
+// ResetRejectedReason resets all changes to the "rejected_reason" field.
+func (m *DownloadRecordMutation) ResetRejectedReason() {
+	m.rejected_reason = nil
+	delete(m.clearedFields, downloadrecord.FieldRejectedReason)
+}
+
 // SetUploaded sets the "uploaded" field.
 func (m *DownloadRecordMutation) SetUploaded(b bool) {
 	m.uploaded = &b
@@ -17865,7 +17965,7 @@ func (m *DownloadRecordMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *DownloadRecordMutation) Fields() []string {
-	fields := make([]string, 0, 28)
+	fields := make([]string, 0, 30)
 	if m.create_time != nil {
 		fields = append(fields, downloadrecord.FieldCreateTime)
 	}
@@ -17947,6 +18047,12 @@ func (m *DownloadRecordMutation) Fields() []string {
 	if m.rejected != nil {
 		fields = append(fields, downloadrecord.FieldRejected)
 	}
+	if m.rejected_at != nil {
+		fields = append(fields, downloadrecord.FieldRejectedAt)
+	}
+	if m.rejected_reason != nil {
+		fields = append(fields, downloadrecord.FieldRejectedReason)
+	}
 	if m.uploaded != nil {
 		fields = append(fields, downloadrecord.FieldUploaded)
 	}
@@ -18012,6 +18118,10 @@ func (m *DownloadRecordMutation) Field(name string) (ent.Value, bool) {
 		return m.Scope()
 	case downloadrecord.FieldRejected:
 		return m.Rejected()
+	case downloadrecord.FieldRejectedAt:
+		return m.RejectedAt()
+	case downloadrecord.FieldRejectedReason:
+		return m.RejectedReason()
 	case downloadrecord.FieldUploaded:
 		return m.Uploaded()
 	}
@@ -18077,6 +18187,10 @@ func (m *DownloadRecordMutation) OldField(ctx context.Context, name string) (ent
 		return m.OldScope(ctx)
 	case downloadrecord.FieldRejected:
 		return m.OldRejected(ctx)
+	case downloadrecord.FieldRejectedAt:
+		return m.OldRejectedAt(ctx)
+	case downloadrecord.FieldRejectedReason:
+		return m.OldRejectedReason(ctx)
 	case downloadrecord.FieldUploaded:
 		return m.OldUploaded(ctx)
 	}
@@ -18277,6 +18391,20 @@ func (m *DownloadRecordMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetRejected(v)
 		return nil
+	case downloadrecord.FieldRejectedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetRejectedAt(v)
+		return nil
+	case downloadrecord.FieldRejectedReason:
+		v, ok := value.(downloadrecord.RejectedReason)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetRejectedReason(v)
+		return nil
 	case downloadrecord.FieldUploaded:
 		v, ok := value.(bool)
 		if !ok {
@@ -18407,6 +18535,12 @@ func (m *DownloadRecordMutation) ClearedFields() []string {
 	if m.FieldCleared(downloadrecord.FieldScope) {
 		fields = append(fields, downloadrecord.FieldScope)
 	}
+	if m.FieldCleared(downloadrecord.FieldRejectedAt) {
+		fields = append(fields, downloadrecord.FieldRejectedAt)
+	}
+	if m.FieldCleared(downloadrecord.FieldRejectedReason) {
+		fields = append(fields, downloadrecord.FieldRejectedReason)
+	}
 	return fields
 }
 
@@ -18474,6 +18608,12 @@ func (m *DownloadRecordMutation) ClearField(name string) error {
 		return nil
 	case downloadrecord.FieldScope:
 		m.ClearScope()
+		return nil
+	case downloadrecord.FieldRejectedAt:
+		m.ClearRejectedAt()
+		return nil
+	case downloadrecord.FieldRejectedReason:
+		m.ClearRejectedReason()
 		return nil
 	}
 	return fmt.Errorf("unknown DownloadRecord nullable field %s", name)
@@ -18563,6 +18703,12 @@ func (m *DownloadRecordMutation) ResetField(name string) error {
 		return nil
 	case downloadrecord.FieldRejected:
 		m.ResetRejected()
+		return nil
+	case downloadrecord.FieldRejectedAt:
+		m.ResetRejectedAt()
+		return nil
+	case downloadrecord.FieldRejectedReason:
+		m.ResetRejectedReason()
 		return nil
 	case downloadrecord.FieldUploaded:
 		m.ResetUploaded()

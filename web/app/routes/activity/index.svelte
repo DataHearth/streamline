@@ -11,7 +11,7 @@
 		createMutation,
 		useQueryClient,
 	} from "@tanstack/svelte-query";
-	import { api, apiAllPages, errorText } from "@lib/api";
+	import { api, apiAllPages, errorText, type Paginated } from "@lib/api";
 	import { auth } from "@lib/auth.svelte";
 	import { entryHeading, entryRelease } from "@lib/activity-touch";
 	import { builtinTorrentsQuery, torrentHref } from "@lib/activity-nav";
@@ -34,7 +34,9 @@
 	} from "@lib/types";
 	import ActivityToolbar, { ACTIVITY_CHIPS } from "@components/activity/ActivityToolbar.svelte";
 	import { listOf, oneOf, param, setParam, syncRouteQuery } from "@lib/url-state.svelte";
-	import ActivityViewSwitch from "@components/activity/ActivityViewSwitch.svelte";
+	import ActivityViewSwitch, {
+		type ActivitySwitchView,
+	} from "@components/activity/ActivityViewSwitch.svelte";
 	import ActivityTable from "@components/activity/ActivityTable.svelte";
 	import ActivityTouchList from "@components/activity/ActivityTouchList.svelte";
 	import ActivityDetailSheet from "@components/activity/ActivityDetailSheet.svelte";
@@ -44,6 +46,7 @@
 	import TouchStatLine from "@components/activity/TouchStatLine.svelte";
 	import LiveStrip from "@components/activity/LiveStrip.svelte";
 	import PendingRow from "@components/pending/PendingRow.svelte";
+	import BlockedList from "@components/activity/BlockedList.svelte";
 	import EventList from "@components/activity/EventList.svelte";
 	import DownloadBulkActions from "@components/activity/DownloadBulkActions.svelte";
 	import DownloadConfirmDialog, {
@@ -53,8 +56,8 @@
 	import { m as i18n } from "@lib/paraglide/messages.js";
 
 	// Torrents live on their own route (/torrents); this page is the
-	// queue/history/events trio the switch above the toolbar swaps between.
-	type View = "queue" | "history" | "events";
+	// queue/history/events/blocked set the switch above the toolbar swaps between.
+	type View = ActivitySwitchView;
 
 	let view = $state<View>("queue");
 	let statusFilter = $state<string[]>([]);
@@ -65,7 +68,7 @@
 	syncRouteQuery(
 		"/activity",
 		(p) => {
-			view = oneOf<View>(param(p, "view"), ["queue", "history", "events"], "queue");
+			view = oneOf<View>(param(p, "view"), ["queue", "history", "events", "blocked"], "queue");
 			// The events feed shows the queue's chips (the toolbar's own rule).
 			const keys = ACTIVITY_CHIPS[view === "history" ? "history" : "queue"].map((c) => c.key);
 			statusFilter = listOf(param(p, "status"), keys);
@@ -133,6 +136,14 @@
 		enabled: view === "events",
 	}));
 
+	// The releases the automatic searches skip. Fetched whole like the pending
+	// proposals: the switch badges its total from any view, and it stays small.
+	const blocked = createQuery<Paginated<HistoryEntry>>(() => ({
+		queryKey: ["activity", "blocklist"],
+		queryFn: () => apiAllPages<HistoryEntry>("/activity/blocklist"),
+	}));
+	let blockedItems = $derived(blocked.data?.items ?? []);
+
 	let eventItems = $derived(
 		(events.data?.pages ?? []).flatMap((p) => p.events),
 	);
@@ -167,10 +178,16 @@
 	function invalidate() {
 		qc.invalidateQueries({ queryKey: ["activity", "queue"] });
 		qc.invalidateQueries({ queryKey: ["activity", "history"] });
+		qc.invalidateQueries({ queryKey: ["activity", "blocklist"] });
 	}
 
-	const cancel = createMutation<unknown, Error, number>(() => ({
-		mutationFn: (id) => api(`/activity/queue/${id}`, { method: "DELETE" }),
+	const cancel = createMutation<
+		unknown,
+		Error,
+		{ id: number; blocklist: boolean }
+	>(() => ({
+		mutationFn: ({ id, blocklist }) =>
+			api(`/activity/queue/${id}?blocklist=${blocklist}`, { method: "DELETE" }),
 		onSuccess: () => {
 			toast.ok(i18n.activity_download_cancelled());
 			invalidate();
@@ -236,6 +253,22 @@
 			api(`/activity/history/${id}/retry`, { method: "POST" }),
 		onSuccess: () => {
 			toast.ok(i18n.activity_retrying_import());
+			invalidate();
+		},
+		onError: (e) => toast.err(errorText(e)),
+	}));
+	const block = createMutation<unknown, Error, number>(() => ({
+		mutationFn: (id) => api(`/activity/history/${id}/block`, { method: "POST" }),
+		onSuccess: () => {
+			toast.ok(i18n.blocked_toast());
+			invalidate();
+		},
+		onError: (e) => toast.err(errorText(e)),
+	}));
+	const unblock = createMutation<unknown, Error, number>(() => ({
+		mutationFn: (id) => api(`/activity/blocklist/${id}`, { method: "DELETE" }),
+		onSuccess: () => {
+			toast.ok(i18n.allowed_toast());
 			invalidate();
 		},
 		onError: (e) => toast.err(errorText(e)),
@@ -410,11 +443,13 @@
 	});
 
 	let busyId = $derived.by<number | null>(() => {
-		if (cancel.isPending) return cancel.variables ?? null;
+		if (cancel.isPending) return cancel.variables?.id ?? null;
 		if (pause.isPending) return pause.variables ?? null;
 		if (resume.isPending) return resume.variables ?? null;
 		if (removeHistory.isPending) return removeHistory.variables ?? null;
 		if (retryImport.isPending) return retryImport.variables ?? null;
+		if (block.isPending) return block.variables ?? null;
+		if (unblock.isPending) return unblock.variables ?? null;
 		return null;
 	});
 
@@ -436,7 +471,7 @@
 	);
 	let activeFilters = $derived(statusFilter.length + (search.trim() ? 1 : 0));
 	let clearableCount = $derived(
-		historyItems.filter((h) => h.status === "completed").length,
+		historyItems.filter((h) => h.status === "completed" && !h.blocked_at).length,
 	);
 
 	let aggregate = $derived(
@@ -490,6 +525,7 @@
 		await Promise.all([
 			qc.refetchQueries({ queryKey: ["activity", "queue"] }),
 			qc.refetchQueries({ queryKey: ["activity", "history"] }),
+			qc.refetchQueries({ queryKey: ["activity", "blocklist"] }),
 			auth.isAdmin
 				? qc.refetchQueries({ queryKey: ["activity", "pending"] })
 				: Promise.resolve(),
@@ -536,6 +572,8 @@
 		<p class="text-sm text-fg-muted">
 			{#if view === "events"}
 				{i18n.activity_events_subtitle()}
+			{:else if view === "blocked"}
+				{i18n.blocked_intro()}
 			{:else}
 				{i18n.activity_queue_summary({ active: queueItems.length, history: historyTotal })}
 			{/if}
@@ -631,14 +669,29 @@
 		]}
 	/>
 
-	{#if view === "events"}
+	{#if view === "blocked"}
+		<div class="mt-2 flex items-center gap-2">
+			<ActivityViewSwitch
+				{view}
+				counts={{ queue: queueItems.length, history: historyTotal, blocked: blocked.data?.total }}
+				onViewChange={switchView}
+			/>
+		</div>
+		<BlockedList
+			items={blockedItems}
+			loading={blocked.isPending}
+			error={blocked.error ?? null}
+			busyId={unblock.isPending ? (unblock.variables ?? null) : null}
+			onUnblock={auth.isAdmin ? (id) => unblock.mutate(id) : undefined}
+		/>
+	{:else if view === "events"}
 		<!-- The events feed is the dashboard panel's "View all" target: media
 		     events across the library, not download records, so it carries no
 		     status chips and shares only the view switch. -->
 		<div class="mt-2 flex items-center gap-2">
 			<ActivityViewSwitch
 				{view}
-				counts={{ queue: queueItems.length, history: historyTotal }}
+				counts={{ queue: queueItems.length, history: historyTotal, blocked: blocked.data?.total }}
 				onViewChange={switchView}
 			/>
 		</div>
@@ -701,7 +754,7 @@
 		{#snippet leading()}
 			<ActivityViewSwitch
 				{view}
-				counts={{ queue: queueItems.length, history: historyTotal }}
+				counts={{ queue: queueItems.length, history: historyTotal, blocked: blocked.data?.total }}
 				onViewChange={switchView}
 			/>
 		{/snippet}
@@ -747,11 +800,13 @@
 		canControl={auth.isAdmin}
 		torrentHref={rowTorrentHref}
 		onLoadMore={() => history.fetchNextPage()}
-		onCancel={(id) => cancel.mutate(id)}
+		onCancel={(id, blocklist) => cancel.mutate({ id, blocklist })}
 		onPause={(id) => pause.mutate(id)}
 		onResume={(id) => resume.mutate(id)}
 		onRemove={(id) => removeHistory.mutate(id)}
 		onRetry={(id) => retryImport.mutate(id)}
+		onBlock={(id) => block.mutate(id)}
+		onUnblock={(id) => unblock.mutate(id)}
 		onResolve={auth.isAdmin ? (item) => (resolveId = item.id) : undefined}
 		selected={auth.isAdmin ? selection.keys : undefined}
 		onToggle={(id, v) => selection.toggle(id, v)}
@@ -825,9 +880,9 @@
 	kind={swipeConfirm?.kind ?? null}
 	item={swipeItem}
 	onClose={() => (swipeConfirm = null)}
-	onConfirm={(kind, id) =>
+	onConfirm={(kind, id, blocklist) =>
 		kind === "cancel"
-			? cancel.mutate(id)
+			? cancel.mutate({ id, blocklist })
 			: kind === "retry"
 				? retryImport.mutate(id)
 				: removeHistory.mutate(id)}
@@ -840,9 +895,11 @@
 	canControl={auth.isAdmin}
 	torrentHref={detailItem ? rowTorrentHref(detailItem) : null}
 	onClose={() => (detailId = null)}
-	onCancel={(id) => cancel.mutate(id)}
+	onCancel={(id, blocklist) => cancel.mutate({ id, blocklist })}
 	onPause={(id) => pause.mutate(id)}
 	onResume={(id) => resume.mutate(id)}
 	onRemove={(id) => removeHistory.mutate(id)}
 	onRetry={(id) => retryImport.mutate(id)}
+	onBlock={(id) => block.mutate(id)}
+	onUnblock={(id) => unblock.mutate(id)}
 />

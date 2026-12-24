@@ -2014,9 +2014,20 @@ func (d *download) RejectRecordForHash(
 		}
 		switch rec.Status {
 		case downloadrecord.StatusDownloading:
-			err = d.db.RejectDownloadingRecord(ctx, rec.ID, removedByHandReason)
+			err = d.db.RejectDownloadingRecord(
+				ctx,
+				rec.ID,
+				downloadrecord.RejectedReasonByHand,
+				removedByHandReason,
+			)
 		case downloadrecord.StatusHeld:
-			err = d.db.FailHeldDownloadRecord(ctx, rec.ID, removedByHandReason, true)
+			err = d.db.FailHeldDownloadRecord(
+				ctx,
+				rec.ID,
+				downloadrecord.RejectedReasonByHand,
+				removedByHandReason,
+				true,
+			)
 		default:
 			// Importing: the importer owns the record, and its files may
 			// already be in the library.

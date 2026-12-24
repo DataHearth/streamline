@@ -12,6 +12,7 @@ import (
 	"github.com/datahearth/streamline/internal/config"
 	"github.com/datahearth/streamline/internal/db"
 	"github.com/datahearth/streamline/internal/download"
+	"github.com/datahearth/streamline/internal/indexer"
 	"github.com/datahearth/streamline/internal/library"
 	"github.com/datahearth/streamline/internal/library/roothealth"
 	"github.com/datahearth/streamline/internal/media/music"
@@ -648,9 +649,14 @@ func (s *Server) SearchMusicArtistNow(
 	return SearchMusicArtistNow202Response{}, nil
 }
 
-// toMusicSearchItems maps judged releases to API items, stamping each with its
-// indexer's privacy.
-func toMusicSearchItems(releases []music.AlbumRelease) []SearchResult {
+// toMusicSearchItems maps the judged releases of an album or artist search to
+// API items, stamping each with its indexer's privacy and when it was blocked.
+func (s *Server) toMusicSearchItems(
+	ctx context.Context,
+	kind db.BlockKind,
+	id uint32,
+	releases []music.AlbumRelease,
+) []SearchResult {
 	private := indexerPrivacy()
 	items := make([]SearchResult, 0, len(releases))
 	for _, r := range releases {
@@ -660,6 +666,9 @@ func toMusicSearchItems(releases []music.AlbumRelease) []SearchResult {
 		}
 		items = append(items, item)
 	}
+	s.markBlocked(ctx, kind, id, items, func(i int) indexer.SearchResult {
+		return releases[i].Result
+	})
 	return items
 }
 
@@ -762,7 +771,9 @@ func (s *Server) BrowseMusicArtistReleases(
 	}
 	return BrowseMusicArtistReleases200JSONResponse{
 		SearchResultsJSONResponse: SearchResultsJSONResponse(
-			SearchResultList{Items: toMusicSearchItems(releases)},
+			SearchResultList{Items: s.toMusicSearchItems(
+				ctx, db.BlockArtist, request.Id, releases,
+			)},
 		),
 	}, nil
 }
@@ -929,7 +940,9 @@ func (s *Server) SearchMusicAlbumReleases(
 	}
 	return SearchMusicAlbumReleases200JSONResponse{
 		SearchResultsJSONResponse: SearchResultsJSONResponse(
-			SearchResultList{Items: toMusicSearchItems(releases)},
+			SearchResultList{Items: s.toMusicSearchItems(
+				ctx, db.BlockAlbum, request.Id, releases,
+			)},
 		),
 	}, nil
 }

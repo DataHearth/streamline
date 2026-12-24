@@ -211,6 +211,13 @@ func (s *Server) RetryFailedImport(
 			ConflictJSONResponse: errConflict("download record has not failed"),
 		}, nil
 	}
+	if rec.Rejected {
+		return RetryFailedImport409JSONResponse{
+			ConflictJSONResponse: errConflict(
+				"this release is blocked; allow it first",
+			),
+		}, nil
+	}
 	if !retryable(rec) {
 		return RetryFailedImport409JSONResponse{
 			ConflictJSONResponse: errConflict(
@@ -364,7 +371,9 @@ func (s *Server) ResolveHeldDownload(
 	if requeue {
 		reason = "rejected by user (re-grab)"
 	}
-	err = s.store.FailHeldDownloadRecord(ctx, rec.ID, reason, requeue)
+	err = s.store.FailHeldDownloadRecord(
+		ctx, rec.ID, downloadrecord.RejectedReasonHeld, reason, requeue,
+	)
 	if ent.IsNotFound(err) {
 		return notHeldAnymore(), nil
 	}

@@ -1,28 +1,25 @@
 <script lang="ts">
-	import { parts } from "@lib/message-parts";
 	import { slide } from "svelte/transition";
 	import {
 		Pause,
 		Play,
 		Ban,
 		Trash2,
+		RotateCcw,
 		RotateCw,
 		LoaderCircle,
 		ArrowUpRight,
 		ExternalLink,
 	} from "@lucide/svelte";
-	import Dialog from "@components/modals/Dialog.svelte";
+	import DownloadConfirmDialog, {
+		type DownloadConfirm,
+	} from "./DownloadConfirmDialog.svelte";
 	import { twMerge } from "tailwind-merge";
 	import { formatBytes } from "@lib/format";
 	import { formatDateTime } from "@lib/dates";
-	import { entryHref } from "@lib/activity-touch";
+	import { blockedReason, canBlockRelease, entryHref } from "@lib/activity-touch";
 	import type { QueueEntry, HistoryEntry } from "@lib/types";
 	import { m as i18n } from "@lib/paraglide/messages.js";
-
-	// Confirm bodies: whole sentences with the title (and status) marked up.
-	const cancelBody = parts(i18n.activity_cancel_body, ["title", "status"]);
-	const retryBody = parts(i18n.activity_retry_body, ["title"]);
-	const deleteEntryBody = parts(i18n.activity_delete_entry_body, ["title"]);
 
 	let {
 		item,
@@ -36,6 +33,8 @@
 		onResume,
 		onRemove,
 		onRetry,
+		onBlock,
+		onUnblock,
 	}: {
 		item: QueueEntry | HistoryEntry;
 		view: "queue" | "history";
@@ -44,16 +43,16 @@
 		canControl?: boolean;
 		// The torrents page entry for this record's torrent; null hides the link.
 		torrentHref?: string | null;
-		onCancel: (id: number) => void;
+		onCancel: (id: number, blocklist: boolean) => void;
 		onPause: (id: number) => void;
 		onResume: (id: number) => void;
 		onRemove: (id: number) => void;
 		onRetry: (id: number) => void;
+		onBlock: (id: number) => void;
+		onUnblock: (id: number) => void;
 	} = $props();
 
-	let confirmCancel = $state(false);
-	let confirmRemove = $state(false);
-	let confirmRetry = $state(false);
+	let confirm = $state<DownloadConfirm | null>(null);
 
 	let canRetry = $derived(view === "history" && (item as HistoryEntry).retryable);
 
@@ -66,6 +65,8 @@
 	// a held record too, whose torrent is still there to inspect.
 	let controls = $derived(canControl && !isHeld);
 	let itemHref = $derived(entryHref(item));
+	let blocked = $derived(view === "history" && !!(item as HistoryEntry).blocked_at);
+	let canBlock = $derived(canBlockRelease(view, item));
 	let queue = $derived(item as QueueEntry);
 
 	// Applied: the file selection kept a subset of the torrent, so the
@@ -107,6 +108,11 @@
 				label: i18n.activity_imported(),
 				value: h.imported_at ? formatDateTime(h.imported_at) : "—",
 			});
+			if (h.blocked_at)
+				out.push({
+					label: i18n.blocked_when(),
+					value: `${formatDateTime(h.blocked_at)} · ${blockedReason(h)}`,
+				});
 		}
 		return out;
 	});
@@ -120,7 +126,7 @@
 		<!-- slide on the inner div: Svelte's slide can't animate a <tr>'s height -->
 		<div
 			transition:slide={{ duration: 180 }}
-			class="grid gap-4 p-4 md:grid-cols-[1fr_auto]"
+			class="grid gap-4 p-4 lg:grid-cols-[1fr_auto]"
 		>
 			<dl
 				class="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-1.5 text-xs"
@@ -208,7 +214,7 @@
 					<button
 						type="button"
 						disabled={busy}
-						onclick={() => (confirmCancel = true)}
+						onclick={() => (confirm = "cancel")}
 						class={twMerge(
 							btn,
 							"bg-status-failed/15 text-status-failed hover:bg-status-failed/25",
@@ -222,7 +228,7 @@
 						<button
 							type="button"
 							disabled={busy}
-							onclick={() => (confirmRetry = true)}
+							onclick={() => (confirm = "retry")}
 							class={twMerge(
 								btn,
 								"bg-accent/15 text-accent hover:bg-accent/25",
@@ -232,10 +238,31 @@
 							{i18n.activity_retry_import()}
 						</button>
 					{/if}
+					{#if blocked}
+						<button
+							type="button"
+							disabled={busy}
+							onclick={() => onUnblock(item.id)}
+							class={twMerge(btn, "bg-bg-subtle text-fg hover:bg-surface")}
+						>
+							<RotateCcw size={13} aria-hidden="true" />
+							{i18n.action_allow_release()}
+						</button>
+					{:else if canBlock}
+						<button
+							type="button"
+							disabled={busy}
+							onclick={() => (confirm = "block")}
+							class={twMerge(btn, "bg-bg-subtle text-fg hover:bg-surface")}
+						>
+							<Ban size={13} aria-hidden="true" />
+							{i18n.action_block_release()}
+						</button>
+					{/if}
 					<button
 						type="button"
 						disabled={busy}
-						onclick={() => (confirmRemove = true)}
+						onclick={() => (confirm = "remove")}
 						class={twMerge(
 							btn,
 							"bg-status-failed/15 text-status-failed hover:bg-status-failed/25",
@@ -251,52 +278,14 @@
 	</td>
 </tr>
 
-<Dialog
-	open={confirmCancel}
-	title={i18n.activity_cancel_confirm()}
-	onClose={() => (confirmCancel = false)}
-	actions={[
-		{ label: i18n.common_keep(), variant: "ghost", autofocus: true },
-		{
-			label: i18n.action_cancel_download(),
-			variant: "danger",
-			onClick: () => onCancel(item.id),
-		},
-	]}
->
-	<p class="text-sm text-fg-muted">
-		{#each cancelBody as p}{#if p.slot === "title"}<span class="font-medium text-fg">{item.title}</span>{:else if p.slot === "status"}<em>{i18n.lc_wanted()}</em>{:else}{p.text}{/if}{/each}
-	</p>
-</Dialog>
-
-<Dialog
-	open={confirmRetry}
-	title={i18n.activity_retry_import_confirm()}
-	onClose={() => (confirmRetry = false)}
-	actions={[
-		{ label: i18n.common_cancel(), variant: "ghost", autofocus: true },
-		{
-			label: i18n.activity_retry_import(),
-			variant: "primary",
-			onClick: () => onRetry(item.id),
-		},
-	]}
->
-	<p class="text-sm text-fg-muted">
-		{#each retryBody as p}{#if p.slot === "title"}<span class="font-medium text-fg">{item.title}</span>{:else}{p.text}{/if}{/each}
-	</p>
-</Dialog>
-
-<Dialog
-	open={confirmRemove}
-	title={i18n.activity_remove_record_confirm()}
-	onClose={() => (confirmRemove = false)}
-	actions={[
-		{ label: i18n.common_cancel(), variant: "ghost", autofocus: true },
-		{ label: i18n.common_remove(), variant: "danger", onClick: () => onRemove(item.id) },
-	]}
->
-	<p class="text-sm text-fg-muted">
-		{#each deleteEntryBody as p}{#if p.slot === "title"}<span class="font-medium text-fg">{item.title}</span>{:else}{p.text}{/if}{/each}
-	</p>
-</Dialog>
+<DownloadConfirmDialog
+	kind={confirm}
+	{item}
+	onClose={() => (confirm = null)}
+	onConfirm={(kind, id, blocklist) => {
+		if (kind === "cancel") onCancel(id, blocklist);
+		else if (kind === "retry") onRetry(id);
+		else if (kind === "block") onBlock(id);
+		else onRemove(id);
+	}}
+/>

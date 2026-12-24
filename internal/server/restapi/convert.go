@@ -1045,6 +1045,14 @@ func toHistoryEntry(r *ent.DownloadRecord) HistoryEntry {
 	if r.ImportedAt != nil {
 		out.ImportedAt = r.ImportedAt
 	}
+	// An upload's rejection only gives up its staging folder.
+	if r.Rejected && !r.Uploaded {
+		out.BlockedAt = r.RejectedAt
+		if r.RejectedReason != "" {
+			why := HistoryEntryBlockedReason(r.RejectedReason)
+			out.BlockedReason = &why
+		}
+	}
 	return out
 }
 
