@@ -102,6 +102,9 @@ func downloadRecordHook() ent.Hook {
 					if st, _ := dm.Status(); st == downloadrecord.StatusCompleted {
 						return val, nil
 					}
+					if DownloadStatusSuppressed(ctx) {
+						return val, nil
+					}
 					o, err := downloadRecordOwner(ctx, c, dm)
 					if err != nil {
 						auxFailure(ctx, "download_record", err)
@@ -699,7 +702,8 @@ func importedSuppressed(ctx context.Context) bool {
 type suppressDownloadStatusKey struct{}
 
 // SuppressDownloadStatus marks ctx so the download-record hook files no
-// status event for updates made under it.
+// event for the records created or updated under it. A replacement is one
+// download_replaced event, not a grab beside a failure.
 //
 // Re-verifying a hold sends the record through importing again, and a check
 // that still fails holds it again: without this each re-run files a

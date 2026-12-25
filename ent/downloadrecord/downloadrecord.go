@@ -69,8 +69,24 @@ const (
 	FieldScope = "scope"
 	// FieldRejected holds the string denoting the rejected field in the database.
 	FieldRejected = "rejected"
+	// FieldRejectedAt holds the string denoting the rejected_at field in the database.
+	FieldRejectedAt = "rejected_at"
+	// FieldRejectedReason holds the string denoting the rejected_reason field in the database.
+	FieldRejectedReason = "rejected_reason"
 	// FieldUploaded holds the string denoting the uploaded field in the database.
 	FieldUploaded = "uploaded"
+	// FieldProgressBytes holds the string denoting the progress_bytes field in the database.
+	FieldProgressBytes = "progress_bytes"
+	// FieldIdleSeconds holds the string denoting the idle_seconds field in the database.
+	FieldIdleSeconds = "idle_seconds"
+	// FieldAutomatic holds the string denoting the automatic field in the database.
+	FieldAutomatic = "automatic"
+	// FieldReplacements holds the string denoting the replacements field in the database.
+	FieldReplacements = "replacements"
+	// FieldReplaceSearchedAt holds the string denoting the replace_searched_at field in the database.
+	FieldReplaceSearchedAt = "replace_searched_at"
+	// FieldReplacedBy holds the string denoting the replaced_by field in the database.
+	FieldReplacedBy = "replaced_by"
 	// EdgeMovie holds the string denoting the movie edge name in mutations.
 	EdgeMovie = "movie"
 	// EdgeAlbum holds the string denoting the album edge name in mutations.
@@ -173,7 +189,15 @@ var Columns = []string{
 	FieldBookKind,
 	FieldScope,
 	FieldRejected,
+	FieldRejectedAt,
+	FieldRejectedReason,
 	FieldUploaded,
+	FieldProgressBytes,
+	FieldIdleSeconds,
+	FieldAutomatic,
+	FieldReplacements,
+	FieldReplaceSearchedAt,
+	FieldReplacedBy,
 }
 
 // ForeignKeys holds the SQL foreign-keys that are owned by the "download_records"
@@ -228,6 +252,14 @@ var (
 	DefaultRejected bool
 	// DefaultUploaded holds the default value on creation for the "uploaded" field.
 	DefaultUploaded bool
+	// DefaultProgressBytes holds the default value on creation for the "progress_bytes" field.
+	DefaultProgressBytes int64
+	// DefaultIdleSeconds holds the default value on creation for the "idle_seconds" field.
+	DefaultIdleSeconds uint32
+	// DefaultAutomatic holds the default value on creation for the "automatic" field.
+	DefaultAutomatic bool
+	// DefaultReplacements holds the default value on creation for the "replacements" field.
+	DefaultReplacements uint8
 )
 
 // Status defines the type for the "status" enum field.
@@ -363,6 +395,31 @@ func ScopeValidator(s Scope) error {
 	}
 }
 
+// RejectedReason defines the type for the "rejected_reason" enum field.
+type RejectedReason string
+
+// RejectedReason values.
+const (
+	RejectedReasonHeld     RejectedReason = "held"
+	RejectedReasonByHand   RejectedReason = "by_hand"
+	RejectedReasonUnusable RejectedReason = "unusable"
+	RejectedReasonStalled  RejectedReason = "stalled"
+)
+
+func (rr RejectedReason) String() string {
+	return string(rr)
+}
+
+// RejectedReasonValidator is a validator for the "rejected_reason" field enum values. It is called by the builders before save.
+func RejectedReasonValidator(rr RejectedReason) error {
+	switch rr {
+	case RejectedReasonHeld, RejectedReasonByHand, RejectedReasonUnusable, RejectedReasonStalled:
+		return nil
+	default:
+		return fmt.Errorf("downloadrecord: invalid enum value for rejected_reason field: %q", rr)
+	}
+}
+
 // OrderOption defines the ordering options for the DownloadRecord queries.
 type OrderOption func(*sql.Selector)
 
@@ -481,9 +538,49 @@ func ByRejected(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldRejected, opts...).ToFunc()
 }
 
+// ByRejectedAt orders the results by the rejected_at field.
+func ByRejectedAt(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldRejectedAt, opts...).ToFunc()
+}
+
+// ByRejectedReason orders the results by the rejected_reason field.
+func ByRejectedReason(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldRejectedReason, opts...).ToFunc()
+}
+
 // ByUploaded orders the results by the uploaded field.
 func ByUploaded(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldUploaded, opts...).ToFunc()
+}
+
+// ByProgressBytes orders the results by the progress_bytes field.
+func ByProgressBytes(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldProgressBytes, opts...).ToFunc()
+}
+
+// ByIdleSeconds orders the results by the idle_seconds field.
+func ByIdleSeconds(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldIdleSeconds, opts...).ToFunc()
+}
+
+// ByAutomatic orders the results by the automatic field.
+func ByAutomatic(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldAutomatic, opts...).ToFunc()
+}
+
+// ByReplacements orders the results by the replacements field.
+func ByReplacements(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldReplacements, opts...).ToFunc()
+}
+
+// ByReplaceSearchedAt orders the results by the replace_searched_at field.
+func ByReplaceSearchedAt(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldReplaceSearchedAt, opts...).ToFunc()
+}
+
+// ByReplacedBy orders the results by the replaced_by field.
+func ByReplacedBy(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldReplacedBy, opts...).ToFunc()
 }
 
 // ByMovieField orders the results by movie field.

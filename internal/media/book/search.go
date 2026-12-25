@@ -15,6 +15,7 @@ import (
 	"github.com/datahearth/streamline/ent/mediafile"
 	"github.com/datahearth/streamline/internal/config"
 	"github.com/datahearth/streamline/internal/db"
+	"github.com/datahearth/streamline/internal/download"
 	"github.com/datahearth/streamline/internal/events"
 	"github.com/datahearth/streamline/internal/indexer"
 	"github.com/datahearth/streamline/internal/library"
@@ -293,7 +294,9 @@ func (s *Service) grabBest(
 		return outcomeNoMatch
 	}
 	if err := s.GrabBookRelease(
-		ctx, b.ID, GrabParams{Kind: kind, Result: pick.SearchResult},
+		download.Automatic(ctx),
+		b.ID,
+		GrabParams{Kind: kind, Result: pick.SearchResult},
 	); err != nil {
 		otelx.RecordSpanError(span, err)
 		slog.WarnContext(ctx, "book missing-search: grab failed",

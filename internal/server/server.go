@@ -69,6 +69,7 @@ type Config struct {
 	Metadata        metadata.Provider
 	Indexers        indexer.Manager
 	Downloads       download.Downloader
+	Replacer        restapi.DownloadReplacer
 	MediaServers    mediaserver.Manager
 	ExtensionHost   *extension.Manager
 	RefreshStatus   mediaserver.RefreshStatuses
@@ -122,6 +123,7 @@ func New(cfg Config) *Server {
 		Metadata:        cfg.Metadata,
 		Indexers:        cfg.Indexers,
 		Downloads:       cfg.Downloads,
+		Replacer:        cfg.Replacer,
 		MediaServers:    cfg.MediaServers,
 		Extensions:      cfg.ExtensionHost,
 		RefreshStatus:   cfg.RefreshStatus,

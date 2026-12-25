@@ -376,6 +376,35 @@ var _ = Describe("Transmission Client", Label("unit", "downloads"), func() {
 			Expect(t.SavePath).To(Equal("/downloads"))
 		})
 
+		DescribeTable("tells the bytes it holds and whether it is trying",
+			func(status, errCode int, halted bool) {
+				srv := trServer(func(string, json.RawMessage) (string, any) {
+					return "success", map[string]any{
+						"torrents": []map[string]any{{
+							"hashString": "abc", "percentDone": 0.4,
+							"totalSize": 1000, "sizeWhenDone": 500,
+							"leftUntilDone": 299,
+							"status":        status, "error": errCode,
+						}},
+					}
+				})
+				DeferCleanup(srv.Close)
+
+				t, err := NewTransmission(srv.URL, "", "").
+					GetTorrent(context.Background(), "abc")
+				Expect(err).NotTo(HaveOccurred())
+				Expect(t.Done).To(Equal(int64(201)))
+				Expect(t.Halted).To(Equal(halted))
+			},
+			Entry("stopped", 0, 0, true),
+			Entry("waiting to be checked", 1, 0, true),
+			Entry("being checked", 2, 0, true),
+			Entry("queued", 3, 0, true),
+			Entry("downloading", 4, 0, false),
+			Entry("downloading, its tracker failing", 4, 2, false),
+			Entry("in error", 4, 3, true),
+		)
+
 		It("returns ErrTorrentNotFound for an empty torrents list", func() {
 			srv := trServer(func(_ string, _ json.RawMessage) (string, any) {
 				return "success", map[string]any{"torrents": []any{}}
@@ -478,6 +507,24 @@ var _ = Describe("Transmission Client", Label("unit", "downloads"), func() {
 		Expect(errors.Is(err, ErrUnexpectedStatus)).To(BeTrue())
 	})
 })
+
+var _ = DescribeTable("Transmission.IgnoresMark",
+	Label("unit", "downloads"),
+	func(version int, want bool) {
+		srv := trServer(func(method string, _ json.RawMessage) (string, any) {
+			Expect(method).To(Equal("session-get"))
+			return "success", map[string]any{"rpc-version": version}
+		})
+		DeferCleanup(srv.Close)
+		got, err := NewTransmission(srv.URL, "", "").
+			IgnoresMark(context.Background())
+		Expect(err).NotTo(HaveOccurred())
+		Expect(got).To(Equal(want))
+	},
+	Entry("3.00", 16, true),
+	Entry("4.0.0", 17, false),
+	Entry("4.1.0", 18, false),
+)
 
 var _ = Describe("mapTransmissionState", Label("unit", "downloads"), func() {
 	DescribeTable(

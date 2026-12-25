@@ -1,13 +1,13 @@
 <script lang="ts">
 	import BottomSheet from "@components/shared/BottomSheet.svelte";
-	import { ArrowUpRight, Ban, ExternalLink, LoaderCircle, Pause, Play, RotateCw, Trash2 } from "@lucide/svelte";
+	import { ArrowUpRight, Ban, ExternalLink, LoaderCircle, Pause, Play, Replace, RotateCcw, RotateCw, Trash2 } from "@lucide/svelte";
 	import DownloadConfirmDialog, {
 		type DownloadConfirm,
 	} from "./DownloadConfirmDialog.svelte";
 	import ProgressRing from "./ProgressRing.svelte";
 	import StatusPill from "@components/shared/StatusPill.svelte";
 	import { twMerge } from "tailwind-merge";
-	import { entryHeading, entryHref, entryRelease, historyMeta, queueMeta } from "@lib/activity-touch";
+	import { blockedReason, canBlockRelease, canReplace, entryHeading, entryHref, entryRelease, failureText, formatIdle, historyMeta, nextStep, queueMeta } from "@lib/activity-touch";
 	import { formatBytes, pillStatus } from "@lib/format";
 	import { formatDateTime } from "@lib/dates";
 	import type { HistoryEntry, QueueEntry } from "@lib/types";
@@ -28,6 +28,9 @@
 		onResume,
 		onRemove,
 		onRetry,
+		onBlock,
+		onReplace,
+		onUnblock,
 	}: {
 		item: QueueEntry | HistoryEntry | null;
 		view: "queue" | "history";
@@ -36,11 +39,14 @@
 		// The torrents page entry for this record's torrent; null hides the link.
 		torrentHref?: string | null;
 		onClose: () => void;
-		onCancel: (id: number) => void;
+		onCancel: (id: number, blocklist: boolean) => void;
 		onPause: (id: number) => void;
 		onResume: (id: number) => void;
 		onRemove: (id: number) => void;
 		onRetry: (id: number) => void;
+		onBlock: (id: number) => void;
+		onReplace: (id: number) => void;
+		onUnblock: (id: number) => void;
 	} = $props();
 
 	// Mounted with the page; open while it has an item. A watcher armed while closed
@@ -55,9 +61,7 @@
 	// client for a torrent that is already done, and the backend refuses them.
 	// Resolve is the only move, and it lives on the row this sheet opened from.
 	let isHeld = $derived(view === "queue" && item?.status === "held");
-	// Only a failed record can be retried — the backend 409s anything else, and
-	// a failure is the only history state that stopped short of importing.
-	let canRetry = $derived(view === "history" && item?.status === "failed");
+	let canRetry = $derived(view === "history" && !!history?.retryable);
 	let progress = $derived(
 		view === "history" ? 1 : queue?.status === "importing" ? 1 : (queue?.progress ?? 0),
 	);
@@ -88,6 +92,9 @@
 			: null,
 	);
 
+	const blockClass =
+		"inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-xl border border-border bg-surface text-[14px] font-semibold text-fg transition active:bg-surface-2 disabled:opacity-50";
+
 	type KV = { label: string; value: string; tone?: string };
 	let rows = $derived.by<KV[]>(() => {
 		if (!item) return [];
@@ -99,22 +106,65 @@
 					{ label: i18n.common_indexer(), value: item.indexer || "—" },
 				];
 		out.push({ label: i18n.common_created(), value: formatDateTime(item.created_at) });
+		if (view === "queue" && item.status === "stalled" && ((item as QueueEntry).idle_seconds ?? 0) >= 60)
+			out.push({
+				label: i18n.queue_no_data_for(),
+				value: formatIdle((item as QueueEntry).idle_seconds ?? 0),
+			});
+		if (view === "queue" && item.status === "stalled") {
+			const step = nextStep(item as QueueEntry);
+			if (step) out.push({ label: i18n.queue_next_step(), value: step });
+		}
 		if (view === "history") {
 			out.push({
 				label: i18n.activity_imported(),
 				value: history?.imported_at ? formatDateTime(history.imported_at) : "—",
 			});
+			if (history?.replaced_by)
+				out.push({ label: i18n.activity_replaced_by(), value: history.replaced_by });
+			if (history?.blocked_at)
+				out.push({
+					label: i18n.blocked_when(),
+					// A stalled one says why under Error.
+					value: history.blocked_reason === "stalled"
+						? formatDateTime(history.blocked_at)
+						: `${formatDateTime(history.blocked_at)} · ${blockedReason(history)}`,
+				});
 		}
 		if (item.failure_reason) {
 			out.push({
 				label: i18n.common_error(),
-				value: item.failure_reason,
+				value: failureText(item),
 				tone: "var(--status-failed)",
 			});
 		}
 		return out;
 	});
 </script>
+
+{#snippet blockButton(entry: QueueEntry | HistoryEntry)}
+	{#if canControl && history?.blocked_at}
+		<button
+			type="button"
+			disabled={busy}
+			onclick={() => onUnblock(entry.id)}
+			class={blockClass}
+		>
+			<RotateCcw size={16} aria-hidden="true" />
+			{i18n.action_allow_release()}
+		</button>
+	{:else if canControl && canBlockRelease(view, entry)}
+		<button
+			type="button"
+			disabled={busy}
+			onclick={() => (confirm = "block")}
+			class={blockClass}
+		>
+			<Ban size={16} aria-hidden="true" />
+			{i18n.action_block_release()}
+		</button>
+	{/if}
+{/snippet}
 
 {#if item}
 	<BottomSheet
@@ -197,6 +247,17 @@
 			{/each}
 		</dl>
 
+		{#if canControl && canReplace(view, item)}
+			<button
+				type="button"
+				disabled={busy}
+				onclick={() => (confirm = "replace")}
+				class="mt-3.5 inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-accent/15 text-[14px] font-semibold text-accent transition active:bg-accent/25 disabled:opacity-50"
+			>
+				<Replace size={16} aria-hidden="true" />
+				{i18n.action_replace()}
+			</button>
+		{/if}
 		{#if item && entryHref(item)}
 			<a
 				href={entryHref(item)}
@@ -214,6 +275,10 @@
 				<ArrowUpRight size={16} aria-hidden="true" />
 				{i18n.activity_open_torrent()}
 			</a>
+		{/if}
+		<!-- Beside Retry and Remove it would be a third label on one phone line. -->
+		{#if canRetry}
+			<div class="mt-3.5 flex">{@render blockButton(item)}</div>
 		{/if}
 		{#snippet footer()}
 			{#if canControl && !isHeld}
@@ -256,6 +321,7 @@
 							{i18n.activity_retry_import()}
 						</button>
 					{/if}
+					{#if !canRetry}{@render blockButton(item)}{/if}
 					<button
 						type="button"
 						disabled={busy}
@@ -265,7 +331,7 @@
 						)}
 					>
 						<Trash2 size={16} aria-hidden="true" />
-						{i18n.action_remove_from_history()}
+						{canBlockRelease(view, item) || history?.blocked_at ? i18n.common_remove() : i18n.action_remove_from_history()}
 					</button>
 				{/if}
 			{:else}
@@ -282,9 +348,11 @@
 		kind={confirm}
 		{item}
 		onClose={() => (confirm = null)}
-		onConfirm={(kind, id) => {
-			if (kind === "cancel") onCancel(id);
+		onConfirm={(kind, id, blocklist) => {
+			if (kind === "cancel") onCancel(id, blocklist);
 			else if (kind === "retry") onRetry(id);
+			else if (kind === "block") onBlock(id);
+		else if (kind === "replace") onReplace(id);
 			else onRemove(id);
 			onClose();
 		}}

@@ -1185,6 +1185,7 @@ func albumInUse() predicate.Album {
 			mediaevent.TypeDownloadFailed,
 			mediaevent.TypeDownloadCancelled,
 			mediaevent.TypeGrabWidened,
+			mediaevent.TypeDownloadReplaced,
 			mediaevent.TypeImported,
 			mediaevent.TypeImportFailed,
 			mediaevent.TypeImportHeldForReview,

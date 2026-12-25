@@ -16008,7 +16008,18 @@ type DownloadRecordMutation struct {
 	book_kind                *downloadrecord.BookKind
 	scope                    *downloadrecord.Scope
 	rejected                 *bool
+	rejected_at              *time.Time
+	rejected_reason          *downloadrecord.RejectedReason
 	uploaded                 *bool
+	progress_bytes           *int64
+	addprogress_bytes        *int64
+	idle_seconds             *uint32
+	addidle_seconds          *int32
+	automatic                *bool
+	replacements             *uint8
+	addreplacements          *int8
+	replace_searched_at      *time.Time
+	replaced_by              *string
 	clearedFields            map[string]struct{}
 	movie                    *uint32
 	clearedmovie             bool
@@ -17453,6 +17464,104 @@ func (m *DownloadRecordMutation) ResetRejected() {
 	m.rejected = nil
 }
 
+// SetRejectedAt sets the "rejected_at" field.
+func (m *DownloadRecordMutation) SetRejectedAt(t time.Time) {
+	m.rejected_at = &t
+}
+
+// RejectedAt returns the value of the "rejected_at" field in the mutation.
+func (m *DownloadRecordMutation) RejectedAt() (r time.Time, exists bool) {
+	v := m.rejected_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldRejectedAt returns the old "rejected_at" field's value of the DownloadRecord entity.
+// If the DownloadRecord object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DownloadRecordMutation) OldRejectedAt(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldRejectedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldRejectedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldRejectedAt: %w", err)
+	}
+	return oldValue.RejectedAt, nil
+}
+
+// ClearRejectedAt clears the value of the "rejected_at" field.
+func (m *DownloadRecordMutation) ClearRejectedAt() {
+	m.rejected_at = nil
+	m.clearedFields[downloadrecord.FieldRejectedAt] = struct{}{}
+}
+
+// RejectedAtCleared returns if the "rejected_at" field was cleared in this mutation.
+func (m *DownloadRecordMutation) RejectedAtCleared() bool {
+	_, ok := m.clearedFields[downloadrecord.FieldRejectedAt]
+	return ok
+}
+
+// ResetRejectedAt resets all changes to the "rejected_at" field.
+func (m *DownloadRecordMutation) ResetRejectedAt() {
+	m.rejected_at = nil
+	delete(m.clearedFields, downloadrecord.FieldRejectedAt)
+}
+
+// SetRejectedReason sets the "rejected_reason" field.
+func (m *DownloadRecordMutation) SetRejectedReason(dr downloadrecord.RejectedReason) {
+	m.rejected_reason = &dr
+}
+
+// RejectedReason returns the value of the "rejected_reason" field in the mutation.
+func (m *DownloadRecordMutation) RejectedReason() (r downloadrecord.RejectedReason, exists bool) {
+	v := m.rejected_reason
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldRejectedReason returns the old "rejected_reason" field's value of the DownloadRecord entity.
+// If the DownloadRecord object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DownloadRecordMutation) OldRejectedReason(ctx context.Context) (v downloadrecord.RejectedReason, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldRejectedReason is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldRejectedReason requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldRejectedReason: %w", err)
+	}
+	return oldValue.RejectedReason, nil
+}
+
+// ClearRejectedReason clears the value of the "rejected_reason" field.
+func (m *DownloadRecordMutation) ClearRejectedReason() {
+	m.rejected_reason = nil
+	m.clearedFields[downloadrecord.FieldRejectedReason] = struct{}{}
+}
+
+// RejectedReasonCleared returns if the "rejected_reason" field was cleared in this mutation.
+func (m *DownloadRecordMutation) RejectedReasonCleared() bool {
+	_, ok := m.clearedFields[downloadrecord.FieldRejectedReason]
+	return ok
+}
+
+// ResetRejectedReason resets all changes to the "rejected_reason" field.
+func (m *DownloadRecordMutation) ResetRejectedReason() {
+	m.rejected_reason = nil
+	delete(m.clearedFields, downloadrecord.FieldRejectedReason)
+}
+
 // SetUploaded sets the "uploaded" field.
 func (m *DownloadRecordMutation) SetUploaded(b bool) {
 	m.uploaded = &b
@@ -17487,6 +17596,308 @@ func (m *DownloadRecordMutation) OldUploaded(ctx context.Context) (v bool, err e
 // ResetUploaded resets all changes to the "uploaded" field.
 func (m *DownloadRecordMutation) ResetUploaded() {
 	m.uploaded = nil
+}
+
+// SetProgressBytes sets the "progress_bytes" field.
+func (m *DownloadRecordMutation) SetProgressBytes(i int64) {
+	m.progress_bytes = &i
+	m.addprogress_bytes = nil
+}
+
+// ProgressBytes returns the value of the "progress_bytes" field in the mutation.
+func (m *DownloadRecordMutation) ProgressBytes() (r int64, exists bool) {
+	v := m.progress_bytes
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldProgressBytes returns the old "progress_bytes" field's value of the DownloadRecord entity.
+// If the DownloadRecord object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DownloadRecordMutation) OldProgressBytes(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldProgressBytes is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldProgressBytes requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldProgressBytes: %w", err)
+	}
+	return oldValue.ProgressBytes, nil
+}
+
+// AddProgressBytes adds i to the "progress_bytes" field.
+func (m *DownloadRecordMutation) AddProgressBytes(i int64) {
+	if m.addprogress_bytes != nil {
+		*m.addprogress_bytes += i
+	} else {
+		m.addprogress_bytes = &i
+	}
+}
+
+// AddedProgressBytes returns the value that was added to the "progress_bytes" field in this mutation.
+func (m *DownloadRecordMutation) AddedProgressBytes() (r int64, exists bool) {
+	v := m.addprogress_bytes
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetProgressBytes resets all changes to the "progress_bytes" field.
+func (m *DownloadRecordMutation) ResetProgressBytes() {
+	m.progress_bytes = nil
+	m.addprogress_bytes = nil
+}
+
+// SetIdleSeconds sets the "idle_seconds" field.
+func (m *DownloadRecordMutation) SetIdleSeconds(u uint32) {
+	m.idle_seconds = &u
+	m.addidle_seconds = nil
+}
+
+// IdleSeconds returns the value of the "idle_seconds" field in the mutation.
+func (m *DownloadRecordMutation) IdleSeconds() (r uint32, exists bool) {
+	v := m.idle_seconds
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldIdleSeconds returns the old "idle_seconds" field's value of the DownloadRecord entity.
+// If the DownloadRecord object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DownloadRecordMutation) OldIdleSeconds(ctx context.Context) (v uint32, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldIdleSeconds is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldIdleSeconds requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldIdleSeconds: %w", err)
+	}
+	return oldValue.IdleSeconds, nil
+}
+
+// AddIdleSeconds adds u to the "idle_seconds" field.
+func (m *DownloadRecordMutation) AddIdleSeconds(u int32) {
+	if m.addidle_seconds != nil {
+		*m.addidle_seconds += u
+	} else {
+		m.addidle_seconds = &u
+	}
+}
+
+// AddedIdleSeconds returns the value that was added to the "idle_seconds" field in this mutation.
+func (m *DownloadRecordMutation) AddedIdleSeconds() (r int32, exists bool) {
+	v := m.addidle_seconds
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetIdleSeconds resets all changes to the "idle_seconds" field.
+func (m *DownloadRecordMutation) ResetIdleSeconds() {
+	m.idle_seconds = nil
+	m.addidle_seconds = nil
+}
+
+// SetAutomatic sets the "automatic" field.
+func (m *DownloadRecordMutation) SetAutomatic(b bool) {
+	m.automatic = &b
+}
+
+// Automatic returns the value of the "automatic" field in the mutation.
+func (m *DownloadRecordMutation) Automatic() (r bool, exists bool) {
+	v := m.automatic
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldAutomatic returns the old "automatic" field's value of the DownloadRecord entity.
+// If the DownloadRecord object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DownloadRecordMutation) OldAutomatic(ctx context.Context) (v bool, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldAutomatic is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldAutomatic requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldAutomatic: %w", err)
+	}
+	return oldValue.Automatic, nil
+}
+
+// ResetAutomatic resets all changes to the "automatic" field.
+func (m *DownloadRecordMutation) ResetAutomatic() {
+	m.automatic = nil
+}
+
+// SetReplacements sets the "replacements" field.
+func (m *DownloadRecordMutation) SetReplacements(u uint8) {
+	m.replacements = &u
+	m.addreplacements = nil
+}
+
+// Replacements returns the value of the "replacements" field in the mutation.
+func (m *DownloadRecordMutation) Replacements() (r uint8, exists bool) {
+	v := m.replacements
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldReplacements returns the old "replacements" field's value of the DownloadRecord entity.
+// If the DownloadRecord object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DownloadRecordMutation) OldReplacements(ctx context.Context) (v uint8, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldReplacements is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldReplacements requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldReplacements: %w", err)
+	}
+	return oldValue.Replacements, nil
+}
+
+// AddReplacements adds u to the "replacements" field.
+func (m *DownloadRecordMutation) AddReplacements(u int8) {
+	if m.addreplacements != nil {
+		*m.addreplacements += u
+	} else {
+		m.addreplacements = &u
+	}
+}
+
+// AddedReplacements returns the value that was added to the "replacements" field in this mutation.
+func (m *DownloadRecordMutation) AddedReplacements() (r int8, exists bool) {
+	v := m.addreplacements
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetReplacements resets all changes to the "replacements" field.
+func (m *DownloadRecordMutation) ResetReplacements() {
+	m.replacements = nil
+	m.addreplacements = nil
+}
+
+// SetReplaceSearchedAt sets the "replace_searched_at" field.
+func (m *DownloadRecordMutation) SetReplaceSearchedAt(t time.Time) {
+	m.replace_searched_at = &t
+}
+
+// ReplaceSearchedAt returns the value of the "replace_searched_at" field in the mutation.
+func (m *DownloadRecordMutation) ReplaceSearchedAt() (r time.Time, exists bool) {
+	v := m.replace_searched_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldReplaceSearchedAt returns the old "replace_searched_at" field's value of the DownloadRecord entity.
+// If the DownloadRecord object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DownloadRecordMutation) OldReplaceSearchedAt(ctx context.Context) (v *time.Time, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldReplaceSearchedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldReplaceSearchedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldReplaceSearchedAt: %w", err)
+	}
+	return oldValue.ReplaceSearchedAt, nil
+}
+
+// ClearReplaceSearchedAt clears the value of the "replace_searched_at" field.
+func (m *DownloadRecordMutation) ClearReplaceSearchedAt() {
+	m.replace_searched_at = nil
+	m.clearedFields[downloadrecord.FieldReplaceSearchedAt] = struct{}{}
+}
+
+// ReplaceSearchedAtCleared returns if the "replace_searched_at" field was cleared in this mutation.
+func (m *DownloadRecordMutation) ReplaceSearchedAtCleared() bool {
+	_, ok := m.clearedFields[downloadrecord.FieldReplaceSearchedAt]
+	return ok
+}
+
+// ResetReplaceSearchedAt resets all changes to the "replace_searched_at" field.
+func (m *DownloadRecordMutation) ResetReplaceSearchedAt() {
+	m.replace_searched_at = nil
+	delete(m.clearedFields, downloadrecord.FieldReplaceSearchedAt)
+}
+
+// SetReplacedBy sets the "replaced_by" field.
+func (m *DownloadRecordMutation) SetReplacedBy(s string) {
+	m.replaced_by = &s
+}
+
+// ReplacedBy returns the value of the "replaced_by" field in the mutation.
+func (m *DownloadRecordMutation) ReplacedBy() (r string, exists bool) {
+	v := m.replaced_by
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldReplacedBy returns the old "replaced_by" field's value of the DownloadRecord entity.
+// If the DownloadRecord object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DownloadRecordMutation) OldReplacedBy(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldReplacedBy is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldReplacedBy requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldReplacedBy: %w", err)
+	}
+	return oldValue.ReplacedBy, nil
+}
+
+// ClearReplacedBy clears the value of the "replaced_by" field.
+func (m *DownloadRecordMutation) ClearReplacedBy() {
+	m.replaced_by = nil
+	m.clearedFields[downloadrecord.FieldReplacedBy] = struct{}{}
+}
+
+// ReplacedByCleared returns if the "replaced_by" field was cleared in this mutation.
+func (m *DownloadRecordMutation) ReplacedByCleared() bool {
+	_, ok := m.clearedFields[downloadrecord.FieldReplacedBy]
+	return ok
+}
+
+// ResetReplacedBy resets all changes to the "replaced_by" field.
+func (m *DownloadRecordMutation) ResetReplacedBy() {
+	m.replaced_by = nil
+	delete(m.clearedFields, downloadrecord.FieldReplacedBy)
 }
 
 // SetMovieID sets the "movie" edge to the Movie entity by id.
@@ -17865,7 +18276,7 @@ func (m *DownloadRecordMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *DownloadRecordMutation) Fields() []string {
-	fields := make([]string, 0, 28)
+	fields := make([]string, 0, 36)
 	if m.create_time != nil {
 		fields = append(fields, downloadrecord.FieldCreateTime)
 	}
@@ -17947,8 +18358,32 @@ func (m *DownloadRecordMutation) Fields() []string {
 	if m.rejected != nil {
 		fields = append(fields, downloadrecord.FieldRejected)
 	}
+	if m.rejected_at != nil {
+		fields = append(fields, downloadrecord.FieldRejectedAt)
+	}
+	if m.rejected_reason != nil {
+		fields = append(fields, downloadrecord.FieldRejectedReason)
+	}
 	if m.uploaded != nil {
 		fields = append(fields, downloadrecord.FieldUploaded)
+	}
+	if m.progress_bytes != nil {
+		fields = append(fields, downloadrecord.FieldProgressBytes)
+	}
+	if m.idle_seconds != nil {
+		fields = append(fields, downloadrecord.FieldIdleSeconds)
+	}
+	if m.automatic != nil {
+		fields = append(fields, downloadrecord.FieldAutomatic)
+	}
+	if m.replacements != nil {
+		fields = append(fields, downloadrecord.FieldReplacements)
+	}
+	if m.replace_searched_at != nil {
+		fields = append(fields, downloadrecord.FieldReplaceSearchedAt)
+	}
+	if m.replaced_by != nil {
+		fields = append(fields, downloadrecord.FieldReplacedBy)
 	}
 	return fields
 }
@@ -18012,8 +18447,24 @@ func (m *DownloadRecordMutation) Field(name string) (ent.Value, bool) {
 		return m.Scope()
 	case downloadrecord.FieldRejected:
 		return m.Rejected()
+	case downloadrecord.FieldRejectedAt:
+		return m.RejectedAt()
+	case downloadrecord.FieldRejectedReason:
+		return m.RejectedReason()
 	case downloadrecord.FieldUploaded:
 		return m.Uploaded()
+	case downloadrecord.FieldProgressBytes:
+		return m.ProgressBytes()
+	case downloadrecord.FieldIdleSeconds:
+		return m.IdleSeconds()
+	case downloadrecord.FieldAutomatic:
+		return m.Automatic()
+	case downloadrecord.FieldReplacements:
+		return m.Replacements()
+	case downloadrecord.FieldReplaceSearchedAt:
+		return m.ReplaceSearchedAt()
+	case downloadrecord.FieldReplacedBy:
+		return m.ReplacedBy()
 	}
 	return nil, false
 }
@@ -18077,8 +18528,24 @@ func (m *DownloadRecordMutation) OldField(ctx context.Context, name string) (ent
 		return m.OldScope(ctx)
 	case downloadrecord.FieldRejected:
 		return m.OldRejected(ctx)
+	case downloadrecord.FieldRejectedAt:
+		return m.OldRejectedAt(ctx)
+	case downloadrecord.FieldRejectedReason:
+		return m.OldRejectedReason(ctx)
 	case downloadrecord.FieldUploaded:
 		return m.OldUploaded(ctx)
+	case downloadrecord.FieldProgressBytes:
+		return m.OldProgressBytes(ctx)
+	case downloadrecord.FieldIdleSeconds:
+		return m.OldIdleSeconds(ctx)
+	case downloadrecord.FieldAutomatic:
+		return m.OldAutomatic(ctx)
+	case downloadrecord.FieldReplacements:
+		return m.OldReplacements(ctx)
+	case downloadrecord.FieldReplaceSearchedAt:
+		return m.OldReplaceSearchedAt(ctx)
+	case downloadrecord.FieldReplacedBy:
+		return m.OldReplacedBy(ctx)
 	}
 	return nil, fmt.Errorf("unknown DownloadRecord field %s", name)
 }
@@ -18277,12 +18744,68 @@ func (m *DownloadRecordMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetRejected(v)
 		return nil
+	case downloadrecord.FieldRejectedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetRejectedAt(v)
+		return nil
+	case downloadrecord.FieldRejectedReason:
+		v, ok := value.(downloadrecord.RejectedReason)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetRejectedReason(v)
+		return nil
 	case downloadrecord.FieldUploaded:
 		v, ok := value.(bool)
 		if !ok {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetUploaded(v)
+		return nil
+	case downloadrecord.FieldProgressBytes:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetProgressBytes(v)
+		return nil
+	case downloadrecord.FieldIdleSeconds:
+		v, ok := value.(uint32)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetIdleSeconds(v)
+		return nil
+	case downloadrecord.FieldAutomatic:
+		v, ok := value.(bool)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetAutomatic(v)
+		return nil
+	case downloadrecord.FieldReplacements:
+		v, ok := value.(uint8)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetReplacements(v)
+		return nil
+	case downloadrecord.FieldReplaceSearchedAt:
+		v, ok := value.(time.Time)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetReplaceSearchedAt(v)
+		return nil
+	case downloadrecord.FieldReplacedBy:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetReplacedBy(v)
 		return nil
 	}
 	return fmt.Errorf("unknown DownloadRecord field %s", name)
@@ -18301,6 +18824,15 @@ func (m *DownloadRecordMutation) AddedFields() []string {
 	if m.addselected_bytes != nil {
 		fields = append(fields, downloadrecord.FieldSelectedBytes)
 	}
+	if m.addprogress_bytes != nil {
+		fields = append(fields, downloadrecord.FieldProgressBytes)
+	}
+	if m.addidle_seconds != nil {
+		fields = append(fields, downloadrecord.FieldIdleSeconds)
+	}
+	if m.addreplacements != nil {
+		fields = append(fields, downloadrecord.FieldReplacements)
+	}
 	return fields
 }
 
@@ -18315,6 +18847,12 @@ func (m *DownloadRecordMutation) AddedField(name string) (ent.Value, bool) {
 		return m.AddedImportAttempts()
 	case downloadrecord.FieldSelectedBytes:
 		return m.AddedSelectedBytes()
+	case downloadrecord.FieldProgressBytes:
+		return m.AddedProgressBytes()
+	case downloadrecord.FieldIdleSeconds:
+		return m.AddedIdleSeconds()
+	case downloadrecord.FieldReplacements:
+		return m.AddedReplacements()
 	}
 	return nil, false
 }
@@ -18344,6 +18882,27 @@ func (m *DownloadRecordMutation) AddField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.AddSelectedBytes(v)
+		return nil
+	case downloadrecord.FieldProgressBytes:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddProgressBytes(v)
+		return nil
+	case downloadrecord.FieldIdleSeconds:
+		v, ok := value.(int32)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddIdleSeconds(v)
+		return nil
+	case downloadrecord.FieldReplacements:
+		v, ok := value.(int8)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddReplacements(v)
 		return nil
 	}
 	return fmt.Errorf("unknown DownloadRecord numeric field %s", name)
@@ -18406,6 +18965,18 @@ func (m *DownloadRecordMutation) ClearedFields() []string {
 	}
 	if m.FieldCleared(downloadrecord.FieldScope) {
 		fields = append(fields, downloadrecord.FieldScope)
+	}
+	if m.FieldCleared(downloadrecord.FieldRejectedAt) {
+		fields = append(fields, downloadrecord.FieldRejectedAt)
+	}
+	if m.FieldCleared(downloadrecord.FieldRejectedReason) {
+		fields = append(fields, downloadrecord.FieldRejectedReason)
+	}
+	if m.FieldCleared(downloadrecord.FieldReplaceSearchedAt) {
+		fields = append(fields, downloadrecord.FieldReplaceSearchedAt)
+	}
+	if m.FieldCleared(downloadrecord.FieldReplacedBy) {
+		fields = append(fields, downloadrecord.FieldReplacedBy)
 	}
 	return fields
 }
@@ -18474,6 +19045,18 @@ func (m *DownloadRecordMutation) ClearField(name string) error {
 		return nil
 	case downloadrecord.FieldScope:
 		m.ClearScope()
+		return nil
+	case downloadrecord.FieldRejectedAt:
+		m.ClearRejectedAt()
+		return nil
+	case downloadrecord.FieldRejectedReason:
+		m.ClearRejectedReason()
+		return nil
+	case downloadrecord.FieldReplaceSearchedAt:
+		m.ClearReplaceSearchedAt()
+		return nil
+	case downloadrecord.FieldReplacedBy:
+		m.ClearReplacedBy()
 		return nil
 	}
 	return fmt.Errorf("unknown DownloadRecord nullable field %s", name)
@@ -18564,8 +19147,32 @@ func (m *DownloadRecordMutation) ResetField(name string) error {
 	case downloadrecord.FieldRejected:
 		m.ResetRejected()
 		return nil
+	case downloadrecord.FieldRejectedAt:
+		m.ResetRejectedAt()
+		return nil
+	case downloadrecord.FieldRejectedReason:
+		m.ResetRejectedReason()
+		return nil
 	case downloadrecord.FieldUploaded:
 		m.ResetUploaded()
+		return nil
+	case downloadrecord.FieldProgressBytes:
+		m.ResetProgressBytes()
+		return nil
+	case downloadrecord.FieldIdleSeconds:
+		m.ResetIdleSeconds()
+		return nil
+	case downloadrecord.FieldAutomatic:
+		m.ResetAutomatic()
+		return nil
+	case downloadrecord.FieldReplacements:
+		m.ResetReplacements()
+		return nil
+	case downloadrecord.FieldReplaceSearchedAt:
+		m.ResetReplaceSearchedAt()
+		return nil
+	case downloadrecord.FieldReplacedBy:
+		m.ResetReplacedBy()
 		return nil
 	}
 	return fmt.Errorf("unknown DownloadRecord field %s", name)
@@ -48824,6 +49431,8 @@ type TitleTorrentRemovalMutation struct {
 	update_time   *time.Time
 	client        *string
 	hash          *string
+	stalled       *bool
+	by_hand       *bool
 	clearedFields map[string]struct{}
 	done          bool
 	oldValue      func(context.Context) (*TitleTorrentRemoval, error)
@@ -49078,6 +49687,78 @@ func (m *TitleTorrentRemovalMutation) ResetHash() {
 	m.hash = nil
 }
 
+// SetStalled sets the "stalled" field.
+func (m *TitleTorrentRemovalMutation) SetStalled(b bool) {
+	m.stalled = &b
+}
+
+// Stalled returns the value of the "stalled" field in the mutation.
+func (m *TitleTorrentRemovalMutation) Stalled() (r bool, exists bool) {
+	v := m.stalled
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldStalled returns the old "stalled" field's value of the TitleTorrentRemoval entity.
+// If the TitleTorrentRemoval object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *TitleTorrentRemovalMutation) OldStalled(ctx context.Context) (v bool, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldStalled is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldStalled requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldStalled: %w", err)
+	}
+	return oldValue.Stalled, nil
+}
+
+// ResetStalled resets all changes to the "stalled" field.
+func (m *TitleTorrentRemovalMutation) ResetStalled() {
+	m.stalled = nil
+}
+
+// SetByHand sets the "by_hand" field.
+func (m *TitleTorrentRemovalMutation) SetByHand(b bool) {
+	m.by_hand = &b
+}
+
+// ByHand returns the value of the "by_hand" field in the mutation.
+func (m *TitleTorrentRemovalMutation) ByHand() (r bool, exists bool) {
+	v := m.by_hand
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldByHand returns the old "by_hand" field's value of the TitleTorrentRemoval entity.
+// If the TitleTorrentRemoval object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *TitleTorrentRemovalMutation) OldByHand(ctx context.Context) (v bool, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldByHand is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldByHand requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldByHand: %w", err)
+	}
+	return oldValue.ByHand, nil
+}
+
+// ResetByHand resets all changes to the "by_hand" field.
+func (m *TitleTorrentRemovalMutation) ResetByHand() {
+	m.by_hand = nil
+}
+
 // Where appends a list predicates to the TitleTorrentRemovalMutation builder.
 func (m *TitleTorrentRemovalMutation) Where(ps ...predicate.TitleTorrentRemoval) {
 	m.predicates = append(m.predicates, ps...)
@@ -49112,7 +49793,7 @@ func (m *TitleTorrentRemovalMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *TitleTorrentRemovalMutation) Fields() []string {
-	fields := make([]string, 0, 4)
+	fields := make([]string, 0, 6)
 	if m.create_time != nil {
 		fields = append(fields, titletorrentremoval.FieldCreateTime)
 	}
@@ -49124,6 +49805,12 @@ func (m *TitleTorrentRemovalMutation) Fields() []string {
 	}
 	if m.hash != nil {
 		fields = append(fields, titletorrentremoval.FieldHash)
+	}
+	if m.stalled != nil {
+		fields = append(fields, titletorrentremoval.FieldStalled)
+	}
+	if m.by_hand != nil {
+		fields = append(fields, titletorrentremoval.FieldByHand)
 	}
 	return fields
 }
@@ -49141,6 +49828,10 @@ func (m *TitleTorrentRemovalMutation) Field(name string) (ent.Value, bool) {
 		return m.GetClient()
 	case titletorrentremoval.FieldHash:
 		return m.Hash()
+	case titletorrentremoval.FieldStalled:
+		return m.Stalled()
+	case titletorrentremoval.FieldByHand:
+		return m.ByHand()
 	}
 	return nil, false
 }
@@ -49158,6 +49849,10 @@ func (m *TitleTorrentRemovalMutation) OldField(ctx context.Context, name string)
 		return m.OldClient(ctx)
 	case titletorrentremoval.FieldHash:
 		return m.OldHash(ctx)
+	case titletorrentremoval.FieldStalled:
+		return m.OldStalled(ctx)
+	case titletorrentremoval.FieldByHand:
+		return m.OldByHand(ctx)
 	}
 	return nil, fmt.Errorf("unknown TitleTorrentRemoval field %s", name)
 }
@@ -49194,6 +49889,20 @@ func (m *TitleTorrentRemovalMutation) SetField(name string, value ent.Value) err
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetHash(v)
+		return nil
+	case titletorrentremoval.FieldStalled:
+		v, ok := value.(bool)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetStalled(v)
+		return nil
+	case titletorrentremoval.FieldByHand:
+		v, ok := value.(bool)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetByHand(v)
 		return nil
 	}
 	return fmt.Errorf("unknown TitleTorrentRemoval field %s", name)
@@ -49255,6 +49964,12 @@ func (m *TitleTorrentRemovalMutation) ResetField(name string) error {
 		return nil
 	case titletorrentremoval.FieldHash:
 		m.ResetHash()
+		return nil
+	case titletorrentremoval.FieldStalled:
+		m.ResetStalled()
+		return nil
+	case titletorrentremoval.FieldByHand:
+		m.ResetByHand()
 		return nil
 	}
 	return fmt.Errorf("unknown TitleTorrentRemoval field %s", name)

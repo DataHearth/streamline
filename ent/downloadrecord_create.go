@@ -357,6 +357,34 @@ func (_c *DownloadRecordCreate) SetNillableRejected(v *bool) *DownloadRecordCrea
 	return _c
 }
 
+// SetRejectedAt sets the "rejected_at" field.
+func (_c *DownloadRecordCreate) SetRejectedAt(v time.Time) *DownloadRecordCreate {
+	_c.mutation.SetRejectedAt(v)
+	return _c
+}
+
+// SetNillableRejectedAt sets the "rejected_at" field if the given value is not nil.
+func (_c *DownloadRecordCreate) SetNillableRejectedAt(v *time.Time) *DownloadRecordCreate {
+	if v != nil {
+		_c.SetRejectedAt(*v)
+	}
+	return _c
+}
+
+// SetRejectedReason sets the "rejected_reason" field.
+func (_c *DownloadRecordCreate) SetRejectedReason(v downloadrecord.RejectedReason) *DownloadRecordCreate {
+	_c.mutation.SetRejectedReason(v)
+	return _c
+}
+
+// SetNillableRejectedReason sets the "rejected_reason" field if the given value is not nil.
+func (_c *DownloadRecordCreate) SetNillableRejectedReason(v *downloadrecord.RejectedReason) *DownloadRecordCreate {
+	if v != nil {
+		_c.SetRejectedReason(*v)
+	}
+	return _c
+}
+
 // SetUploaded sets the "uploaded" field.
 func (_c *DownloadRecordCreate) SetUploaded(v bool) *DownloadRecordCreate {
 	_c.mutation.SetUploaded(v)
@@ -367,6 +395,90 @@ func (_c *DownloadRecordCreate) SetUploaded(v bool) *DownloadRecordCreate {
 func (_c *DownloadRecordCreate) SetNillableUploaded(v *bool) *DownloadRecordCreate {
 	if v != nil {
 		_c.SetUploaded(*v)
+	}
+	return _c
+}
+
+// SetProgressBytes sets the "progress_bytes" field.
+func (_c *DownloadRecordCreate) SetProgressBytes(v int64) *DownloadRecordCreate {
+	_c.mutation.SetProgressBytes(v)
+	return _c
+}
+
+// SetNillableProgressBytes sets the "progress_bytes" field if the given value is not nil.
+func (_c *DownloadRecordCreate) SetNillableProgressBytes(v *int64) *DownloadRecordCreate {
+	if v != nil {
+		_c.SetProgressBytes(*v)
+	}
+	return _c
+}
+
+// SetIdleSeconds sets the "idle_seconds" field.
+func (_c *DownloadRecordCreate) SetIdleSeconds(v uint32) *DownloadRecordCreate {
+	_c.mutation.SetIdleSeconds(v)
+	return _c
+}
+
+// SetNillableIdleSeconds sets the "idle_seconds" field if the given value is not nil.
+func (_c *DownloadRecordCreate) SetNillableIdleSeconds(v *uint32) *DownloadRecordCreate {
+	if v != nil {
+		_c.SetIdleSeconds(*v)
+	}
+	return _c
+}
+
+// SetAutomatic sets the "automatic" field.
+func (_c *DownloadRecordCreate) SetAutomatic(v bool) *DownloadRecordCreate {
+	_c.mutation.SetAutomatic(v)
+	return _c
+}
+
+// SetNillableAutomatic sets the "automatic" field if the given value is not nil.
+func (_c *DownloadRecordCreate) SetNillableAutomatic(v *bool) *DownloadRecordCreate {
+	if v != nil {
+		_c.SetAutomatic(*v)
+	}
+	return _c
+}
+
+// SetReplacements sets the "replacements" field.
+func (_c *DownloadRecordCreate) SetReplacements(v uint8) *DownloadRecordCreate {
+	_c.mutation.SetReplacements(v)
+	return _c
+}
+
+// SetNillableReplacements sets the "replacements" field if the given value is not nil.
+func (_c *DownloadRecordCreate) SetNillableReplacements(v *uint8) *DownloadRecordCreate {
+	if v != nil {
+		_c.SetReplacements(*v)
+	}
+	return _c
+}
+
+// SetReplaceSearchedAt sets the "replace_searched_at" field.
+func (_c *DownloadRecordCreate) SetReplaceSearchedAt(v time.Time) *DownloadRecordCreate {
+	_c.mutation.SetReplaceSearchedAt(v)
+	return _c
+}
+
+// SetNillableReplaceSearchedAt sets the "replace_searched_at" field if the given value is not nil.
+func (_c *DownloadRecordCreate) SetNillableReplaceSearchedAt(v *time.Time) *DownloadRecordCreate {
+	if v != nil {
+		_c.SetReplaceSearchedAt(*v)
+	}
+	return _c
+}
+
+// SetReplacedBy sets the "replaced_by" field.
+func (_c *DownloadRecordCreate) SetReplacedBy(v string) *DownloadRecordCreate {
+	_c.mutation.SetReplacedBy(v)
+	return _c
+}
+
+// SetNillableReplacedBy sets the "replaced_by" field if the given value is not nil.
+func (_c *DownloadRecordCreate) SetNillableReplacedBy(v *string) *DownloadRecordCreate {
+	if v != nil {
+		_c.SetReplacedBy(*v)
 	}
 	return _c
 }
@@ -592,6 +704,22 @@ func (_c *DownloadRecordCreate) defaults() {
 		v := downloadrecord.DefaultUploaded
 		_c.mutation.SetUploaded(v)
 	}
+	if _, ok := _c.mutation.ProgressBytes(); !ok {
+		v := downloadrecord.DefaultProgressBytes
+		_c.mutation.SetProgressBytes(v)
+	}
+	if _, ok := _c.mutation.IdleSeconds(); !ok {
+		v := downloadrecord.DefaultIdleSeconds
+		_c.mutation.SetIdleSeconds(v)
+	}
+	if _, ok := _c.mutation.Automatic(); !ok {
+		v := downloadrecord.DefaultAutomatic
+		_c.mutation.SetAutomatic(v)
+	}
+	if _, ok := _c.mutation.Replacements(); !ok {
+		v := downloadrecord.DefaultReplacements
+		_c.mutation.SetReplacements(v)
+	}
 }
 
 // check runs all checks and user-defined validators on the builder.
@@ -653,8 +781,25 @@ func (_c *DownloadRecordCreate) check() error {
 	if _, ok := _c.mutation.Rejected(); !ok {
 		return &ValidationError{Name: "rejected", err: errors.New(`ent: missing required field "DownloadRecord.rejected"`)}
 	}
+	if v, ok := _c.mutation.RejectedReason(); ok {
+		if err := downloadrecord.RejectedReasonValidator(v); err != nil {
+			return &ValidationError{Name: "rejected_reason", err: fmt.Errorf(`ent: validator failed for field "DownloadRecord.rejected_reason": %w`, err)}
+		}
+	}
 	if _, ok := _c.mutation.Uploaded(); !ok {
 		return &ValidationError{Name: "uploaded", err: errors.New(`ent: missing required field "DownloadRecord.uploaded"`)}
+	}
+	if _, ok := _c.mutation.ProgressBytes(); !ok {
+		return &ValidationError{Name: "progress_bytes", err: errors.New(`ent: missing required field "DownloadRecord.progress_bytes"`)}
+	}
+	if _, ok := _c.mutation.IdleSeconds(); !ok {
+		return &ValidationError{Name: "idle_seconds", err: errors.New(`ent: missing required field "DownloadRecord.idle_seconds"`)}
+	}
+	if _, ok := _c.mutation.Automatic(); !ok {
+		return &ValidationError{Name: "automatic", err: errors.New(`ent: missing required field "DownloadRecord.automatic"`)}
+	}
+	if _, ok := _c.mutation.Replacements(); !ok {
+		return &ValidationError{Name: "replacements", err: errors.New(`ent: missing required field "DownloadRecord.replacements"`)}
 	}
 	return nil
 }
@@ -796,9 +941,41 @@ func (_c *DownloadRecordCreate) createSpec() (*DownloadRecord, *sqlgraph.CreateS
 		_spec.SetField(downloadrecord.FieldRejected, field.TypeBool, value)
 		_node.Rejected = value
 	}
+	if value, ok := _c.mutation.RejectedAt(); ok {
+		_spec.SetField(downloadrecord.FieldRejectedAt, field.TypeTime, value)
+		_node.RejectedAt = &value
+	}
+	if value, ok := _c.mutation.RejectedReason(); ok {
+		_spec.SetField(downloadrecord.FieldRejectedReason, field.TypeEnum, value)
+		_node.RejectedReason = value
+	}
 	if value, ok := _c.mutation.Uploaded(); ok {
 		_spec.SetField(downloadrecord.FieldUploaded, field.TypeBool, value)
 		_node.Uploaded = value
+	}
+	if value, ok := _c.mutation.ProgressBytes(); ok {
+		_spec.SetField(downloadrecord.FieldProgressBytes, field.TypeInt64, value)
+		_node.ProgressBytes = value
+	}
+	if value, ok := _c.mutation.IdleSeconds(); ok {
+		_spec.SetField(downloadrecord.FieldIdleSeconds, field.TypeUint32, value)
+		_node.IdleSeconds = value
+	}
+	if value, ok := _c.mutation.Automatic(); ok {
+		_spec.SetField(downloadrecord.FieldAutomatic, field.TypeBool, value)
+		_node.Automatic = value
+	}
+	if value, ok := _c.mutation.Replacements(); ok {
+		_spec.SetField(downloadrecord.FieldReplacements, field.TypeUint8, value)
+		_node.Replacements = value
+	}
+	if value, ok := _c.mutation.ReplaceSearchedAt(); ok {
+		_spec.SetField(downloadrecord.FieldReplaceSearchedAt, field.TypeTime, value)
+		_node.ReplaceSearchedAt = &value
+	}
+	if value, ok := _c.mutation.ReplacedBy(); ok {
+		_spec.SetField(downloadrecord.FieldReplacedBy, field.TypeString, value)
+		_node.ReplacedBy = value
 	}
 	if nodes := _c.mutation.MovieIDs(); len(nodes) > 0 {
 		edge := &sqlgraph.EdgeSpec{

@@ -201,7 +201,7 @@ var _ = Describe("Handler: Activity queue/history",
 		})
 
 		It("DELETE /activity/queue/{id} 404s when not found", func() {
-			app.downloads.EXPECT().CancelQueueItem(mock.Anything, uint32(9)).
+			app.downloads.EXPECT().CancelQueueItem(mock.Anything, uint32(9), false).
 				Return(&ent.NotFoundError{}).Once()
 			req, _ := http.NewRequest(http.MethodDelete,
 				app.srv.URL+"/api/v1/activity/queue/9", nil)
@@ -210,6 +210,39 @@ var _ = Describe("Handler: Activity queue/history",
 			defer resp.Body.Close()
 			Expect(resp.StatusCode).To(Equal(http.StatusNotFound))
 		})
+
+		It("DELETE /activity/queue/{id} blocks the release when asked", func() {
+			app.downloads.EXPECT().CancelQueueItem(mock.Anything, uint32(9), true).
+				Return(nil).Once()
+			req, _ := http.NewRequest(http.MethodDelete,
+				app.srv.URL+"/api/v1/activity/queue/9?blocklist=true", nil)
+			resp, err := http.DefaultClient.Do(req)
+			Expect(err).NotTo(HaveOccurred())
+			defer resp.Body.Close()
+			Expect(resp.StatusCode).To(Equal(http.StatusNoContent))
+		})
+
+		DescribeTable("POST /activity/history/{id}/retry refuses a record "+
+			"with no files to import",
+			func(rec *ent.DownloadRecord) {
+				app.store.EXPECT().
+					FindDownloadRecordByID(mock.Anything, uint32(4)).
+					Return(rec, nil).Once()
+				resp, err := http.Post(
+					app.srv.URL+"/api/v1/activity/history/4/retry",
+					"application/json", nil)
+				Expect(err).NotTo(HaveOccurred())
+				defer resp.Body.Close()
+				Expect(resp.StatusCode).To(Equal(http.StatusConflict))
+			},
+			Entry("a rejected release", &ent.DownloadRecord{
+				ID: 4, Status: downloadrecord.StatusFailed,
+				SavePath: "/downloads/x", Rejected: true,
+			}),
+			Entry("a download that never finished", &ent.DownloadRecord{
+				ID: 4, Status: downloadrecord.StatusFailed,
+			}),
+		)
 
 		It("POST /activity/queue/{id}/pause returns 204", func() {
 			app.downloads.EXPECT().PauseQueueItem(mock.Anything, uint32(3)).
@@ -223,7 +256,7 @@ var _ = Describe("Handler: Activity queue/history",
 		})
 
 		It("DELETE /activity/queue/{id} 409s a held record", func() {
-			app.downloads.EXPECT().CancelQueueItem(mock.Anything, uint32(7)).
+			app.downloads.EXPECT().CancelQueueItem(mock.Anything, uint32(7), false).
 				Return(download.ErrRecordHeld).Once()
 			req, _ := http.NewRequest(http.MethodDelete,
 				app.srv.URL+"/api/v1/activity/queue/7", nil)
@@ -388,7 +421,7 @@ var _ = Describe("Handler: resolve held downloads",
 				app.store.EXPECT().FindDownloadRecordByID(mock.Anything, uint32(2)).
 					Return(held(2), nil).Once()
 				claim := app.store.EXPECT().
-					FailHeldDownloadRecord(mock.Anything, uint32(2), mock.Anything, true).
+					FailHeldDownloadRecord(mock.Anything, uint32(2), downloadrecord.RejectedReasonHeld, mock.Anything, true).
 					Return(nil).Once()
 				app.downloads.EXPECT().
 					RemoveTorrent(mock.Anything, "qb", "H", true).Return(nil).Once().
@@ -404,7 +437,7 @@ var _ = Describe("Handler: resolve held downloads",
 				app.store.EXPECT().FindDownloadRecordByID(mock.Anything, uint32(3)).
 					Return(held(3), nil).Once()
 				claim := app.store.EXPECT().
-					FailHeldDownloadRecord(mock.Anything, uint32(3), mock.Anything, false).
+					FailHeldDownloadRecord(mock.Anything, uint32(3), downloadrecord.RejectedReasonHeld, mock.Anything, false).
 					Return(nil).Once()
 				app.downloads.EXPECT().
 					RemoveTorrent(mock.Anything, "qb", "H", true).Return(nil).Once().
@@ -423,7 +456,7 @@ var _ = Describe("Handler: resolve held downloads",
 						Return(held(4), nil).
 						Once()
 					app.store.EXPECT().
-						FailHeldDownloadRecord(mock.Anything, uint32(4), mock.Anything, action == "regrab").
+						FailHeldDownloadRecord(mock.Anything, uint32(4), downloadrecord.RejectedReasonHeld, mock.Anything, action == "regrab").
 						Return(&ent.NotFoundError{}).Once()
 
 					// No RemoveTorrent expectation: the mock fails the spec on a call.

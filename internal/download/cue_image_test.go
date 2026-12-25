@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/mock"
 
 	"github.com/datahearth/streamline/ent"
+	"github.com/datahearth/streamline/ent/downloadrecord"
 	"github.com/datahearth/streamline/internal/db"
 	dbmocks "github.com/datahearth/streamline/internal/db/mocks"
 	"github.com/datahearth/streamline/internal/indexer"
@@ -167,8 +168,9 @@ var _ = Describe("RejectCueImages", Label("unit", "downloads"), func() {
 			store.EXPECT().FindAlbumByID(mock.Anything, uint32(7)).
 				Return(albumWithTracks(10), nil).Once()
 			store.EXPECT().RejectDownloadingRecord(
-				mock.Anything, uint32(5), "release is a "+library.CueImageReason,
-			).Return(nil).Once()
+				mock.Anything, uint32(5), downloadrecord.RejectedReasonUnusable, "release is a "+library.CueImageReason,
+			).
+				Return(nil).Once()
 
 			Expect(mgr.RejectCueImages(ctx)).To(Succeed())
 			Expect(client.removed).To(Equal([]string{"h5"}))

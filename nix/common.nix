@@ -30,6 +30,10 @@ rec {
   execStart = "${lib.getExe cfg.package} --config ${configFile}";
 
   settingsDefaults = {
+    # What `config init` writes for a new install. Only in the copy the instance
+    # is given on its first start: a file passed from the store is rebuilt with
+    # every generation, and cannot tell a new install from an upgrade.
+    download = lib.mkIf cfg.mutableSettings { stall_timeout = lib.mkDefault "6h"; };
     read_only = lib.mkIf (!cfg.mutableSettings) (lib.mkDefault true);
     ffmpeg = lib.mkIf cfg.ffmpeg.enable {
       enabled = lib.mkDefault true;

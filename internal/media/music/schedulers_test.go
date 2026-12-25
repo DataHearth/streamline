@@ -13,6 +13,7 @@ import (
 	"github.com/datahearth/streamline/ent"
 	"github.com/datahearth/streamline/ent/album"
 	"github.com/datahearth/streamline/ent/artist"
+	"github.com/datahearth/streamline/ent/downloadrecord"
 	"github.com/datahearth/streamline/internal/db"
 	"github.com/datahearth/streamline/internal/download"
 	"github.com/datahearth/streamline/internal/indexer"
@@ -82,6 +83,27 @@ var _ = Describe("Music schedulers", Label("unit", "integration", "music"), func
 			Expect(got.LastSearchAt).To(BeNil())
 		})
 
+		It("offers what may replace a stalled album download", func() {
+			al := seedAlbums("Nevermind")[0]
+			blocked := flac
+			blocked.Title = "Nirvana - Nevermind (1991) [FLAC] 24-96"
+			blocked.InfoHash = "beef"
+			e.client.DownloadRecord.Create().SetTitle("x").SetTorrentHash("beef").
+				SetAlbum(al).SetStatus(downloadrecord.StatusFailed).
+				SetRejected(true).SaveX(e.ctx)
+			e.idx.EXPECT().
+				SearchAlbum(mock.Anything, "Nirvana", "Nevermind", uint16(0)).
+				Return([]indexer.SearchResult{
+					blocked, flac, {Title: "Nirvana - Nevermind (1991) [MP3 128]"},
+				}, nil).Once()
+
+			rec := &ent.DownloadRecord{}
+			rec.Edges.Album = al
+			got, err := e.svc.ReplacementReleases(e.ctx, rec)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(got).To(Equal([]indexer.SearchResult{flac}))
+		})
+
 		It("grabs the best release and resets the failure counter", func() {
 			al := seedAlbums("Nevermind")[0]
 			e.client.Album.UpdateOneID(al.ID).SetGrabFailures(2).ExecX(e.ctx)
@@ -91,8 +113,10 @@ var _ = Describe("Music schedulers", Label("unit", "integration", "music"), func
 					{Title: "Nirvana - Nevermind (1991) [MP3 192]", Seeders: 99},
 					flac,
 				}, nil).Once()
-			e.dl.EXPECT().GrabAlbum(mock.Anything, flac, al.ID).
-				Return(&ent.DownloadRecord{}, nil).Once()
+			e.dl.EXPECT().
+				GrabAlbum(mock.MatchedBy(download.IsAutomatic), flac, al.ID).
+				Return(&ent.DownloadRecord{}, nil).
+				Once()
 
 			Expect(e.svc.SearchMissing(e.ctx)).To(Succeed())
 

@@ -168,6 +168,7 @@ func (t *Transmission) AddTorrent(
 var trFields = []string{
 	"hashString", "name", "percentDone", "totalSize",
 	"downloadDir", "rateDownload", "eta", "status", "error", "labels",
+	"sizeWhenDone", "leftUntilDone",
 }
 
 type trTorrent struct {
@@ -181,6 +182,9 @@ type trTorrent struct {
 	Status       int      `json:"status"`
 	Error        int      `json:"error"`
 	Labels       []string `json:"labels"`
+	// Of the wanted files, to the byte, where percentDone is rounded.
+	SizeWhenDone  int64 `json:"sizeWhenDone"`
+	LeftUntilDone int64 `json:"leftUntilDone"`
 }
 
 // get runs torrent-get; ids nil fetches all torrents.
@@ -212,6 +216,8 @@ func (t *Transmission) get(ctx context.Context, ids any) ([]Torrent, error) {
 			),
 			Progress:      tr.PercentDone,
 			Size:          tr.TotalSize,
+			Done:          max(tr.SizeWhenDone-tr.LeftUntilDone, 0),
+			Halted:        tr.Status != trDownloading || tr.Error == trLocalError,
 			SavePath:      tr.DownloadDir,
 			DownloadSpeed: tr.RateDownload,
 			ETA:           eta,
@@ -276,6 +282,27 @@ func (t *Transmission) ResumeTorrent(ctx context.Context, hash string) error {
 func (t *Transmission) TestConnection(ctx context.Context) error {
 	_, err := t.call(ctx, "session-get", nil)
 	return err
+}
+
+// labelsOnAdd is the RPC version (Transmission 4.0.0) from which torrent-add
+// takes labels.
+const labelsOnAdd = 17
+
+// IgnoresMark reports a daemon older than labelsOnAdd, whose torrents all come
+// back without streamline's label.
+func (t *Transmission) IgnoresMark(ctx context.Context) (bool, error) {
+	raw, err := t.call(ctx, "session-get",
+		map[string]any{"fields": []string{"rpc-version"}})
+	if err != nil {
+		return false, fmt.Errorf("transmission version: %w", err)
+	}
+	var session struct {
+		RPCVersion int `json:"rpc-version"`
+	}
+	if err := json.Unmarshal(raw, &session); err != nil {
+		return false, fmt.Errorf("transmission version: %w: %w", ErrBadResponse, err)
+	}
+	return session.RPCVersion < labelsOnAdd, nil
 }
 
 // FreeSpace asks free-space about the daemon's own download-dir, which is
@@ -426,6 +453,10 @@ func complementIndexes(total int, wanted []int) []int {
 // itself (missing files, a full disk). 1 and 2 are a tracker's warning and
 // error: an announce that went wrong, on a torrent whose data is fine.
 const trLocalError = 3
+
+// trDownloading is the `status` of a torrent that is downloading, a magnet
+// fetching its metadata included.
+const trDownloading = 4
 
 // mapTransmissionState maps the numeric torrent status to a TorrentStatus.
 // Only a local error wins over it: a finished torrent whose tracker answers

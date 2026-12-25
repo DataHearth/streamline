@@ -63,6 +63,34 @@ func (_u *TitleTorrentRemovalUpdate) SetNillableHash(v *string) *TitleTorrentRem
 	return _u
 }
 
+// SetStalled sets the "stalled" field.
+func (_u *TitleTorrentRemovalUpdate) SetStalled(v bool) *TitleTorrentRemovalUpdate {
+	_u.mutation.SetStalled(v)
+	return _u
+}
+
+// SetNillableStalled sets the "stalled" field if the given value is not nil.
+func (_u *TitleTorrentRemovalUpdate) SetNillableStalled(v *bool) *TitleTorrentRemovalUpdate {
+	if v != nil {
+		_u.SetStalled(*v)
+	}
+	return _u
+}
+
+// SetByHand sets the "by_hand" field.
+func (_u *TitleTorrentRemovalUpdate) SetByHand(v bool) *TitleTorrentRemovalUpdate {
+	_u.mutation.SetByHand(v)
+	return _u
+}
+
+// SetNillableByHand sets the "by_hand" field if the given value is not nil.
+func (_u *TitleTorrentRemovalUpdate) SetNillableByHand(v *bool) *TitleTorrentRemovalUpdate {
+	if v != nil {
+		_u.SetByHand(*v)
+	}
+	return _u
+}
+
 // Mutation returns the TitleTorrentRemovalMutation object of the builder.
 func (_u *TitleTorrentRemovalUpdate) Mutation() *TitleTorrentRemovalMutation {
 	return _u.mutation
@@ -146,6 +174,12 @@ func (_u *TitleTorrentRemovalUpdate) sqlSave(ctx context.Context) (_node int, er
 	if value, ok := _u.mutation.Hash(); ok {
 		_spec.SetField(titletorrentremoval.FieldHash, field.TypeString, value)
 	}
+	if value, ok := _u.mutation.Stalled(); ok {
+		_spec.SetField(titletorrentremoval.FieldStalled, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.ByHand(); ok {
+		_spec.SetField(titletorrentremoval.FieldByHand, field.TypeBool, value)
+	}
 	_spec.AddModifiers(_u.modifiers...)
 	if _node, err = sqlgraph.UpdateNodes(ctx, _u.driver, _spec); err != nil {
 		if _, ok := err.(*sqlgraph.NotFoundError); ok {
@@ -198,6 +232,34 @@ func (_u *TitleTorrentRemovalUpdateOne) SetHash(v string) *TitleTorrentRemovalUp
 func (_u *TitleTorrentRemovalUpdateOne) SetNillableHash(v *string) *TitleTorrentRemovalUpdateOne {
 	if v != nil {
 		_u.SetHash(*v)
+	}
+	return _u
+}
+
+// SetStalled sets the "stalled" field.
+func (_u *TitleTorrentRemovalUpdateOne) SetStalled(v bool) *TitleTorrentRemovalUpdateOne {
+	_u.mutation.SetStalled(v)
+	return _u
+}
+
+// SetNillableStalled sets the "stalled" field if the given value is not nil.
+func (_u *TitleTorrentRemovalUpdateOne) SetNillableStalled(v *bool) *TitleTorrentRemovalUpdateOne {
+	if v != nil {
+		_u.SetStalled(*v)
+	}
+	return _u
+}
+
+// SetByHand sets the "by_hand" field.
+func (_u *TitleTorrentRemovalUpdateOne) SetByHand(v bool) *TitleTorrentRemovalUpdateOne {
+	_u.mutation.SetByHand(v)
+	return _u
+}
+
+// SetNillableByHand sets the "by_hand" field if the given value is not nil.
+func (_u *TitleTorrentRemovalUpdateOne) SetNillableByHand(v *bool) *TitleTorrentRemovalUpdateOne {
+	if v != nil {
+		_u.SetByHand(*v)
 	}
 	return _u
 }
@@ -314,6 +376,12 @@ func (_u *TitleTorrentRemovalUpdateOne) sqlSave(ctx context.Context) (_node *Tit
 	}
 	if value, ok := _u.mutation.Hash(); ok {
 		_spec.SetField(titletorrentremoval.FieldHash, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.Stalled(); ok {
+		_spec.SetField(titletorrentremoval.FieldStalled, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.ByHand(); ok {
+		_spec.SetField(titletorrentremoval.FieldByHand, field.TypeBool, value)
 	}
 	_spec.AddModifiers(_u.modifiers...)
 	_node = &TitleTorrentRemoval{config: _u.config}

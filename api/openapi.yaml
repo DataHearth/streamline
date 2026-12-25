@@ -6206,7 +6206,11 @@ paths:
         book slot left "downloading" to "wanted" (or "available" when it
         still holds its files). 409 when the download is held by import
         verification — resolve it via POST /downloads/{id}/resolve instead.
+        With `blocklist=true` the record stays in the history as a rejected
+        release, which no automatic search or feed takes for the title again.
       tags: [activity]
+      parameters:
+        - $ref: "#/components/parameters/BlocklistRelease"
       responses:
         "204":
           $ref: "#/components/responses/NoContent"
@@ -6240,6 +6244,47 @@ paths:
           $ref: "#/components/responses/Conflict"
         "500":
           $ref: "#/components/responses/InternalError"
+
+  /activity/queue/{id}/replace:
+    parameters:
+      - $ref: "#/components/parameters/ResourceID"
+    post:
+      operationId: replaceQueueItem
+      summary: Replace a download with the best other release.
+      description: |
+        Searches the indexers for the title and downloads the best other
+        release the profile accepts. Only once the download client has taken
+        it is the current release blocked for the title and its torrent
+        removed with its partial files. When there is no other release, or on
+        any error, the download is as it was.
+
+        Works on a movie, an episode, a season pack, an album or a book slot
+        still downloading (`can_replace` on the queue entry), whoever picked
+        it and whether or not its torrent carries streamline's mark in its
+        client. Takes as long as the indexers do.
+
+        422 with `code: no_other_release` when nothing else was found, and
+        `code: grab_rejected` when the client refuses any (no space, full).
+        409 with a `code`: `not_replaceable` (no longer downloading, or not of
+        those kinds), `replace_busy` (being replaced already) or
+        `still_downloading` (it has finished downloading). 502 with `code: indexers_unavailable` when no enabled
+        indexer answered, 504 when every one timed out. Admin only.
+      tags: [activity]
+      responses:
+        "200":
+          $ref: "#/components/responses/ReplacedDownload"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "502":
+          $ref: "#/components/responses/IndexersUnavailable"
+        "504":
+          $ref: "#/components/responses/IndexersTimedOut"
 
   /activity/queue/{id}/resume:
     parameters:
@@ -6284,7 +6329,8 @@ paths:
         `code: assignment_rejected`. Both deleting actions
         mark the release rejected: the missing searches and the RSS feeds skip
         it for that title from then on (matched by info hash, else by title),
-        until the record is retried or removed from the history. Manual search
+        until it is taken off the blocklist (DELETE /activity/blocklist/{id})
+        or the record is removed from the history. Manual search
         and grab are unaffected. 400 when the action is missing or
         unrecognised, or when `reverify` carries assignments; 409 when the
         record exists but is not held, and 409 on `import` or `reverify` for a
@@ -6408,6 +6454,69 @@ paths:
         "500":
           $ref: "#/components/responses/InternalError"
 
+  /activity/history/{id}/block:
+    parameters:
+      - $ref: "#/components/parameters/ResourceID"
+    post:
+      operationId: blockHistoryRelease
+      summary: Block the release of a finished download for its title.
+      description: |
+        No automatic search or feed takes the release for that title again;
+        manual search still lists it (`blocked_at`) and a manual grab still
+        takes it. Neither the record's status nor any file changes. 409 when
+        the release is already blocked, or when the record names no release or
+        no title: an upload, or a download whose title was deleted.
+      tags: [activity]
+      responses:
+        "204":
+          $ref: "#/components/responses/NoContent"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /activity/blocklist:
+    get:
+      operationId: listBlockedReleases
+      summary: Releases blocked for their title, newest first.
+      description: |
+        Every release the automatic searches and feeds skip for the title it
+        was grabbed for: rejected with its download, or blocked by hand. Each
+        entry is its history record, with `blocked_at` and `blocked_reason`.
+      tags: [activity]
+      parameters:
+        - $ref: "#/components/parameters/RequestPage"
+        - $ref: "#/components/parameters/RequestLimit"
+      responses:
+        "200":
+          $ref: "#/components/responses/BlockedReleaseList"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  /activity/blocklist/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ResourceID"
+    delete:
+      operationId: unblockRelease
+      summary: Take a release off the blocklist.
+      description: |
+        The automatic searches and feeds may take it again for its title. The
+        history record stays. 404 when no such release is blocked.
+      tags: [activity]
+      responses:
+        "204":
+          $ref: "#/components/responses/NoContent"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
   /activity/history/{id}/retry:
     parameters:
       - $ref: "#/components/parameters/ResourceID"
@@ -6418,7 +6527,10 @@ paths:
         Clears the attempt counter and puts the record back in front of the
         importer, along with the media it owns: a terminal failure flips the
         movie to failed and the linked episode to wanted, and both come back
-        to importing. 409 when the record exists but is not failed.
+        to importing. 409 when the record exists but is not failed, or when it
+        has no files to import: a rejected release, whose torrent was removed
+        with its files, or a download that never finished (`retryable` on the
+        history entry).
 
         The re-run reads the record's stored save_path, so a retry that does
         not follow a fix for whatever made it fail just spends the attempts
@@ -6443,7 +6555,8 @@ paths:
       description: |
         A record whose torrent an enabled download client still lists is
         kept: without it, the next adoption pass would file that torrent as
-        a proposal. Nothing is deleted when a client cannot be listed (503).
+        a proposal. So is one whose release is blocked: it is the blocklist
+        entry. Nothing is deleted when a client cannot be listed (503).
       tags: [activity]
       responses:
         "200":
@@ -7506,10 +7619,11 @@ components:
       in: query
       required: false
       description: >-
-        Keep the download record behind the torrent as a rejected release, so
-        no automatic search or feed takes that release for the title again. The
-        title goes back to wanted either way. Nothing to do for a torrent no
-        record tracks, or one already importing.
+        Keep the download record as a rejected release, so no automatic search
+        or feed takes that release for the title again. The title goes back to
+        wanted (or available, when it holds its files) either way. On
+        DELETE /torrents/{hash}, nothing to do for a torrent no record tracks,
+        or one already importing.
       schema:
         type: boolean
         default: false
@@ -8992,6 +9106,26 @@ components:
 
     FileDeleted:
       description: Media file deleted.
+
+    ReplacedDownload:
+      description: The download that took over.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [id, title]
+            properties:
+              id: { type: integer, x-go-type: uint32 }
+              title:
+                type: string
+                description: The new release's name.
+
+    BlockedReleaseList:
+      description: Blocked releases.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/BlockedReleaseList"
 
     PendingList:
       description: Pending adoption proposals.
@@ -13595,6 +13729,14 @@ components:
             download record carry one, otherwise on the release title
             (case-insensitive). Adoption proposals do not count. Absent when
             it was never grabbed. Ignored on grab request bodies.
+        blocked_at:
+          type: string
+          format: date-time
+          description: >-
+            When this release was blocked for the queried item, matched like
+            previously_grabbed_at. The automatic searches skip it; a manual
+            grab still takes it. Absent when it is not blocked. Ignored on
+            grab request bodies.
 
     PlayOnLinkList:
       type: object
@@ -15415,7 +15557,7 @@ components:
     DownloadConfigView:
       type: object
       required:
-        [selective_files, selection_grace, space_check, space_reserve_gb, path_mappings]
+        [selective_files, selection_grace, space_check, space_reserve_gb, stall_timeout, path_mappings]
       properties:
         selective_files:
           type: boolean
@@ -15439,6 +15581,12 @@ components:
           minimum: 0
           maximum: 255
           description: Gigabytes the space check keeps free on the download disk.
+        stall_timeout:
+          type: string
+          description: >-
+            How long a download an automatic search picked can receive nothing
+            before its release is blocked and the next best one takes its place:
+            a Go duration string of at least `1h`, or `off`.
         path_mappings:
           type: array
           items:
@@ -15463,6 +15611,8 @@ components:
           type: integer
           minimum: 0
           maximum: 255
+        stall_timeout:
+          type: string
         path_mappings:
           type: array
           items:
@@ -17553,6 +17703,7 @@ components:
           download_failed,
           download_cancelled,
           grab_widened,
+          download_replaced,
           imported,
           import_failed,
           import_held_for_review,
@@ -17760,7 +17911,9 @@ components:
           description: |
             "held" means the download finished but failed import verification
             and is waiting on a decision (POST /downloads/{id}/resolve).
-            "stalled" means the client reports the download is not moving.
+            "stalled" means the download is not moving: its client says so,
+            or it has received nothing for ten minutes while its client was
+            trying.
           enum: [downloading, stalled, importing, paused, error, held]
         title: { type: string }
         quality: { type: string }
@@ -17791,6 +17944,53 @@ components:
         progress: { type: number, format: double }
         download_speed: { type: integer, format: int64 }
         eta: { type: integer, format: int64 }
+        idle_seconds:
+          type: integer
+          format: int64
+          description: |
+            How long the download has received nothing, the time its client was
+            not trying (paused, queued, checking, unreachable) left out.
+            Measured about every 30 seconds; absent at zero.
+        can_replace:
+          type: boolean
+          description: |
+            Another release can take over from it
+            (POST /activity/queue/{id}/replace).
+        next_step:
+          type: string
+          description: |
+            What will become of a stalled download on its own. replace:
+            another release takes over at next_step_at, if one is found.
+            refuse: the title already has its file, so the release is blocked
+            and removed at next_step_at with nothing in its place.
+            search_again: no other release was found, the next search is at
+            next_step_at. stays: no automatic search picked it, so it is left
+            alone. unmarked: the torrent lost streamline's label in its
+            client, so it is left alone. old_client: the client is too old to
+            keep that label (Transmission before 4.0), so nothing is replaced
+            there. other_download: another download of the title is in
+            progress, so it stays until that one ends. client_hold: the last
+            automatic replacement (next_step_release) has received nothing
+            either, so nothing is replaced until the client receives something.
+            limit: it already follows three stalled downloads in a row.
+            Absent when nothing is planned: `download.stall_timeout` is off,
+            or the download is of a kind that is never replaced.
+          enum:
+            - replace
+            - refuse
+            - search_again
+            - stays
+            - unmarked
+            - old_client
+            - other_download
+            - client_hold
+            - limit
+        next_step_at: { type: string, format: date-time }
+        next_step_release:
+          type: string
+          description: |
+            Present on client_hold: the release of the replacement that has
+            received nothing.
         failure_reason: { type: string }
         hold_reasons:
           type: array
@@ -18024,12 +18224,41 @@ components:
 
     HistoryEntry:
       type: object
-      required: [id, status, title, size, created_at, updated_at, movie]
+      required: [id, status, title, size, created_at, updated_at, movie, retryable]
       properties:
         id: { type: integer, x-go-type: uint32 }
         status:
           type: string
           enum: [completed, failed]
+        retryable:
+          type: boolean
+          description: |
+            Whether POST /activity/history/{id}/retry would run: the import
+            failed and its files are still there to read.
+        blocked_at:
+          type: string
+          format: date-time
+          description: |
+            When the release was blocked for its title, so that no automatic
+            search or feed takes it again. Absent when it is not blocked.
+        blocked_reason:
+          type: string
+          description: |
+            held: rejected from the held-download dialog. by_hand: blocked
+            from the queue, the history or the torrents page. unusable:
+            Streamline cannot import what it holds, a disc image with a CUE
+            sheet. stalled: its download received nothing for idle_seconds.
+            Present with blocked_at.
+          enum: [held, by_hand, unusable, stalled]
+        replaced_by:
+          type: string
+          description: The release that took over from this one when it stalled.
+        idle_seconds:
+          type: integer
+          format: int64
+          description: |
+            How long the download had received nothing when it was given up.
+            Present only on a release blocked as stalled.
         title: { type: string }
         quality: { type: string }
         release_group: { type: string }
@@ -18074,6 +18303,17 @@ components:
             offset to derive it from, and a page that fills its limit is
             indistinguishable from a library that holds exactly that many.
           type: integer
+
+    BlockedReleaseList:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/HistoryEntry" }
+        total:
+          type: integer
+          x-go-type: uint32
 
     ClearCompletedResult:
       type: object

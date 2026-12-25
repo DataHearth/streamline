@@ -25,7 +25,7 @@ func (MediaEvent) Fields() []ent.Field {
 				"download_completed",
 				"download_failed",
 				"download_cancelled",
-				"grab_widened",
+				"grab_widened", "download_replaced",
 				"imported",
 				"import_failed",
 				"import_held_for_review",

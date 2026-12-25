@@ -23,6 +23,7 @@ import (
 	"github.com/datahearth/streamline/internal/download"
 	"github.com/datahearth/streamline/internal/events"
 	"github.com/datahearth/streamline/internal/extension"
+	"github.com/datahearth/streamline/internal/failover"
 	"github.com/datahearth/streamline/internal/ffmpeg"
 	"github.com/datahearth/streamline/internal/importer"
 	"github.com/datahearth/streamline/internal/indexer"
@@ -383,6 +384,15 @@ func NewFromConfig(ctx context.Context) (*App, error) {
 	tvMissing := rss.NewEpisodeMissingSearcher(store, indexerSvc, dlManager)
 	tvFeedScanner := rss.NewTVFeedScanner(store, indexerSvc, dlManager)
 
+	failoverSvc := failover.New(
+		store,
+		dlManager.(download.Replacer),
+		failover.Searchers{
+			Movies: missingSearcher, Series: tvMissing,
+			Music: musicSvc, Books: bookSvc,
+		},
+	)
+
 	// currentInterval is the interval a job runs at now, which an admin may
 	// have changed since boot; d is the one it was registered with.
 	currentInterval := func(name string, d time.Duration) time.Duration {
@@ -576,6 +586,14 @@ func NewFromConfig(ctx context.Context) (*App, error) {
 		removals.Run,
 		scheduler.WithSystem(),
 	)
+	// Apart from the monitor, whose pass it would hold up: replacing a
+	// download searches every indexer.
+	sched.Register(
+		"stalled-downloads",
+		time.Minute,
+		failoverSvc.Run,
+		scheduler.WithSystem(),
+	)
 	// What a process that died after a title's delete still owes. Off the
 	// boot path: the builtin engine answers only once its restore is done.
 	removals.Start(ctx)
@@ -618,6 +636,7 @@ func NewFromConfig(ctx context.Context) (*App, error) {
 		Metadata:        tmdb,
 		Indexers:        indexerSvc,
 		Downloads:       dlManager,
+		Replacer:        failoverSvc,
 		MediaServers:    mediaServerSvc,
 		ExtensionHost:   extMgr,
 		RefreshStatus:   dispatcher,

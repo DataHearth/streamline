@@ -352,9 +352,25 @@ func init() {
 	// downloadrecord.DefaultRejected holds the default value on creation for the rejected field.
 	downloadrecord.DefaultRejected = downloadrecordDescRejected.Default.(bool)
 	// downloadrecordDescUploaded is the schema descriptor for uploaded field.
-	downloadrecordDescUploaded := downloadrecordFields[25].Descriptor()
+	downloadrecordDescUploaded := downloadrecordFields[27].Descriptor()
 	// downloadrecord.DefaultUploaded holds the default value on creation for the uploaded field.
 	downloadrecord.DefaultUploaded = downloadrecordDescUploaded.Default.(bool)
+	// downloadrecordDescProgressBytes is the schema descriptor for progress_bytes field.
+	downloadrecordDescProgressBytes := downloadrecordFields[28].Descriptor()
+	// downloadrecord.DefaultProgressBytes holds the default value on creation for the progress_bytes field.
+	downloadrecord.DefaultProgressBytes = downloadrecordDescProgressBytes.Default.(int64)
+	// downloadrecordDescIdleSeconds is the schema descriptor for idle_seconds field.
+	downloadrecordDescIdleSeconds := downloadrecordFields[29].Descriptor()
+	// downloadrecord.DefaultIdleSeconds holds the default value on creation for the idle_seconds field.
+	downloadrecord.DefaultIdleSeconds = downloadrecordDescIdleSeconds.Default.(uint32)
+	// downloadrecordDescAutomatic is the schema descriptor for automatic field.
+	downloadrecordDescAutomatic := downloadrecordFields[30].Descriptor()
+	// downloadrecord.DefaultAutomatic holds the default value on creation for the automatic field.
+	downloadrecord.DefaultAutomatic = downloadrecordDescAutomatic.Default.(bool)
+	// downloadrecordDescReplacements is the schema descriptor for replacements field.
+	downloadrecordDescReplacements := downloadrecordFields[31].Descriptor()
+	// downloadrecord.DefaultReplacements holds the default value on creation for the replacements field.
+	downloadrecord.DefaultReplacements = downloadrecordDescReplacements.Default.(uint8)
 	episodeMixin := schema.Episode{}.Mixin()
 	episodeMixinFields1 := episodeMixin[1].Fields()
 	_ = episodeMixinFields1
@@ -880,6 +896,14 @@ func init() {
 	titletorrentremovalDescHash := titletorrentremovalFields[1].Descriptor()
 	// titletorrentremoval.HashValidator is a validator for the "hash" field. It is called by the builders before save.
 	titletorrentremoval.HashValidator = titletorrentremovalDescHash.Validators[0].(func(string) error)
+	// titletorrentremovalDescStalled is the schema descriptor for stalled field.
+	titletorrentremovalDescStalled := titletorrentremovalFields[2].Descriptor()
+	// titletorrentremoval.DefaultStalled holds the default value on creation for the stalled field.
+	titletorrentremoval.DefaultStalled = titletorrentremovalDescStalled.Default.(bool)
+	// titletorrentremovalDescByHand is the schema descriptor for by_hand field.
+	titletorrentremovalDescByHand := titletorrentremovalFields[3].Descriptor()
+	// titletorrentremoval.DefaultByHand holds the default value on creation for the by_hand field.
+	titletorrentremoval.DefaultByHand = titletorrentremovalDescByHand.Default.(bool)
 	torrentdataremovalMixin := schema.TorrentDataRemoval{}.Mixin()
 	torrentdataremovalMixinFields1 := torrentdataremovalMixin[1].Fields()
 	_ = torrentdataremovalMixinFields1

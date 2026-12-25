@@ -450,6 +450,7 @@ func (db *DB) statsEvents(
 			mediaevent.TypeIn(
 				mediaevent.TypeSearched,
 				mediaevent.TypeGrabbed,
+				mediaevent.TypeDownloadReplaced,
 				mediaevent.TypeDownloadCompleted,
 				mediaevent.TypeImported,
 				mediaevent.TypeDownloadFailed,
@@ -470,6 +471,10 @@ func (db *DB) statsEvents(
 			switch e.Type {
 			case mediaevent.TypeGrabbed:
 				prev.Grabbed++
+			// One release failed and another was grabbed in its place.
+			case mediaevent.TypeDownloadReplaced:
+				prev.Grabbed++
+				prev.Failed++
 			case mediaevent.TypeImported:
 				prev.Imported++
 			case mediaevent.TypeDownloadFailed, mediaevent.TypeImportFailed:
@@ -486,6 +491,12 @@ func (db *DB) statsEvents(
 			p.Grabbed++
 			if d != nil {
 				d.Grabbed++
+			}
+		case mediaevent.TypeDownloadReplaced:
+			p.Grabbed++
+			if d != nil {
+				d.Grabbed++
+				d.Failed++
 			}
 		case mediaevent.TypeDownloadCompleted:
 			p.Downloaded++

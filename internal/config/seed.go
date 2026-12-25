@@ -52,7 +52,7 @@ func Seed(path string) (bool, error) {
 		return false, nil
 	}
 
-	k := newDefaultsKoanf()
+	k := newInstallKoanf()
 	envK, err := loadEnv()
 	if err != nil {
 		return false, err

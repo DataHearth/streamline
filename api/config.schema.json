@@ -932,6 +932,13 @@
           "maximum": 255,
           "description": "Gigabytes (10^9 bytes) the space check keeps free on the download disk, for grabs and uploads."
         },
+        "stall_timeout": {
+          "anyOf": [
+            { "$ref": "#/definitions/duration" },
+            { "const": "off" }
+          ],
+          "description": "How long a download an automatic search picked can receive nothing before its release is blocked and the next best one takes its place: a Go duration of at least 1h, or off. A file that does not name it means off; a file written for a new install says 6h."
+        },
         "path_mappings": {
           "type": "array",
           "description": "Rewrites a save path a download client reports into one streamline can open, for deployments where the two mount the same volume at different roots. First matching prefix wins; empty means the paths already agree.",

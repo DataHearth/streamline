@@ -459,6 +459,23 @@ var _ = Describe("Book releases", Label("unit", "integration", "books"), func() 
 			Expect(got.EbookLastSearchAt).NotTo(BeNil())
 		})
 
+		It("offers what may replace a stalled slot's download", func() {
+			b := f.addBook(1, "Elantris", "both")
+			f.idx.EXPECT().
+				SearchBook(anyCtx, "Brandon Sanderson", "Elantris", uint16(2005), mediafile.BookKindEbook).
+				Return([]indexer.SearchResult{pdf, epub, m4b}, nil).
+				Once()
+
+			rec := &ent.DownloadRecord{BookKind: "ebook"}
+			rec.Edges.Book = b
+			got, err := f.svc.ReplacementReleases(f.ctx, rec)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(got[0].Title).To(Equal(epub.Title))
+			for _, r := range got {
+				Expect(r.Title).NotTo(Equal(m4b.Title))
+			}
+		})
+
 		It("grabs the best accepted release of every wanted slot", func() {
 			b := f.addBook(1, "Elantris", "both")
 			f.idx.EXPECT().
@@ -469,10 +486,14 @@ var _ = Describe("Book releases", Label("unit", "integration", "books"), func() 
 				SearchBook(anyCtx, "Brandon Sanderson", "Elantris", uint16(2006), mediafile.BookKindAudiobook).
 				Return([]indexer.SearchResult{m4b}, nil).
 				Once()
-			f.dl.EXPECT().GrabBook(anyCtx, epub, b.ID, mediafile.BookKindEbook).
-				Return(&ent.DownloadRecord{}, nil).Once()
-			f.dl.EXPECT().GrabBook(anyCtx, m4b, b.ID, mediafile.BookKindAudiobook).
-				Return(&ent.DownloadRecord{}, nil).Once()
+			f.dl.EXPECT().
+				GrabBook(mock.MatchedBy(download.IsAutomatic), epub, b.ID, mediafile.BookKindEbook).
+				Return(&ent.DownloadRecord{}, nil).
+				Once()
+			f.dl.EXPECT().
+				GrabBook(mock.MatchedBy(download.IsAutomatic), m4b, b.ID, mediafile.BookKindAudiobook).
+				Return(&ent.DownloadRecord{}, nil).
+				Once()
 
 			Expect(f.svc.SearchMissing(f.ctx)).To(Succeed())
 

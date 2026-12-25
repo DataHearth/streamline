@@ -269,6 +269,13 @@ config:
   otel:
     endpoint: ""
     # insecure: true
+  # Replace a download that has received nothing for this long with the next
+  # best release: a duration of at least 1h, or "off" (the binary's default).
+  # `streamline config init` writes 6h for a new install; the chart leaves it
+  # to you, since it renders this file again on every upgrade and cannot tell
+  # a new install from an existing one.
+  # download:
+  #   stall_timeout: 6h
   # Single sign-on. How far a provider is trusted is two separate questions,
   # one key each, both defaulting closed.
   #

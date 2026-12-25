@@ -82,6 +82,7 @@ type DownloadPatch struct {
 	SelectionGrace *string
 	SpaceCheck     *bool
 	SpaceReserveGB *uint8
+	StallTimeout   *string
 	// PathMappings replaces the whole list when non-nil. A pointer to an empty
 	// slice is how the list is cleared; nil leaves it alone.
 	PathMappings *[]PathMapping
@@ -566,6 +567,11 @@ func UpdateDownload(
 	); err != nil {
 		return DownloadConfig{}, err
 	}
+	if patch.StallTimeout != nil {
+		if err := checkStallTimeout(*patch.StallTimeout); err != nil {
+			return DownloadConfig{}, err
+		}
+	}
 	if err := checkPathMappings(patch.PathMappings); err != nil {
 		return DownloadConfig{}, err
 	}
@@ -583,6 +589,9 @@ func UpdateDownload(
 		}
 		if patch.SpaceReserveGB != nil {
 			c.Download.SpaceReserveGB = *patch.SpaceReserveGB
+		}
+		if patch.StallTimeout != nil {
+			c.Download.StallTimeout = *patch.StallTimeout
 		}
 		if patch.PathMappings != nil {
 			c.Download.PathMappings = *patch.PathMappings

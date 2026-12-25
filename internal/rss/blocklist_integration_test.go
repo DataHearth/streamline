@@ -51,7 +51,11 @@ var _ = Describe("rejected releases", Label("integration", "rss"), func() {
 			File: "/dl/f.mkv", Check: "codec", Expected: "hevc", Actual: "h264",
 		}})).To(Succeed())
 		Expect(store.FailHeldDownloadRecord(
-			ctx, rec.ID, "rejected by user (re-grab)", true,
+			ctx,
+			rec.ID,
+			downloadrecord.RejectedReasonHeld,
+			"rejected by user (re-grab)",
+			true,
 		)).To(Succeed())
 	}
 
@@ -132,6 +136,126 @@ var _ = Describe("rejected releases", Label("integration", "rss"), func() {
 			err := newTestSearcher(dbClient, indexerM, dlM).
 				SearchOne(ctx, m)
 			Expect(err).To(MatchError(ErrNoEligibleRelease))
+		})
+	})
+
+	Describe("what may replace a stalled download", func() {
+		titles := func(rs []indexer.SearchResult) (out []string) {
+			for _, r := range rs {
+				out = append(out, r.Title)
+			}
+			return out
+		}
+		record := func(id uint32) *ent.DownloadRecord {
+			GinkgoHelper()
+			rec, err := store.FindStallableRecord(ctx, id)
+			Expect(err).NotTo(HaveOccurred())
+			return rec
+		}
+
+		It("is a movie's accepted releases, without the blocked ones", func() {
+			m := dbClient.Movie.Create().SetTitle("Fight Club").
+				SetOriginalTitle("Fight Club").SetYear(1999).SetTmdbID(550).
+				SaveX(ctx)
+			reject(db.CreateDownloadRecordParams{
+				Title: bad, Size: 1000, TorrentHash: "bad", MovieID: m.ID,
+			})
+			live, err := store.CreateDownloadRecord(
+				ctx,
+				db.CreateDownloadRecordParams{
+					Title: "Stalled", TorrentHash: "x", MovieID: m.ID,
+					Status: downloadrecord.StatusDownloading,
+				},
+			)
+			Expect(err).NotTo(HaveOccurred())
+			indexerM := mocks.NewMockIndexerSearcher(GinkgoT())
+			other := indexer.SearchResult{
+				Title: "Fight.Club.2012.1080p.WEB-DL.x264-REMAKE", Seeders: 9,
+			}
+			indexerM.EXPECT().
+				SearchMovie(mock.Anything, mock.Anything, mock.Anything, uint32(550), mock.Anything).
+				Return(append(results("bad"), other), nil).Once()
+
+			got, err := newTestSearcher(dbClient, indexerM, nil).
+				ReplacementReleases(ctx, record(live.ID))
+			Expect(err).NotTo(HaveOccurred())
+			Expect(titles(got)).To(Equal([]string{good}))
+		})
+
+		Describe("for a series", func() {
+			var (
+				ids      []uint32
+				indexerM *mocks.MockTVIndexerSearcher
+			)
+
+			BeforeEach(func() {
+				show, err := store.CreateTVShow(ctx, db.CreateTVShowParams{
+					Title: "Show", Year: 2024, TvdbID: 4242,
+					Seasons: []db.SeasonSeed{{Number: 1, Episodes: []db.EpisodeSeed{
+						{Number: 1, Title: "A"}, {Number: 2, Title: "B"},
+					}}},
+				})
+				Expect(err).NotTo(HaveOccurred())
+				ids = make([]uint32, 0, 2)
+				for _, e := range show.Edges.Seasons[0].Edges.Episodes {
+					ids = append(ids, e.ID)
+				}
+				indexerM = mocks.NewMockTVIndexerSearcher(GinkgoT())
+			})
+
+			stalled := func(scope downloadrecord.Scope) *ent.DownloadRecord {
+				GinkgoHelper()
+				rec, err := store.CreateDownloadRecord(
+					ctx,
+					db.CreateDownloadRecordParams{
+						Title: "Stalled", TorrentHash: "x", EpisodeID: ids[1],
+						EpisodeIDs: ids, Scope: scope,
+						Status: downloadrecord.StatusDownloading,
+					},
+				)
+				Expect(err).NotTo(HaveOccurred())
+				return record(rec.ID)
+			}
+
+			It("is packs of the same season for a season pack", func() {
+				const pack = "Show.S01.1080p.WEB-DL.x264-GOOD"
+				indexerM.EXPECT().SearchSeason(
+					mock.Anything, mock.Anything, mock.Anything, uint32(4242),
+					mock.Anything, uint16(1),
+				).Return([]indexer.SearchResult{{Title: pack, Seeders: 1}}, nil).Once()
+
+				got, err := NewEpisodeMissingSearcher(store, indexerM, nil).
+					ReplacementReleases(ctx, stalled(downloadrecord.ScopeSeason))
+				Expect(err).NotTo(HaveOccurred())
+				Expect(titles(got)).To(Equal([]string{pack}))
+			})
+
+			It("is releases of the same episode for an episode", func() {
+				const ep = "Show.S01E02.1080p.WEB-DL.x264-GOOD"
+				indexerM.EXPECT().SearchEpisode(
+					mock.Anything, mock.Anything, mock.Anything, uint32(4242),
+					mock.Anything, uint16(1), uint16(2), mock.Anything,
+				).Return([]indexer.SearchResult{{Title: ep, Seeders: 1}}, 0, nil).Once()
+
+				got, err := NewEpisodeMissingSearcher(store, indexerM, nil).
+					ReplacementReleases(ctx, stalled(downloadrecord.ScopeEpisode))
+				Expect(err).NotTo(HaveOccurred())
+				Expect(titles(got)).To(Equal([]string{ep}))
+			})
+
+			It("does not list a whole-series pack at all", func() {
+				rec, err := store.CreateDownloadRecord(
+					ctx,
+					db.CreateDownloadRecordParams{
+						Title: "Pack", TorrentHash: "y", EpisodeID: ids[0],
+						Scope:  downloadrecord.ScopeSeries,
+						Status: downloadrecord.StatusDownloading,
+					},
+				)
+				Expect(err).NotTo(HaveOccurred())
+				_, err = store.FindStallableRecord(ctx, rec.ID)
+				Expect(ent.IsNotFound(err)).To(BeTrue())
+			})
 		})
 	})
 

@@ -150,14 +150,26 @@ var _ = Describe("Discography pack records", Label("integration", "db"), func() 
 			Status: downloadrecord.StatusDownloading, AlbumID: albums[0].ID,
 		})
 		Expect(err).NotTo(HaveOccurred())
-		createPack()
+		pack := createPack()
 
 		live, err := store.ListDownloadingAlbumRecords(ctx)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(live).To(HaveLen(1))
 		Expect(live[0].Edges.Album.ID).To(Equal(albums[0].ID))
 
-		Expect(store.RejectDownloadingRecord(ctx, rec.ID, "image")).To(Succeed())
+		// The pack covers the album too, and would keep it downloading.
+		Expect(store.UpdateDownloadRecordStatus(
+			ctx, pack.ID, downloadrecord.StatusCompleted,
+		)).To(Succeed())
+
+		Expect(
+			store.RejectDownloadingRecord(
+				ctx,
+				rec.ID,
+				downloadrecord.RejectedReasonHeld,
+				"image",
+			),
+		).To(Succeed())
 
 		got := client.DownloadRecord.GetX(ctx, rec.ID)
 		Expect(got.Status).To(Equal(downloadrecord.StatusFailed))
@@ -171,7 +183,16 @@ var _ = Describe("Discography pack records", Label("integration", "db"), func() 
 
 	It("rejects no record that has stopped downloading", func() {
 		rec := createPack()
-		Expect(ent.IsNotFound(store.RejectDownloadingRecord(ctx, rec.ID, "x"))).
+		Expect(
+			ent.IsNotFound(
+				store.RejectDownloadingRecord(
+					ctx,
+					rec.ID,
+					downloadrecord.RejectedReasonHeld,
+					"x",
+				),
+			),
+		).
 			To(BeTrue())
 	})
 

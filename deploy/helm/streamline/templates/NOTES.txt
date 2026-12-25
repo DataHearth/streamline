@@ -33,6 +33,13 @@ disabled — edit your values/Secret and redeploy. Supply config.auth.session_se
 restarts.
 {{- end }}
 
+{{- if and .Release.IsInstall (not (.Values.config.download | default dict).stall_timeout) }}
+
+Stalled downloads are left alone. To have Streamline replace one that has
+received nothing for 6 hours with the next best release, set
+config.download.stall_timeout to "6h".
+{{- end }}
+
 {{- if .Values.observability.enabled }}
 
 Grafana (observability subchart):

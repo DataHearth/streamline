@@ -507,7 +507,22 @@ func (q *QBittorrent) listWithFilter(
 		params = url.Values{}
 	}
 	params.Set("category", managedCategory)
+	return q.info(ctx, params)
+}
+
+// ListAllTorrents lists every torrent of the client, those outside streamline's
+// category marked Torrent.Foreign.
+func (q *QBittorrent) ListAllTorrents(ctx context.Context) ([]Torrent, error) {
+	return q.info(ctx, url.Values{})
+}
+
+func (q *QBittorrent) info(
+	ctx context.Context,
+	params url.Values,
+) ([]Torrent, error) {
 	path := "/api/v2/torrents/info?" + params.Encode()
+	// A listing filtered on the category holds streamline's torrents only.
+	filtered := params.Has("category")
 
 	resp, err := q.doRequest(ctx, http.MethodGet, path, nil)
 	if err != nil {
@@ -532,9 +547,12 @@ func (q *QBittorrent) listWithFilter(
 			Status:        mapQBState(t.State),
 			Progress:      t.Progress,
 			Size:          t.Size,
+			Done:          t.Completed,
+			Halted:        !qbDownloading(t.State),
 			SavePath:      t.SavePath,
 			DownloadSpeed: t.Dlspeed,
 			ETA:           eta,
+			Foreign:       !filtered && t.Category != managedCategory,
 		})
 	}
 
@@ -1002,6 +1020,7 @@ func mapQBState(state string) TorrentStatus {
 	case "downloading",
 		"moving",
 		"metaDL",
+		"forcedMetaDL",
 		"forcedDL",
 		"allocating",
 		"stalledDL",
@@ -1021,15 +1040,29 @@ func mapQBState(state string) TorrentStatus {
 	}
 }
 
+// qbDownloading reports whether qBittorrent is trying to download a torrent in
+// this state, metadata included. stalledDL is trying: it has no peer to
+// download from.
+func qbDownloading(state string) bool {
+	switch state {
+	case "downloading", "forcedDL", "stalledDL", "metaDL", "forcedMetaDL":
+		return true
+	}
+	return false
+}
+
 type qbTorrent struct {
 	Hash     string  `json:"hash"`
 	Name     string  `json:"name"`
 	State    string  `json:"state"`
 	Progress float64 `json:"progress"`
 	Size     int64   `json:"size"`
-	SavePath string  `json:"save_path"`
-	Dlspeed  int64   `json:"dlspeed"`
-	Eta      int64   `json:"eta"`
+	// Completed is the bytes of the selected files it holds.
+	Completed int64  `json:"completed"`
+	SavePath  string `json:"save_path"`
+	Category  string `json:"category"`
+	Dlspeed   int64  `json:"dlspeed"`
+	Eta       int64  `json:"eta"`
 }
 
 // qbEtaInfinity is qBittorrent's "no ETA" sentinel (8640000s). Normalized

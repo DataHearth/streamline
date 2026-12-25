@@ -21,6 +21,10 @@ const (
 	FieldClient = "client"
 	// FieldHash holds the string denoting the hash field in the database.
 	FieldHash = "hash"
+	// FieldStalled holds the string denoting the stalled field in the database.
+	FieldStalled = "stalled"
+	// FieldByHand holds the string denoting the by_hand field in the database.
+	FieldByHand = "by_hand"
 	// Table holds the table name of the titletorrentremoval in the database.
 	Table = "title_torrent_removals"
 )
@@ -32,6 +36,8 @@ var Columns = []string{
 	FieldUpdateTime,
 	FieldClient,
 	FieldHash,
+	FieldStalled,
+	FieldByHand,
 }
 
 // ValidColumn reports if the column name is valid (part of the table columns).
@@ -55,6 +61,10 @@ var (
 	ClientValidator func(string) error
 	// HashValidator is a validator for the "hash" field. It is called by the builders before save.
 	HashValidator func(string) error
+	// DefaultStalled holds the default value on creation for the "stalled" field.
+	DefaultStalled bool
+	// DefaultByHand holds the default value on creation for the "by_hand" field.
+	DefaultByHand bool
 )
 
 // OrderOption defines the ordering options for the TitleTorrentRemoval queries.
@@ -83,4 +93,14 @@ func ByClient(opts ...sql.OrderTermOption) OrderOption {
 // ByHash orders the results by the hash field.
 func ByHash(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldHash, opts...).ToFunc()
+}
+
+// ByStalled orders the results by the stalled field.
+func ByStalled(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldStalled, opts...).ToFunc()
+}
+
+// ByByHand orders the results by the by_hand field.
+func ByByHand(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldByHand, opts...).ToFunc()
 }

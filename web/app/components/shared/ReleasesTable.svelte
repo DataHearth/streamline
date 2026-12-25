@@ -6,6 +6,7 @@
 		useQueryClient,
 	} from "@tanstack/svelte-query";
 	import {
+		Ban,
 		TriangleAlert,
 		ChevronDown,
 		ChevronUp,
@@ -489,6 +490,26 @@
 	</span>
 {/snippet}
 
+{#snippet blockedChip(iso: string)}
+	<span
+		class="inline-flex h-6 whitespace-nowrap items-center gap-1 rounded-sm border border-status-wanted/35 bg-status-wanted/10 px-2 text-[12px] font-medium text-status-wanted"
+		title={i18n.blocked_mark_help()}
+	>
+		<Ban size={12} aria-hidden="true" />
+		{i18n.blocked_mark_date({ date: fmtDay(iso) })}
+	</span>
+{/snippet}
+
+{#snippet blockedLine(iso: string)}
+	<div
+		class="mt-1 flex items-center gap-1 text-[11px] text-status-wanted md:mt-0.5"
+		title={i18n.blocked_mark_help()}
+	>
+		<Ban size={11} aria-hidden="true" />
+		{i18n.blocked_mark_date({ date: fmtDay(iso) })}
+	</div>
+{/snippet}
+
 {#snippet seenChip(iso: string)}
 	<span
 		class="inline-flex h-6 whitespace-nowrap items-center gap-1 rounded-sm border border-status-completed/35 px-2 text-[12px] text-status-completed"
@@ -605,7 +626,9 @@
 						{i18n.releases_public()}
 					</span>
 				{/if}
-				{#if r.previously_grabbed_at}
+				{#if r.blocked_at}
+					{@render blockedChip(r.blocked_at)}
+				{:else if r.previously_grabbed_at}
 					{@render seenChip(r.previously_grabbed_at)}
 				{/if}
 			</div>
@@ -850,7 +873,9 @@
 								: ""}
 						</p>
 					{/if}
-					{#if r.previously_grabbed_at}
+					{#if r.blocked_at}
+						{@render blockedLine(r.blocked_at)}
+					{:else if r.previously_grabbed_at}
 						<p class="mt-1 flex items-center gap-1 text-[11px] text-status-completed">
 							<History size={11} aria-hidden="true" />
 							{i18n.releases_seen({ date: fmtDay(r.previously_grabbed_at) })}
@@ -1080,7 +1105,9 @@
 											: ""}
 									</div>
 								{/if}
-								{#if r.previously_grabbed_at}
+								{#if r.blocked_at}
+									{@render blockedLine(r.blocked_at)}
+								{:else if r.previously_grabbed_at}
 									<div
 										class="mt-0.5 flex items-center gap-1 text-[11px] text-status-completed"
 										title={i18n.releases_seen_help()}

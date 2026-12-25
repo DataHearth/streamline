@@ -962,6 +962,22 @@ func toQueueEntry(e download.QueueEntry) QueueEntry {
 		eta := e.ETA
 		out.Eta = &eta
 	}
+	if idle := int64(e.Idle / time.Second); idle > 0 {
+		out.IdleSeconds = &idle
+	}
+	if e.Replaceable {
+		out.CanReplace = &e.Replaceable
+	}
+	if e.NextStep != "" {
+		step := QueueEntryNextStep(e.NextStep)
+		out.NextStep = &step
+		if !e.NextStepAt.IsZero() {
+			out.NextStepAt = &e.NextStepAt
+		}
+		if e.NextStepRelease != "" {
+			out.NextStepRelease = &e.NextStepRelease
+		}
+	}
 	if e.Quality != "" {
 		out.Quality = &e.Quality
 	}
@@ -1011,6 +1027,10 @@ func toHistoryEntry(r *ent.DownloadRecord) HistoryEntry {
 		Size:      r.Size,
 		CreatedAt: r.CreateTime,
 		UpdatedAt: r.UpdateTime,
+		Retryable: retryable(r),
+	}
+	if r.ReplacedBy != "" {
+		out.ReplacedBy = &r.ReplacedBy
 	}
 	if r.Edges.Movie != nil {
 		out.Movie = movieToAPI(r.Edges.Movie)
@@ -1043,6 +1063,18 @@ func toHistoryEntry(r *ent.DownloadRecord) HistoryEntry {
 	}
 	if r.ImportedAt != nil {
 		out.ImportedAt = r.ImportedAt
+	}
+	// An upload's rejection only gives up its staging folder.
+	if r.Rejected && !r.Uploaded {
+		out.BlockedAt = r.RejectedAt
+		if r.RejectedReason != "" {
+			why := HistoryEntryBlockedReason(r.RejectedReason)
+			out.BlockedReason = &why
+			if r.RejectedReason == downloadrecord.RejectedReasonStalled {
+				idle := int64(r.IdleSeconds)
+				out.IdleSeconds = &idle
+			}
+		}
 	}
 	return out
 }

@@ -151,7 +151,7 @@ Some config is hot — changed through the UI or API, applied immediately, persi
 | `library.book_language` | ✅ Applies to books added from then on | Settings → Library (Books) |
 | `library.import_mode`, `keep_torrent_seeding`, `import_max_attempts`, `allowed_download_roots` | ✅ | Settings → Library |
 | `library.no_match_cooldown`, `max_grab_failures`, `drift_grace_ticks`, `missing_file_redownload_after` | ✅ | Settings → Library |
-| `download.selective_files`, `download.selection_grace`, `download.space_check`, `download.space_reserve_gb` | ✅ | Settings → Library |
+| `download.selective_files`, `download.selection_grace`, `download.space_check`, `download.space_reserve_gb`, `download.stall_timeout` | ✅ | Settings → Library |
 | `download.path_mappings` | ✅ | The config file, or `PATCH /api/v1/config/download`; no settings page has it |
 | `ffmpeg.enabled` | ✅ | Settings → Media probe |
 | `ffmpeg.path` | ⚠️ Accepted immediately, but only picked up by the process's prober on the next restart | Settings → Media probe |
@@ -531,6 +531,7 @@ Governs [selective file download](First-Run-Setup#selective-file-download) — g
 | `download.selection_grace` | duration | `10m` | How long a magnet-sourced selection may sit unresolved before giving up and downloading the release whole |
 | `download.space_check` | bool | `true` | Refuse a grab that would not fit on the download client's disk once its active downloads finish. **Runtime-editable** |
 | `download.space_reserve_gb` | int (0–255) | `10` | Gigabytes (10^9 bytes) the space check always leaves free on the download disk, for grabs and uploads. **Runtime-editable** |
+| `download.stall_timeout` | duration (at least `1h`) or `off` | `off` (`6h` in a new install's file) | How long a download an automatic search picked can receive nothing before its release is [blocked and replaced](Activity-and-Calendar#stalled-downloads). A file that does not name it means `off`; the file `config init`, a first start and the NixOS module write says `6h`. **Runtime-editable** |
 | `download.path_mappings` | list of `{from, to}` | `[]` | Translates a save path your download client reports into one Streamline can open. First matching prefix wins. Both sides must be absolute. **Runtime-editable** |
 
 #### Path mappings

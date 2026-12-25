@@ -878,10 +878,17 @@ type Store interface {
 	FailHeldDownloadRecord(
 		ctx context.Context,
 		id uint32,
+		why downloadrecord.RejectedReason,
 		reason string,
 		requeue bool,
 	) error
-	RejectDownloadingRecord(ctx context.Context, id uint32, reason string) error
+	RejectDownloadingRecord(
+		ctx context.Context,
+		id uint32,
+		why downloadrecord.RejectedReason,
+		reason string,
+	) error
+	RejectCancelledRecord(ctx context.Context, id uint32, reason string) error
 	ListDownloadingAlbumRecords(ctx context.Context) ([]*ent.DownloadRecord, error)
 	RecordImportSuccess(ctx context.Context, p RecordImportSuccessParams) error
 	RecordEpisodeImportSuccess(
@@ -908,10 +915,55 @@ type Store interface {
 	) error
 	RecordImportFailure(ctx context.Context, p RecordImportFailureParams) error
 	RetryFailedDownloadRecord(ctx context.Context, id uint32) error
-	// RejectedReleases is the blocklist the automatic grab paths filter on:
-	// the releases a user rejected from the held-download dialog, per item.
+	// RejectedReleases is the blocklist the automatic grab paths filter on
+	// and a manual search marks: the releases blocked, per item.
 	RejectedReleases(ctx context.Context) (*ReleaseBlocklist, error)
+	ListBlockedDownloadRecords(
+		ctx context.Context,
+		limit, offset uint32,
+	) ([]*ent.DownloadRecord, uint32, error)
+	BlockDownloadRecord(ctx context.Context, id uint32) error
+	UnblockDownloadRecord(ctx context.Context, id uint32) error
 	SetDownloadRecordSavePath(ctx context.Context, id uint32, path string) error
+	// ReplaceDownloadRecord files the release taking over from a stalled one
+	// and refuses the stalled one in the same transaction.
+	ReplaceDownloadRecord(
+		ctx context.Context,
+		old StalledRecord,
+		p CreateDownloadRecordParams,
+		byHand bool,
+	) (*ent.DownloadRecord, error)
+	RefuseStalledRecord(ctx context.Context, old StalledRecord) error
+	OweTorrentRemoval(ctx context.Context, clientName, hash string) error
+	ListStallableRecords(ctx context.Context) ([]*ent.DownloadRecord, error)
+	ClientFinishedGrabSince(
+		ctx context.Context,
+		client string,
+		at time.Time,
+	) (bool, error)
+	FindStallableRecord(
+		ctx context.Context,
+		id uint32,
+	) (*ent.DownloadRecord, error)
+	OtherDownloadInFlight(
+		ctx context.Context,
+		rec *ent.DownloadRecord,
+	) (bool, error)
+	RecordTitleHoldsFile(
+		ctx context.Context,
+		rec *ent.DownloadRecord,
+	) (bool, error)
+	SetReplaceSearchedAt(ctx context.Context, id uint32, at time.Time) error
+	TorrentHashesInUse(
+		ctx context.Context,
+		hashes []string,
+	) (map[string]struct{}, error)
+	SetDownloadRecordIdle(
+		ctx context.Context,
+		id uint32,
+		progressBytes int64,
+		idleSeconds uint32,
+	) error
 	CountLiveDownloadRecords(ctx context.Context) (int, error)
 	// ListDownloadRecordsByPathPrefix returns records whose save_path sits
 	// under prefix. Used by the library path migration.

@@ -89,14 +89,41 @@ func (DownloadRecord) Fields() []ent.Field {
 		// one of its own episodes. Unset on every other record, and on a TV
 		// record written before the field existed.
 		field.Enum("scope").Values("episode", "season", "series").Optional(),
-		// Set when the user rejected the release from the held-download
-		// dialog. The automatic grab paths skip a release matching a rejected
+		// The release is blocked for the title: rejected with its download, or
+		// blocked from the history with its files left alone. The automatic
+		// grab paths skip a release matching a rejected
 		// record of the same item (by info hash, else by title), so the next
 		// missing search or feed tick does not take the same release again.
 		field.Bool("rejected").Default(false),
+		// When and why the release was rejected, set and cleared with rejected.
+		// held: a person rejected it from the held-download dialog. by_hand:
+		// they blocked it from the queue, the history or the torrents page.
+		// unusable: Streamline cannot import what it holds (a CUE disc image).
+		// stalled: its download received nothing for too long.
+		field.Time("rejected_at").Optional().Nillable(),
+		field.Enum("rejected_reason").
+			Values("held", "by_hand", "unusable", "stalled").
+			Optional(),
 		// A client-less record whose files were uploaded into a staging
 		// folder; the importer always copies from it.
 		field.Bool("uploaded").Default(false),
+		// The most bytes the client reported while downloading, and how long
+		// the download has gone without passing that since, the time the client
+		// was not trying left out. Written at most every five minutes, so a
+		// restart carries on from them (download.idleTracker).
+		field.Int64("progress_bytes").Default(0),
+		field.Uint32("idle_seconds").Default(0),
+		// An automatic search or feed picked the release, which is what lets a
+		// stalled download be replaced on its own. False on a record made
+		// before the field existed.
+		field.Bool("automatic").Default(false),
+		// How many stalled downloads in a row this one is the replacement of.
+		field.Uint8("replacements").Default(0),
+		// When the indexers were last searched for a release to replace this
+		// download with and had none.
+		field.Time("replace_searched_at").Optional().Nillable(),
+		// The release that took over from this one, on the record it replaced.
+		field.String("replaced_by").Optional(),
 	}
 }
 

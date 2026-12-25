@@ -10,7 +10,9 @@ import (
 	"github.com/datahearth/streamline/internal/auth"
 
 	"github.com/datahearth/streamline/internal/config"
+	"github.com/datahearth/streamline/internal/db"
 	"github.com/datahearth/streamline/internal/download"
+	"github.com/datahearth/streamline/internal/indexer"
 	"github.com/datahearth/streamline/internal/library/roothealth"
 	"github.com/datahearth/streamline/internal/media/book"
 )
@@ -654,6 +656,15 @@ func (s *Server) SearchBookReleases(
 	for _, r := range results {
 		items = append(items, toBookRelease(r, private))
 	}
+	s.markBlocked(
+		ctx,
+		db.BlockBook,
+		req.Id,
+		items,
+		func(i int) indexer.SearchResult {
+			return results[i].SearchResult
+		},
+	)
 	return SearchBookReleases200JSONResponse{
 		Items: items,
 	}, nil

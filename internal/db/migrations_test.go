@@ -8,12 +8,15 @@ import (
 	"fmt"
 	"path/filepath"
 
+	"entgo.io/ent/dialect"
+	entsql "entgo.io/ent/dialect/sql"
 	"github.com/golang-migrate/migrate/v4"
 	"github.com/golang-migrate/migrate/v4/database/sqlite"
 	"github.com/golang-migrate/migrate/v4/source/iofs"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
+	"github.com/datahearth/streamline/ent"
 	"github.com/datahearth/streamline/internal/dbbackup"
 
 	_ "modernc.org/sqlite"
@@ -1049,3 +1052,82 @@ var _ = Describe(
 		)
 	},
 )
+
+// blocklistEntriesVersion dates the entries of a blocklist that kept neither
+// when nor why, from what their records say.
+const blocklistEntriesVersion = 20261224212736
+
+var _ = Describe("blocklist entries backfill", Label("integration", "db"), func() {
+	It("dates and names the entries that exist, and only them", func() {
+		sqlDB, err := sql.Open(
+			"sqlite",
+			"file:"+filepath.Join(GinkgoT().TempDir(), "blocklist.db"),
+		)
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(func() { Expect(sqlDB.Close()).To(Succeed()) })
+		src, err := iofs.New(migrationsFS, "migrations")
+		Expect(err).NotTo(HaveOccurred())
+		previous, err := src.Prev(blocklistEntriesVersion)
+		Expect(err).NotTo(HaveOccurred())
+		drv, err := sqlite.WithInstance(sqlDB, &sqlite.Config{})
+		Expect(err).NotTo(HaveOccurred())
+		m, err := migrate.NewWithInstance("iofs", src, "sqlite", drv)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(m.Migrate(previous)).To(Succeed())
+
+		for id, r := range map[int]struct {
+			rejected bool
+			reason   string
+		}{
+			1: {true, "rejected by user (re-grab)"},
+			2: {true, "removed and blocklisted by hand"},
+			3: {true, "release is a disc image with a CUE sheet; splitting it"},
+			4: {false, "rejected by user"},
+		} {
+			_, err := sqlDB.Exec(
+				"INSERT INTO download_records (id, create_time, update_time, title,"+
+					" status, rejected, failure_reason, save_path)"+
+					" VALUES (?, '2026-11-01', '2026-11-02 10:00:00', 'T',"+
+					" 'failed', ?, ?, '/dl/T')",
+				id, r.rejected, r.reason,
+			)
+			Expect(err).NotTo(HaveOccurred())
+		}
+		Expect(m.Migrate(blocklistEntriesVersion)).To(Succeed())
+
+		type entry struct{ At, Reason, Path sql.NullString }
+		read := func(id int) (e entry) {
+			GinkgoHelper()
+			Expect(sqlDB.QueryRow(
+				"SELECT CAST(rejected_at AS TEXT), rejected_reason, save_path"+
+					" FROM download_records WHERE id = ?", id,
+			).Scan(&e.At, &e.Reason, &e.Path)).To(Succeed())
+			return e
+		}
+		for id, want := range map[int]string{1: "held", 2: "by_hand", 3: "unusable"} {
+			Expect(read(id)).To(Equal(entry{
+				At:     sql.NullString{String: "2026-11-02 10:00:00", Valid: true},
+				Reason: sql.NullString{String: want, Valid: true},
+			}))
+		}
+		Expect(read(4)).To(Equal(entry{
+			Path: sql.NullString{String: "/dl/T", Valid: true},
+		}))
+
+		By("not offering their files once allowed again, on the current schema")
+		Expect(m.Up()).To(Succeed())
+		client := ent.NewClient(ent.Driver(entsql.OpenDB(dialect.SQLite, sqlDB)))
+		store := New(client)
+		ctx := context.Background()
+		m1 := client.Movie.Create().SetTitle("The Glass Harbour").
+			SetOriginalTitle("The Glass Harbour").SetYear(2025).SetTmdbID(1).
+			SaveX(ctx)
+		for id := uint32(1); id <= 3; id++ {
+			client.DownloadRecord.UpdateOneID(id).SetMovie(m1).ExecX(ctx)
+			Expect(store.UnblockDownloadRecord(ctx, id)).To(Succeed())
+			rec := client.DownloadRecord.GetX(ctx, id)
+			Expect(rec.Rejected).To(BeFalse())
+			Expect(rec.SavePath).To(BeEmpty())
+		}
+	})
+})

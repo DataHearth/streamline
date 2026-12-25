@@ -240,7 +240,7 @@ For one release against one profile:
 
 Two idioms fall out of this:
 
-- **"Never grab this"** is a very negative score (`-1000`) on a custom format like the `scene-junk` example above, combined with `min_score: 0` — there's no separate blocklist feature, the arithmetic *is* the blocklist.
+- **"Never grab this"** is a very negative score (`-1000`) on a custom format like the `scene-junk` example above, combined with `min_score: 0` — the arithmetic is the rule. To refuse one particular release for one title, [block it](Activity-and-Calendar#blocked-releases) instead.
 - **`upgrade_until_score` is "the score I'd be happy to stop at"**, not a target to aim for. `0` means no cap — any strictly higher-scoring release keeps upgrading. A cap nothing can reach just means upgrades never turn off for that profile; see [Upgrades](#upgrades).
 
 **Selection**, among the releases that pass both checks: highest total score wins. Ties are broken by seeders. An automatic pick also passes over a release that names another title, one its indexer reports with [zero seeders](Adding-Movies-and-TV#how-automatic-grabbing-works), and one you rejected before; if the best release can't be grabbed, it tries the next one.

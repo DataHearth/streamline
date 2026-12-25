@@ -353,7 +353,9 @@ type Downloader interface {
 	// SeedingTorrents is every torrent the enabled clients still list, which
 	// the music tag writer must not write through.
 	SeedingTorrents(ctx context.Context) SeedingSet
-	CancelQueueItem(ctx context.Context, recordID uint32) error
+	// CancelQueueItem cancels a download. With blocklist its record stays, as
+	// a rejected release the automatic picks skip for the title.
+	CancelQueueItem(ctx context.Context, recordID uint32, blocklist bool) error
 	PauseQueueItem(ctx context.Context, recordID uint32) error
 	ResumeQueueItem(ctx context.Context, recordID uint32) error
 	// ReleaseFiles lists the files of a release's .torrent without grabbing
@@ -421,6 +423,7 @@ type download struct {
 	reachable  sync.Map
 	gaugesOnce sync.Once
 
+	idle     idleTracker
 	grabbing hashLocks
 	rotateMu sync.Mutex
 
@@ -517,8 +520,19 @@ type QueueEntry struct {
 	Progress      float64
 	DownloadSpeed int64
 	ETA           int64
-	FailureReason string
-	CreatedAt     time.Time
+	// Idle is how long the download has gone without receiving anything, the
+	// time its client was not trying left out.
+	Idle time.Duration
+	// Replaceable is a download another release can take over from. NextStep
+	// is what will become of a stalled one on its own, and NextStepAt when,
+	// zero for a step that has no time. NextStepRelease is the silent
+	// replacement a NextHold waits on.
+	Replaceable     bool
+	NextStep        NextStep
+	NextStepAt      time.Time
+	NextStepRelease string
+	FailureReason   string
+	CreatedAt       time.Time
 	// SelectionState mirrors download_record.selection_state.
 	SelectionState string
 	// SelectedFiles is the kept indexes when SelectionState is "applied"; nil
@@ -601,6 +615,9 @@ func (d *download) refreshQueue(
 		context.WithoutCancel(ctx), queueClientTimeout)
 	defer cancel()
 
+	unproven := sync.OnceValue(func() *ent.DownloadRecord {
+		return d.unprovenReplacement(readCtx, records)
+	})
 	entries := make([]QueueEntry, len(records))
 	var (
 		wg      sync.WaitGroup
@@ -609,6 +626,10 @@ func (d *download) refreshQueue(
 	)
 	for i, rec := range records {
 		entries[i] = baseQueueEntry(rec)
+		if rec.Status == downloadrecord.StatusDownloading {
+			entries[i].Idle = d.idle.get(rec)
+			entries[i].Replaceable = Replaceable(rec)
+		}
 		dc, ok := config.FindDownloadClient(rec.DownloadClientName)
 		if rec.Status != downloadrecord.StatusDownloading ||
 			!ok || rec.TorrentHash == "" {
@@ -616,7 +637,7 @@ func (d *download) refreshQueue(
 		}
 		i, rec, dc := i, rec, dc
 		wg.Go(func() {
-			t, err := d.queueTorrent(readCtx, dc, rec.TorrentHash)
+			t, client, err := d.queueTorrent(readCtx, dc, rec.TorrentHash)
 			if err != nil {
 				if errors.Is(err, ErrTorrentNotFound) {
 					slog.WarnContext(ctx,
@@ -642,6 +663,18 @@ func (d *download) refreshQueue(
 			entries[i].DownloadSpeed = t.DownloadSpeed
 			entries[i].ETA = t.ETA
 			entries[i].Status = liveQueueStatus(t.Status)
+			if entries[i].Status == "downloading" && !t.Halted &&
+				t.DownloadSpeed == 0 && entries[i].Idle >= stalledAfter {
+				entries[i].Status = "stalled"
+			}
+			if entries[i].Status == "stalled" {
+				entries[i].NextStep, entries[i].NextStepAt = d.nextStep(
+					readCtx, rec, entries[i].Idle,
+					markStep(readCtx, dc, client, t), unproven(), time.Now())
+				if entries[i].NextStep == NextHold {
+					entries[i].NextStepRelease = unproven().Title
+				}
+			}
 		})
 	}
 	wg.Wait()
@@ -660,15 +693,16 @@ func (d *download) queueTorrent(
 	ctx context.Context,
 	dc config.DownloadClientEntry,
 	hash string,
-) (*Torrent, error) {
+) (*Torrent, Client, error) {
 	client, err := d.buildClient(dc)
 	if err != nil {
-		return nil, fmt.Errorf("build client: %w", err)
+		return nil, nil, fmt.Errorf("build client: %w", err)
 	}
 	if r, ok := client.(Restorer); ok && r.Restoring() {
-		return nil, errClientRestoring
+		return nil, nil, errClientRestoring
 	}
-	return client.GetTorrent(ctx, hash)
+	t, err := client.GetTorrent(ctx, hash)
+	return t, client, err
 }
 
 // liveQueueEntry reports whether status is one a client read gives a
@@ -786,7 +820,11 @@ func liveQueueStatus(s TorrentStatus) string {
 // next download-monitor tick, reading as downloading with nothing in the
 // queue and skipped by every search. A NotFound record propagates so the
 // handler can 404, a held one yields ErrRecordHeld so it can 409.
-func (d *download) CancelQueueItem(ctx context.Context, recordID uint32) error {
+func (d *download) CancelQueueItem(
+	ctx context.Context,
+	recordID uint32,
+	blocklist bool,
+) error {
 	rec, err := d.db.FindActiveDownloadRecordByID(ctx, recordID)
 	if err != nil {
 		return err
@@ -806,15 +844,24 @@ func (d *download) CancelQueueItem(ctx context.Context, recordID uint32) error {
 			}
 		}
 	}
-	if err := d.db.DeleteDownloadRecord(ctx, recordID); err != nil {
-		return fmt.Errorf("delete download record: %w", err)
-	}
-	if m := rec.Edges.Movie; m != nil {
-		if err := d.db.SettleMovieAfterDownload(ctx, m.ID); err != nil {
-			return fmt.Errorf("revert movie: %w", err)
+	if blocklist {
+		// The cancellation below is the event this files.
+		if err := d.db.RejectCancelledRecord(
+			events.SuppressDownloadStatus(ctx), recordID, cancelledByHandReason,
+		); err != nil {
+			return fmt.Errorf("reject cancelled record: %w", err)
+		}
+	} else {
+		if err := d.db.DeleteDownloadRecord(ctx, recordID); err != nil {
+			return fmt.Errorf("delete download record: %w", err)
+		}
+		if m := rec.Edges.Movie; m != nil {
+			if err := d.db.SettleMovieAfterDownload(ctx, m.ID); err != nil {
+				return fmt.Errorf("revert movie: %w", err)
+			}
 		}
 	}
-	// The record is gone by now, so the cancel happened whatever this says: a
+	// The record is settled by now, so the cancel happened whatever this says: a
 	// failure is logged, not returned, and the monitor's own pass retries it.
 	if err := d.ReconcileStrandedMedia(ctx); err != nil {
 		slog.WarnContext(
@@ -903,7 +950,8 @@ func Automatic(ctx context.Context) context.Context {
 	return context.WithValue(ctx, automaticKey{}, true)
 }
 
-func automatic(ctx context.Context) bool {
+// IsAutomatic reports whether ctx was marked by Automatic.
+func IsAutomatic(ctx context.Context) bool {
 	marked, _ := ctx.Value(automaticKey{}).(bool)
 	return marked
 }
@@ -1121,7 +1169,8 @@ func (d *download) grabWith(
 	// another pass may have grabbed for the same title since: a second
 	// release of one episode would download beside the first. A person
 	// grabbing by hand may want exactly that, so only automatic grabs stop.
-	if automatic(ctx) && (movieID != 0 || episodeID != 0) {
+	rep := replacingFrom(ctx)
+	if rep == nil && IsAutomatic(ctx) && (movieID != 0 || episodeID != 0) {
 		episodes := wantedEpisodes
 		if episodeID != 0 {
 			episodes = append(slices.Clone(episodes), episodeID)
@@ -1162,15 +1211,20 @@ func (d *download) grabWith(
 	src, err := resolveTorrentSource(ctx, d.db, result.Download)
 	if err != nil {
 		outcome = "fetch_torrent_failed"
-		return nil, otelx.RecordSpanError(
-			span,
-			fmt.Errorf("fetch torrent: %w", err),
-		)
+		return nil, otelx.RecordSpanError(span, &fetchError{err})
 	}
 
 	localHash := localInfoHash(src)
 	if localHash != "" {
 		defer d.grabbing.lock(localHash)()
+	}
+	if rep != nil {
+		if err := d.checkReplacement(ctx, client, rep, src, localHash); err != nil {
+			outcome = "replacement_refused"
+			return nil, otelx.RecordSpanError(
+				span, fmt.Errorf("%w: %s", err, result.Title),
+			)
+		}
 	}
 
 	// A magnet's files are unknown until a client fetches them; the monitor's
@@ -1340,7 +1394,11 @@ func (d *download) grabWith(
 	if selection != nil {
 		size = selection.bytes
 	}
-	if err := checkFreeSpace(ctx, client, size); err != nil {
+	leaving := ""
+	if rep != nil {
+		leaving = rep.rec.TorrentHash
+	}
+	if err := checkFreeSpace(ctx, client, size, leaving); err != nil {
 		outcome = "no_space"
 		return nil, otelx.RecordSpanError(
 			span,
@@ -1374,6 +1432,7 @@ func (d *download) grabWith(
 		DownloadClientName: dc.Name,
 		IndexerName:        result.Indexer,
 		EpisodeIDs:         wantedEpisodes,
+		Automatic:          IsAutomatic(ctx),
 	}
 	if episodeID != 0 {
 		recordParams.Scope = ScopeOf(ctx)
@@ -1386,7 +1445,12 @@ func (d *download) grabWith(
 	case selectivePending:
 		recordParams.SelectionState = downloadrecord.SelectionStatePending
 	}
-	record, err := d.db.CreateDownloadRecord(ctx, recordParams)
+	var record *ent.DownloadRecord
+	if rep != nil {
+		record, err = d.fileReplacement(ctx, client, rep, recordParams)
+	} else {
+		record, err = d.db.CreateDownloadRecord(ctx, recordParams)
+	}
 	if err != nil {
 		outcome = "db_record_failed"
 		return nil, otelx.RecordSpanError(
@@ -1736,6 +1800,12 @@ func (d *download) CheckStatus(ctx context.Context) ([]CompletedDownload, error)
 		attribute.Int("tracked.count", len(records)),
 		attribute.Int("location_held.count", len(held)),
 	)
+	tracked := make(map[uint32]struct{}, len(records))
+	for _, record := range records {
+		tracked[record.ID] = struct{}{}
+	}
+	d.idle.keep(tracked)
+	offline := offlineRoots(ctx)
 	records = append(records, held...)
 
 	var (
@@ -1799,6 +1869,7 @@ func (d *download) CheckStatus(ctx context.Context) ([]CompletedDownload, error)
 						"failed to get torrent status",
 						"hash", record.TorrentHash, "error", err)
 				}
+				d.idle.interrupt(record.ID)
 				return
 			}
 
@@ -1825,6 +1896,7 @@ func (d *download) CheckStatus(ctx context.Context) ([]CompletedDownload, error)
 					slog.WarnContext(ctx, "sync paused episode state failed",
 						"record.id", record.ID, "error", serr)
 				}
+				d.trackIdle(ctx, record, torrent, offline)
 				return
 			}
 
@@ -1972,7 +2044,10 @@ func (d *download) PurgeRecordForHash(
 	return d.ReconcileStrandedMedia(ctx)
 }
 
-const removedByHandReason = "removed and blocklisted by hand"
+const (
+	removedByHandReason   = "removed and blocklisted by hand"
+	cancelledByHandReason = "cancelled and blocklisted by hand"
+)
 
 func (d *download) RejectRecordForHash(
 	ctx context.Context,
@@ -1996,9 +2071,20 @@ func (d *download) RejectRecordForHash(
 		}
 		switch rec.Status {
 		case downloadrecord.StatusDownloading:
-			err = d.db.RejectDownloadingRecord(ctx, rec.ID, removedByHandReason)
+			err = d.db.RejectDownloadingRecord(
+				ctx,
+				rec.ID,
+				downloadrecord.RejectedReasonByHand,
+				removedByHandReason,
+			)
 		case downloadrecord.StatusHeld:
-			err = d.db.FailHeldDownloadRecord(ctx, rec.ID, removedByHandReason, true)
+			err = d.db.FailHeldDownloadRecord(
+				ctx,
+				rec.ID,
+				downloadrecord.RejectedReasonByHand,
+				removedByHandReason,
+				true,
+			)
 		default:
 			// Importing: the importer owns the record, and its files may
 			// already be in the library.

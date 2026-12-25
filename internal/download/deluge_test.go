@@ -218,6 +218,7 @@ var _ = Describe("Deluge Client", Label("unit", "downloads"), func() {
 						"eta":                   120.0,
 						"state":                 "Downloading",
 						"is_finished":           false,
+						"total_done":            int64(3360000001),
 					}, ""
 				},
 			)
@@ -230,6 +231,8 @@ var _ = Describe("Deluge Client", Label("unit", "downloads"), func() {
 			Expect(t.Status).To(Equal(StatusDownloading))
 			Expect(t.DownloadSpeed).To(Equal(int64(1048576)))
 			Expect(t.ETA).To(Equal(int64(120)))
+			Expect(t.Done).To(Equal(int64(3360000001)))
+			Expect(t.Halted).To(BeFalse())
 		})
 
 		It("returns ErrTorrentNotFound for an empty status object", func() {
@@ -627,6 +630,21 @@ var _ = Describe("Deluge Client", Label("unit", "downloads"), func() {
 		)
 	})
 })
+
+var _ = DescribeTable("delugeTorrent is halted unless downloading",
+	Label("unit", "downloads"),
+	func(state string, halted bool) {
+		Expect(delugeTorrent{State: state}.toTorrent("abc").Halted).
+			To(Equal(halted))
+	},
+	Entry("downloading", "Downloading", false),
+	Entry("paused", "Paused", true),
+	Entry("queued", "Queued", true),
+	Entry("checking", "Checking", true),
+	Entry("allocating", "Allocating", true),
+	Entry("moving", "Moving", true),
+	Entry("in error", "Error", true),
+)
 
 var _ = Describe("mapDelugeState", Label("unit", "downloads"), func() {
 	DescribeTable("maps Deluge state to TorrentStatus",
