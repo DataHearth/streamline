@@ -17968,11 +17968,29 @@ components:
             alone. unmarked: the torrent lost streamline's label in its
             client, so it is left alone. old_client: the client is too old to
             keep that label (Transmission before 4.0), so nothing is replaced
-            there. limit: it already follows three stalled downloads in a row.
+            there. other_download: another download of the title is in
+            progress, so it stays until that one ends. client_hold: the last
+            automatic replacement (next_step_release) has received nothing
+            either, so nothing is replaced until the client receives something.
+            limit: it already follows three stalled downloads in a row.
             Absent when nothing is planned: `download.stall_timeout` is off,
             or the download is of a kind that is never replaced.
-          enum: [replace, refuse, search_again, stays, unmarked, old_client, limit]
+          enum:
+            - replace
+            - refuse
+            - search_again
+            - stays
+            - unmarked
+            - old_client
+            - other_download
+            - client_hold
+            - limit
         next_step_at: { type: string, format: date-time }
+        next_step_release:
+          type: string
+          description: |
+            Present on client_hold: the release of the replacement that has
+            received nothing.
         failure_reason: { type: string }
         hold_reasons:
           type: array

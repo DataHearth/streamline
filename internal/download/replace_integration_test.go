@@ -398,6 +398,44 @@ var _ = Describe("Replacing a stalled download",
 				}, ErrNotOurs),
 			)
 
+			DescribeTable(
+				"adds nothing when the download moved on during the search",
+				func(change func(id uint32)) {
+					rec := stalled(7*time.Hour, nil)
+					due, err := mgr.DueStalled(ctx)
+					Expect(err).NotTo(HaveOccurred())
+					Expect(due).To(HaveLen(1))
+
+					change(rec.ID)
+					_, err = mgr.ReplaceStalled(ctx, due[0].Record, other(), false)
+					Expect(err).To(MatchError(ErrStillDownloading))
+					Expect(client.log).To(BeEmpty())
+					untouched(rec.ID)
+				},
+				Entry("data arrived", func(uint32) {
+					client.find(hashA).Done++
+				}),
+				Entry("data arrived, and the monitor saw it first", func(id uint32) {
+					client.find(hashA).Done++
+					rec := get(id)
+					mgr.idle.observe(rec, client.find(hashA), false, time.Now())
+				}),
+				Entry("it was paused", func(uint32) {
+					client.find(hashA).Halted = true
+				}),
+				Entry("it finished", func(uint32) {
+					client.find(hashA).Status = StatusSeeding
+				}),
+				Entry("it was paused and resumed", func(id uint32) {
+					t := *client.find(hashA)
+					t.Halted = true
+					mgr.idle.observe(get(id), &t, false, time.Now())
+				}),
+				Entry("the setting was turned off", func(uint32) {
+					configure("builtin", "off")
+				}),
+			)
+
 			Describe("with another download of the title", func() {
 				grabOther := func(uint32) {
 					ec.DownloadRecord.Create().SetTitle("Third").SetMovie(m).
@@ -602,6 +640,44 @@ var _ = Describe("Replacing a stalled download",
 				},
 			)
 
+			DescribeTable("refuses nothing once the upgrade came back to life",
+				func(change func(), want error) {
+					ec.MediaFile.Create().SetMovie(m).SetPath("/m.mkv").SetSize(1).
+						SaveX(ctx)
+					rec := stalled(7*time.Hour, nil)
+					due, err := mgr.DueStalled(ctx)
+					Expect(err).NotTo(HaveOccurred())
+					Expect(due).To(HaveLen(1))
+
+					change()
+					Expect(
+						mgr.RefuseStalled(ctx, due[0].Record),
+					).To(MatchError(want))
+					Expect(client.log).To(BeEmpty())
+					Expect(get(rec.ID).Status).
+						To(Equal(downloadrecord.StatusDownloading))
+					Expect(get(rec.ID).Rejected).To(BeFalse())
+					Expect(ec.TitleTorrentRemoval.Query().CountX(ctx)).To(BeZero())
+					Expect(ec.Movie.GetX(ctx, m.ID).Status).
+						To(Equal(movie.StatusDownloading))
+				},
+				Entry("resumed", func() {
+					client.find(hashA).Done++
+				}, ErrStillDownloading),
+				Entry("finished", func() {
+					client.find(hashA).Status = StatusSeeding
+				}, ErrStillDownloading),
+				Entry("paused", func() {
+					client.find(hashA).Halted = true
+				}, ErrStillDownloading),
+				Entry("no longer marked as streamline's", func() {
+					client.find(hashA).Foreign = true
+				}, ErrNotOurs),
+				Entry("gone from its client", func() {
+					client.torrents = nil
+				}, ErrTorrentNotFound),
+			)
+
 			It("leaves a record that moved on", func() {
 				rec := stalled(7*time.Hour, nil)
 				ec.DownloadRecord.UpdateOneID(rec.ID).
@@ -797,8 +873,38 @@ var _ = Describe("Replacing a stalled download",
 					third := ec.DownloadRecord.Create().SetTitle("Third").
 						SetMovie(m).SetTorrentHash(strings.Repeat("c", 40)).
 						SetDownloadClientName("embedded").
-						SaveX(events.SuppressDownloadStatus(ctx)).ID
-					mgr.idle.m[third] = &idleState{progressedAt: time.Now()}
+						SaveX(events.SuppressDownloadStatus(ctx))
+					mgr.idle.observe(third, &Torrent{Size: 9, Done: 1}, false,
+						time.Now())
+					// The proof outlives the download that gave it.
+					mgr.idle.forget(third.ID)
+					Expect(due()).To(Equal(1))
+				})
+
+				DescribeTable("takes a finished download as proof",
+					func(age time.Duration, indexer string, want int) {
+						ec.DownloadRecord.Create().SetTitle("Third").SetMovie(m).
+							SetTorrentHash(strings.Repeat("c", 40)).
+							SetDownloadClientName("embedded").
+							SetIndexerName(indexer).
+							SetStatus(downloadrecord.StatusCompleted).
+							SetCreateTime(time.Now().Add(-age)).
+							SaveX(events.SuppressDownloadStatus(ctx))
+						Expect(due()).To(Equal(want))
+					},
+					Entry("grabbed since", time.Minute, "Indexer A", 1),
+					Entry("not one grabbed before", 2*time.Hour, "Indexer A", 0),
+					Entry("nor an adopted one", time.Minute, "", 0),
+				)
+
+				It("still holds when the replacement is the last allowed", func() {
+					ec.DownloadRecord.UpdateOneID(unproven).SetReplacements(3).
+						ExecX(ctx)
+					Expect(due()).To(BeZero())
+				})
+
+				It("is over once a person replaced or cancelled it", func() {
+					ec.DownloadRecord.DeleteOneID(unproven).ExecX(ctx)
 					Expect(due()).To(Equal(1))
 				})
 			})
@@ -864,10 +970,48 @@ var _ = Describe("Replacing a stalled download",
 			Entry("on a release a person picked", false, false, NextNothing),
 		)
 
+		Describe("what the queue says of a download others hold back", func() {
+			entry := func(id uint32) QueueEntry {
+				GinkgoHelper()
+				snap, err := mgr.Queue(ctx)
+				Expect(err).NotTo(HaveOccurred())
+				i := slices.IndexFunc(snap.Items,
+					func(e QueueEntry) bool { return e.RecordID == id })
+				Expect(i).NotTo(Equal(-1))
+				Expect(snap.Items[i].NextStepAt).To(BeZero())
+				return snap.Items[i]
+			}
+			second := func(of *ent.Movie, replacements uint8) {
+				ec.DownloadRecord.Create().SetTitle("Second").SetMovie(of).
+					SetTorrentHash(hashB).SetAutomatic(true).
+					SetReplacements(replacements).
+					SetDownloadClientName("embedded").
+					SaveX(events.SuppressDownloadStatus(ctx))
+			}
+
+			It("names the replacement that received nothing either", func() {
+				rec := stalled(5*time.Hour, nil)
+				second(ec.Movie.Create().SetTitle("Paper Comets").
+					SetOriginalTitle("Paper Comets").SetYear(2023).SetTmdbID(2).
+					SaveX(ctx), 3)
+				e := entry(rec.ID)
+				Expect(e.NextStep).To(Equal(NextHold))
+				Expect(e.NextStepRelease).To(Equal("Second"))
+			})
+
+			It("says that another download of the title is in progress", func() {
+				rec := stalled(5*time.Hour, nil)
+				second(m, 0)
+				e := entry(rec.ID)
+				Expect(e.NextStep).To(Equal(NextOther))
+				Expect(e.NextStepRelease).To(BeEmpty())
+			})
+		})
+
 		It("announces no time before it may act", func() {
 			rec := stalled(7*time.Hour, nil)
 			mgr.idle.m[rec.ID].steadySince = time.Now().Add(-10 * time.Minute)
-			_, at := mgr.nextStep(ctx, rec, 7*time.Hour, "", time.Now())
+			_, at := mgr.nextStep(ctx, rec, 7*time.Hour, "", nil, time.Now())
 			Expect(at).To(BeTemporally(
 				"~", time.Now().Add(20*time.Minute), time.Second))
 		})

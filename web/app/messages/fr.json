@@ -3446,5 +3446,7 @@
 	"library_stall_timeout": "Remplacer un téléchargement bloqué après",
 	"library_stall_timeout_help": "Combien de temps un téléchargement peut ne rien recevoir avant que Streamline refuse sa release et prenne la meilleure suivante. 6h correspond à 6 heures, 1h est le minimum, off pour désactiver. S'il n'y a pas d'autre release, le téléchargement reste. Ceux que vous avez choisis à la main ne sont jamais remplacés tout seuls.",
 	"queue_next_unmarked": "Pas de remplacement automatique : ce torrent n'a plus l'étiquette streamline dans votre client de téléchargement. Vous pouvez le remplacer vous-même.",
-	"queue_next_old_client": "Pas de remplacement automatique : avant la version 4, Transmission ne permet pas de marquer les torrents de Streamline. Vous pouvez le remplacer vous-même."
+	"queue_next_old_client": "Pas de remplacement automatique : avant la version 4, Transmission ne permet pas de marquer les torrents de Streamline. Vous pouvez le remplacer vous-même.",
+	"queue_next_other": "Un autre téléchargement de ce titre est en cours. Celui-ci reste jusqu'à la fin de l'autre. Vous pouvez le remplacer vous-même.",
+	"queue_next_hold": "En attente : le dernier remplacement automatique ({release}) n'a rien reçu non plus, le problème vient donc sans doute de votre client de téléchargement. Streamline reprendra dès qu'un téléchargement avance, ou quand vous aurez annulé ou remplacé celui-là."
 }

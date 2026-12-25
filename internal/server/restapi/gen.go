@@ -2847,21 +2847,27 @@ func (e QualityProfileCreatePreferredResolution) Valid() bool {
 
 // Defines values for QueueEntryNextStep.
 const (
-	QueueEntryNextStepLimit       QueueEntryNextStep = "limit"
-	QueueEntryNextStepOldClient   QueueEntryNextStep = "old_client"
-	QueueEntryNextStepRefuse      QueueEntryNextStep = "refuse"
-	QueueEntryNextStepReplace     QueueEntryNextStep = "replace"
-	QueueEntryNextStepSearchAgain QueueEntryNextStep = "search_again"
-	QueueEntryNextStepStays       QueueEntryNextStep = "stays"
-	QueueEntryNextStepUnmarked    QueueEntryNextStep = "unmarked"
+	QueueEntryNextStepClientHold    QueueEntryNextStep = "client_hold"
+	QueueEntryNextStepLimit         QueueEntryNextStep = "limit"
+	QueueEntryNextStepOldClient     QueueEntryNextStep = "old_client"
+	QueueEntryNextStepOtherDownload QueueEntryNextStep = "other_download"
+	QueueEntryNextStepRefuse        QueueEntryNextStep = "refuse"
+	QueueEntryNextStepReplace       QueueEntryNextStep = "replace"
+	QueueEntryNextStepSearchAgain   QueueEntryNextStep = "search_again"
+	QueueEntryNextStepStays         QueueEntryNextStep = "stays"
+	QueueEntryNextStepUnmarked      QueueEntryNextStep = "unmarked"
 )
 
 // Valid indicates whether the value is a known member of the QueueEntryNextStep enum.
 func (e QueueEntryNextStep) Valid() bool {
 	switch e {
+	case QueueEntryNextStepClientHold:
+		return true
 	case QueueEntryNextStepLimit:
 		return true
 	case QueueEntryNextStepOldClient:
+		return true
+	case QueueEntryNextStepOtherDownload:
 		return true
 	case QueueEntryNextStepRefuse:
 		return true
@@ -9463,14 +9469,22 @@ type QueueEntry struct {
 	// alone. unmarked: the torrent lost streamline's label in its
 	// client, so it is left alone. old_client: the client is too old to
 	// keep that label (Transmission before 4.0), so nothing is replaced
-	// there. limit: it already follows three stalled downloads in a row.
+	// there. other_download: another download of the title is in
+	// progress, so it stays until that one ends. client_hold: the last
+	// automatic replacement (next_step_release) has received nothing
+	// either, so nothing is replaced until the client receives something.
+	// limit: it already follows three stalled downloads in a row.
 	// Absent when nothing is planned: `download.stall_timeout` is off,
 	// or the download is of a kind that is never replaced.
-	NextStep     *QueueEntryNextStep `json:"next_step,omitempty"`
-	NextStepAt   *time.Time          `json:"next_step_at,omitempty"`
-	Progress     float64             `json:"progress"`
-	Quality      *string             `json:"quality,omitempty"`
-	ReleaseGroup *string             `json:"release_group,omitempty"`
+	NextStep   *QueueEntryNextStep `json:"next_step,omitempty"`
+	NextStepAt *time.Time          `json:"next_step_at,omitempty"`
+
+	// NextStepRelease Present on client_hold: the release of the replacement that has
+	// received nothing.
+	NextStepRelease *string `json:"next_step_release,omitempty"`
+	Progress        float64 `json:"progress"`
+	Quality         *string `json:"quality,omitempty"`
+	ReleaseGroup    *string `json:"release_group,omitempty"`
 
 	// SelectedBytes Bytes covered by the kept files. Present only when
 	// selection_state is "applied". Compare against size for
@@ -9516,7 +9530,11 @@ type QueueEntry struct {
 // alone. unmarked: the torrent lost streamline's label in its
 // client, so it is left alone. old_client: the client is too old to
 // keep that label (Transmission before 4.0), so nothing is replaced
-// there. limit: it already follows three stalled downloads in a row.
+// there. other_download: another download of the title is in
+// progress, so it stays until that one ends. client_hold: the last
+// automatic replacement (next_step_release) has received nothing
+// either, so nothing is replaced until the client receives something.
+// limit: it already follows three stalled downloads in a row.
 // Absent when nothing is planned: `download.stall_timeout` is off,
 // or the download is of a kind that is never replaced.
 type QueueEntryNextStep string

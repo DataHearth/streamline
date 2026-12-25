@@ -135,7 +135,7 @@ Beyond those, the series worth building alerts on:
 | `streamline.importer.outcomes` | Imports by `held` / `failed` / `terminal` / `succeeded`; `streamline.importer.queued` is the backlog. |
 | `streamline.indexer.queries` / `.feeds` | Per-indexer outcome, split into `unauthorized`, `timeout`, `unreachable`, `bad_response`, `bad_request`, `unexpected_status`, `misconfigured` and, for built-in indexers, `login_failed` and `challenge` — an expired API key and a dead tracker are different problems. `bad_request` is a tracker refusing the search itself (Jackett does this for an id its tracker cannot search by); Streamline then asks again with a wider search, and a retry that fails is counted as `retry_<outcome>`. |
 | `streamline.mediaserver.refreshes` | Per-server refresh outcome; catches Plex failing while Jellyfin works. `scope` says whether the server rescanned the changed folders or its whole library — a steady `library` usually means a missing path mapping. |
-| `streamline.download.stalled` | Stalled downloads acted on, by `outcome`: `replaced`, `replaced_by_hand`, `refused`, `no_other_release`, `failed`. |
+| `streamline.download.stalled` | Stalled downloads acted on, by `outcome`: `replaced`, `replaced_by_hand`, `refused`, `no_other_release`, `moved_on` (it came back to life, or its title did, before anything changed), `failed`. |
 | `streamline.auth.api_rejections` | Rejected `/api/v1` authentication by method and reason. |
 | `streamline.auth.ratelimit.table_full` | **Any non-zero rate means the login rate limiter has stopped limiting.** |
 | `streamline_requests_by_status{status="pending"}` | Request backlog. `streamline_movies_by_status` covers the wanted count, `streamline_episodes_by_status` wanted and downloading. |

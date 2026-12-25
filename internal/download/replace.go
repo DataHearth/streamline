@@ -104,7 +104,8 @@ type Replacer interface {
 		byHand bool,
 	) (*ent.DownloadRecord, error)
 	// RefuseStalled blocks rec's release and removes its torrent, with nothing
-	// in its place.
+	// in its place. ErrStillDownloading when it came back to life since
+	// DueStalled listed it.
 	RefuseStalled(ctx context.Context, rec *ent.DownloadRecord) error
 }
 
@@ -116,8 +117,6 @@ type replacingKey struct{}
 type replacing struct {
 	rec    *ent.DownloadRecord
 	byHand bool
-	// done is the bytes its torrent held when it was found stalled.
-	done int64
 }
 
 func replacingFrom(ctx context.Context) *replacing {
@@ -188,6 +187,18 @@ func finished(t *Torrent) bool {
 	return t.Status == StatusSeeding || t.Status == StatusCompleted
 }
 
+// stillStalled reports whether what made rec due for a decision of its own holds
+// now, t being its torrent read just before: its time is up by the monitor's
+// clock, and the torrent is trying, unfinished, and shows nothing the monitor
+// has not counted. An indexer search takes minutes, so this is asked again on
+// the far side of one.
+func (d *download) stillStalled(rec *ent.DownloadRecord, t *Torrent) bool {
+	wait, off := config.Get().Download.StallWait()
+	idle, ready := d.idle.ready(rec.ID, time.Now())
+	return !off && ready && idle >= wait &&
+		!t.Halted && !finished(t) && !d.idle.ahead(rec.ID, t)
+}
+
 func (d *download) CheckStalled(
 	ctx context.Context,
 	rec *ent.DownloadRecord,
@@ -215,7 +226,7 @@ func (d *download) DueStalled(ctx context.Context) ([]StalledDownload, error) {
 		return nil, otelx.RecordSpanError(span, err)
 	}
 	now := time.Now()
-	unproven := d.unprovenReplacement(recs)
+	unproven := d.unprovenReplacement(ctx, recs)
 	var due []StalledDownload
 	for _, rec := range recs {
 		idle, ready := d.idle.ready(rec.ID, now)
@@ -227,7 +238,7 @@ func (d *download) DueStalled(ctx context.Context) ([]StalledDownload, error) {
 			return nil, otelx.RecordSpanError(span, err)
 		}
 		if !upgrade && (rec.Replacements >= MaxReplacements ||
-			unproven != 0 && unproven != rec.ID ||
+			unproven != nil && unproven.ID != rec.ID ||
 			SearchedInVain(rec, idle, now) &&
 				now.Before(rec.ReplaceSearchedAt.Add(SearchAgainAfter(wait)))) {
 			continue
@@ -251,31 +262,44 @@ func (d *download) DueStalled(ctx context.Context) ([]StalledDownload, error) {
 	return due, nil
 }
 
-// unprovenReplacement is the record, among recs, of a replacement sent to the
-// client grabs go to that has received nothing yet, 0 for none. While there is
-// one, no other download is replaced: when a client can reach nobody, every
-// release stalls, and replacing them all would refuse a library's worth of
-// good ones. Data on any other download of that client since then shows it is
-// not the client.
-func (d *download) unprovenReplacement(recs []*ent.DownloadRecord) uint32 {
+// unprovenReplacement is the record, among recs, of an automatic replacement
+// sent to the client grabs go to that has received nothing yet, nil for none.
+// While there is one, no other download is replaced: when a client can reach
+// nobody, every release stalls, and replacing them all would refuse a library's
+// worth of good ones. Data that client delivered to any other download since
+// then shows it is not the client.
+//
+// There is no time limit on it, and a replacement at MaxReplacements counts
+// too: three releases in a row without a byte are no reason to trust the client
+// more. The next download that works lifts it, or a person who cancels or
+// replaces the silent one.
+func (d *download) unprovenReplacement(
+	ctx context.Context,
+	recs []*ent.DownloadRecord,
+) *ent.DownloadRecord {
 	dc, ok := config.PickDownloadClient()
 	if !ok {
-		return 0
-	}
-	var ids []uint32
-	for _, rec := range recs {
-		if rec.DownloadClientName == dc.Name {
-			ids = append(ids, rec.ID)
-		}
+		return nil
 	}
 	for _, rec := range recs {
-		if rec.DownloadClientName == dc.Name && rec.Replacements > 0 &&
-			!d.idle.receivedAny(rec.ID) &&
-			!d.idle.progressedSince(ids, rec.CreateTime) {
-			return rec.ID
+		if rec.Status != downloadrecord.StatusDownloading ||
+			rec.DownloadClientName != dc.Name || rec.Replacements == 0 ||
+			d.idle.receivedAny(rec) ||
+			d.idle.deliveredSince(dc.Name, rec.CreateTime) {
+			continue
+		}
+		// What the tracker saw is gone with the process, and a small torrent can
+		// finish between two of its readings.
+		done, err := d.db.ClientFinishedGrabSince(ctx, dc.Name, rec.CreateTime)
+		if err != nil {
+			slog.WarnContext(ctx, "check a download client's last grabs failed",
+				"client", dc.Name, "error", err)
+		}
+		if !done {
+			return rec
 		}
 	}
-	return 0
+	return nil
 }
 
 // releaseAtFault looks at a stalled download's torrent one last time and
@@ -353,14 +377,11 @@ func (d *download) ReplaceStalled(
 		return nil, otelx.RecordSpanError(span, err)
 	}
 	switch {
-	case t != nil:
-		rep.done = t.Done
-		if finished(t) {
-			return nil, otelx.RecordSpanError(span, ErrStillDownloading)
-		}
-	case !byHand:
+	case t == nil && !byHand:
 		// Gone from its client: the monitor's orphan pass settles the record.
 		return nil, otelx.RecordSpanError(span, ErrTorrentNotFound)
+	case t != nil && (finished(t) || !byHand && !d.stillStalled(rec, t)):
+		return nil, otelx.RecordSpanError(span, ErrStillDownloading)
 	}
 
 	ctx = context.WithValue(ctx, replacingKey{}, rep)
@@ -406,6 +427,15 @@ func (d *download) RefuseStalled(
 		trace.WithAttributes(attribute.Int64("record.id", int64(rec.ID))))
 	defer span.End()
 
+	t, _, err := d.stalledTorrent(ctx, rec, false)
+	switch {
+	case err != nil:
+		return otelx.RecordSpanError(span, err)
+	case t == nil:
+		return otelx.RecordSpanError(span, ErrTorrentNotFound)
+	case !d.stillStalled(rec, t):
+		return otelx.RecordSpanError(span, ErrStillDownloading)
+	}
 	if err := d.db.RefuseStalledRecord(
 		ctx,
 		d.stalledRecord(rec, "refused"),
@@ -542,8 +572,8 @@ func removeWithOwnData(
 }
 
 // fileReplacement files the replacement whose torrent client just accepted.
-// The stalled torrent is read once more first: data that arrived while the
-// indexers were searched keeps it. On any refusal the new torrent is removed
+// The stalled torrent is read once more first: one that came back to life
+// keeps its place. On any refusal the new torrent is removed
 // again, its files with it.
 func (d *download) fileReplacement(
 	ctx context.Context,
@@ -596,7 +626,7 @@ func (d *download) fileReplacementRecord(
 	}
 	// By hand, a trickle of data does not call off what a person asked for.
 	if t != nil && (finished(t) ||
-		!rep.byHand && (t.Done > rep.done || t.Halted)) ||
+		!rep.byHand && !d.stillStalled(rep.rec, t)) ||
 		t == nil && !rep.byHand {
 		return nil, ErrStillDownloading
 	}
@@ -632,6 +662,12 @@ const (
 	// NextOldClient: its client is too old to keep streamline's mark, so
 	// nothing tells its own torrents from others.
 	NextOldClient NextStep = "old_client"
+	// NextOther: another download of the title is in flight, and it stays until
+	// that one ends.
+	NextOther NextStep = "other_download"
+	// NextHold: the last replacement sent to the download client has received
+	// nothing either, so nothing is replaced until something arrives.
+	NextHold NextStep = "client_hold"
 	// NextLimit: it already follows MaxReplacements stalled downloads.
 	NextLimit NextStep = "limit"
 )
@@ -673,12 +709,14 @@ func markStep(
 
 // nextStep says what will become of rec, stalled for idle, and when. The zero
 // step is a download nothing is planned for: the setting is off, or its kind
-// is never replaced. blocked is what markStep says of its torrent.
+// is never replaced. blocked is what markStep says of its torrent, unproven the
+// replacement everything else waits on, if any.
 func (d *download) nextStep(
 	ctx context.Context,
 	rec *ent.DownloadRecord,
 	idle time.Duration,
 	blocked NextStep,
+	unproven *ent.DownloadRecord,
 	now time.Time,
 ) (NextStep, time.Time) {
 	wait, off := config.Get().Download.StallWait()
@@ -700,21 +738,24 @@ func (d *download) nextStep(
 	}
 	due := notBefore(now.Add(max(0, wait-idle)))
 	upgrade, err := d.db.RecordTitleHoldsFile(ctx, rec)
+	covered := false
+	if err == nil && !upgrade {
+		covered, err = d.db.OtherDownloadInFlight(ctx, rec)
+	}
 	switch {
 	case err != nil:
-		slog.DebugContext(
-			ctx,
-			"queue: what a stalled download's title holds is unknown",
-			"record.id",
-			rec.ID,
-			"error",
-			err,
-		)
+		slog.DebugContext(ctx,
+			"queue: what becomes of a stalled download is unknown",
+			"record.id", rec.ID, "error", err)
 		return "", time.Time{}
 	case upgrade:
 		return NextRefuse, due
 	case rec.Replacements >= MaxReplacements:
 		return NextLimit, time.Time{}
+	case covered:
+		return NextOther, time.Time{}
+	case unproven != nil && unproven.ID != rec.ID:
+		return NextHold, time.Time{}
 	case SearchedInVain(rec, idle, now):
 		return NextSearch, notBefore(
 			rec.ReplaceSearchedAt.Add(SearchAgainAfter(wait)))

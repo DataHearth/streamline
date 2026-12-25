@@ -397,3 +397,29 @@ func (db *DB) TorrentHashesInUse(
 	}
 	return out, nil
 }
+
+// ClientFinishedGrabSince reports whether client finished downloading a grab
+// made after at. An adopted torrent, which has no indexer, may have been
+// complete long before its record.
+func (db *DB) ClientFinishedGrabSince(
+	ctx context.Context,
+	client string,
+	at time.Time,
+) (bool, error) {
+	done, err := db.client.DownloadRecord.Query().
+		Where(
+			downloadrecord.DownloadClientName(client),
+			downloadrecord.IndexerNameNEQ(""),
+			downloadrecord.CreateTimeGT(at),
+			downloadrecord.StatusIn(
+				downloadrecord.StatusImporting,
+				downloadrecord.StatusHeld,
+				downloadrecord.StatusCompleted,
+			),
+		).
+		Exist(ctx)
+	if err != nil {
+		return false, fmt.Errorf("check the client's finished grabs: %w", err)
+	}
+	return done, nil
+}

@@ -145,7 +145,9 @@ It never happens on its own to:
 
 **A better version of something you already have** is not replaced: when it stalls, its release is blocked, its torrent removed, and your file stays.
 
-Time the download spends paused, queued, being checked, or while your client cannot be reached does not count. After a restart or a pause, Streamline watches a download for half an hour before it acts. When your client seems to be the problem (a replacement received nothing either, and nor did anything else), it stops replacing until something moves. If the disk is too full for the rest of the download, or its partial files are gone, the release is not blamed and the clock starts again.
+Time the download spends paused, queued, being checked, or while your client cannot be reached does not count. After a restart or a pause, Streamline watches a download for half an hour before it acts. If the disk is too full for the rest of the download, or its partial files are gone, the release is not blamed and the clock starts again. A download that comes back to life, is paused or finishes while Streamline searches is left alone.
+
+**When nothing is replaced any more**, look at your download client. After a replacement that receives nothing either, Streamline suspects the client (a VPN that is down, a closed port) rather than the releases, and holds every other automatic replacement there so that it does not block good releases one after the other. **Next step** then says so and names the silent replacement. It goes on by itself once any download on that client receives data. If your client is fine and that one release is just dead, **Cancel** or **Replace** it.
 
 **By hand.** An admin can press **Replace** on any stalled download of those kinds, whoever picked it. It does the same at once. If there is no other release, you are told and nothing changes.
 

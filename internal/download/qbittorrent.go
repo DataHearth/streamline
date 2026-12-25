@@ -686,7 +686,6 @@ func (q *QBittorrent) getJSON(ctx context.Context, path string, out any) error {
 func (q *QBittorrent) SaveFolder(ctx context.Context) (SaveFolder, error) {
 	var prefs struct {
 		SavePath            string `json:"save_path"`
-		Category            string `json:"category"`
 		AutoTMM             bool   `json:"auto_tmm_enabled"`
 		CategoryPathsManual bool   `json:"use_category_paths_in_manual_mode"`
 	}

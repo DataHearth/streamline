@@ -48,6 +48,7 @@ type fakeDownloads struct {
 	answers  map[string]error
 	tried    []string
 	byHand   bool
+	refusal  error
 	refused  []uint32
 	cancelOK bool
 }
@@ -77,6 +78,9 @@ func (f *fakeDownloads) ReplaceStalled(
 func (f *fakeDownloads) RefuseStalled(
 	_ context.Context, rec *ent.DownloadRecord,
 ) error {
+	if f.refusal != nil {
+		return f.refusal
+	}
 	f.refused = append(f.refused, rec.ID)
 	return nil
 }
@@ -172,6 +176,13 @@ var _ = Describe("Service", Label("unit", "downloads"), func() {
 			svc.quietUntil = time.Now().Add(-time.Second)
 			Expect(svc.Run(ctx)).To(Succeed())
 			Expect(search.asked).To(Equal([]uint32{1, 1}))
+		})
+
+		It("goes on to the next when an upgrade came back to life", func() {
+			downloads.due = []download.StalledDownload{due(1, true), due(2, false)}
+			downloads.refusal = download.ErrStillDownloading
+			Expect(svc.Run(ctx)).To(Succeed())
+			Expect(downloads.tried).To(Equal([]string{"A"}))
 		})
 
 		It("does nothing when the blocked releases cannot be read", func() {

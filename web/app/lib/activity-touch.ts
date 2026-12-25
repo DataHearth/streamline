@@ -315,6 +315,10 @@ export function nextStep(item: QueueEntry, now = Date.now()): string {
 			return i18n.queue_next_unmarked();
 		case "old_client":
 			return i18n.queue_next_old_client();
+		case "other_download":
+			return i18n.queue_next_other();
+		case "client_hold":
+			return i18n.queue_next_hold({ release: item.next_step_release ?? "" });
 		case "limit":
 			return i18n.queue_next_limit({ count: 3 });
 		default:

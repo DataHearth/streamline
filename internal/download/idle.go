@@ -4,7 +4,6 @@ import (
 	"context"
 	"log/slog"
 	"math"
-	"slices"
 	"sync"
 	"time"
 
@@ -42,8 +41,7 @@ type idleState struct {
 	// below the highest is then what a recheck left on disk.
 	settled bool
 
-	seenAt       time.Time
-	progressedAt time.Time
+	seenAt time.Time
 	// steadySince starts the current stretch of observations with no gap over
 	// maxIdleStep and no halt in it.
 	steadySince time.Time
@@ -59,6 +57,9 @@ type idleState struct {
 type idleTracker struct {
 	mu sync.Mutex
 	m  map[uint32]*idleState
+	// lastData is when each download client last delivered data to any record,
+	// kept past the end of the download that received it.
+	lastData map[string]time.Time
 }
 
 // observe folds one client reading into rec's state and reports the values to
@@ -99,7 +100,10 @@ func (t *idleTracker) observe(
 		// sign of life as a piece.
 		s.running && s.size <= 0 && torrent.Size > 0:
 		s.highest, s.idle = max(torrent.Done, s.highest), 0
-		s.progressedAt = now
+		if t.lastData == nil {
+			t.lastData = map[string]time.Time{}
+		}
+		t.lastData[rec.DownloadClientName] = now
 	case s.running:
 		if torrent.Done < s.highest && (!s.settled || torrent.Size != s.size ||
 			s.highest-torrent.Done > recheckedDrop) {
@@ -179,22 +183,30 @@ func (t *idleTracker) forget(id uint32) {
 	delete(t.m, id)
 }
 
-// receivedAny reports whether id ever received data.
-func (t *idleTracker) receivedAny(id uint32) bool {
+// receivedAny reports whether rec ever received data.
+func (t *idleTracker) receivedAny(rec *ent.DownloadRecord) bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	s := t.m[rec.ID]
+	return rec.ProgressBytes > 0 || s != nil && s.highest > 0
+}
+
+// deliveredSince reports whether client delivered data to any download after
+// at, as far as this process saw.
+func (t *idleTracker) deliveredSince(client string, at time.Time) bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.lastData[client].After(at)
+}
+
+// ahead reports whether torrent shows data the monitor has not seen yet: the
+// same two signs of life observe goes by.
+func (t *idleTracker) ahead(id uint32, torrent *Torrent) bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	s := t.m[id]
-	return s != nil && s.highest > 0
-}
-
-// progressedSince reports whether one of ids received data after at.
-func (t *idleTracker) progressedSince(ids []uint32, at time.Time) bool {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	return slices.ContainsFunc(ids, func(id uint32) bool {
-		s := t.m[id]
-		return s != nil && s.progressedAt.After(at)
-	})
+	return s == nil || torrent.Done > s.highest ||
+		s.size <= 0 && torrent.Size > 0
 }
 
 // keep forgets every record not in ids.

@@ -525,12 +525,14 @@ type QueueEntry struct {
 	Idle time.Duration
 	// Replaceable is a download another release can take over from. NextStep
 	// is what will become of a stalled one on its own, and NextStepAt when,
-	// zero for a step that has no time.
-	Replaceable   bool
-	NextStep      NextStep
-	NextStepAt    time.Time
-	FailureReason string
-	CreatedAt     time.Time
+	// zero for a step that has no time. NextStepRelease is the silent
+	// replacement a NextHold waits on.
+	Replaceable     bool
+	NextStep        NextStep
+	NextStepAt      time.Time
+	NextStepRelease string
+	FailureReason   string
+	CreatedAt       time.Time
 	// SelectionState mirrors download_record.selection_state.
 	SelectionState string
 	// SelectedFiles is the kept indexes when SelectionState is "applied"; nil
@@ -613,6 +615,9 @@ func (d *download) refreshQueue(
 		context.WithoutCancel(ctx), queueClientTimeout)
 	defer cancel()
 
+	unproven := sync.OnceValue(func() *ent.DownloadRecord {
+		return d.unprovenReplacement(readCtx, records)
+	})
 	entries := make([]QueueEntry, len(records))
 	var (
 		wg      sync.WaitGroup
@@ -665,7 +670,10 @@ func (d *download) refreshQueue(
 			if entries[i].Status == "stalled" {
 				entries[i].NextStep, entries[i].NextStepAt = d.nextStep(
 					readCtx, rec, entries[i].Idle,
-					markStep(readCtx, dc, client, t), time.Now())
+					markStep(readCtx, dc, client, t), unproven(), time.Now())
+				if entries[i].NextStep == NextHold {
+					entries[i].NextStepRelease = unproven().Title
+				}
 			}
 		})
 	}

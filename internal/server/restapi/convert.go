@@ -974,6 +974,9 @@ func toQueueEntry(e download.QueueEntry) QueueEntry {
 		if !e.NextStepAt.IsZero() {
 			out.NextStepAt = &e.NextStepAt
 		}
+		if e.NextStepRelease != "" {
+			out.NextStepRelease = &e.NextStepRelease
+		}
 	}
 	if e.Quality != "" {
 		out.Quality = &e.Quality

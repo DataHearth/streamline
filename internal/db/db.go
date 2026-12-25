@@ -936,6 +936,11 @@ type Store interface {
 	RefuseStalledRecord(ctx context.Context, old StalledRecord) error
 	OweTorrentRemoval(ctx context.Context, clientName, hash string) error
 	ListStallableRecords(ctx context.Context) ([]*ent.DownloadRecord, error)
+	ClientFinishedGrabSince(
+		ctx context.Context,
+		client string,
+		at time.Time,
+	) (bool, error)
 	FindStallableRecord(
 		ctx context.Context,
 		id uint32,

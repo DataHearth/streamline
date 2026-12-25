@@ -158,6 +158,11 @@ func (s *Service) Run(ctx context.Context) error {
 			searched, err = s.replaceDue(ctx, d.Record)
 		}
 		done()
+		if movedOn(err) {
+			slog.InfoContext(ctx, "a stalled download moved on, it is left alone",
+				"record.id", d.Record.ID, "release", d.Record.Title, "reason", err)
+			continue
+		}
 		if err != nil {
 			otelx.RecordSpanError(span, err)
 			slog.WarnContext(ctx, "acting on a stalled download failed",
@@ -276,6 +281,8 @@ func (s *Service) replace(
 	return nil, ErrNoOtherRelease
 }
 
+// movedOn reports a decision called off because the download, or its title, is
+// not what it was when the decision was due.
 func movedOn(err error) bool {
 	return errors.Is(err, download.ErrStillDownloading) ||
 		errors.Is(err, db.ErrNotDownloading) || errors.Is(err, db.ErrTitleCovered)
@@ -292,6 +299,8 @@ func record(ctx context.Context, outcome string, err error) {
 	switch {
 	case errors.Is(err, ErrNoOtherRelease):
 		outcome = "no_other_release"
+	case movedOn(err):
+		outcome = "moved_on"
 	case err != nil:
 		outcome = "failed"
 	}
