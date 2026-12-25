@@ -58,25 +58,46 @@ func (e *Engine) watchCompletion(t *antorrent.Torrent, hash string) {
 				return
 			}
 			fetched = true
-			select {
-			case <-sub.Values:
-			case <-wake:
-			case <-t.Closed():
+			if !nextLook(sub.Values, wake, t.Closed(), e.stop) {
 				return
-			case <-e.stop:
-				return
-			}
-			// One look per burst: a piece changes state several times on its
-			// way to verified, and status walks every file and piece run.
-			for drained := false; !drained; {
-				select {
-				case <-sub.Values:
-				default:
-					drained = true
-				}
 			}
 		}
 	})
+}
+
+// nextLook waits until the watcher should read the torrent's status again:
+// a piece event, then the rest of its burst, since a piece changes state
+// several times on its way to verified and status walks every file and piece
+// run. It reports false once the watch should end. Closing the torrent closes
+// values, which then answers at once forever, so every receive checks it is
+// still open: one that did not would spin there, and Engine.Close would wait
+// on it for good.
+func nextLook[T any](
+	values <-chan T,
+	wake <-chan struct{},
+	closed, stop <-chan struct{},
+) bool {
+	select {
+	case _, open := <-values:
+		if !open {
+			return false
+		}
+	case <-wake:
+	case <-closed:
+		return false
+	case <-stop:
+		return false
+	}
+	for {
+		select {
+		case _, open := <-values:
+			if !open {
+				return false
+			}
+		default:
+			return true
+		}
+	}
 }
 
 func finished(s download.TorrentStatus) bool {

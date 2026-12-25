@@ -389,3 +389,33 @@ var _ = Describe("redialInfo", Label("unit", "bittorrent"), func() {
 		Expect(ok).To(BeFalse())
 	})
 })
+
+var _ = Describe("nextLook", Label("unit", "bittorrent"), func() {
+	It("ends the watch once the subscription is closed, mid-burst too", func() {
+		values := make(chan int, 2)
+		values <- 1
+		values <- 2
+		close(values)
+		done := make(chan bool, 1)
+		go func() { done <- nextLook(values, nil, nil, nil) }()
+		Eventually(done).WithTimeout(time.Second).Should(Receive(BeFalse()))
+	})
+
+	It("reads a whole burst as one look", func() {
+		values := make(chan int, 3)
+		values <- 1
+		values <- 2
+		values <- 3
+		Expect(nextLook(values, nil, nil, nil)).To(BeTrue())
+		Expect(values).To(BeEmpty())
+	})
+
+	It("looks again when woken, and ends when the torrent closes", func() {
+		wake := make(chan struct{}, 1)
+		wake <- struct{}{}
+		Expect(nextLook(make(chan int), wake, nil, nil)).To(BeTrue())
+		closed := make(chan struct{})
+		close(closed)
+		Expect(nextLook(make(chan int), nil, closed, nil)).To(BeFalse())
+	})
+})
