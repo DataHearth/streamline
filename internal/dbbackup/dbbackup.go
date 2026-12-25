@@ -398,6 +398,7 @@ func ensureDir(dir string) error {
 		return err
 	}
 	if info.Mode().Perm() != dirMode {
+		//nolint:gosec // G302: a directory needs its owner's x bit, 0700 is the least
 		if err := os.Chmod(dir, dirMode); err != nil {
 			return fmt.Errorf("restrict %s to its owner: %w", dir, err)
 		}

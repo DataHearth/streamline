@@ -3,6 +3,7 @@ package bittorrent
 import (
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/anacrolix/torrent/metainfo"
 	"github.com/anacrolix/torrent/storage"
@@ -112,6 +113,96 @@ var _ = Describe("contentPaths", Label("unit", "bittorrent"), func() {
 			p.trust(hashA)
 			Expect(p.admits(dir, single, hashA)).To(BeTrue())
 		})
+	})
+})
+
+var _ = Describe("unnestSingleFile", Label("unit", "bittorrent"), func() {
+	ih := metainfo.Hash{1}
+	var base string
+	BeforeEach(func() { base = GinkgoT().TempDir() })
+
+	v2 := func(name string, path ...string) *metainfo.Info {
+		tree := metainfo.FileTree{File: metainfo.FileTreeFile{Length: 4}}
+		for _, name := range slices.Backward(path) {
+			tree = metainfo.FileTree{
+				Dir: map[string]metainfo.FileTree{name: tree},
+			}
+		}
+		return &metainfo.Info{
+			Name: name, PieceLength: 16 << 10, MetaVersion: 2, FileTree: tree,
+		}
+	}
+	write := func(rel, content string) {
+		GinkgoHelper()
+		path := filepath.Join(base, rel)
+		Expect(os.MkdirAll(filepath.Dir(path), 0o755)).To(Succeed())
+		Expect(os.WriteFile(path, []byte(content), 0o644)).To(Succeed())
+	}
+	read := func(rel string) string {
+		GinkgoHelper()
+		b, err := os.ReadFile(filepath.Join(base, rel))
+		Expect(err).NotTo(HaveOccurred())
+		return string(b)
+	}
+	entries := func() []string {
+		GinkgoHelper()
+		dir, err := os.ReadDir(base)
+		Expect(err).NotTo(HaveOccurred())
+		names := make([]string, 0, len(dir))
+		for _, e := range dir {
+			names = append(names, e.Name())
+		}
+		return names
+	}
+
+	DescribeTable("moves the file out of the folder of its own name",
+		func(suffix string) {
+			write("Film.mkv/Film.mkv"+suffix, "data")
+			Expect(
+				unnestSingleFile(base, v2("Film.mkv", "Film.mkv"), ih),
+			).To(Succeed())
+			Expect(read("Film.mkv" + suffix)).To(Equal("data"))
+			Expect(entries()).To(ConsistOf("Film.mkv" + suffix))
+		},
+		Entry("finished", ""),
+		Entry("still downloading", ".part"),
+	)
+
+	It("moves a lone file kept in folders out of the torrent's name", func() {
+		write("pack/a/x.mkv", "data")
+		Expect(unnestSingleFile(base, v2("pack", "a", "x.mkv"), ih)).To(Succeed())
+		Expect(read("a/x.mkv")).To(Equal("data"))
+		Expect(entries()).To(ConsistOf("a"))
+	})
+
+	It("finishes a move a crash cut short", func() {
+		write("."+ih.HexString(), "data")
+		Expect(unnestSingleFile(base, v2("Film.mkv", "Film.mkv"), ih)).To(Succeed())
+		Expect(read("Film.mkv")).To(Equal("data"))
+		Expect(entries()).To(ConsistOf("Film.mkv"))
+	})
+
+	It("puts the file back when its folder holds another one", func() {
+		write("Film.mkv/Film.mkv", "data")
+		write("Film.mkv/other.srt", "subs")
+		Expect(
+			unnestSingleFile(base, v2("Film.mkv", "Film.mkv"), ih),
+		).NotTo(Succeed())
+		Expect(read("Film.mkv/Film.mkv")).To(Equal("data"))
+		Expect(read("Film.mkv/other.srt")).To(Equal("subs"))
+		Expect(entries()).To(ConsistOf("Film.mkv"))
+	})
+
+	It("leaves a file already in place, and a v1 torrent, alone", func() {
+		write("Film.mkv", "data")
+		Expect(unnestSingleFile(base, v2("Film.mkv", "Film.mkv"), ih)).To(Succeed())
+		Expect(read("Film.mkv")).To(Equal("data"))
+
+		write("Album/Album", "data")
+		Expect(unnestSingleFile(
+			base, &metainfo.Info{Name: "Album", Length: 4}, ih,
+		)).To(Succeed())
+		Expect(read("Album/Album")).To(Equal("data"))
 	})
 })
 

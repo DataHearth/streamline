@@ -48,7 +48,6 @@ const engineBindIP = "127.0.0.1"
 func reserveListenPort() uint16 {
 	GinkgoHelper()
 	for range 100 {
-		//nolint:gosec // bounded 10000..29999, well inside uint16
 		port := uint16(10000 + rand.IntN(20000))
 		if portBindable(port) {
 			return port
@@ -852,6 +851,58 @@ var _ = Describe("Engine download flow", Label("integration", "bittorrent"), fun
 		Expect(views[0].Uploaded).To(BeNumerically(">=", int64(4096)))
 		Expect(views[0].Ratio).To(BeNumerically(">", 0))
 	})
+
+	// Hybrid torrents made by a libtorrent 2 client are the common case. An
+	// engine built on anacrolix before v1.65 kept their one file in a folder of
+	// its own name.
+	It("restores a hybrid single-file torrent an earlier release kept in a folder",
+		func() {
+			seedDir := GinkgoT().TempDir()
+			content := make([]byte, 1<<20)
+			for i := range content {
+				content[i] = byte(i % 251)
+			}
+			src := filepath.Join(seedDir, "hybrid.mkv")
+			Expect(os.WriteFile(src, content, 0o644)).To(Succeed())
+			info := metainfo.Info{PieceLength: 256 << 10}
+			layers, err := info.BuildHybridFromFilePath(src)
+			Expect(err).NotTo(HaveOccurred())
+			ib, err := bencode.Marshal(&info)
+			Expect(err).NotTo(HaveOccurred())
+			mi := metainfo.MetaInfo{InfoBytes: ib, PieceLayers: layers}
+			var buf bytes.Buffer
+			Expect(mi.Write(&buf)).To(Succeed())
+			hash := mi.HashInfoBytes().HexString()
+
+			nested := filepath.Join(dlDir, "hybrid.mkv", "hybrid.mkv")
+			Expect(os.MkdirAll(filepath.Dir(nested), 0o755)).To(Succeed())
+			Expect(os.WriteFile(nested, content, 0o644)).To(Succeed())
+			stopEngine()
+			_, err = store.CreateTorrentSession(ctx, db.CreateTorrentSessionParams{
+				InfoHash:      hash,
+				Name:          "hybrid.mkv",
+				SavePath:      filepath.Join(dlDir, "hybrid.mkv"),
+				SourceTorrent: buf.Bytes(),
+			})
+			Expect(err).NotTo(HaveOccurred())
+
+			engine, stopEngine = newEngine(ctx, dlDir, store)
+			Eventually(func(g Gomega) {
+				t, terr := engine.GetTorrent(ctx, hash)
+				g.Expect(terr).NotTo(HaveOccurred())
+				g.Expect(t.Status).To(Equal(download.StatusSeeding))
+			}).WithTimeout(30 * time.Second).WithPolling(100 * time.Millisecond).
+				Should(Succeed())
+			Expect(
+				os.ReadFile(filepath.Join(dlDir, "hybrid.mkv")),
+			).To(Equal(content))
+
+			Expect(engine.RemoveTorrent(ctx, hash, true)).To(Succeed())
+			Eventually(func() error {
+				_, serr := os.Lstat(filepath.Join(dlDir, "hybrid.mkv"))
+				return serr
+			}).Should(MatchError(os.ErrNotExist))
+		})
 
 	// Starts 30 download cycles, which makes it the spec most exposed to
 	// anacrolix's lost writer wakeup (see connectToSeeder). The engine runs

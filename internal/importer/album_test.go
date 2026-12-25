@@ -52,7 +52,6 @@ func seedTrackFile(dir, name, fixture string, position uint16, title string) str
 	)
 	Expect(err).NotTo(HaveOccurred())
 	path := filepath.Join(dir, name)
-	//nolint:gosec // path is a fresh temp dir joined with a fixed name
 	Expect(os.WriteFile(path, data, 0o600)).To(Succeed())
 	Expect(audiotags.Write(path, audiotags.Tags{
 		audiotags.KeyArtist:      {"Source Artist"},

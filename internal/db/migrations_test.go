@@ -779,7 +779,6 @@ var _ = Describe("pre-migration snapshot", Label("integration", "db"), func() {
 		calls = nil
 	})
 
-	//nolint:unparam // the hook's signature
 	record := func(_ context.Context, from uint) error {
 		calls = append(calls, from)
 		return nil

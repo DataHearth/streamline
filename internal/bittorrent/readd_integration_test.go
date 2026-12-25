@@ -58,7 +58,6 @@ func newAnnounceTracker(peerPort int) *announceTracker {
 	ln, err := net.Listen("tcp4", net.JoinHostPort(ip.String(), "0"))
 	Expect(err).NotTo(HaveOccurred())
 
-	//nolint:gosec // a listener's port fits uint16
 	peers := binary.BigEndian.AppendUint16([]byte{127, 0, 0, 1}, uint16(peerPort))
 	tr := &announceTracker{
 		url:     "http://" + ln.Addr().String() + "/announce",

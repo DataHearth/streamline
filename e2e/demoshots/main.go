@@ -410,7 +410,6 @@ metadata:
 		os.Getenv("STREAMLINE_METADATA__TMDB_API_KEY"),
 		os.Getenv("STREAMLINE_METADATA__TVDB_API_KEY"),
 		os.Getenv("STREAMLINE_METADATA__HARDCOVER_API_KEY"))
-	//nolint:gosec // d.root is this program's own scratch directory
 	if err := os.WriteFile(d.path("config.yaml"), []byte(cfg), 0o600); err != nil {
 		return nil, err
 	}

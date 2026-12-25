@@ -1,8 +1,11 @@
 package bittorrent
 
 import (
+	"cmp"
+	"context"
 	"errors"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
@@ -143,9 +146,99 @@ func (p *contentPaths) torrentDir(
 		}
 		return base
 	}
+	if p.trusted[ih] {
+		if err := unnestSingleFile(base, info, ih); err != nil {
+			p.refused[info] = true
+			p.mu.Unlock()
+			slog.WarnContext(
+				context.Background(),
+				"a restored torrent's file could not be moved to where it is read",
+				"info_hash",
+				ih.HexString(),
+				"torrent",
+				info.BestName(),
+				"error",
+				err,
+			)
+			return base
+		}
+	}
 	p.owners[info.BestName()] = ih
 	p.mu.Unlock()
 	return base
+}
+
+// nestedSingleFile is where anacrolix before v1.65 kept the one file of a BEP 52
+// torrent that has no v1 file list, relative to the download dir: under the
+// torrent's name like a folder's, so <name>/<name>. Empty for any other torrent.
+func nestedSingleFile(info *metainfo.Info) string {
+	if !info.HasV2() || len(info.Files) > 0 {
+		return ""
+	}
+	name := cmp.Or(info.NameUtf8, info.Name)
+	if !safeContentName(name) {
+		return ""
+	}
+	var files []string
+	info.FileTree.Walk(nil, func(path []string, ft *metainfo.FileTree) {
+		if !ft.IsDir() {
+			files = append(files, filepath.Join(append([]string{name}, path...)...))
+		}
+	})
+	if len(files) != 1 ||
+		!strings.HasPrefix(files[0], name+string(filepath.Separator)) {
+		return ""
+	}
+	return files[0]
+}
+
+// unnestSingleFile moves the file a torrent added by an earlier release has at
+// nestedSingleFile to where the storage reads it. That place is usually the
+// folder the file is in, so it goes through a name of its own beside it, where
+// the next start finds it after a crash. A file already in place, or a folder
+// that holds anything else, is left as it is.
+func unnestSingleFile(base string, info *metainfo.Info, ih metainfo.Hash) error {
+	nested := nestedSingleFile(info)
+	files := pieceFiles(base, info)
+	if nested == "" || len(files) != 1 || files[0] == filepath.Join(base, nested) {
+		return nil
+	}
+	for _, suffix := range []string{"", ".part"} {
+		from := filepath.Join(base, nested) + suffix
+		to := files[0] + suffix
+		aside := filepath.Join(base, "."+ih.HexString()+suffix)
+		if isRegular(to) {
+			continue
+		}
+		if !isRegular(aside) {
+			if !isRegular(from) {
+				continue
+			}
+			if err := os.Rename(from, aside); err != nil {
+				return err
+			}
+		}
+		// Up to the download dir, stopping at the first folder with anything in it.
+		for d := filepath.Dir(from); d != filepath.Clean(base); d = filepath.Dir(d) {
+			if os.Remove(d) != nil {
+				break
+			}
+		}
+		err := os.MkdirAll(filepath.Dir(to), 0o750)
+		if err == nil {
+			err = os.Rename(aside, to)
+		}
+		if err != nil {
+			return errors.Join(err,
+				os.MkdirAll(filepath.Dir(from), 0o750), os.Rename(aside, from))
+		}
+	}
+	return nil
+}
+
+func isRegular(path string) bool {
+	st, err := os.Lstat(path)
+	return err == nil && st.Mode().IsRegular()
 }
 
 // fitsOnDisk reports whether nothing on disk under the torrent's name would
