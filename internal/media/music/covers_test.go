@@ -268,6 +268,5 @@ func copyFile(src, dst string) {
 	GinkgoHelper()
 	b, err := os.ReadFile(src)
 	Expect(err).NotTo(HaveOccurred())
-	//nolint:gosec // dst is under the spec's TempDir
 	Expect(os.WriteFile(dst, b, 0o600)).To(Succeed())
 }

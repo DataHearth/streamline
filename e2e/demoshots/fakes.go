@@ -251,7 +251,6 @@ func (q *qbittorrent) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 func (q *qbittorrent) add(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
-	//nolint:gosec // the body is capped by MaxBytesReader just above
 	if err := r.ParseMultipartForm(1 << 20); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return

@@ -65,6 +65,29 @@ linters:
           - gosec
         path: (_test\.go$|^e2e/|^internal/testutil/)
         text: "G(101|104|124|301|302|304|306|401|404|505)"
+      # From here to the next errcheck rule: golangci-lint 2.16 analyses the
+      # closures a Ginkgo spec is made of, which earlier releases skipped, and
+      # these linters have nothing to say about them. A fixture's small number
+      # converted to a narrower type (G115) or indexed in pairs (G602), a path
+      # the spec joined itself (G703), a fake server that parses what the spec
+      # posts (G120) or echoes it (G705), and the listener that asks whether the
+      # host has IPv6 (G102).
+      - linters:
+          - gosec
+        path: (_test\.go$|^e2e/|^internal/testutil/)
+        text: "G(102|115|120|602|703|705)"
+      # A response a helper has read to its end, a recorder's, or one of a test
+      # server closed with the spec: bodyclose follows none of them.
+      - linters:
+          - bodyclose
+        path: _test\.go$
+      # A helper declared inside a spec takes the arguments that make its calls
+      # read well, even when they are all alike. unparam names such a closure
+      # init$N; a named test function is still checked.
+      - linters:
+          - unparam
+        path: _test\.go$
+        text: "^`?init\\$\\d"
       - linters:
           - errcheck
         source: .*\.Close\(\)

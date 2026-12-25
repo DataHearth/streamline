@@ -28,7 +28,6 @@ func copyFixture(name, dst string) {
 	raw, err := os.ReadFile(filepath.Join(audiotagsFixtures, name))
 	Expect(err).NotTo(HaveOccurred())
 	Expect(os.MkdirAll(filepath.Dir(dst), 0o755)).To(Succeed())
-	//nolint:gosec // dst is a spec-owned temp path
 	Expect(os.WriteFile(dst, raw, 0o600)).To(Succeed())
 }
 

@@ -15,7 +15,6 @@ func copyFixture(src string) string {
 	data, err := os.ReadFile(src)
 	Expect(err).NotTo(HaveOccurred())
 	dst := filepath.Join(GinkgoT().TempDir(), "file"+filepath.Ext(src))
-	//nolint:gosec // dst is a fresh temp dir joined with a fixed name
 	Expect(os.WriteFile(dst, data, 0o600)).To(Succeed())
 	return dst
 }
