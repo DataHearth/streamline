@@ -113,19 +113,31 @@ function span(abs: number): string {
 	return unitList.format(parts);
 }
 
+// How many midnights, in the viewer's time zone, separate today from t: 0 today,
+// -1 yesterday, 1 tomorrow. Rounded, since a day the clocks change on lasts 23
+// or 25 hours.
+function calendarDays(t: number): number {
+	const midnight = (ms: number) => new Date(ms).setHours(0, 0, 0, 0);
+	return Math.round((midnight(t) - midnight(Date.now())) / DAY);
+}
+
 export function formatRelative(iso: string | null | undefined): string {
 	if (!iso) return "";
-	const diffMs = parseDay(iso) - Date.now();
+	const t = parseDay(iso);
+	const diffMs = t - Date.now();
 	const abs = Math.abs(diffMs);
-	// A day is counted in calendar days: "in 10 hours" for tomorrow's episode
-	// would be measuring to a midnight nobody announced.
-	if (dayOf(iso) && abs < MONTH) {
-		const today = new Date().setHours(0, 0, 0, 0);
-		return rtf.format(Math.round((parseDay(iso) - today) / DAY), "day");
+	if (abs < MONTH) {
+		// Days are counted on the calendar, never from the elapsed hours: "auto"
+		// words them "yesterday" and "2 days ago" ("avant-hier"), and 39 hours is
+		// either of the two depending on the time of day. A value that is itself a
+		// day is always counted so: "in 10 hours" for tomorrow's episode would be
+		// measuring to a midnight nobody announced.
+		const days = calendarDays(t);
+		// Zero past 24 hours is the 25-hour day the clocks go back on.
+		if (dayOf(iso) || (abs >= DAY && days !== 0)) return rtf.format(days, "day");
+		if (abs < HR) return rtf.format(Math.round(diffMs / MIN), "minute");
+		return rtf.format(Math.round(diffMs / HR), "hour");
 	}
-	if (abs < HR) return rtf.format(Math.round(diffMs / MIN), "minute");
-	if (abs < DAY) return rtf.format(Math.round(diffMs / HR), "hour");
-	if (abs < MONTH) return rtf.format(Math.round(diffMs / DAY), "day");
 	// Past a month, a single unit reads as noise ("5,066 days ago"), so build a
 	// two-part span instead of leaning on Intl.RelativeTimeFormat. Which side of
 	// the span "in" or "ago" goes is the language's call, hence a message.
@@ -143,8 +155,7 @@ export function formatArrival(iso: string | null | undefined): string {
 	if (Number.isNaN(t)) return "";
 	const diff = Math.max(0, Date.now() - t);
 	if (diff < HR) return rtfShort.format(-Math.max(1, Math.round(diff / MIN)), "minute");
-	const midnight = (ms: number) => new Date(ms).setHours(0, 0, 0, 0);
-	const days = Math.round((midnight(Date.now()) - midnight(t)) / DAY);
+	const days = -calendarDays(t);
 	if (days <= 0) return rtfShort.format(-Math.round(diff / HR), "hour");
 	if (days === 1) return rtfShort.format(-1, "day");
 	if (days < 7) return weekday.format(t);
