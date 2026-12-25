@@ -3,8 +3,11 @@ package dbbackup_test
 import (
 	"context"
 	"database/sql"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"syscall"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -45,6 +48,17 @@ func seed(path string, version int, dirty bool, row string) {
 	Expect(err).NotTo(HaveOccurred())
 	_, err = conn.Exec(`INSERT INTO things VALUES (?)`, row)
 	Expect(err).NotTo(HaveOccurred())
+}
+
+// execFunc stands for the connection a snapshot copies through, given the
+// partial file it was told to write.
+type execFunc func(ctx context.Context, partial string) error
+
+func (f execFunc) ExecContext(
+	ctx context.Context, _ string, args ...any,
+) (sql.Result, error) {
+	partial, _ := args[0].(string)
+	return nil, f(ctx, partial)
 }
 
 func rows(path string) []string {
@@ -130,6 +144,144 @@ var _ = Describe("dbbackup", Label("integration"), func() {
 			Expect(err).NotTo(HaveOccurred())
 			Expect(a.Name).NotTo(Equal(b.Name))
 		})
+
+		// The page and `streamline backup` in the same second: neither knows of
+		// the other.
+		It("gives snapshots running at once a file each", func() {
+			seed(dbPath, 1, false, "a")
+			const n = 6
+			names := make(chan string, n)
+			for i := range n {
+				kind := dbbackup.KindManual
+				if i == 0 {
+					kind = dbbackup.KindScheduled
+				}
+				go func() {
+					defer GinkgoRecover()
+					b, err := dbbackup.SnapshotFile(ctx, dbPath, bdir, kind)
+					Expect(err).NotTo(HaveOccurred())
+					names <- b.Name
+				}()
+			}
+			seen := map[string]bool{}
+			for range n {
+				var name string
+				Eventually(names, "10s").Should(Receive(&name))
+				seen[name] = true
+				Expect(rows(filepath.Join(bdir, name))).To(Equal([]string{"a"}))
+			}
+			Expect(seen).To(HaveLen(n))
+			entries, err := os.ReadDir(bdir)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(entries).To(HaveLen(n), "no partial file is left")
+		})
+	})
+
+	Describe("a snapshot that does not finish", func() {
+		leftovers := func() []string {
+			GinkgoHelper()
+			entries, err := os.ReadDir(bdir)
+			Expect(err).NotTo(HaveOccurred())
+			out := make([]string, 0, len(entries))
+			for _, e := range entries {
+				out = append(out, e.Name())
+			}
+			return out
+		}
+
+		It("leaves neither its partial file nor SQLite's journal", func() {
+			_, err := dbbackup.Snapshot(
+				ctx,
+				execFunc(func(_ context.Context, partial string) error {
+					Expect(
+						os.WriteFile(partial+"-journal", []byte("j"), 0o600),
+					).To(Succeed())
+					return errors.New("database or disk is full")
+				}),
+				bdir,
+				dbbackup.KindManual,
+				1,
+			)
+			Expect(err).To(HaveOccurred())
+			Expect(leftovers()).To(BeEmpty())
+		})
+
+		It("has cleaned up by the time Wait returns", func() {
+			runCtx, stop := context.WithCancel(ctx)
+			defer stop()
+			copying := make(chan struct{})
+			go func() {
+				defer GinkgoRecover()
+				_, err := dbbackup.Snapshot(
+					runCtx,
+					execFunc(func(ctx context.Context, partial string) error {
+						Expect(
+							os.WriteFile(partial+"-journal", []byte("j"), 0o600),
+						).To(Succeed())
+						close(copying)
+						<-ctx.Done()
+						time.Sleep(50 * time.Millisecond)
+						return ctx.Err()
+					}),
+					bdir,
+					dbbackup.KindScheduled,
+					1,
+				)
+				Expect(err).To(MatchError(context.Canceled))
+			}()
+			Eventually(copying).Should(BeClosed())
+
+			brief, cancel := context.WithTimeout(ctx, 30*time.Millisecond)
+			defer cancel()
+			Expect(dbbackup.Wait(brief)).To(MatchError(context.DeadlineExceeded))
+			Expect(leftovers()).To(HaveLen(2))
+
+			stop()
+			Expect(dbbackup.Wait(ctx)).To(Succeed())
+			Expect(leftovers()).To(BeEmpty())
+		})
+
+		It("writes nothing once its context has ended", func() {
+			seed(dbPath, 1, false, "a")
+			ended, cancel := context.WithCancel(ctx)
+			cancel()
+			_, err := dbbackup.SnapshotFile(ended, dbPath, bdir, dbbackup.KindManual)
+			Expect(err).To(MatchError(context.Canceled))
+			Expect(bdir).NotTo(BeADirectory())
+		})
+	})
+
+	It("knows a full disk from another failure", func() {
+		conn, err := sql.Open("sqlite", "file:"+dbPath)
+		Expect(err).NotTo(HaveOccurred())
+		defer conn.Close()
+		conn.SetMaxOpenConns(1)
+		_, err = conn.Exec(`CREATE TABLE t (x BLOB); PRAGMA max_page_count = 3`)
+		Expect(err).NotTo(HaveOccurred())
+		_, err = conn.Exec(`INSERT INTO t VALUES (zeroblob(100000))`)
+		Expect(dbbackup.IsDiskFull(fmt.Errorf("copy: %w", err))).To(BeTrue())
+		_, err = conn.Exec(`SELECT nope`)
+		Expect(dbbackup.IsDiskFull(err)).To(BeFalse())
+		Expect(dbbackup.IsDiskFull(
+			&os.PathError{Op: "write", Path: "x", Err: syscall.ENOSPC},
+		)).To(BeTrue())
+	})
+
+	It("estimates a snapshot by the pages in use", func() {
+		seed(dbPath, 1, false, "a")
+		conn := openLive(dbPath)
+		_, err := conn.Exec(`
+			CREATE TABLE big (x BLOB);
+			INSERT INTO big VALUES (zeroblob(400000));
+			INSERT INTO big VALUES (zeroblob(200000));
+			DELETE FROM big WHERE rowid = 1`)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(conn.Close()).To(Succeed())
+		size, err := dbbackup.EstimateSize(ctx, dbPath)
+		Expect(err).NotTo(HaveOccurred())
+		b, err := dbbackup.SnapshotFile(ctx, dbPath, bdir, dbbackup.KindManual)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(size).To(BeNumerically("~", b.Size, 20000))
 	})
 
 	Describe("List and Prune", func() {
@@ -208,9 +360,15 @@ var _ = Describe("dbbackup", Label("integration"), func() {
 			)
 			old := time.Now().Add(-48 * time.Hour)
 			Expect(os.Chtimes(p, old, old)).To(Succeed())
+			touch(".streamline-manual-7-20261004T000000Z.db.partial-journal")
+			Expect(os.Chtimes(p+"-journal", old, old)).To(Succeed())
+			fresh := ".streamline-manual-7-20261005T000000Z.db.partial"
+			touch(fresh)
 			_, err := dbbackup.Prune(bdir, dbbackup.KindManual, 5)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(p).NotTo(BeAnExistingFile())
+			Expect(p + "-journal").NotTo(BeAnExistingFile())
+			Expect(filepath.Join(bdir, fresh)).To(BeAnExistingFile())
 		})
 
 		It("finds a backup by name and refuses anything else", func() {
@@ -220,10 +378,18 @@ var _ = Describe("dbbackup", Label("integration"), func() {
 			Expect(
 				b.Path,
 			).To(Equal(filepath.Join(bdir, "streamline-manual-7-20261003T000000Z.db")))
+			touch(".streamline-manual-7-20261003T000000Z.db.partial")
+			Expect(os.WriteFile(dbPath, []byte("live"), 0o600)).To(Succeed())
+			Expect(os.Symlink(dbPath, filepath.Join(
+				bdir, "streamline-manual-7-20261009T000000Z.db",
+			))).To(Succeed())
 			for _, bad := range []string{
 				"../streamline.db",
 				"streamline-manual-7-20261004T000000Z.db",
 				"notes.txt",
+				".streamline-manual-7-20261003T000000Z.db.partial",
+				filepath.Join(bdir, "streamline-manual-7-20261003T000000Z.db"),
+				"streamline-manual-7-20261009T000000Z.db", // the link below
 				"x/streamline-manual-7-20261003T000000Z.db",
 			} {
 				_, err := dbbackup.Find(bdir, bad)

@@ -15,6 +15,7 @@ import (
 	"github.com/datahearth/streamline/internal/auth"
 	"github.com/datahearth/streamline/internal/bittorrent"
 	"github.com/datahearth/streamline/internal/db"
+	"github.com/datahearth/streamline/internal/dbbackup/runner"
 	"github.com/datahearth/streamline/internal/download"
 	"github.com/datahearth/streamline/internal/extension"
 	"github.com/datahearth/streamline/internal/ffmpeg"
@@ -69,6 +70,8 @@ type Server struct {
 	torrents        bittorrent.Manager
 	pathMigrations  *pathmigrate.Service
 	hygiene         *hygiene.Service
+	backups         *runner.Runner
+	backupDir       string
 	importer        importer.Enqueuer
 	trackPlans      importer.TrackPlanner
 	reverifier      importer.Reverifier
@@ -123,6 +126,8 @@ type Deps struct {
 	Torrents        bittorrent.Manager
 	PathMigrations  *pathmigrate.Service
 	Hygiene         *hygiene.Service
+	Backups         *runner.Runner
+	BackupDir       string
 	Importer        importer.Enqueuer
 	TrackPlans      importer.TrackPlanner
 	Reverifier      importer.Reverifier
@@ -164,6 +169,8 @@ func New(d Deps) *Server {
 		torrents:        d.Torrents,
 		pathMigrations:  d.PathMigrations,
 		hygiene:         d.Hygiene,
+		backups:         d.Backups,
+		backupDir:       d.BackupDir,
 		importer:        d.Importer,
 		trackPlans:      d.TrackPlans,
 		reverifier:      d.Reverifier,

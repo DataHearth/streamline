@@ -33,6 +33,8 @@ tags:
     description: Bulk-file import wizard (scan → review → commit)
   - name: system
     description: Read-only runtime/build metadata
+  - name: backups
+    description: Copies of the database (admin session only, never an API key)
   - name: requests
     description: Media request workflow (request → approve/deny)
   - name: torrents
@@ -5516,6 +5518,118 @@ paths:
           $ref: "#/components/responses/NotFound"
 
   # ── Schedules ───────────────────────────────────────────
+  /backups:
+    get:
+      operationId: listBackups
+      summary: List the database backups (admin)
+      description: |
+        Every backup in `<data_dir>/backups`, newest first, with the manual
+        backup being made or last made since the server started, and how many
+        of each kind are kept (`backup.retention.*`, set in the config file).
+        Extensions' own backups are not listed. No API key reaches any
+        `/backups` route, whatever its scope: 403.
+      tags: [backups]
+      security:
+        - BearerAuth: []
+      responses:
+        "200":
+          $ref: "#/components/responses/BackupList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    post:
+      operationId: startBackup
+      summary: Back the database up now (admin)
+      description: |
+        Starts a `manual` backup in the background and answers at once; poll
+        `GET /backups` and read `run`. It then deletes the oldest manual ones
+        past `backup.retention.manual`. A run that finds less free space than
+        it needs ends `failed` with `error: no_space` and writes nothing.
+        Works on a read-only instance.
+      tags: [backups]
+      security:
+        - BearerAuth: []
+      responses:
+        "202":
+          $ref: "#/components/responses/BackupRun"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          description: A manual backup is already being made (code `backup_running`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /backups/{name}:
+    parameters:
+      - name: name
+        in: path
+        required: true
+        description: A `name` that `GET /backups` listed. Anything else is a 404.
+        schema:
+          type: string
+    get:
+      operationId: downloadBackup
+      summary: Download a backup (admin)
+      description: |
+        Streams the SQLite file. It holds password and API key hashes, email
+        addresses and the indexers' login cookies: store it as you would the
+        database. An interrupted download resumes with `Range`.
+      tags: [backups]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: Range
+          in: header
+          schema:
+            type: string
+        - name: If-Range
+          in: header
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The whole file.
+          content:
+            application/vnd.sqlite3:
+              schema:
+                type: string
+                format: binary
+        "206":
+          description: The range asked for.
+          content:
+            application/vnd.sqlite3:
+              schema:
+                type: string
+                format: binary
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "416":
+          description: The range lies outside the file.
+    delete:
+      operationId: deleteBackup
+      summary: Delete a backup of any kind (admin)
+      tags: [backups]
+      security:
+        - BearerAuth: []
+      responses:
+        "204":
+          description: Deleted.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
   /schedules:
     get:
       operationId: listSchedules
@@ -9342,6 +9456,20 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/Schedule"
+
+    BackupList:
+      description: The database backups.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/BackupList"
+
+    BackupRun:
+      description: The manual backup just started.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/BackupRun"
 
     ScheduleList:
       description: List of scheduled jobs.
@@ -16896,6 +17024,98 @@ components:
             Items the run set out to process, or 0 when the job counts as it
             goes without knowing how many there are (a directory walk, a
             paged table sweep).
+
+    Backup:
+      type: object
+      required: [name, kind, created_at, size_bytes, schema_version]
+      properties:
+        name:
+          type: string
+          description: File name, the key of the download and delete routes.
+        kind:
+          type: string
+          enum: [scheduled, pre-migration, manual, pre-restore]
+          description: |
+            `scheduled` by the `database-backup` job, `pre-migration` before an
+            update, `manual` on request, `pre-restore` the database a restore
+            replaced (never deleted by retention).
+        created_at:
+          type: string
+          format: date-time
+        size_bytes:
+          type: integer
+          format: int64
+        schema_version:
+          type: integer
+          format: int64
+          description: The database version it holds.
+
+    BackupRun:
+      type: object
+      required: [state, started_at, written_bytes, total_bytes]
+      properties:
+        state:
+          type: string
+          enum: [running, succeeded, failed]
+        started_at:
+          type: string
+          format: date-time
+        written_bytes:
+          type: integer
+          format: int64
+        total_bytes:
+          type: integer
+          format: int64
+          description: Estimated while running; 0 until it is measured.
+        backup:
+          $ref: "#/components/schemas/Backup"
+        removed:
+          type: array
+          description: The older manual backups the retention deleted after it.
+          items:
+            $ref: "#/components/schemas/Backup"
+        error:
+          type: string
+          enum: [no_space, failed]
+          description: Why it failed; the server's log holds the detail of `failed`.
+        needed_bytes:
+          type: integer
+          format: int64
+          description: |
+            With `no_space`, the free space the backup asks for (its size plus
+            a 100 MiB margin). Absent when the disk filled up during the copy.
+        free_bytes:
+          type: integer
+          format: int64
+          description: The free space found, beside `needed_bytes`.
+
+    BackupRetention:
+      type: object
+      description: How many backups of each kind are kept; 0 keeps every one.
+      required: [scheduled, pre_migration, manual]
+      properties:
+        scheduled:
+          type: integer
+        pre_migration:
+          type: integer
+        manual:
+          type: integer
+
+    BackupList:
+      type: object
+      required: [items, retention, pre_migration]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Backup"
+        run:
+          $ref: "#/components/schemas/BackupRun"
+        retention:
+          $ref: "#/components/schemas/BackupRetention"
+        pre_migration:
+          type: boolean
+          description: Whether a backup is made before an update (`backup.pre_migration`).
 
     ScheduleList:
       type: object

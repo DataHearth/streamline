@@ -2195,3 +2195,35 @@ export type MetadataChangeCounts = {
 	kinds: Partial<Record<MetadataChangeKind, number>>;
 };
 
+export type BackupKind = "scheduled" | "pre-migration" | "manual" | "pre-restore";
+
+export type Backup = {
+	name: string;
+	kind: BackupKind;
+	created_at: string;
+	size_bytes: number;
+	schema_version: number;
+};
+
+// The manual backup being made, or the last one since the server started.
+export type BackupRun = {
+	state: "running" | "succeeded" | "failed";
+	started_at: string;
+	written_bytes: number;
+	total_bytes: number;
+	backup?: Backup;
+	removed?: Backup[];
+	error?: "no_space" | "failed";
+	// Only when the run was refused before it began; a disk that filled up
+	// during the copy sends neither.
+	needed_bytes?: number;
+	free_bytes?: number;
+};
+
+export type BackupList = {
+	items: Backup[];
+	run?: BackupRun;
+	// 0 keeps every one.
+	retention: { scheduled: number; pre_migration: number; manual: number };
+	pre_migration: boolean;
+};

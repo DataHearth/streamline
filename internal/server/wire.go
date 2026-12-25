@@ -20,6 +20,7 @@ import (
 	"github.com/datahearth/streamline/internal/config"
 	"github.com/datahearth/streamline/internal/db"
 	"github.com/datahearth/streamline/internal/dbbackup"
+	"github.com/datahearth/streamline/internal/dbbackup/runner"
 	"github.com/datahearth/streamline/internal/download"
 	"github.com/datahearth/streamline/internal/events"
 	"github.com/datahearth/streamline/internal/extension"
@@ -48,6 +49,7 @@ import (
 	"github.com/datahearth/streamline/internal/rss"
 	"github.com/datahearth/streamline/internal/scheduler"
 	"github.com/datahearth/streamline/internal/server/middleware"
+	"github.com/datahearth/streamline/internal/sysinfo"
 	"github.com/datahearth/streamline/internal/transcoding"
 	"go.opentelemetry.io/otel"
 )
@@ -260,6 +262,18 @@ func NewFromConfig(ctx context.Context) (*App, error) {
 	deepLinker := mediaserver.NewDeepLinker(nil)
 	renamer := movie.NewRenameService(store, dispatcher)
 	seriesRenamer := tvshow.NewRenameService(store, dispatcher)
+	backups := runner.New(ctx, runner.Config{
+		DBPath: cfg.DatabasePath(),
+		Dir:    dbbackup.Dir(cfg.DataDir),
+		Keep:   func() int { return int(config.Get().Backup.Retention.Manual) },
+		FreeSpace: func(dir string) (int64, bool) {
+			u := sysinfo.DiskUsageFor(dir)
+			if u == nil {
+				return 0, false
+			}
+			return u.FreeBytes, true
+		},
+	})
 	pathMigrations := pathmigrate.NewService(store)
 	pathMigrations.WarnOnDrift(ctx)
 	hygieneSvc.Probe = prober
@@ -659,6 +673,8 @@ func NewFromConfig(ctx context.Context) (*App, error) {
 		Torrents:        torrentsAPI,
 		PathMigrations:  pathMigrations,
 		Hygiene:         hygieneSvc,
+		Backups:         backups,
+		BackupDir:       dbbackup.Dir(cfg.DataDir),
 		Importer:        imp,
 		TrackPlans:      imp,
 		Reverifier:      imp,

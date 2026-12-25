@@ -87,7 +87,7 @@ Hardware encoding through VAAPI is shipped on Linux (`transcoding.hw_accel`, wit
 | Installable web app (home-screen manifest) | ✅ Shipped |
 | Re-identify a title matched to the wrong movie or show | ✅ Shipped |
 | Review of provider changes that would alter what your files are matched against | ✅ Shipped: see [Metadata changes](Activity-and-Calendar#metadata-changes) |
-| Database backups — before every upgrade, daily, and from the CLI, with restore | ✅ Shipped |
+| Database backups — before every upgrade, daily, and on demand from the web UI or the CLI, with restore from the CLI | ✅ Shipped |
 
 ---
 

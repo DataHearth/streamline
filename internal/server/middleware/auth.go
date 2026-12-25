@@ -158,6 +158,16 @@ func authenticateAPI(
 			rejectAPI(limiter, w, r, "invalid API key")
 			return
 		}
+		if sessionOnly(r) {
+			rejectedAuth(ctx, "session-only route via api key", "api_key")
+			// Not metered: the credential is valid, this is authorization.
+			http.Error(
+				w,
+				"this action requires session authentication",
+				http.StatusForbidden,
+			)
+			return
+		}
 		// A read key's limit is the key's, not its owner's: checked here,
 		// before the request reaches the RBAC table, so no role widens it.
 		// Not metered: the credential is valid, this is authorization.
@@ -292,6 +302,15 @@ func identityMutationForAPIKey(r *http.Request) bool {
 		}
 	}
 	return false
+}
+
+// sessionOnly matches what no API key reaches, reads included: a database
+// backup holds every account's hashes and the indexers' login cookies, so a
+// read key downloading one would hold more than any role grants it. Matched on
+// the cleaned path, so no other spelling gets past it.
+func sessionOnly(r *http.Request) bool {
+	p := path.Clean(r.URL.Path)
+	return p == "/api/v1/backups" || strings.HasPrefix(p, "/api/v1/backups/")
 }
 
 // isExtensionIdentity matches everything under /api/v1/extensions but an

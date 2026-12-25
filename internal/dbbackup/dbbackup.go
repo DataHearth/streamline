@@ -25,13 +25,15 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
+	"syscall"
 	"time"
 
 	"github.com/datahearth/streamline/internal/otelx"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
-
-	_ "modernc.org/sqlite"
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
 )
 
 var tracer = otel.Tracer("github.com/datahearth/streamline/internal/dbbackup")
@@ -65,6 +67,8 @@ const (
 
 	partialPrefix = ".streamline-"
 	partialSuffix = ".partial"
+	// SQLite keeps a rollback journal beside the file VACUUM INTO writes.
+	journalSuffix = "-journal"
 	// partialMaxAge is how old a partial file must be before Prune takes it
 	// for the leftover of a crashed snapshot rather than one in progress.
 	partialMaxAge = 24 * time.Hour
@@ -83,6 +87,28 @@ var (
 	// ErrNotFound is returned when the backup to restore does not exist.
 	ErrNotFound = errors.New("backup not found")
 )
+
+// writing is held for reading by every snapshot of this process, and for
+// writing by Wait.
+var writing sync.RWMutex
+
+// Wait blocks until no snapshot of this process is running, or ctx ends. The
+// server calls it at shutdown once it has cancelled its own work: a snapshot
+// removes its partial file on the way out, and a process exiting first would
+// leave it on disk.
+func Wait(ctx context.Context) error {
+	tick := time.NewTicker(10 * time.Millisecond)
+	defer tick.Stop()
+	for !writing.TryLock() {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-tick.C:
+		}
+	}
+	writing.Unlock()
+	return nil
+}
 
 // Backup describes one file in the backups directory.
 type Backup struct {
@@ -121,6 +147,19 @@ func Snapshot(
 	kind Kind,
 	version uint,
 ) (Backup, error) {
+	return snapshot(ctx, conn, dir, kind, version, nil)
+}
+
+func snapshot(
+	ctx context.Context,
+	conn Execer,
+	dir string,
+	kind Kind,
+	version uint,
+	started func(partial string),
+) (Backup, error) {
+	writing.RLock()
+	defer writing.RUnlock()
 	ctx, span := tracer.Start(ctx, "dbbackup.snapshot")
 	defer span.End()
 	span.SetAttributes(
@@ -128,43 +167,35 @@ func Snapshot(
 		versionAttr(version),
 	)
 
+	if err := ctx.Err(); err != nil {
+		return Backup{}, otelx.RecordSpanError(span, err)
+	}
 	if err := ensureDir(dir); err != nil {
 		return Backup{}, otelx.RecordSpanError(span, err)
 	}
+	clearPartials(dir)
 
 	now := time.Now().UTC()
-	final, name, err := freeName(dir, kind, version, now)
+	final, name, partial, err := reserve(dir, kind, version, now)
 	if err != nil {
 		return Backup{}, otelx.RecordSpanError(span, err)
 	}
-	partial := filepath.Join(dir, partialPrefix+name+partialSuffix)
-
-	// VACUUM INTO accepts an existing file only when it is empty, which lets
-	// the file be created here with owner-only permissions rather than with
-	// whatever the umask grants the SQLite VFS.
-	//nolint:gosec // dir is data_dir/backups, name is ours
-	f, err := os.OpenFile(partial, os.O_WRONLY|os.O_CREATE|os.O_EXCL, fileMode)
-	if err != nil {
-		return Backup{}, otelx.RecordSpanError(span,
-			fmt.Errorf("create %s: %w", partial, err))
-	}
-	if err := f.Close(); err != nil {
-		_ = os.Remove(partial)
-		return Backup{}, otelx.RecordSpanError(span, err)
+	if started != nil {
+		started(partial)
 	}
 
-	started := time.Now()
+	begun := time.Now()
 	if _, err := conn.ExecContext(ctx, "VACUUM INTO ?", partial); err != nil {
-		_ = os.Remove(partial)
+		removePartial(partial)
 		return Backup{}, otelx.RecordSpanError(span,
 			fmt.Errorf("vacuum into %s: %w", partial, err))
 	}
 	if err := syncFile(partial); err != nil {
-		_ = os.Remove(partial)
+		removePartial(partial)
 		return Backup{}, otelx.RecordSpanError(span, err)
 	}
 	if err := os.Rename(partial, final); err != nil {
-		_ = os.Remove(partial)
+		removePartial(partial)
 		return Backup{}, otelx.RecordSpanError(span,
 			fmt.Errorf("rename %s: %w", partial, err))
 	}
@@ -176,7 +207,7 @@ func Snapshot(
 	}
 	span.SetAttributes(
 		attribute.Int64("backup.size_bytes", info.Size()),
-		attribute.Int64("backup.duration_ms", time.Since(started).Milliseconds()),
+		attribute.Int64("backup.duration_ms", time.Since(begun).Milliseconds()),
 	)
 	return Backup{
 		Name:      name,
@@ -189,14 +220,26 @@ func Snapshot(
 }
 
 // SnapshotFile snapshots the database at dbPath through a connection of its
-// own, so it never contends for the server's single pooled connection and works
-// as well with the server stopped. It reads the schema version itself and
+// own, so it never contends for the server's own pools and works as well with the
+// server stopped. It reads the schema version itself and
 // never migrates: `streamline backup` run by a newer binary must copy the
 // database as it is.
 func SnapshotFile(
 	ctx context.Context,
 	dbPath, dir string,
 	kind Kind,
+) (Backup, error) {
+	return SnapshotFileProgress(ctx, dbPath, dir, kind, nil)
+}
+
+// SnapshotFileProgress is SnapshotFile telling started, when it is not nil,
+// which partial file the copy grows in: its size against EstimateSize is how
+// far the snapshot is. The file is gone once the snapshot returns.
+func SnapshotFileProgress(
+	ctx context.Context,
+	dbPath, dir string,
+	kind Kind,
+	started func(partial string),
 ) (Backup, error) {
 	conn, err := openExisting(dbPath, "")
 	if err != nil {
@@ -207,7 +250,33 @@ func SnapshotFile(
 	if err != nil {
 		return Backup{}, err
 	}
-	return Snapshot(ctx, conn, dir, kind, version)
+	return snapshot(ctx, conn, dir, kind, version, started)
+}
+
+// EstimateSize is about how large a snapshot of the database at dbPath comes
+// out: its pages in use, since VACUUM INTO leaves the free ones behind.
+func EstimateSize(ctx context.Context, dbPath string) (int64, error) {
+	conn, err := openExisting(dbPath, "")
+	if err != nil {
+		return 0, err
+	}
+	defer conn.Close()
+	var size int64
+	if err := conn.QueryRowContext(ctx, `
+		SELECT (page_count - freelist_count) * page_size
+		FROM pragma_page_count, pragma_freelist_count, pragma_page_size`,
+	).Scan(&size); err != nil {
+		return 0, fmt.Errorf("measure %s: %w", dbPath, err)
+	}
+	return size, nil
+}
+
+// IsDiskFull reports whether err is a snapshot that ran out of space.
+func IsDiskFull(err error) bool {
+	if se, ok := errors.AsType[*sqlite.Error](err); ok {
+		return se.Code()&0xff == sqlite3.SQLITE_FULL
+	}
+	return errors.Is(err, syscall.ENOSPC) || errors.Is(err, syscall.EDQUOT)
 }
 
 // SchemaVersion reads the version golang-migrate recorded, and whether a
@@ -288,7 +357,9 @@ func Find(dir, name string) (Backup, error) {
 		return Backup{}, ErrNotFound
 	}
 	path := filepath.Join(dir, name)
-	info, err := os.Stat(path)
+	// Lstat: a link is no backup, as in List, so a name can never lead to a
+	// file elsewhere.
+	info, err := os.Lstat(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return Backup{}, ErrNotFound
 	}
@@ -387,6 +458,54 @@ func freeName(
 	return "", "", fmt.Errorf("no free backup name for %s in %s", base, dir)
 }
 
+// reserve picks a free name and creates its partial file, which is the claim on
+// it: another process may be snapshotting the same kind in the same second.
+// VACUUM INTO accepts an existing file only when it is empty, which lets the
+// file be created here with owner-only permissions rather than with whatever
+// the umask grants the SQLite VFS.
+func reserve(
+	dir string,
+	kind Kind,
+	version uint,
+	at time.Time,
+) (final, name, partial string, err error) {
+	base := fmt.Sprintf("streamline-%s-%d-%s", kind, version, at.Format(timeLayout))
+	for i := range 100 {
+		name = base + ".db"
+		if i > 0 {
+			name = fmt.Sprintf("%s-%d.db", base, i)
+		}
+		final = filepath.Join(dir, name)
+		partial = filepath.Join(dir, partialPrefix+name+partialSuffix)
+		//nolint:gosec // dir is data_dir/backups, name is ours
+		f, err := os.OpenFile(partial, os.O_WRONLY|os.O_CREATE|os.O_EXCL, fileMode)
+		if errors.Is(err, fs.ErrExist) {
+			continue
+		}
+		if err != nil {
+			return "", "", "", fmt.Errorf("create %s: %w", partial, err)
+		}
+		if err := f.Close(); err != nil {
+			_ = os.Remove(partial)
+			return "", "", "", err
+		}
+		// Checked once the claim is held: whoever held it before renamed its
+		// partial file to this name.
+		if _, err := os.Lstat(final); errors.Is(err, fs.ErrNotExist) {
+			return final, name, partial, nil
+		}
+		_ = os.Remove(partial)
+	}
+	return "", "", "", fmt.Errorf("no free backup name for %s in %s", base, dir)
+}
+
+// removePartial drops a snapshot that did not finish, with the journal SQLite
+// leaves beside it.
+func removePartial(partial string) {
+	_ = os.Remove(partial)
+	_ = os.Remove(partial + journalSuffix)
+}
+
 // ensureDir creates dir owner-only, and narrows an existing one: a directory
 // made by hand, or by an older umask, would otherwise expose every snapshot.
 func ensureDir(dir string) error {
@@ -414,7 +533,7 @@ func clearPartials(dir string) {
 	for _, e := range entries {
 		n := e.Name()
 		if !strings.HasPrefix(n, partialPrefix) ||
-			!strings.HasSuffix(n, partialSuffix) {
+			!strings.HasSuffix(strings.TrimSuffix(n, journalSuffix), partialSuffix) {
 			continue
 		}
 		info, err := e.Info()

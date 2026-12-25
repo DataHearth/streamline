@@ -48,7 +48,7 @@ Cookies are ignored on `/api/v1` **except** for same-origin browser requests (`S
 Failures return `401` with a plain-text body, and `429` with `Retry-After` once one address has failed 20 times in 15 minutes. No redirects on the API surface.
 
 > [!WARNING]
-> API keys are **read-only on the identity surface**: any non-GET request under `/auth/me`, `/auth/password`, `/auth/invites`, `/auth/jwt`, `/account`, `/users`, `/config/auth`, `/config/oidc` or `/extensions` (an extension's own `/extensions/{name}/api/...` excepted) returns `403` with a key — those actions need a session (Bearer JWT or the SPA cookie). `/account/extensions` needs one for its reads too, answering `401` to a key. The two credentials are otherwise equal on media and settings endpoints. That's why the key-creation example below authenticates with a JWT, not a key.
+> API keys are **read-only on the identity surface**: any non-GET request under `/auth/me`, `/auth/password`, `/auth/invites`, `/auth/jwt`, `/account`, `/users`, `/config/auth`, `/config/oidc` or `/extensions` (an extension's own `/extensions/{name}/api/...` excepted) returns `403` with a key — those actions need a session (Bearer JWT or the SPA cookie). `/account/extensions` needs one for its reads too, answering `401` to a key. The two credentials are otherwise equal on media and settings endpoints. That's why the key-creation example below authenticates with a JWT, not a key. `/backups` is closed to them entirely, reads included.
 
 ### Getting an API key
 
@@ -490,6 +490,10 @@ An extension serves its own routes beside these: `/api/v1/extensions/{name}/card
 | `GET` `PATCH` | `/config/auth` · `/config/library` · `/config/ffmpeg` · `/config/download` · `/config/metadata` · `/config/system` · `/config/transcoding` | Read / patch a config section | 🔒 Admin |
 | `GET` `POST` | `/config/oidc` | List / add an OIDC provider | 🔒 Admin |
 | `GET` `PATCH` `DELETE` | `/config/oidc/{name}` | Fetch / update / remove a provider | 🔒 Admin |
+| `GET` | `/backups` | The database backups, newest first, with how many of each kind are kept and `run`, the manual backup being made or last made since the start (`state` `running`, `succeeded` or `failed`; with `error: no_space`, `needed_bytes` and `free_bytes`) | 🔒 Admin, no API key |
+| `POST` | `/backups` | Back up now: `202` at once, then poll `GET /backups`. `409` with `code: backup_running` while one is being made | 🔒 Admin, no API key |
+| `GET` | `/backups/{name}` | Download one; `Range` resumes | 🔒 Admin, no API key |
+| `DELETE` | `/backups/{name}` | Delete one, of any kind | 🔒 Admin, no API key |
 | `GET` | `/schedules` · `/schedules/{name}` | List / fetch a schedule | 🔒 Admin |
 | `GET` | `/schedules/events` | Server-sent events: the full list on connect and on every change (see [Scheduled Jobs](Scheduled-Jobs#live-updates)) | 🔒 Admin |
 | `PATCH` | `/schedules/{name}` | Set a schedule's interval; `404` for a job whose interval is set in the config file only (see [Scheduled Jobs](Scheduled-Jobs)), `403` for a system job, `422` under `10s` | 🔒 Admin |

@@ -95,6 +95,11 @@ var minRole = map[string]string{
 	"GetConfigTranscoding":    roleAdmin,
 	"UpdateConfigTranscoding": roleAdmin,
 
+	"ListBackups":    roleAdmin,
+	"StartBackup":    roleAdmin,
+	"DownloadBackup": roleAdmin,
+	"DeleteBackup":   roleAdmin,
+
 	"ListTranscodeQueue": roleAdmin,
 	"CancelTranscodeJob": roleAdmin,
 	"RetryTranscodeJob":  roleAdmin,
