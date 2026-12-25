@@ -1324,6 +1324,11 @@ type fakeSelectiveClient struct {
 	listFilesResult []TorrentFile
 	listFilesErr    error
 	resumeCalls     int
+	getTorrentErr   error
+}
+
+func (f *fakeSelectiveClient) GetTorrent(context.Context, string) (*Torrent, error) {
+	return nil, f.getTorrentErr
 }
 
 func (f *fakeSelectiveClient) ResumeTorrent(context.Context, string) error {
@@ -2718,6 +2723,40 @@ var _ = Describe(
 				"release_title", "Gojira - Fortitude (2021) [FLAC]",
 			))
 		})
+
+		It("grabs again an imported album whose torrent its client dropped",
+			func() {
+				live := &ent.DownloadRecord{
+					ID:                 42,
+					TorrentHash:        hash,
+					DownloadClientName: "embedded",
+					Status:             downloadrecord.StatusCompleted,
+					SelectionState:     downloadrecord.SelectionStateApplied,
+					SelectedFiles:      []int{1},
+					Edges: ent.DownloadRecordEdges{
+						Album: &ent.Album{ID: 1},
+					},
+				}
+				client.getTorrentErr = fmt.Errorf("%w: %s", ErrTorrentNotFound, hash)
+				store.EXPECT().
+					FindWidenableDownloadRecordByHash(mock.Anything, hash).
+					Return(live, nil).Once()
+				store.EXPECT().CreateDownloadRecord(mock.Anything, mock.MatchedBy(
+					func(p db.CreateDownloadRecordParams) bool {
+						return p.AlbumID == 1 && p.TorrentHash == hash &&
+							p.SelectionState == downloadrecord.SelectionStatePending
+					},
+				)).Return(&ent.DownloadRecord{ID: 43}, nil).Once()
+
+				rec, err := mgr.GrabAlbum(
+					ctx, magnet, 1, downloadrecord.ReplaceModeNone,
+				)
+
+				Expect(err).NotTo(HaveOccurred())
+				Expect(rec.ID).To(Equal(uint32(43)))
+				Expect(client.addTorrentCalls).To(Equal(1))
+				Expect(client.listFilesCalls).To(BeZero())
+			})
 
 		It("leaves the track count out when widening a pending album record",
 			func() {

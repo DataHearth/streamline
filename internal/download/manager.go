@@ -1394,23 +1394,39 @@ func (d *download) grabWith(
 			}
 			if widen != nil {
 				rec, werr := widen()
+				gone := errors.Is(werr, ErrTorrentNotFound) &&
+					live.Status == downloadrecord.StatusCompleted
 				switch {
 				case werr == nil:
 					outcome = "widened"
 				case errors.Is(werr, ErrTorrentAlreadyExists):
 					outcome = "already_exists"
+				case gone:
+					// Imported, then removed from its client: nothing holds the
+					// bytes a widen would add to, so this is a grab like any other.
+					slog.InfoContext(
+						ctx,
+						"the imported torrent is gone from its client, adding it again",
+						"record.id",
+						live.ID,
+						"hash",
+						localHash,
+					)
 				default:
 					outcome = "widen_failed"
 				}
-				return rec, werr
+				if !gone {
+					return rec, werr
+				}
 			}
 			if live.Status != downloadrecord.StatusCompleted {
 				outcome = "already_exists"
 				return nil, otelx.RecordSpanError(span, ErrTorrentAlreadyExists)
 			}
-			// Completed and not widen-eligible: FindWidenableDownloadRecordByHash
-			// matches it but it is not "live" for dedupe purposes — see that
-			// function's doc. Fall through to a normal grab.
+			// Completed and not widened, ineligible or its torrent gone:
+			// FindWidenableDownloadRecordByHash matches it but it is not "live"
+			// for dedupe purposes — see that function's doc. Fall through to a
+			// normal grab.
 		}
 	}
 
@@ -1714,7 +1730,8 @@ func unionIDs(existing, newIDs []uint32) ([]uint32, []uint32) {
 
 // widenListing reaches live's client and lists the torrent's files. A client
 // that cannot list them answers ErrTorrentAlreadyExists: there is nothing to
-// widen, and the grab reads as an ordinary duplicate.
+// widen, and the grab reads as an ordinary duplicate. A client that no longer
+// holds the torrent answers ErrTorrentNotFound.
 func (d *download) widenListing(
 	ctx context.Context,
 	live *ent.DownloadRecord,
@@ -1728,6 +1745,12 @@ func (d *download) widenListing(
 	client, err := d.buildClient(dc)
 	if err != nil {
 		return nil, nil, err
+	}
+	// ListFiles cannot tell: an unknown hash is an error to the builtin, a 404
+	// to qBittorrent and an empty list to Transmission and Deluge, the last
+	// read as metadata not yet known. GetTorrent is ErrTorrentNotFound in all.
+	if _, err := client.GetTorrent(ctx, live.TorrentHash); err != nil {
+		return nil, nil, fmt.Errorf("get torrent: %w", err)
 	}
 	// Validate before writing anything: a client that cannot report a file
 	// list cannot be widened at all, and that has to be known before any DB
