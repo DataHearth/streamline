@@ -106,7 +106,7 @@ Each extension has its own database, `<data_dir>/extensions/<name>/data.db`, and
 
 ## Backups
 
-The daily `database-backup` job snapshots every extension's database (never its cache or store folder) after Streamline's own, into `<data_dir>/backups/extensions/<name>`, keeping `backup.retention.scheduled` of them. A failing extension never fails the job; it logs a warning. Restoring one is a file copy: stop Streamline, copy the snapshot over `<data_dir>/extensions/<name>/data.db`, start it. See [Backups](GitOps-and-Kubernetes#backups).
+The daily `database-backup` job snapshots every extension's database (never its cache or store folder) after Streamline's own, into `<data_dir>/backups/extensions/<name>`, keeping `backup.retention.scheduled` of them. A failing extension never fails the job; it logs a warning. They are not listed in **Settings → Backups**, and a backup made there does not include them. Restoring one is a file copy: stop Streamline, copy the snapshot over `<data_dir>/extensions/<name>/data.db`, start it. See [Backups](GitOps-and-Kubernetes#backups).
 
 ## Signing in to an extension
 

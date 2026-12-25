@@ -474,7 +474,7 @@ Database backups under `<data_dir>/backups` — see [Backups](GitOps-and-Kuberne
 | `backup.pre_migration` | bool | `true` | Back up the database at boot before applying pending migrations, and refuse to migrate when the backup fails. Turn off only for a database too large to copy on every upgrade |
 | `backup.retention.scheduled` | int | `7` | Backups the `database-backup` job keeps, newest first. `0` keeps every one |
 | `backup.retention.pre_migration` | int | `5` | Pre-migration backups kept. `0` keeps every one |
-| `backup.retention.manual` | int | `10` | Backups `streamline backup` keeps. `0` keeps every one |
+| `backup.retention.manual` | int | `10` | Manual backups kept, whether made in **Settings → Backups** or with `streamline backup`. `0` keeps every one |
 
 A database replaced by `streamline restore` is kept as a `pre-restore` backup and never pruned.
 

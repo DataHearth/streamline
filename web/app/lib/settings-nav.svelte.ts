@@ -18,6 +18,7 @@ import {
 	Users,
 	FileText,
 	Puzzle,
+	DatabaseBackup,
 } from "@lucide/svelte";
 import { createQuery } from "@tanstack/svelte-query";
 import { auth } from "./auth.svelte";
@@ -51,6 +52,7 @@ export const SETTINGS_SECTIONS = {
 	"/settings/general": { Icon: SlidersHorizontal, title: () => i18n.settings_general() },
 	"/settings/logs": { Icon: FileText, title: () => i18n.settings_logs() },
 	"/settings/advanced": { Icon: Wrench, title: () => i18n.settings_advanced() },
+	"/settings/backups": { Icon: DatabaseBackup, title: () => i18n.settings_backups() },
 	"/settings/extensions": { Icon: Puzzle, title: () => i18n.settings_extensions() },
 	"/settings/library": { Icon: FolderTree, title: () => i18n.settings_library() },
 	"/settings/quality-profiles": { Icon: Gauge, title: () => i18n.settings_quality_profiles() },
@@ -161,6 +163,7 @@ export function createSettingsNav(withCounts = true) {
 					// The application and HTTP access logs: what streamline writes, at
 					// what level, where to, and how a log file rotates.
 					section("/settings/logs"),
+					section("/settings/backups"),
 					section("/settings/advanced"),
 					// What the server runs beside itself: admin-only, since every
 					// extension is granted access to library and user data.

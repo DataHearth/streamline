@@ -373,6 +373,39 @@ var _ = g.Describe("authenticateAPI", g.Label("unit"), func() {
 			),
 		)
 
+		g.DescribeTable(
+			"no key reaches the backups, reads included",
+			func(method, path string) {
+				for _, scope := range []apikey.Scope{apikey.ScopeRead, apikey.ScopeFull} {
+					svc.EXPECT().
+						ValidateAPIKey(mock.Anything, apiKey).
+						Return(keyOf(user, scope), nil).
+						Once()
+					req := httptest.NewRequest(method, path, nil)
+					req.Header.Set("X-API-Key", apiKey)
+					rr := httptest.NewRecorder()
+					authenticateAPI(svc, nil, next, rr, req)
+					Expect(rr.Code).To(Equal(http.StatusForbidden), string(scope))
+				}
+			},
+			g.Entry("list", http.MethodGet, "/api/v1/backups"),
+			g.Entry("list, HEAD", http.MethodHead, "/api/v1/backups"),
+			g.Entry("trailing slash", http.MethodGet, "/api/v1/backups/"),
+			g.Entry("doubled slash", http.MethodGet, "/api/v1//backups"),
+			g.Entry("dot segment", http.MethodGet, "/api/v1/movies/../backups"),
+			g.Entry("escaped letter", http.MethodGet, "/api/v1/%62ackups"),
+			g.Entry("escaped slash", http.MethodGet, "/api/v1/backups%2Fx.db"),
+			g.Entry("start", http.MethodPost, "/api/v1/backups"),
+			g.Entry("download", http.MethodGet, "/api/v1/backups/x.db"),
+			g.Entry("download, HEAD", http.MethodHead, "/api/v1/backups/x.db"),
+			g.Entry("delete", http.MethodDelete, "/api/v1/backups/x.db"),
+		)
+
+		g.It("leaves a path that only starts alike to its key", func() {
+			Expect(keyed(http.MethodGet, "/api/v1/backupsx")).
+				To(Equal(http.StatusOK))
+		})
+
 		g.It("allows the same mutation over Bearer", func() {
 			svc.EXPECT().ValidateToken(bearerToken).Return(claims, nil).Once()
 			svc.EXPECT().ValidateSession(mock.Anything, jti).Return(nil).Once()

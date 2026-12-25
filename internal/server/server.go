@@ -14,6 +14,7 @@ import (
 	"github.com/datahearth/streamline/internal/bittorrent"
 	"github.com/datahearth/streamline/internal/config"
 	"github.com/datahearth/streamline/internal/db"
+	"github.com/datahearth/streamline/internal/dbbackup/runner"
 	"github.com/datahearth/streamline/internal/download"
 	"github.com/datahearth/streamline/internal/extension"
 	"github.com/datahearth/streamline/internal/ffmpeg"
@@ -97,6 +98,8 @@ type Config struct {
 	Torrents        bittorrent.Manager
 	PathMigrations  *pathmigrate.Service
 	Hygiene         *hygiene.Service
+	Backups         *runner.Runner
+	BackupDir       string
 	Importer        importer.Enqueuer
 	TrackPlans      importer.TrackPlanner
 	Reverifier      importer.Reverifier
@@ -146,6 +149,8 @@ func New(cfg Config) *Server {
 		Torrents:        cfg.Torrents,
 		PathMigrations:  cfg.PathMigrations,
 		Hygiene:         cfg.Hygiene,
+		Backups:         cfg.Backups,
+		BackupDir:       cfg.BackupDir,
 		Importer:        cfg.Importer,
 		TrackPlans:      cfg.TrackPlans,
 		Reverifier:      cfg.Reverifier,

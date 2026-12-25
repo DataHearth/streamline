@@ -19,6 +19,8 @@ import (
 	authmocks "github.com/datahearth/streamline/internal/auth/mocks"
 	bittorrentmocks "github.com/datahearth/streamline/internal/bittorrent/mocks"
 	dbmocks "github.com/datahearth/streamline/internal/db/mocks"
+	"github.com/datahearth/streamline/internal/dbbackup"
+	"github.com/datahearth/streamline/internal/dbbackup/runner"
 	downloadmocks "github.com/datahearth/streamline/internal/download/mocks"
 	"github.com/datahearth/streamline/internal/extension"
 	ffmpegmocks "github.com/datahearth/streamline/internal/ffmpeg/mocks"
@@ -118,6 +120,11 @@ type apiKeyApp struct {
 	// extension creates its core database (db.Open) before reconciling.
 	extensions *extension.Manager
 	corePath   string
+	// backupDir holds the backups of dataDir/streamline.db, a real database
+	// only for the specs that create it; freeSpace answers the runner.
+	dataDir   string
+	backupDir string
+	freeSpace func(string) (int64, bool)
 
 	// Identity tokens consumed by the synthetic auth middleware.
 	adminKey       string
@@ -190,7 +197,23 @@ func newAPIKeyApp() *apiKeyApp {
 	// care expect the read before this one.
 	a.store.EXPECT().RejectedReleases(mock.Anything).Return(nil, nil).Maybe()
 
+	a.dataDir = extDir
+	a.backupDir = dbbackup.Dir(extDir)
+	a.freeSpace = func(string) (int64, bool) { return 1 << 40, true }
+	life, stop := context.WithCancel(context.Background())
+	DeferCleanup(func(ctx context.Context) {
+		stop()
+		Expect(dbbackup.Wait(ctx)).To(Succeed())
+	})
+
 	rsrv := New(Deps{
+		BackupDir: a.backupDir,
+		Backups: runner.New(life, runner.Config{
+			DBPath:    filepath.Join(extDir, "streamline.db"),
+			Dir:       a.backupDir,
+			Keep:      func() int { return 2 },
+			FreeSpace: func(dir string) (int64, bool) { return a.freeSpace(dir) },
+		}),
 		Auth:           a.auth,
 		Movies:         a.movies,
 		Metadata:       a.metadata,

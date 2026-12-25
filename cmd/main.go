@@ -13,6 +13,7 @@ import (
 
 	"github.com/datahearth/streamline/internal/buildinfo"
 	"github.com/datahearth/streamline/internal/config"
+	"github.com/datahearth/streamline/internal/dbbackup"
 	"github.com/datahearth/streamline/internal/observability"
 	"github.com/datahearth/streamline/internal/server"
 	"github.com/urfave/cli/v3"
@@ -309,6 +310,17 @@ func run(ctx context.Context, cmd *cli.Command) error {
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
+	// First, and quick: ctx has cancelled any snapshot in progress, which still
+	// has to delete its partial file. A slow download below can use up the
+	// whole budget.
+	if err := dbbackup.Wait(shutdownCtx); err != nil {
+		logger.ErrorContext(
+			shutdownCtx,
+			"database backup did not stop",
+			"error",
+			err,
+		)
+	}
 	if err := httpSrv.Shutdown(shutdownCtx); err != nil {
 		logger.ErrorContext(shutdownCtx, "http shutdown error", "error", err)
 	}

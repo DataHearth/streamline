@@ -334,14 +334,26 @@ Streamline backs the database up itself, into **`<data_dir>/backups`**:
 | --- | --- | --- |
 | `pre-migration` | At boot, before a new version applies its database migrations — only when there is something to apply | 5 (`backup.retention.pre_migration`) |
 | `scheduled` | Daily, by the `database-backup` job ([Scheduled Jobs](Scheduled-Jobs)) | 7 (`backup.retention.scheduled`) |
-| `manual` | `streamline backup` | 10 (`backup.retention.manual`) |
+| `manual` | **Back up now** in Settings → Backups, or `streamline backup` | 10 (`backup.retention.manual`) |
 | `pre-restore` | The database a `streamline restore` replaced | never pruned |
 
-Each backup is one self-contained file written with SQLite's `VACUUM INTO`: consistent, safe to take while Streamline runs, and with no `-wal`/`-shm` to carry along. It is named `streamline-<kind>-<schema version>-<UTC time>.db`, owner-only (`0600`, in a `0700` directory), since it holds password hashes, API key hashes and sessions.
+Each backup is one self-contained file written with SQLite's `VACUUM INTO`: consistent, safe to take while Streamline runs, and with no `-wal`/`-shm` to carry along. It is named `streamline-<kind>-<schema version>-<UTC time>.db`, owner-only (`0600`, in a `0700` directory), since it holds password hashes, API key hashes, sessions, email addresses and the login cookies of your indexers.
 
 [Extensions](Extensions) keep their own databases at `<data_dir>/extensions/<name>/data.db`. The daily `scheduled` job snapshots each configured one into `<data_dir>/backups/extensions/<name>` (same retention), after Streamline's own and only when that backup is not skipped. `streamline restore` does not touch them: to restore one, stop Streamline, copy the snapshot over its `data.db`, start it. Extension data lives under `data_dir`, so a PVC or volume that holds `data_dir` already carries it.
 
 **The pre-migration backup is what makes automated updates safe.** With Renovate, Flux or Argo CD rolling out new images, a new version boots and migrates with nobody there to take a copy. Streamline takes it first; if the copy fails (a full disk, most often) it **refuses to migrate** and the pod fails to start with the reason in its log, rather than migrating without a way back. For a database too large to copy on every upgrade, set `backup.pre_migration: false` and back up some other way.
+
+### From the web UI
+
+**Settings → Backups** (admins only) lists every backup and lets you make one, download one or delete one. It works the same when the configuration is read-only.
+
+- **Back up now** makes a `manual` backup in the background: you can leave the page. Streamline first checks that the disk has room for the copy plus 100 MB, and makes nothing when it does not. Once the new backup is complete, the oldest manual ones past `backup.retention.manual` are deleted; the page says which one will go.
+- **Download** saves the file on your computer, and an interrupted download can resume. Keep it somewhere safe, for the reason above.
+- **Delete** works on every kind, `pre-restore` included, which Streamline never deletes on its own.
+
+The kinds read *Automatic* (`scheduled`), *Before an update* (`pre-migration`), *Manual* and *Before a restore* (`pre-restore`) there. Extensions' own backups are not in the list. Restoring is done from the command line, with Streamline stopped: the page gives the command for the backup you pick.
+
+The same is available at [`/api/v1/backups`](REST-API#config-schedules-system), to a signed-in admin only: **no API key can list, make or download a backup**. A script can start an automatic one with `POST /api/v1/schedules/database-backup/run`.
 
 ### From the command line
 
@@ -374,14 +386,14 @@ kubectl scale -n streamline deploy/streamline-streamline --replicas=1
 
 ### Off the machine
 
-`<data_dir>/backups` sits on the same disk as the database, so it protects against a bad migration or a mistake, not against losing the disk. Copy it elsewhere too — any backup file can be copied while Streamline runs, since each is complete once it appears under its final name. On Kubernetes, a PVC volume snapshot (CSI snapshots, Velero) of the data volume carries it along.
+`<data_dir>/backups` sits on the same disk as the database, so it protects against a bad migration or a mistake, not against losing the disk. Copy it elsewhere too: download one from **Settings → Backups**, or copy the files — any backup file can be copied while Streamline runs, since each is complete once it appears under its final name. On Kubernetes, a PVC volume snapshot (CSI snapshots, Velero) of the data volume carries it along.
 
-To take a fresh backup in a running pod (`deploy/<release>-streamline`; `streamline-streamline` with the documented `helm install streamline`), which prints its path:
+To take a fresh backup in a running pod without the web UI (`deploy/<release>-streamline`; `streamline-streamline` with the documented `helm install streamline`), which prints its path:
 
 ```bash
 kubectl exec -n streamline deploy/streamline-streamline -- streamline --config /etc/streamline/config.yaml backup
 ```
 
-The image is distroless: it has no shell, no `cat` and no `tar`, so neither `kubectl exec … cat` nor `kubectl cp` can copy the file out. Read it from a helper pod (busybox, say) that mounts the same data PVC (`<release>-streamline-data`) on the same node, or take a volume snapshot (CSI snapshots, Velero) of that PVC.
+The image is distroless: it has no shell, no `cat` and no `tar`, so neither `kubectl exec … cat` nor `kubectl cp` can copy the file out. Download it from **Settings → Backups**, read it from a helper pod (busybox, say) that mounts the same data PVC (`<release>-streamline-data`) on the same node, or take a volume snapshot (CSI snapshots, Velero) of that PVC.
 
 Copying `streamline.db` by hand instead needs the server stopped, or its `-wal` and `-shm` files taken at the same instant — a hot copy of `streamline.db` alone is missing recent writes. `streamline restore` refuses a file with a non-empty `-wal` beside it for that reason.
