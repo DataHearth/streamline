@@ -49,7 +49,7 @@ Music and books work like movies and TV: adopt your existing library, then let a
 
 If you already run qBittorrent, Transmission or Deluge, there's no need to switch.
 
-Selective file download works with all four clients and is off by default behind [`download.selective_files`](Configuration-Reference) — a whole-torrent grab is what you get until you turn it on. Turn it on and a season pack downloads only the episodes you're missing, plus any whose file the release beats; an album downloads only its wanted tracks, and a discography pack only the albums you want.
+Selective file download works with all four clients and is on by default behind [`download.selective_files`](Configuration-Reference); turn it off for a whole-torrent grab. With it on, a season pack downloads only the episodes you're missing, plus any whose file the release beats; an album downloads only its wanted tracks, and a discography pack only the albums you want.
 
 Transcoding rewrites files on disk after import, to shrink a library or normalise its containers — it is not playback transcoding, which belongs to the built-in player below.
 

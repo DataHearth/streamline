@@ -1407,7 +1407,7 @@ func defaults() map[string]any {
 		"cardigann.solver_timeout":            "60s",
 		"ffmpeg.enabled":                      true,
 		"ffmpeg.path":                         "",
-		"download.selective_files":            false,
+		"download.selective_files":            true,
 		"download.selection_grace":            "10m",
 		"download.space_check":                true,
 		"download.space_reserve_gb":           10,

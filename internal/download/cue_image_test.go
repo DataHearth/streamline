@@ -80,6 +80,8 @@ var _ = Describe(
 			port, err := strconv.Atoi(endpoint.Port())
 			Expect(err).NotTo(HaveOccurred())
 			configtest.Setup(map[string]any{
+				// The CUE check runs before any file selection.
+				"download": map[string]any{"selective_files": false},
 				"indexers": []map[string]any{{
 					"name": "tracker", "host": endpoint.Hostname(), "port": port,
 					"api_key": "k", "protocol": "torznab", "enabled": true,

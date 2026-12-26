@@ -170,7 +170,7 @@ Live torrents get their own **Torrents** page in the sidebar (admins only), with
 
 ### Selective file download
 
-Off by default (`download.selective_files: false`, runtime-editable). Grabbing an episode-scoped release that happens to be a whole-series pack normally downloads the entire pack for one episode. With this on, Streamline downloads only the files an episode grab actually needs — the rest of the torrent's files are skipped at the protocol level, not deleted after the fact.
+On by default (`download.selective_files: true`, runtime-editable). Grabbing an episode-scoped release that happens to be a whole-series pack normally downloads the entire pack for one episode. With this on, Streamline downloads only the files an episode grab actually needs — the rest of the torrent's files are skipped at the protocol level, not deleted after the fact.
 
 The same goes for music. An album grab downloads only the audio files of the tracks it is for (the monitored tracks that have no file yet, or every monitored track when the grab replaces files), and a discography pack downloads only the folders of the albums you want, and inside each the same rule. When a wanted track cannot be told apart by its file name, Streamline downloads the whole torrent rather than risk a track it cannot fill. When a later grab for that album picks the same release while it is still seeding, the missing track comes from that torrent instead of a second download, and the import ignores any file that was not selected. Books always download whole.
 

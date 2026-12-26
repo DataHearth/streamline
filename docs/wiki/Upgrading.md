@@ -8,7 +8,7 @@ Migrations only run forward: an older release does not start on a database a new
 
 | Release | What needs your attention |
 | --- | --- |
-| [Unreleased](#unreleased) | Stalled downloads can be replaced on their own, off until you turn it on. Held downloads are checked again on the first start, and those that now pass are imported; `skipped` is gone from the API's `EpisodeStatus`; grant `music_requests` to the Subsonic extension before updating it |
+| [Unreleased](#unreleased) | Selective file download is on by default. Stalled downloads can be replaced on their own, off until you turn it on. Held downloads are checked again on the first start, and those that now pass are imported; `skipped` is gone from the API's `EpisodeStatus`; grant `music_requests` to the Subsonic extension before updating it |
 | [4.0.0](#400) | OPDS and Subsonic are extensions to add back at new addresses, music and book roots default to `/media`, an empty or short session secret stops the start |
 | [3.1.0](#310) | `log.app.enabled: false` no longer stops traces and metrics |
 | [3.0.0](#300) | `auth.oidc_default_role` renamed, imports verified against the release, score-ranked selection with a hard resolution ceiling, `imdb_id` gone from the API |
@@ -21,6 +21,17 @@ The Helm chart is versioned separately from Streamline; its own changes are [at 
 ---
 
 ## Unreleased
+
+### Selective file download is on by default
+
+`download.selective_files` now defaults to `true`: a season pack downloads only the episodes you are missing, an album only its wanted tracks and a discography pack only the albums you want, instead of the whole torrent. An install whose config file does not name the key gets it on with this upgrade. To keep whole-torrent grabs, turn off **Settings → Library → Download only wanted files**, or set it in the config file:
+
+```yaml
+download:
+  selective_files: false
+```
+
+See [Selective file download](First-Run-Setup#selective-file-download).
 
 ### Held downloads are checked again on the first start
 

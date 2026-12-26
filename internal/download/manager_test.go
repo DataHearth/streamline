@@ -1105,7 +1105,10 @@ var _ = Describe("GrabAlbum and GrabBook", Label("unit", "downloads"), func() {
 		store.EXPECT().
 			FindLiveDownloadRecordByHash(mock.Anything, mock.Anything).
 			Return(nil, nil).Maybe()
+		// The whole-torrent grab: what these specs file does not depend on
+		// selecting files.
 		configtest.Setup(map[string]any{
+			"download": map[string]any{"selective_files": false},
 			"download_clients": []map[string]any{{
 				"name": "embedded", "client_type": "builtin",
 				"download_dir": "/downloads", "enabled": true,
@@ -2184,10 +2187,10 @@ var _ = Describe(
 			store = dbmocks.NewMockStore(GinkgoT())
 			client = &fakeSelectiveClient{addHash: hash}
 			mgr = New(store, client)
-			// download.selective_files defaults false — most specs below that
-			// need it on call selectiveConfig() themselves; this default is
-			// exactly what the flag-off spec needs, unchanged.
+			// Off here, for the flag-off specs; the ones that need it on call
+			// selectiveConfig() themselves.
 			configtest.Setup(map[string]any{
+				"download": map[string]any{"selective_files": false},
 				"download_clients": []map[string]any{{
 					"name": "embedded", "client_type": "builtin",
 					"download_dir": "/downloads", "enabled": true,
@@ -2316,9 +2319,9 @@ var _ = Describe(
 			"selective_files off: no hash pre-check at all, AddTorrent owns "+
 				"duplicate detection",
 			func() {
-				// Outer BeforeEach's config leaves download.selective_files at
-				// its default (false) — deliberately not calling
-				// selectiveConfig() here. Off has to be the whole-torrent path:
+				// Outer BeforeEach's config turns download.selective_files off,
+				// and this spec does not call selectiveConfig(). Off has to be
+				// the whole-torrent path:
 				// the whole pre-check is skipped, so the grab reaches the client
 				// unfiltered and a duplicate hash is whatever AddTorrent says
 				// it is.

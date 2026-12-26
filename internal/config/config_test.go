@@ -119,10 +119,10 @@ var _ = Describe("Config", Label("unit", "config"), func() {
 		})
 
 		Context("download defaults", func() {
-			It("defaults selective_files off and selection_grace to 10m", func() {
+			It("defaults selective_files on and selection_grace to 10m", func() {
 				cfg, err := Load("")
 				Expect(err).NotTo(HaveOccurred())
-				Expect(cfg.Download.SelectiveFiles).To(BeFalse())
+				Expect(cfg.Download.SelectiveFiles).To(BeTrue())
 				Expect(cfg.Download.SelectionGrace).To(Equal("10m"))
 			})
 		})
