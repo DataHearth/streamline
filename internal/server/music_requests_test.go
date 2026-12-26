@@ -746,8 +746,9 @@ var _ = Describe("musicRequests", Label("integration", "server", "music"), func(
 			trackOf := func(mbid string) uint32 {
 				return client.Track.Query().Where(track.Mbid(mbid)).OnlyIDX(ctx)
 			}
-			// 20 picked on its album, 21 and 23 cut from it, 22 cut but
-			// holding a file, 24 asked for by a pending request, 25 unknown.
+			// 20 picked on its album, 21 and 23 cut from it (21 after its
+			// request was approved), 22 cut but holding a file, 24 asked for by
+			// a pending request, 25 unknown.
 			Expect(store.SetTrackMonitored(ctx, trackOf(testMBID(20)), true)).
 				To(Succeed())
 			client.MediaFile.Create().SetPath("/m/22.flac").SetSize(1).
@@ -758,6 +759,14 @@ var _ = Describe("musicRequests", Label("integration", "server", "music"), func(
 				ArtistMBID: testMBID(1), ArtistName: "A",
 			})
 			Expect(err).NotTo(HaveOccurred())
+			approved, err := store.CreateRequest(ctx, db.CreateRequestParams{
+				MediaType: "track", MediaMBID: testMBID(21), Title: "S1",
+				RequesterID: requestOnly, AlbumMBID: testMBID(10),
+				ArtistMBID: testMBID(1), ArtistName: "A",
+			})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(store.ApproveRequest(ctx, approved.ID, requestOnly)).
+				To(Succeed())
 			mb.EXPECT().SearchArtists(mock.Anything, "q").Return(nil, nil).Once()
 			mb.EXPECT().SearchReleaseGroupsFreeText(mock.Anything, "q").
 				Return(nil, nil).Once()

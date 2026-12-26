@@ -386,8 +386,9 @@ func (m musicRequests) albumStates(
 }
 
 // trackStates: library is a recording with a file on disk on any album,
-// requested one monitored on a monitored album or asked for by a pending or
-// approved request.
+// requested one monitored on a monitored album or asked for by a pending
+// request. An approved request counts only through the monitoring it set: a
+// track cut since can be asked for again, as Create renews that request.
 func (m musicRequests) trackStates(
 	ctx context.Context,
 	mbids []string,
@@ -397,8 +398,7 @@ func (m musicRequests) trackStates(
 		return out, nil
 	}
 	asked, err := m.askedFor(
-		ctx, entrequest.MediaTypeTrack, mbids,
-		entrequest.StatusPending, entrequest.StatusApproved,
+		ctx, entrequest.MediaTypeTrack, mbids, entrequest.StatusPending,
 	)
 	if err != nil {
 		return nil, err
