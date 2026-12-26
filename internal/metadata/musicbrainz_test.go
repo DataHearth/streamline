@@ -1967,6 +1967,34 @@ var _ = Describe("MusicBrainz provider", Label("unit", "metadata"), func() {
 		})
 	})
 
+	Describe("RecordingReleases", func() {
+		It("browses every page of the releases holding the recording", func() {
+			var offsets []string
+			mb.client.Transport = mbRoundTripper(
+				func(r *http.Request) (*http.Response, error) {
+					Expect(r.URL.Path).To(HaveSuffix("/release"))
+					Expect(r.URL.Query().Get("recording")).To(Equal("rec-1"))
+					Expect(r.URL.Query().Get("limit")).To(Equal("100"))
+					offsets = append(offsets, r.URL.Query().Get("offset"))
+					if r.URL.Query().Get("offset") == "0" {
+						return jsonResponse(
+							200,
+							`{"release-count":3,"releases":[{"id":"rel-1"},{"id":"rel-2"}]}`,
+						), nil
+					}
+					return jsonResponse(200,
+						`{"release-count":3,"releases":[{"id":"rel-3"}]}`), nil
+				},
+			)
+
+			ids, err := mb.RecordingReleases(ctx, "rec-1")
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(ids).To(Equal([]string{"rel-1", "rel-2", "rel-3"}))
+			Expect(offsets).To(Equal([]string{"0", "2"}))
+		})
+	})
+
 	Describe("SearchReleaseGroupsFreeText", func() {
 		It("searches title and artist credit with the syntax escaped", func() {
 			var gotQuery, gotLimit string

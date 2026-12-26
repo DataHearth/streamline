@@ -565,6 +565,49 @@ func (s *Service) SetAlbumEdition(
 	return nil
 }
 
+// FollowEditionHolding makes an album nobody follows yet, one unmonitored, with
+// no edition chosen and no file, follow the first of its editions that holds
+// the recording, the official ones first, and fetches its tracks. It reports
+// false, changing nothing, for any other album or when no edition holds it:
+// an album someone wants or chose keeps its edition.
+func (s *Service) FollowEditionHolding(
+	ctx context.Context,
+	albumID uint32,
+	recordingMBID string,
+) (bool, error) {
+	a, err := s.db.FindAlbumByID(ctx, albumID)
+	if err != nil {
+		return false, err
+	}
+	if a.Monitored || a.EditionMbid != "" || countFiles(a) > 0 {
+		return false, nil
+	}
+	holding, err := s.metadata.RecordingReleases(ctx, recordingMBID)
+	if err != nil {
+		return false, err
+	}
+	editions, err := s.metadata.ReleaseGroupEditions(ctx, a.Mbid)
+	if err != nil {
+		return false, err
+	}
+	slices.SortStableFunc(editions, func(x, y metadata.ReleaseEdition) int {
+		switch {
+		case x.Official == y.Official:
+			return 0
+		case x.Official:
+			return -1
+		default:
+			return 1
+		}
+	})
+	for _, e := range editions {
+		if slices.Contains(holding, e.MBID) {
+			return true, s.SetAlbumEdition(ctx, albumID, e.MBID)
+		}
+	}
+	return false, nil
+}
+
 // DetailsStale reports a hydrated album whose release data predates what the
 // tag writer and the title matching read: genres never fetched, aliases
 // never fetched for a monitored album, or credits stored under an older

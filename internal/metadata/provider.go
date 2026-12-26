@@ -529,4 +529,7 @@ type MusicProvider interface {
 		ctx context.Context,
 		query string,
 	) ([]RecordingSearchResult, error)
+	// RecordingReleases lists the ids of every release holding the
+	// recording, across release groups.
+	RecordingReleases(ctx context.Context, recordingMBID string) ([]string, error)
 }

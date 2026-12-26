@@ -616,6 +616,41 @@ func (m *MusicBrainz) SearchRecordings(
 	return results, nil
 }
 
+// RecordingReleases browses the releases holding the recording, a page of
+// 100 at a time.
+func (m *MusicBrainz) RecordingReleases(
+	ctx context.Context,
+	recordingMBID string,
+) ([]string, error) {
+	ctx, span := tracer.Start(ctx, "metadata.musicbrainz.recording_releases",
+		trace.WithAttributes(attribute.String("musicbrainz.mbid", recordingMBID)))
+	defer span.End()
+
+	var ids []string
+	for {
+		var page struct {
+			Count    int `json:"release-count"`
+			Releases []struct {
+				ID string `json:"id"`
+			} `json:"releases"`
+		}
+		params := url.Values{
+			"recording": {recordingMBID},
+			"limit":     {"100"},
+			"offset":    {strconv.Itoa(len(ids))},
+		}
+		if err := m.get(ctx, "/release", params, &page); err != nil {
+			return nil, otelx.RecordSpanError(span, err)
+		}
+		for _, r := range page.Releases {
+			ids = append(ids, r.ID)
+		}
+		if len(ids) >= page.Count || len(page.Releases) == 0 {
+			return ids, nil
+		}
+	}
+}
+
 func mapAlbumType(rg mbReleaseGroup) AlbumType {
 	for _, s := range rg.SecondaryTypes {
 		switch s {

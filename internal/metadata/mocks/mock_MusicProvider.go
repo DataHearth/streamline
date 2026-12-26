@@ -257,6 +257,74 @@ func (_c *MockMusicProvider_GetReleaseGroupEdition_Call) RunAndReturn(run func(c
 	return _c
 }
 
+// RecordingReleases provides a mock function for the type MockMusicProvider
+func (_mock *MockMusicProvider) RecordingReleases(ctx context.Context, recordingMBID string) ([]string, error) {
+	ret := _mock.Called(ctx, recordingMBID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for RecordingReleases")
+	}
+
+	var r0 []string
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) ([]string, error)); ok {
+		return returnFunc(ctx, recordingMBID)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) []string); ok {
+		r0 = returnFunc(ctx, recordingMBID)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]string)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string) error); ok {
+		r1 = returnFunc(ctx, recordingMBID)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockMusicProvider_RecordingReleases_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'RecordingReleases'
+type MockMusicProvider_RecordingReleases_Call struct {
+	*mock.Call
+}
+
+// RecordingReleases is a helper method to define mock.On call
+//   - ctx context.Context
+//   - recordingMBID string
+func (_e *MockMusicProvider_Expecter) RecordingReleases(ctx any, recordingMBID any) *MockMusicProvider_RecordingReleases_Call {
+	return &MockMusicProvider_RecordingReleases_Call{Call: _e.mock.On("RecordingReleases", ctx, recordingMBID)}
+}
+
+func (_c *MockMusicProvider_RecordingReleases_Call) Run(run func(ctx context.Context, recordingMBID string)) *MockMusicProvider_RecordingReleases_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockMusicProvider_RecordingReleases_Call) Return(strings []string, err error) *MockMusicProvider_RecordingReleases_Call {
+	_c.Call.Return(strings, err)
+	return _c
+}
+
+func (_c *MockMusicProvider_RecordingReleases_Call) RunAndReturn(run func(ctx context.Context, recordingMBID string) ([]string, error)) *MockMusicProvider_RecordingReleases_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // ReleaseGroupEditions provides a mock function for the type MockMusicProvider
 func (_mock *MockMusicProvider) ReleaseGroupEditions(ctx context.Context, mbid string) ([]metadata.ReleaseEdition, error) {
 	ret := _mock.Called(ctx, mbid)

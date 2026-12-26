@@ -119,7 +119,9 @@ func (a albumRequestMonitor) MonitorAlbum(
 // MonitorTrack fetches the album's tracks now, since a stub has none, and
 // monitors the recording's track alone: on an unmonitored album the album is
 // monitored with that track only (SetTrackMonitored), and a track already
-// monitored on a monitored album is left as it is.
+// monitored on a monitored album is left as it is. A recording the album's
+// edition lacks, a bonus track say, moves an album nobody follows yet to the
+// edition holding it (FollowEditionHolding).
 func (a albumRequestMonitor) MonitorTrack(
 	ctx context.Context,
 	artistMBID, albumMBID, recordingMBID string,
@@ -131,13 +133,22 @@ func (a albumRequestMonitor) MonitorTrack(
 	if err := a.svc.HydrateAlbum(ctx, target.ID); err != nil {
 		return false, err
 	}
-	hydrated, err := a.store.FindAlbumByID(ctx, target.ID)
+	hydrated, i, err := a.findTrack(ctx, target.ID, recordingMBID)
 	if err != nil {
 		return false, err
 	}
-	i := slices.IndexFunc(hydrated.Edges.Tracks, func(t *ent.Track) bool {
-		return t.Mbid == recordingMBID
-	})
+	if i < 0 {
+		moved, err := a.svc.FollowEditionHolding(ctx, target.ID, recordingMBID)
+		if err != nil {
+			return false, err
+		}
+		if moved {
+			hydrated, i, err = a.findTrack(ctx, target.ID, recordingMBID)
+			if err != nil {
+				return false, err
+			}
+		}
+	}
 	if i < 0 {
 		return false, fmt.Errorf(
 			"%w: recording %s on album %s",
@@ -153,6 +164,25 @@ func (a albumRequestMonitor) MonitorTrack(
 		}
 	}
 	return len(db.PresentFiles(t.Edges.MediaFiles)) > 0, nil
+}
+
+// findTrack reads the album with its tracks and the index of the recording's
+// track, -1 when its edition lacks it.
+func (a albumRequestMonitor) findTrack(
+	ctx context.Context,
+	albumID uint32,
+	recordingMBID string,
+) (*ent.Album, int, error) {
+	hydrated, err := a.store.FindAlbumByID(ctx, albumID)
+	if err != nil {
+		return nil, -1, err
+	}
+	return hydrated, slices.IndexFunc(
+		hydrated.Edges.Tracks,
+		func(t *ent.Track) bool {
+			return t.Mbid == recordingMBID
+		},
+	), nil
 }
 
 func findAlbum(a *ent.Artist, mbid string) *ent.Album {

@@ -471,6 +471,49 @@ var _ = Describe("musicRequests", Label("integration", "server", "music"), func(
 			Expect(monitoredTracks()).To(ConsistOf(recording))
 		})
 
+		It("follows the edition holding a track the canonical one lacks", func() {
+			knownAlbum(edition(testMBID(20), testMBID(22)))
+			deluxe := edition(testMBID(20), testMBID(22), recording)
+			deluxe.ReleaseMBID = testMBID(31)
+			mb.EXPECT().RecordingReleases(mock.Anything, recording).
+				Return([]string{testMBID(40), testMBID(31)}, nil).Once()
+			mb.EXPECT().ReleaseGroupEditions(mock.Anything, albumMBID).
+				Return([]metadata.ReleaseEdition{
+					{MBID: testMBID(30), Official: true, Tracks: 2},
+					{MBID: testMBID(31), Official: true, Tracks: 3},
+				}, nil)
+			mb.EXPECT().
+				GetReleaseGroupEdition(mock.Anything, albumMBID, testMBID(31)).
+				Return(deluxe, nil)
+
+			res, err := addTrack(admin)
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(res.Outcome).To(Equal(extension.MusicOutcomeAdded))
+			Expect(trackRequests()[0].Status).To(Equal(entrequest.StatusApproved))
+			Expect(theAlbum().EditionMbid).To(Equal(testMBID(31)))
+			Expect(monitoredTracks()).To(ConsistOf(recording))
+		})
+
+		It("never moves an album wanted whole to another edition", func() {
+			d := edition(testMBID(20), testMBID(22))
+			knownAlbum(d)
+			_, err := store.CreateArtist(ctx, db.CreateArtistParams{
+				MBID: artistMBID, Name: "A", Monitor: entartist.MonitorManual,
+				Albums: []db.AlbumSeed{{
+					MBID: albumMBID, Title: "Studio", Type: "album",
+					Monitored: true,
+				}},
+			})
+			Expect(err).NotTo(HaveOccurred())
+
+			_, err = addTrack(admin)
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(trackRequests()[0].Status).To(Equal(entrequest.StatusPending))
+			Expect(theAlbum().EditionMbid).To(BeEmpty())
+		})
+
 		It("leaves a request-only account's track pending and adds nothing", func() {
 			res, err := addTrack(requestOnly)
 
@@ -482,8 +525,14 @@ var _ = Describe("musicRequests", Label("integration", "server", "music"), func(
 			Expect(client.Artist.Query().CountX(ctx)).To(BeZero())
 		})
 
-		It("keeps the request pending when the edition lacks the recording", func() {
+		It("keeps the request pending when no edition holds the recording", func() {
 			knownAlbum(edition(testMBID(20), testMBID(22)))
+			mb.EXPECT().RecordingReleases(mock.Anything, recording).
+				Return([]string{testMBID(40)}, nil)
+			mb.EXPECT().ReleaseGroupEditions(mock.Anything, albumMBID).
+				Return([]metadata.ReleaseEdition{
+					{MBID: testMBID(30), Official: true, Tracks: 2},
+				}, nil)
 			Expect(addTrack(requestOnly)).
 				To(HaveField("Outcome", extension.MusicOutcomeRequested))
 			id := trackRequests()[0].ID
@@ -494,6 +543,7 @@ var _ = Describe("musicRequests", Label("integration", "server", "music"), func(
 			Expect(client.Request.GetX(ctx, id).Status).
 				To(Equal(entrequest.StatusPending))
 			Expect(theAlbum().Monitored).To(BeFalse())
+			Expect(theAlbum().EditionMbid).To(BeEmpty())
 
 			By("an admin asking answers requested, as for any failed approval")
 			Expect(addTrack(admin)).
