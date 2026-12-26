@@ -5,6 +5,51 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [4.3.0] - 2026-12-26
+
+### Added
+
+- web: Explain the health pill and link each cause to its fix (#444)
+- web: Draw both searches alike on every detail page (#446)
+- web: Rename the sidebar tagline to backstage (#449)
+- download: Warn when qBittorrent saves where imports won't look (#448)
+- download: Replace stalled downloads and manage blocked releases (#453)
+- backups: List, make, download and delete database backups from Settings (#454)
+- download: Album and pack keep-sets
+- download: Select an album's and a pack's files at grab time
+- download: Resolve album and pack magnets selectively
+- download: Widen a selective album or pack download
+- download: Run the monitor and the selection pass the moment they have work
+- requests: Accept an artist request while the artist is not monitored all
+- music: Search MusicBrainz recordings, remembered for ten minutes
+- extensions: Add the music_requests service to search and add music for an account
+- requests: Request a single track of an album
+- download: Download only the wanted files by default
+
+### Changed
+
+- music: Index music credits by the credited artist
+- music: Read a page of artists from its own albums (#441)
+- web: Read the dashboard's library card in one request (#442)
+- tv: Drop the episode status nothing writes (#447)
+- music: Pass the replace mode into album and pack grabs
+
+### Fixed
+
+- tv: Reject releases identifying a different series (#432)
+- web: Stop the document title from re-running its own effect (#445)
+- media: Finish a delete with files whatever interrupts it (#443)
+- deps: Update go modules (#440)
+- web: Count relative dates in calendar days (#455)
+- importer: Import only the files a selective download fetched
+- download: Take a refused magnet's record out of the selection pass
+- bittorrent: Dial the closed seeders again when a selection widens
+- download: Grab again a release whose imported torrent left its client
+- bittorrent: Stop a completion watcher once its torrent closes
+- requests: Renew a request with the new ask's album and hints
+- extensions: Offer again a track whose approved request was cut
+- requests: Follow the edition holding a requested bonus track
+
 ## [4.2.0] - 2026-12-20
 
 ### Added
@@ -1262,6 +1307,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - sysinfo: Make disk-usage probe cross-platform for releases (#1)
 
+[4.3.0]: https://github.com/datahearth/streamline/compare/v4.2.0..v4.3.0
 [4.2.0]: https://github.com/datahearth/streamline/compare/v4.1.0..v4.2.0
 [4.1.0]: https://github.com/datahearth/streamline/compare/v4.0.0..v4.1.0
 [4.0.0]: https://github.com/datahearth/streamline/compare/v3.4.0..v4.0.0
