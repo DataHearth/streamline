@@ -351,9 +351,7 @@ func (s *Service) Create(
 		}
 	}
 	if renewable {
-		row, err := s.db.RenewRequest(
-			ctx, existing.ID, p.RequesterID, p.Title, p.QualityProfile,
-		)
+		row, err := s.db.RenewRequest(ctx, existing.ID, createParams(p))
 		if ent.IsNotFound(err) {
 			return nil, ErrDuplicate
 		}
@@ -367,18 +365,7 @@ func (s *Service) Create(
 			"user.id", p.RequesterID)
 		return row, nil
 	}
-	row, err := s.db.CreateRequest(ctx, db.CreateRequestParams{
-		MediaType:      p.MediaType,
-		MediaID:        p.MediaID,
-		MediaMBID:      p.MediaMBID,
-		Title:          p.Title,
-		RequesterID:    p.RequesterID,
-		QualityProfile: p.QualityProfile,
-		ArtistMBID:     p.ArtistMBID,
-		ArtistName:     p.ArtistName,
-		RequestedAs:    p.ArtistName,
-		AlbumMBID:      p.AlbumMBID,
-	})
+	row, err := s.db.CreateRequest(ctx, createParams(p))
 	if err != nil {
 		// The partial unique indexes over active (media_type, media_id) and
 		// (media_type, media_mbid) are the real dedup gate — the lookups above
@@ -734,3 +721,18 @@ type Manager interface {
 }
 
 var _ Manager = (*Service)(nil)
+
+func createParams(p CreateParams) db.CreateRequestParams {
+	return db.CreateRequestParams{
+		MediaType:      p.MediaType,
+		MediaID:        p.MediaID,
+		MediaMBID:      p.MediaMBID,
+		Title:          p.Title,
+		RequesterID:    p.RequesterID,
+		QualityProfile: p.QualityProfile,
+		ArtistMBID:     p.ArtistMBID,
+		ArtistName:     p.ArtistName,
+		RequestedAs:    p.ArtistName,
+		AlbumMBID:      p.AlbumMBID,
+	}
+}

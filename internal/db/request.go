@@ -184,19 +184,25 @@ func (db *DB) ApproveAlbumRequest(
 
 // RenewRequest puts an approved or available request back to pending for a
 // new ask: the index allows one active request per title, so a title asked
-// for again after an earlier approval reuses that row. A request in any other
-// status matches nothing and reads as not found.
+// for again after an earlier approval reuses that row. The row takes the new
+// ask's requester, title, profile and hints, the album above all: a recording
+// asked for again on another album is approved on that one. A request in any
+// other status matches nothing and reads as not found.
 func (db *DB) RenewRequest(
 	ctx context.Context,
-	id, requesterID uint32,
-	title, qualityProfile string,
+	id uint32,
+	p CreateRequestParams,
 ) (*ent.Request, error) {
 	err := db.client.Request.UpdateOneID(id).
 		Where(request.StatusIn(request.StatusApproved, request.StatusAvailable)).
 		SetStatus(request.StatusPending).
-		SetRequesterID(requesterID).
-		SetTitle(title).
-		SetQualityProfile(qualityProfile).
+		SetRequesterID(p.RequesterID).
+		SetTitle(p.Title).
+		SetQualityProfile(p.QualityProfile).
+		SetAlbumMbid(p.AlbumMBID).
+		SetArtistMbid(p.ArtistMBID).
+		SetArtistName(p.ArtistName).
+		SetRequestedAs(p.RequestedAs).
 		ClearApprovedBy().
 		SetReason("").
 		Exec(ctx)

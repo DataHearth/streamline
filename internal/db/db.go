@@ -1894,8 +1894,8 @@ type Store interface {
 	ReopenRequest(ctx context.Context, id uint32) error
 	RenewRequest(
 		ctx context.Context,
-		id, requesterID uint32,
-		title, qualityProfile string,
+		id uint32,
+		p CreateRequestParams,
 	) (*ent.Request, error)
 	MarkRequestsAvailableByMBID(
 		ctx context.Context,

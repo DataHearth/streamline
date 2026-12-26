@@ -147,7 +147,9 @@ var _ = Describe("Request store", Label("unit", "db"), func() {
 		Expect(store.ApproveRequest(ctx, r.ID, adminID)).To(Succeed())
 		Expect(store.MarkRequestAvailable(ctx, r.ID)).To(Succeed())
 
-		got, err := store.RenewRequest(ctx, r.ID, userID, "New", "Lossless")
+		got, err := store.RenewRequest(ctx, r.ID, CreateRequestParams{
+			RequesterID: userID, Title: "New", QualityProfile: "Lossless",
+		})
 
 		Expect(err).NotTo(HaveOccurred())
 		Expect(got.ID).To(Equal(r.ID))
@@ -158,16 +160,41 @@ var _ = Describe("Request store", Label("unit", "db"), func() {
 		Expect(got.Edges.ApprovedBy).To(BeNil())
 	})
 
+	It("renews a track request with the album and hints of the new ask", func() {
+		r, err := store.CreateRequest(ctx, CreateRequestParams{
+			MediaType: "track", MediaMBID: "rec-1", Title: "Amazonia",
+			RequesterID: adminID, AlbumMBID: "rg-old", ArtistMBID: "liar-1",
+			ArtistName: "Liar", RequestedAs: "Liar",
+		})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(store.ApproveRequest(ctx, r.ID, adminID)).To(Succeed())
+
+		got, err := store.RenewRequest(ctx, r.ID, CreateRequestParams{
+			RequesterID: userID, Title: "Amazonia", AlbumMBID: "rg-new",
+			ArtistName: "Gojira", RequestedAs: "Gojira",
+		})
+
+		Expect(err).NotTo(HaveOccurred())
+		Expect(got.AlbumMbid).To(Equal("rg-new"))
+		Expect(got.ArtistMbid).To(BeEmpty())
+		Expect(got.ArtistName).To(Equal("Gojira"))
+		Expect(got.RequestedAs).To(Equal("Gojira"))
+	})
+
 	It("renews nothing that is pending or denied", func() {
 		r, err := store.CreateRequest(ctx, CreateRequestParams{
 			MediaType: "artist", MediaMBID: "a-2", Title: "A", RequesterID: userID,
 		})
 		Expect(err).NotTo(HaveOccurred())
-		_, err = store.RenewRequest(ctx, r.ID, userID, "A", "")
+		_, err = store.RenewRequest(ctx, r.ID, CreateRequestParams{
+			RequesterID: userID, Title: "A",
+		})
 		Expect(ent.IsNotFound(err)).To(BeTrue())
 
 		Expect(store.DenyRequest(ctx, r.ID, adminID, "no")).To(Succeed())
-		_, err = store.RenewRequest(ctx, r.ID, userID, "A", "")
+		_, err = store.RenewRequest(ctx, r.ID, CreateRequestParams{
+			RequesterID: userID, Title: "A",
+		})
 		Expect(ent.IsNotFound(err)).To(BeTrue())
 	})
 

@@ -317,7 +317,9 @@ var _ = Describe("Request service", Label("unit", "request"), func() {
 			storeMk.FindArtistByMBID(mock.Anything, artistMBID).
 				Return(&ent.Artist{ID: 2, Monitor: entartist.MonitorManual}, nil).
 				Once()
-			storeMk.RenewRequest(mock.Anything, uint32(7), uint32(9), "A", "").
+			storeMk.RenewRequest(mock.Anything, uint32(7), mock.MatchedBy(func(p db.CreateRequestParams) bool {
+				return p.RequesterID == 9 && p.Title == "A"
+			})).
 				Return(&ent.Request{Status: entrequest.StatusPending, ID: 7}, nil).
 				Once()
 
@@ -569,7 +571,9 @@ var _ = Describe("Request service", Label("unit", "request"), func() {
 				Once()
 			storeMk.IsAlbumMonitoredByMBID(mock.Anything, rgMBID).
 				Return(false, nil).Once()
-			storeMk.RenewRequest(mock.Anything, uint32(7), uint32(9), "Nevermind", "").
+			storeMk.RenewRequest(mock.Anything, uint32(7), mock.MatchedBy(func(p db.CreateRequestParams) bool {
+				return p.RequesterID == 9 && p.Title == "Nevermind"
+			})).
 				Return(&ent.Request{Status: entrequest.StatusPending, ID: 7}, nil).
 				Once()
 
@@ -757,6 +761,25 @@ var _ = Describe("Request service", Label("unit", "request"), func() {
 
 			_, err := svc.Create(ctx, params)
 			Expect(err).NotTo(HaveOccurred())
+		})
+
+		It("renews an approved request with the album of the new ask", func() {
+			storeMk.FindActiveRequestByMBID(mock.Anything, "track", recMBID).
+				Return(&ent.Request{
+					Status: entrequest.StatusApproved, ID: 7, AlbumMbid: "rg-old",
+				}, nil).Once()
+			storeMk.IsTrackWantedOrHeldByMBID(mock.Anything, recMBID).
+				Return(false, nil).Once()
+			storeMk.RenewRequest(mock.Anything, uint32(7), mock.MatchedBy(func(p db.CreateRequestParams) bool {
+				return p.RequesterID == 9 && p.AlbumMBID == rgUUID &&
+					p.ArtistMBID == artistUUID && p.RequestedAs == "Nirvana"
+			})).
+				Return(&ent.Request{Status: entrequest.StatusPending, ID: 7}, nil).
+				Once()
+
+			r, err := svc.Create(ctx, params)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(r.ID).To(Equal(uint32(7)))
 		})
 
 		It("rejects a track already wanted or holding a file", func() {

@@ -23488,8 +23488,8 @@ func (_c *MockStore_ReleaseLocatedRecord_Call) RunAndReturn(run func(ctx context
 }
 
 // RenewRequest provides a mock function for the type MockStore
-func (_mock *MockStore) RenewRequest(ctx context.Context, id uint32, requesterID uint32, title string, qualityProfile string) (*ent.Request, error) {
-	ret := _mock.Called(ctx, id, requesterID, title, qualityProfile)
+func (_mock *MockStore) RenewRequest(ctx context.Context, id uint32, p db.CreateRequestParams) (*ent.Request, error) {
+	ret := _mock.Called(ctx, id, p)
 
 	if len(ret) == 0 {
 		panic("no return value specified for RenewRequest")
@@ -23497,18 +23497,18 @@ func (_mock *MockStore) RenewRequest(ctx context.Context, id uint32, requesterID
 
 	var r0 *ent.Request
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32, uint32, string, string) (*ent.Request, error)); ok {
-		return returnFunc(ctx, id, requesterID, title, qualityProfile)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32, db.CreateRequestParams) (*ent.Request, error)); ok {
+		return returnFunc(ctx, id, p)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32, uint32, string, string) *ent.Request); ok {
-		r0 = returnFunc(ctx, id, requesterID, title, qualityProfile)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32, db.CreateRequestParams) *ent.Request); ok {
+		r0 = returnFunc(ctx, id, p)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).(*ent.Request)
 		}
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, uint32, uint32, string, string) error); ok {
-		r1 = returnFunc(ctx, id, requesterID, title, qualityProfile)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, uint32, db.CreateRequestParams) error); ok {
+		r1 = returnFunc(ctx, id, p)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -23523,14 +23523,12 @@ type MockStore_RenewRequest_Call struct {
 // RenewRequest is a helper method to define mock.On call
 //   - ctx context.Context
 //   - id uint32
-//   - requesterID uint32
-//   - title string
-//   - qualityProfile string
-func (_e *MockStore_Expecter) RenewRequest(ctx any, id any, requesterID any, title any, qualityProfile any) *MockStore_RenewRequest_Call {
-	return &MockStore_RenewRequest_Call{Call: _e.mock.On("RenewRequest", ctx, id, requesterID, title, qualityProfile)}
+//   - p db.CreateRequestParams
+func (_e *MockStore_Expecter) RenewRequest(ctx any, id any, p any) *MockStore_RenewRequest_Call {
+	return &MockStore_RenewRequest_Call{Call: _e.mock.On("RenewRequest", ctx, id, p)}
 }
 
-func (_c *MockStore_RenewRequest_Call) Run(run func(ctx context.Context, id uint32, requesterID uint32, title string, qualityProfile string)) *MockStore_RenewRequest_Call {
+func (_c *MockStore_RenewRequest_Call) Run(run func(ctx context.Context, id uint32, p db.CreateRequestParams)) *MockStore_RenewRequest_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -23540,24 +23538,14 @@ func (_c *MockStore_RenewRequest_Call) Run(run func(ctx context.Context, id uint
 		if args[1] != nil {
 			arg1 = args[1].(uint32)
 		}
-		var arg2 uint32
+		var arg2 db.CreateRequestParams
 		if args[2] != nil {
-			arg2 = args[2].(uint32)
-		}
-		var arg3 string
-		if args[3] != nil {
-			arg3 = args[3].(string)
-		}
-		var arg4 string
-		if args[4] != nil {
-			arg4 = args[4].(string)
+			arg2 = args[2].(db.CreateRequestParams)
 		}
 		run(
 			arg0,
 			arg1,
 			arg2,
-			arg3,
-			arg4,
 		)
 	})
 	return _c
@@ -23568,7 +23556,7 @@ func (_c *MockStore_RenewRequest_Call) Return(request1 *ent.Request, err error) 
 	return _c
 }
 
-func (_c *MockStore_RenewRequest_Call) RunAndReturn(run func(ctx context.Context, id uint32, requesterID uint32, title string, qualityProfile string) (*ent.Request, error)) *MockStore_RenewRequest_Call {
+func (_c *MockStore_RenewRequest_Call) RunAndReturn(run func(ctx context.Context, id uint32, p db.CreateRequestParams) (*ent.Request, error)) *MockStore_RenewRequest_Call {
 	_c.Call.Return(run)
 	return _c
 }
