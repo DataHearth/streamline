@@ -2,13 +2,14 @@
 
 Most releases need nothing from you: replace the binary or bump the image tag, restart, and the database migrates itself on boot. This page lists the releases that **do** need something — a renamed key, a default that changed, a behaviour you may have been relying on.
 
-**Read every section between the version you run and the one you're moving to, oldest first.** A jump from 1.3.0 to 4.1.0 crosses 2.0.0, 3.0.0, 3.1.0 and 4.0.0, and each one's steps still apply.
+**Read every section between the version you run and the one you're moving to, oldest first.** A jump from 1.3.0 to 4.3.0 crosses 2.0.0, 3.0.0, 3.1.0, 4.0.0, 4.2.0 and 4.3.0, and each one's steps still apply.
 
 Migrations only run forward: an older release does not start on a database a newer one has migrated, so a backup is your only way back. Since 3.3.0 Streamline takes one itself before it migrates ([Backups](GitOps-and-Kubernetes#backups)); coming from an older release, back up `data_dir` yourself as well.
 
 | Release | What needs your attention |
 | --- | --- |
-| [Unreleased](#unreleased) | Selective file download is on by default. Stalled downloads can be replaced on their own, off until you turn it on. Held downloads are checked again on the first start, and those that now pass are imported; `skipped` is gone from the API's `EpisodeStatus`; grant `music_requests` to the Subsonic extension before updating it |
+| [4.3.0](#430) | Selective file download is on by default. Stalled downloads can be replaced on their own, off until you turn it on. `skipped` is gone from the API's `EpisodeStatus`; grant `music_requests` to the Subsonic extension before updating it |
+| [4.2.0](#420) | Held downloads are checked again on the first start, and those that now pass are imported |
 | [4.0.0](#400) | OPDS and Subsonic are extensions to add back at new addresses, music and book roots default to `/media`, an empty or short session secret stops the start |
 | [3.1.0](#310) | `log.app.enabled: false` no longer stops traces and metrics |
 | [3.0.0](#300) | `auth.oidc_default_role` renamed, imports verified against the release, score-ranked selection with a hard resolution ceiling, `imdb_id` gone from the API |
@@ -20,7 +21,7 @@ The Helm chart is versioned separately from Streamline; its own changes are [at 
 
 ---
 
-## Unreleased
+## 4.3.0
 
 ### Selective file download is on by default
 
@@ -32,14 +33,6 @@ download:
 ```
 
 See [Selective file download](First-Run-Setup#selective-file-download).
-
-### Held downloads are checked again on the first start
-
-Streamline now checks held downloads again by itself after an upgrade, so that a check fixed in the new version releases what the old one wrongly held. No held download says which version held it yet, so the first start after this upgrade checks **all** of them, in the background.
-
-Expect some entries to leave the Held tab of Activity → Queue without you resolving them: a download that passes today's checks is imported into your library, and shows as imported in History. One that still fails stays held, with no new line in History when the reasons are the same. One whose folder is still there but no longer holds any media file ends as failed.
-
-If you left a download held because you did not want it in your library, delete it before you upgrade. Streamline leaves alone the entries held only for their location or by **always ask**, a download that would replace a file its title has received since, a movie or single-episode download whose movie or episode has received one, and those whose files are gone or that it cannot check without ffprobe. See [Activity and Calendar](Activity-and-Calendar).
 
 ### Streamline can replace stalled downloads, and does not until you say so
 
@@ -74,6 +67,19 @@ extensions:
 ```
 
 Or update it and approve it right away under **Settings → Extensions**. The service lets the extension add music in the name of any account, see [Extensions](Extensions).
+
+---
+
+## 4.2.0
+
+### Held downloads are checked again on the first start
+
+Streamline now checks held downloads again by itself after an upgrade, so that a check fixed in the new version releases what the old one wrongly held. No held download says which version held it yet, so the first start after this upgrade checks **all** of them, in the background.
+
+Expect some entries to leave the Held tab of Activity → Queue without you resolving them: a download that passes today's checks is imported into your library, and shows as imported in History. One that still fails stays held, with no new line in History when the reasons are the same. One whose folder is still there but no longer holds any media file ends as failed.
+
+If you left a download held because you did not want it in your library, delete it before you upgrade. Streamline leaves alone the entries held only for their location or by **always ask**, a download that would replace a file its title has received since, a movie or single-episode download whose movie or episode has received one, and those whose files are gone or that it cannot check without ffprobe. See [Activity and Calendar](Activity-and-Calendar).
+
 ---
 
 ## 4.0.0
