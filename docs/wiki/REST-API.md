@@ -402,7 +402,7 @@ A download client test that succeeds answers `{}`, or a `warning` when the conne
 {"warning": {"code": "manual_management", "client_path": "/downloads", "mapped_path": "/downloads", "download_path": "/data/torrents"}}
 ```
 
-A built-in indexer (`protocol: cardigann`) is created with `definition` and `settings` instead of host, port and API key; Streamline pins it to the catalog's version of the definition (`definition_commit` in the response names the commit). Its secret settings never come back: the response lists their names under `secrets_set`, and an update that leaves one empty keeps it, unless it moves the indexer to another site or proxy (`422` `code: secret_required`). Changing its definition, site, proxy or settings retires its tracker session, so the next search logs in with what was saved.
+A built-in indexer (`protocol: cardigann`) is created with `definition` and `settings` instead of host, port and API key; Streamline pins it to the catalog's version of the definition (`definition_commit` in the response names the commit). Its secret settings never come back: the response lists their names under `secrets_set`, and an update that leaves one empty keeps it, unless it moves the indexer to another site, API host (an `apiurl` setting) or proxy (`422` `code: secret_required`). Changing its definition, site, proxy or settings retires its tracker session, so the next search logs in with what was saved.
 
 Built-in custom formats are listed alongside user-defined ones (`builtin: true`); `PUT`/`DELETE` against a built-in, or a delete of a format still scored by a quality profile, is `409`. See [Quality Profiles and Custom Formats](Quality-Profiles-and-Custom-Formats).
 

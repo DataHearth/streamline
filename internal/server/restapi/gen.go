@@ -7256,7 +7256,7 @@ type IndexerCreate struct {
 	// Proxy On an update, absent keeps the stored proxy and an empty string clears it.
 	Proxy *string `json:"proxy,omitempty"`
 
-	// Settings By setting name. On an update, a secret setting left empty or out keeps its stored value, unless the definition changes. A key ending `_file` is refused (422): a setting is read from a file only through the config file, and a value sent for such a setting, or a move of its `site` or `proxy` while it holds a secret, answers 403 `secret_file_managed`.
+	// Settings By setting name. On an update, a secret setting left empty or out keeps its stored value, unless the definition changes. A key ending `_file` is refused (422): a setting is read from a file only through the config file, and a value sent for such a setting, or a move of its `site`, API host or `proxy` while it holds a secret, answers 403 `secret_file_managed`.
 	Settings *map[string]string `json:"settings,omitempty"`
 	Site     *string            `json:"site,omitempty"`
 	UseSsl   *bool              `json:"use_ssl,omitempty"`

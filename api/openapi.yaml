@@ -3674,8 +3674,9 @@ paths:
         refused with `422` `code: secret_required` until the key is sent again,
         and with `403` `code: secret_file_managed` when the key comes from
         `api_key_file`. A `cardigann` indexer's secret settings are kept the
-        same way, and asked again (`422` `code: secret_required`) when `site`
-        or `proxy` moves where they are sent. Changing a `cardigann` indexer
+        same way, and asked again (`422` `code: secret_required`) when `site`,
+        a setting naming the API host or `proxy` moves where they are sent.
+        Changing a `cardigann` indexer
         drops its tracker session, so the next search logs in with what was
         saved.
       tags: [indexers]
@@ -14615,8 +14616,8 @@ components:
             keeps its stored value, unless the definition changes. A key
             ending `_file` is refused (422): a setting is read from a file
             only through the config file, and a value sent for such a
-            setting, or a move of its `site` or `proxy` while it holds a
-            secret, answers 403 `secret_file_managed`.
+            setting, or a move of its `site`, API host or `proxy` while it
+            holds a secret, answers 403 `secret_file_managed`.
         proxy:
           type: string
           description: >-
