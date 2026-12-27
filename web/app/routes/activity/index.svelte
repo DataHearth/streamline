@@ -1,6 +1,6 @@
 <script lang="ts">
 	import Button from "@components/shared/Button.svelte";
-	import { untrack } from "svelte";
+	import { tick, untrack } from "svelte";
 	import { pageTitle } from "@lib/page-title.svelte";
 	import SkeletonList from "@components/shared/SkeletonList.svelte";
 	import { slide } from "svelte/transition";
@@ -15,6 +15,7 @@
 	import { auth } from "@lib/auth.svelte";
 	import { entryHeading, entryRelease } from "@lib/activity-touch";
 	import { builtinTorrentsQuery, torrentHref } from "@lib/activity-nav";
+	import { SILENT } from "@lib/query";
 	import { toast } from "@lib/toast";
 	import { pullRefresh } from "@lib/pull-refresh";
 	import { formatEta, formatSpeed } from "@lib/format";
@@ -33,6 +34,7 @@
 		HoldAssignments,
 	} from "@lib/types";
 	import ActivityToolbar, { ACTIVITY_CHIPS } from "@components/activity/ActivityToolbar.svelte";
+	import { BELOW_MD, createMediaQuery } from "@lib/viewport.svelte";
 	import { listOf, oneOf, param, setParam, syncRouteQuery } from "@lib/url-state.svelte";
 	import ActivityViewSwitch, {
 		type ActivitySwitchView,
@@ -62,6 +64,11 @@
 	let view = $state<View>("queue");
 	let statusFilter = $state<string[]>([]);
 	let search = $state("");
+	// The row whose detail is open, which is also a download's address
+	// (?download=<id>): a title, an event or a torrent links to it.
+	let detailId = $state<number | null>(null);
+	// The download a link named, until the page knows which list holds it.
+	let linkedId = $state<number | null>(null);
 	// The view, its status chips and the search are in the URL: the dashboard's
 	// Recent activity panel links straight to ?view=events. The view is read
 	// first, since the chips are the view's own (a switch clears them).
@@ -73,12 +80,14 @@
 			const keys = ACTIVITY_CHIPS[view === "history" ? "history" : "queue"].map((c) => c.key);
 			statusFilter = listOf(param(p, "status"), keys);
 			search = param(p, "q") ?? "";
+			linkedId = detailId = Number(param(p, "download")) || null;
 		},
 		() => {
 			const p = new URLSearchParams();
 			setParam(p, "view", view, "queue");
 			setParam(p, "status", statusFilter);
 			setParam(p, "q", search);
+			setParam(p, "download", detailId === null ? "" : String(detailId));
 			return p;
 		},
 	);
@@ -151,7 +160,7 @@
 	function switchView(v: View) {
 		view = v;
 		statusFilter = [];
-		detailId = null;
+		linkedId = detailId = null;
 		selection.clear();
 	}
 
@@ -419,9 +428,45 @@
 	let heldItem = $derived(
 		queueItems.find((q) => q.id === resolveId) ?? null,
 	);
-	let historyItems = $derived<HistoryEntry[]>(
+	let loadedHistory = $derived<HistoryEntry[]>(
 		(history.data?.pages ?? []).flatMap((p) => p.items),
 	);
+	// An open download further back than the loaded pages is read alone and
+	// listed ahead of them. The queue must be this visit's: one cached before a
+	// grab lacks the download.
+	const older = createQuery<HistoryEntry>(() => ({
+		queryKey: ["activity", "history", detailId],
+		queryFn: () => api<HistoryEntry>(`/activity/history/${detailId}`),
+		meta: SILENT,
+		enabled:
+			detailId !== null &&
+			queue.isFetchedAfterMount &&
+			history.isSuccess &&
+			![...queueItems, ...loadedHistory].some((i) => i.id === detailId),
+	}));
+	let historyItems = $derived.by<HistoryEntry[]>(() => {
+		const entry = older.isError ? undefined : older.data;
+		return entry && !loadedHistory.some((i) => i.id === entry.id)
+			? [entry, ...loadedHistory]
+			: loadedHistory;
+	});
+	$effect(() => {
+		const id = linkedId;
+		if (id === null) return;
+		if (queueItems.some((i) => i.id === id)) view = "queue";
+		else if (historyItems.some((i) => i.id === id)) view = "history";
+		else {
+			if (!older.isError) return;
+			const gone = older.error instanceof ApiError && older.error.status === 404;
+			toast.err(gone ? i18n.activity_download_gone() : errorText(older.error));
+			linkedId = detailId = null;
+			return;
+		}
+		linkedId = null;
+		void tick().then(() =>
+			document.querySelector('tr[aria-expanded="true"]')?.scrollIntoView({ block: "center" }),
+		);
+	});
 	// The badge counts the library, not what has been scrolled into view: the
 	// history is cursor-paginated, so historyItems.length is the page size
 	// until the last page loads and the count would sit at 50 forever.
@@ -473,9 +518,9 @@
 
 	// ── Touch surfaces ───────────────────────────────────────────────────────
 	let filtersOpen = $state(false);
-	let detailId = $state<number | null>(null);
 	// Held by id, not by value: the queue repolls every 2 s, and a sheet holding
 	// the snapshot it opened with would show a frozen speed and percentage.
+	const belowMd = createMediaQuery(BELOW_MD);
 	let detailItem = $derived<QueueEntry | HistoryEntry | null>(
 		detailId === null ? null : (source.find((i) => i.id === detailId) ?? null),
 	);
@@ -808,6 +853,7 @@
 	{/if}
 
 	<ActivityTable
+		bind:expandedId={detailId}
 		view={tableView}
 		{rows}
 		{busyId}
@@ -908,7 +954,7 @@
 />
 
 <ActivityDetailSheet
-	item={detailItem}
+	item={belowMd() ? detailItem : null}
 	view={tableView}
 	busy={detailId !== null && busyId === detailId}
 	canControl={auth.isAdmin}

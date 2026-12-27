@@ -7,6 +7,7 @@
 	import { movieStatus } from "@lib/status";
 	import { formatDate } from "@lib/dates";
 	import Poster from "@components/shared/Poster.svelte";
+	import DownloadLink from "@components/shared/DownloadLink.svelte";
 	import StatusPill from "@components/shared/StatusPill.svelte";
 	import type { Movie, MediaFile } from "@lib/types";
 	import { m as i18n } from "@lib/paraglide/messages.js";
@@ -93,7 +94,9 @@
 			</div>
 			{#if movieStatus(movie) !== "available"}
 				<span class="absolute bottom-0 left-1/2 -translate-x-1/2 translate-y-1/2">
-					<StatusPill status={movieStatus(movie)} live={movie.status === "downloading"} />
+					<DownloadLink status={movie.status} match={(q) => q.movie.id === movie.id}>
+						<StatusPill status={movieStatus(movie)} live={movie.status === "downloading"} />
+					</DownloadLink>
 				</span>
 			{/if}
 		</div>

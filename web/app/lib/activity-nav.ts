@@ -171,3 +171,6 @@ export const activityGroupActive = (isActive: IsActiveFn) =>
 // (`/activity?view=events` still counts as /activity).
 export const activityCurrent = (isActive: IsActiveFn, href: string) =>
 	isActive(href, {}, { recursive: false });
+
+// Where a download's detail opens, on the queue or in the history.
+export const downloadHref = (id: number) => `/activity?download=${id}`;

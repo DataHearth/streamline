@@ -1,4 +1,5 @@
 <script lang="ts">
+	import DownloadLink from "@components/shared/DownloadLink.svelte";
 	import ChangeBanners from "@components/changes/ChangeBanners.svelte";
 	import Button from "@components/shared/Button.svelte";
 	import ClampedText from "@components/shared/ClampedText.svelte";
@@ -1063,9 +1064,14 @@
 												{/if}
 												{#if seasonTally.downloading > 0}
 													<span class="whitespace-nowrap"
-														><span class="sep text-fg-faint">·&nbsp;</span><span
-															class="text-status-downloading"
-															>{countDownloading(seasonTally.downloading)}</span
+														><span class="sep text-fg-faint">·&nbsp;</span><DownloadLink
+															status="downloading"
+															match={(q) =>
+																q.episode?.series_id === show.id &&
+																(q.episode.scope === "series" || q.episode.season === currentSeason.number)}
+															><span class="text-status-downloading"
+																>{countDownloading(seasonTally.downloading)}</span
+															></DownloadLink
 														></span
 													>
 												{/if}

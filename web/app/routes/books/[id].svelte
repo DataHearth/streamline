@@ -22,6 +22,7 @@
 	import MediaHero from "@components/shared/MediaHero.svelte";
 	import MonitorSelect from "@components/shared/MonitorSelect.svelte";
 	import MonitorToggle from "@components/shared/MonitorToggle.svelte";
+	import DownloadLink from "@components/shared/DownloadLink.svelte";
 	import StatusPill from "@components/shared/StatusPill.svelte";
 	import Skeleton from "@components/shared/Skeleton.svelte";
 	import BookCover from "@components/books/BookCover.svelte";
@@ -280,7 +281,9 @@
 			</div>
 			{#if book.status !== "available"}
 				<span class="absolute bottom-0 left-1/2 -translate-x-1/2 translate-y-1/2">
-					<StatusPill status={book.status} live={book.status === "downloading"} />
+					<DownloadLink status={book.status} match={(q) => q.book?.id === book.id}>
+						<StatusPill status={book.status} live={book.status === "downloading"} />
+					</DownloadLink>
 				</span>
 			{/if}
 		{/snippet}
@@ -372,6 +375,7 @@
 			{#each slots as slot (slot.format)}
 				{@const edition = editionOf(slot.edition_id)}
 				<FormatCard
+					bookId={book.id}
 					{slot}
 					{edition}
 					editionCount={book.editions.filter((e) => e.format === slot.format).length}
