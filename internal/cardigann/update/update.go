@@ -34,6 +34,7 @@ import (
 
 	"github.com/datahearth/streamline/internal/cardigann"
 	"github.com/datahearth/streamline/internal/cardigann/definitions"
+	"github.com/datahearth/streamline/internal/cardigann/engine"
 	"github.com/datahearth/streamline/internal/cardigann/snapshot"
 	"github.com/datahearth/streamline/internal/config"
 )
@@ -161,7 +162,7 @@ func Run(ctx context.Context, client *http.Client) (Result, error) {
 		if pinned != "" {
 			have, err = definitions.Resolve(ctx, client, cfg.DataDir, file, pinned)
 			if err == nil {
-				reasons, err = trustChanges(have, latest)
+				reasons, err = trustChanges(have, latest, ix.Cardigann)
 			}
 			if err != nil {
 				reasons = []string{
@@ -309,8 +310,12 @@ var urlHost = regexp.MustCompile(`(?i)(?:\bhttps?:)?//([^/"'\s?#\\]+)`)
 
 // trustChanges names what a change does to where a definition sends things
 // and how it logs in: the hosts it names (links, legacy links, any absolute
-// or scheme-relative URL anywhere in it) and its login block.
-func trustChanges(old, next []byte) ([]string, error) {
+// or scheme-relative URL anywhere in it), those its searches go to under the
+// entry's settings, and its login block.
+func trustChanges(
+	old, next []byte,
+	entry *config.CardigannIndexer,
+) ([]string, error) {
 	var a, b cardigann.Definition
 	if err := json.Unmarshal(old, &a); err != nil {
 		return nil, err
@@ -320,6 +325,8 @@ func trustChanges(old, next []byte) ([]string, error) {
 	}
 	var reasons []string
 	ha, hb := hosts(old), hosts(next)
+	addEndpoints(ha, &a, entry)
+	addEndpoints(hb, &b, entry)
 	var added, gone []string
 	for h := range hb {
 		if !ha[h] {
@@ -351,6 +358,21 @@ func trustChanges(old, next []byte) ([]string, error) {
 		reasons = append(reasons, "login changed")
 	}
 	return reasons, nil
+}
+
+// addEndpoints adds the hosts def's searches go to for this entry. A setting's
+// default is a bare host name, which hosts does not see.
+func addEndpoints(
+	to map[string]bool,
+	def *cardigann.Definition,
+	entry *config.CardigannIndexer,
+) {
+	fits, _ := entry.FitTo(def)
+	// Endpoints only fails on a site that is not def's, which FitTo clears.
+	urls, _ := engine.Endpoints(def, fits.Site, fits.Resolved())
+	for _, u := range urls {
+		to[strings.ToLower(u.Host)] = true
+	}
 }
 
 func hosts(raw []byte) map[string]bool {
