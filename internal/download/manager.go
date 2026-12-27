@@ -2878,40 +2878,40 @@ func checkReleaseSource(dl string) error {
 // here: in a self-hosted install the indexer is itself normally on a private
 // address, so the configured set is the trust boundary instead.
 func fromConfiguredIndexer(u *url.URL) bool {
-	port := u.Port()
-	if port == "" {
-		switch u.Scheme {
-		case "http":
-			port = "80"
-		case "https":
-			port = "443"
-		}
-	}
+	port := portOf(u)
 	for _, ix := range config.EnabledIndexers() {
-		host, ixPort := ix.Host, strconv.Itoa(int(ix.Port))
-		// A cardigann entry's links point at the tracker's own site.
+		// A cardigann entry's links point at its tracker's site, or at the
+		// API host its searches go to.
 		if ix.Protocol == "cardigann" {
-			site, err := indexer.CardigannSite(ix)
+			hosts, err := indexer.CardigannEndpoints(ix)
 			if err != nil {
 				continue
 			}
-			su, err := url.Parse(site)
-			if err != nil {
-				continue
+			if slices.ContainsFunc(hosts, func(h *url.URL) bool {
+				return strings.EqualFold(u.Hostname(), h.Hostname()) &&
+					port == portOf(h)
+			}) {
+				return true
 			}
-			host, ixPort = su.Hostname(), su.Port()
-			if ixPort == "" {
-				ixPort = "443"
-				if su.Scheme == "http" {
-					ixPort = "80"
-				}
-			}
+			continue
 		}
-		if strings.EqualFold(u.Hostname(), host) && port == ixPort {
+		if strings.EqualFold(u.Hostname(), ix.Host) &&
+			port == strconv.Itoa(int(ix.Port)) {
 			return true
 		}
 	}
 	return false
+}
+
+// portOf is the port u is reached on, its scheme's default when it names none.
+func portOf(u *url.URL) string {
+	if p := u.Port(); p != "" {
+		return p
+	}
+	if u.Scheme == "http" {
+		return "80"
+	}
+	return "443"
 }
 
 // maxReleaseRedirects matches net/http's own default ceiling.

@@ -275,6 +275,15 @@ var _ = Describe("Manager", Label("unit", "downloads"), func() {
 				)
 				Expect(err).To(MatchError(ErrUntrustedSource))
 			})
+
+			It("trusts the API host its searches go to", func() {
+				Expect(checkReleaseSource(
+					"https://movies-api.accel.li/download/AAA",
+				)).To(Succeed())
+				Expect(checkReleaseSource(
+					"https://movies-api.accel.li:8443/download/AAA",
+				)).To(MatchError(ErrUntrustedSource))
+			})
 		})
 
 		Context("when the indexer redirects", func() {
