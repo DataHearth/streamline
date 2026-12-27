@@ -10109,6 +10109,9 @@ components:
           minimum: 0
           maximum: 4294967295
           x-go-type: uint32
+        imdb_id:
+          type: string
+          description: 'IMDb id, "tt" and digits. Absent when TMDB links none.'
         quality_profile:
           type: string
           description: Name of the quality profile (empty resolves to the movie default).
@@ -10808,6 +10811,9 @@ components:
         tvdb_id:
           type: integer
           x-go-type: uint32
+        imdb_id:
+          type: string
+          description: 'IMDb id, "tt" and digits. Absent when TVDB links none.'
         network:
           type: string
         certification:

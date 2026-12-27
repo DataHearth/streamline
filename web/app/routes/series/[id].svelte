@@ -961,6 +961,20 @@
 									<ExternalLink size={11} aria-hidden="true" />
 								</a>
 							</dd>
+							{#if show.imdb_id}
+								<dt class="text-fg-subtle">IMDb</dt>
+								<dd class="text-right">
+									<a
+										href="https://www.imdb.com/title/{show.imdb_id}/"
+										target="_blank"
+										rel="noopener noreferrer"
+										class="inline-flex items-center gap-1 font-mono text-accent-text transition hover:text-accent"
+									>
+										{show.imdb_id}
+										<ExternalLink size={11} aria-hidden="true" />
+									</a>
+								</dd>
+							{/if}
 						</dl>
 					</section>
 				</aside>

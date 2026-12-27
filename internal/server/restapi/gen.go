@@ -7970,6 +7970,9 @@ type Movie struct {
 	Genres *[]string `json:"genres,omitempty"`
 	Id     uint32    `json:"id"`
 
+	// ImdbId IMDb id, "tt" and digits. Absent when TMDB links none.
+	ImdbId *string `json:"imdb_id,omitempty"`
+
 	// MediaFiles Files attached to this movie. Only populated by GET /movies/{id};
 	// list responses carry file_summary instead. Absent when the movie
 	// has no files on disk.
@@ -10594,6 +10597,9 @@ type TVShow struct {
 	// excluded.
 	HaveEpisodes *uint32 `json:"have_episodes,omitempty"`
 	Id           uint32  `json:"id"`
+
+	// ImdbId IMDb id, "tt" and digits. Absent when TVDB links none.
+	ImdbId *string `json:"imdb_id,omitempty"`
 
 	// ImportingEpisodes Episodes past the grab and being written into the library. Cuts
 	// across the counts above the same way.
