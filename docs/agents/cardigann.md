@@ -558,7 +558,11 @@ not to, is `internal/indexer`'s** (`Cardigann.run`).
 A port of Prowlarr's `FlareSolverr` indexer proxy and `CloudFlareDetectionService`, applied
 in `Engine.do` — the one choke point every request goes through (search, login, captcha,
 download block, the torrent fetch), so all of them are covered. Every redirect-following
-request stops at a `magnet:` hop, which a transport cannot take; `Fetch` hands it back.
+request stops at a `magnet:` hop, which a transport cannot take; `Fetch` hands it back. A
+hop off the tracker's hosts (`Engine.trusts`: those of `Endpoints`, the definition's links
+and the first request's, with their subdomains) goes out without a `Referer` and without the
+definition's headers, either of which may hold a key; only the ones that describe the client
+(`User-Agent`, `Accept`…) stay.
 
 - **Detection** (`isChallenge`) is Prowlarr's, exactly: the `Server` header must be
   `cloudflare`, `cloudflare-nginx` or `ddos-guard`, and then either a 503/403 whose body is
