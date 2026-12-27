@@ -68,7 +68,7 @@ You need a free key per library you want:
 
 | Service | Used for | Where to get one |
 | --- | --- | --- |
-| **TMDB** | Movies | <https://www.themoviedb.org/settings/api> — free, requires an account |
+| **TMDB** | Movies, and the rating of TV shows | <https://www.themoviedb.org/settings/api> — free, requires an account |
 | **TVDB** | TV shows | <https://thetvdb.com/api-information> — free tier available |
 | **Hardcover** | Books (optional) | <https://hardcover.app/account/api> — free, requires an account. Without it the Books pages say Hardcover is not configured, and nothing else is affected |
 

@@ -10724,8 +10724,10 @@ type TVShow struct {
 	Overview      *string `json:"overview,omitempty"`
 
 	// QualityProfile Name of the quality profile (empty resolves to the series default).
-	QualityProfile *string  `json:"quality_profile,omitempty"`
-	Rating         *float32 `json:"rating,omitempty"`
+	QualityProfile *string `json:"quality_profile,omitempty"`
+
+	// Rating TMDB's vote average, 0 to 10. Absent when TMDB has none for the series.
+	Rating *float32 `json:"rating,omitempty"`
 
 	// Runtime Episode runtime in minutes. Zero when unknown.
 	Runtime *uint16 `json:"runtime,omitempty"`

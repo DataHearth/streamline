@@ -362,7 +362,7 @@ All values are Go duration strings of at least `10s`; a shorter, zero or negativ
 
 | Key | Type | Default | Notes |
 | --- | --- | --- | --- |
-| `metadata.tmdb_api_key` | string | `""` | **Required for movies.** No key, no movie search |
+| `metadata.tmdb_api_key` | string | `""` | **Required for movies.** No key, no movie search, and series show no rating |
 | `metadata.tvdb_api_key` | string | `""` | **Required for TV.** |
 | `metadata.hardcover_api_key` | string | `""` | **Required for books.** Settable in Settings → Metadata (write-only, restart required) |
 | `metadata.language` | BCP-47 | `en` | Empty lets the provider pick its own default |

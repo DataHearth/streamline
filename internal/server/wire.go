@@ -144,7 +144,7 @@ func NewFromConfig(ctx context.Context) (*App, error) {
 
 	// 3. Create metadata / media / indexer / download services
 	tmdb := metadata.NewTMDB()
-	tvdb := metadata.NewTVDB()
+	tvdb := metadata.WithSeriesRatings(metadata.NewTVDB(), tmdb)
 	mb := metadata.NewMusicBrainz()
 	var (
 		bookMeta        metadata.BookProvider
