@@ -424,7 +424,8 @@ indexers:
   own fetch, with the shared client, is for Torznab and Prowlarr links only: it used to
   take the resolved URL and headers and so left from the server's real address, where a
   proxied tracker's clearance was no good. The owner is found by **host**
-  (`CardigannEndpoints` against the link) before any engine is built, so an unrelated entry
+  (`cardigannOwner`: `CardigannEndpoints` against the link, and of several entries on one
+  host the one the release was found on) before any engine is built, so an unrelated entry
   that no longer runs costs the grab nothing. `checkReleaseSource` admits the host and port
   of those same endpoints for a cardigann entry. `Endpoints` renders each search path once,
   as for a search by keyword, under the entry's settings: a path that does not read is
