@@ -174,5 +174,25 @@ var _ = Describe(
 			Expect(err).NotTo(HaveOccurred())
 			Expect(d.URL).To(Equal("https://yts.gg/torrent/download/AAA"))
 		})
+
+		It("names the site and the API its searches go to", func() {
+			def := cardiganntest.Definition("yts")
+			hosts := func(settings map[string]string) []string {
+				GinkgoHelper()
+				endpoints, err := Endpoints(def, "", settings)
+				Expect(err).NotTo(HaveOccurred())
+				out := make([]string, len(endpoints))
+				for i, u := range endpoints {
+					out[i] = u.Scheme + "://" + u.Host
+				}
+				return out
+			}
+			Expect(hosts(nil)).To(Equal(
+				[]string{"https://yts.gg", "https://movies-api.accel.li"}))
+			Expect(hosts(map[string]string{"apiurl": "api.example"})).To(Equal(
+				[]string{"https://yts.gg", "https://api.example"}))
+			Expect(hosts(map[string]string{"apiurl": "yts.gg"})).To(Equal(
+				[]string{"https://yts.gg"}))
+		})
 	},
 )

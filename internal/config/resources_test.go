@@ -1061,6 +1061,23 @@ var _ = Describe("cardigann indexer", Label("unit", "config"), func() {
 		).To(MatchError(ContainSubstring("cardigann.solver_timeout")))
 	})
 
+	It("pins only an entry still as the new version was judged on", func() {
+		Expect(config.AddIndexer(ctx, cardigann("yts", nil))).To(Succeed())
+		before, _ := config.FindIndexer("yts")
+		Expect(config.UpdateIndexer(ctx, "yts", config.IndexerPatch{
+			Cardigann: &config.CardigannPatch{
+				Settings: map[string]string{"apiurl": "api.mine"},
+			},
+		})).To(Succeed())
+		after, _ := config.FindIndexer("yts")
+
+		commit := cardiganntest.Upstream.Commit
+		Expect(config.PinCardigann(ctx, []config.IndexerEntry{before}, commit)).
+			To(MatchError(config.ErrCardigannChanged))
+		Expect(config.PinCardigann(ctx, []config.IndexerEntry{after}, commit)).
+			To(Succeed())
+	})
+
 	It("starts the settings over when an edit changes the definition", func() {
 		e := cardigann(
 			"3dtorrents",

@@ -393,7 +393,7 @@ The `cast` array on a stored movie or series (`GET /movies/{id}`, `GET /series/{
 | `GET` | `/cardigann/catalog` · `/cardigann/catalog/{file}` | The built-in tracker definitions read from Prowlarr/Indexers, and one definition with the settings an indexer running it takes (`?indexer=<name>` describes the version that indexer is pinned to). `503 catalog_unavailable` when GitHub cannot be reached | 🔒 Admin |
 | `POST` | `/indexers/{name}/captcha` · `/indexers/{name}/login` | Load a built-in indexer's login captcha (`204` when none is shown), then log it in with `{token, answer}` — or log in straight away with no body | 🔒 Admin |
 | `GET` | `/cardigann/updates` | Definition updates held for approval, each with its diff | 🔒 Admin |
-| `POST` | `/cardigann/updates/{file}/approve` · `/reject` | Pin the indexers a held update is for to its commit, or keep the version they have. Approving answers `403` on a read-only configuration: set the update's `commit` as their `cardigann.commit` in the file instead | 🔒 Admin |
+| `POST` | `/cardigann/updates/{file}/approve` · `/reject` | Pin the indexers a held update is for to its commit, or keep the version they have. Approving answers `403` on a read-only configuration: set the update's `commit` as their `cardigann.commit` in the file instead. It answers `409` `code: update_changed` when an indexer edited since gives the update a new reason: read the list again | 🔒 Admin |
 
 A download client test that succeeds answers `{}`, or a `warning` when the connection works but new downloads would not be imported from where the client saves them (qBittorrent only). `code` is `manual_management`, `category_no_path`, `folder_unreachable` or `outside_allowed_roots`:
 

@@ -50,6 +50,11 @@ func (s *Server) ApproveCardigannUpdate(
 		return ApproveCardigannUpdate404JSONResponse{
 			NotFoundJSONResponse: errNotFound(err.Error()),
 		}, nil
+	case errors.Is(err, update.ErrChanged):
+		code := codeUpdateChanged
+		return ApproveCardigannUpdate409JSONResponse{
+			Message: err.Error(), Code: &code,
+		}, nil
 	case configLocked(err):
 		return ApproveCardigannUpdate403JSONResponse{
 			ForbiddenJSONResponse: forbiddenResp(err.Error()),

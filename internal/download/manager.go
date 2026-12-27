@@ -1290,7 +1290,7 @@ func (d *download) grabWith(
 		return nil, otelx.RecordSpanError(span, err)
 	}
 
-	src, err := resolveTorrentSource(ctx, d.db, result.Download)
+	src, err := resolveTorrentSource(ctx, d.db, result.Download, result.Indexer)
 	if err != nil {
 		outcome = "fetch_torrent_failed"
 		return nil, otelx.RecordSpanError(span, &fetchError{err})
@@ -2878,36 +2878,23 @@ func checkReleaseSource(dl string) error {
 // here: in a self-hosted install the indexer is itself normally on a private
 // address, so the configured set is the trust boundary instead.
 func fromConfiguredIndexer(u *url.URL) bool {
-	port := u.Port()
-	if port == "" {
-		switch u.Scheme {
-		case "http":
-			port = "80"
-		case "https":
-			port = "443"
-		}
-	}
 	for _, ix := range config.EnabledIndexers() {
-		host, ixPort := ix.Host, strconv.Itoa(int(ix.Port))
-		// A cardigann entry's links point at the tracker's own site.
+		// A cardigann entry's links point at the tracker's own site or at the
+		// API host its definition searches.
 		if ix.Protocol == "cardigann" {
-			site, err := indexer.CardigannSite(ix)
+			endpoints, err := indexer.CardigannEndpoints(ix)
 			if err != nil {
 				continue
 			}
-			su, err := url.Parse(site)
-			if err != nil {
-				continue
+			if slices.ContainsFunc(endpoints, func(e *url.URL) bool {
+				return indexer.SameOrigin(e, u)
+			}) {
+				return true
 			}
-			host, ixPort = su.Hostname(), su.Port()
-			if ixPort == "" {
-				ixPort = "443"
-				if su.Scheme == "http" {
-					ixPort = "80"
-				}
-			}
+			continue
 		}
-		if strings.EqualFold(u.Hostname(), host) && port == ixPort {
+		if strings.EqualFold(u.Hostname(), ix.Host) &&
+			indexer.PortOf(u) == strconv.Itoa(int(ix.Port)) {
 			return true
 		}
 	}
@@ -2928,7 +2915,7 @@ func isRedirect(code int) bool {
 func resolveTorrentSource(
 	ctx context.Context,
 	store db.Store,
-	dl string,
+	dl, indexerName string,
 ) (TorrentSource, error) {
 	if dl == "" {
 		return TorrentSource{}, fmt.Errorf("empty download URL")
@@ -2942,7 +2929,7 @@ func resolveTorrentSource(
 	// A native tracker's link may be a release page its definition reads the
 	// real link off; the indexer fetches it itself, through its own proxy,
 	// solver, pacing and session.
-	target, native, err := indexer.ResolveDownload(ctx, store, dl)
+	target, native, err := indexer.ResolveDownload(ctx, store, dl, indexerName)
 	if err != nil {
 		return TorrentSource{}, fmt.Errorf("resolve download: %w", err)
 	}

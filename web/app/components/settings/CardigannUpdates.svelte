@@ -40,7 +40,11 @@
 					: i18n.cardigann_update_rejected(),
 			);
 		},
-		onError: (err) => toast.err(errorText(err)),
+		onError: (err) => {
+			// A refused approval may have given the update new reasons.
+			qc.invalidateQueries({ queryKey: ["cardigann", "updates"] });
+			toast.err(errorText(err));
+		},
 	}));
 
 	let pending = $derived(updates.data?.pending ?? []);

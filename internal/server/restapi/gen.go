@@ -5810,7 +5810,7 @@ type CardigannUpdate struct {
 	Indexers []string `json:"indexers"`
 	Name     string   `json:"name"`
 
-	// Reasons What the change does to where the definition sends things or how it logs in; empty for a change held only because the configuration is read-only.
+	// Reasons What the change does to where the definition sends things, how it logs in or which of the indexer's settings it takes; empty for a change held only because the configuration is read-only.
 	Reasons []string `json:"reasons"`
 }
 
@@ -6384,7 +6384,7 @@ type Error struct {
 	// hardcover_not_configured, hardcover_key_rejected, not_sendable,
 	// no_device_email, smtp_not_configured, send_failed,
 	// secret_required, secret_file_managed, api_key_quota,
-	// catalog_unavailable, indexers_unavailable, body_too_large). Present
+	// update_changed, catalog_unavailable, indexers_unavailable, body_too_large). Present
 	// for domain errors where the caller needs to branch on the
 	// specific reason; absent
 	// for generic errors where the message is sufficient.
@@ -31843,6 +31843,20 @@ func (response ApproveCardigannUpdate404JSONResponse) VisitApproveCardigannUpdat
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ApproveCardigannUpdate409JSONResponse struct{ ConflictJSONResponse }
+
+func (response ApproveCardigannUpdate409JSONResponse) VisitApproveCardigannUpdateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
 	_, err := buf.WriteTo(w)
 	return err
 }

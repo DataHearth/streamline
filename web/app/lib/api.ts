@@ -90,6 +90,8 @@ const BY_CODE: Record<string, () => string> = {
 	// A 403 an admin gets for a secret the config file owns, not for a missing
 	// permission.
 	secret_file_managed: i18n.err_secret_file_managed,
+	// An indexer edited since a definition update was held gave it new reasons.
+	update_changed: i18n.err_update_changed,
 	// Creating an API key past the per-account cap: the fix is revoking one,
 	// not anything in the form.
 	api_key_quota: i18n.err_api_key_quota,

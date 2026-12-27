@@ -113,6 +113,39 @@ var _ = Describe("a cardigann indexer", Label("unit", "indexers"), func() {
 		Expect(New(nil).TestByName(context.Background(), "YTS")).To(Succeed())
 	})
 
+	It("still fetches from the site when the API host is mistyped", func() {
+		routeAll(func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = w.Write([]byte("d8:announce0:e"))
+		})
+		configtest.Setup(map[string]any{"indexers": []map[string]any{{
+			"name": "YTS", "protocol": "cardigann", "enabled": true,
+			"cardigann": map[string]any{
+				"definition": "yts",
+				"commit":     cardiganntest.Upstream.Commit,
+				"settings":   map[string]any{"apiurl": "api.example:8443"},
+			},
+		}}})
+		cardiganntest.Install()
+		_, ok, err := ResolveDownload(context.Background(), nil,
+			"https://yts.gg/torrent/download/AAA", "YTS")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(ok).To(BeTrue())
+	})
+
+	It("files a mistyped API host under ErrUnreachable", func() {
+		configtest.Setup(map[string]any{"indexers": []map[string]any{{
+			"name": "YTS", "protocol": "cardigann", "enabled": true,
+			"cardigann": map[string]any{
+				"definition": "yts",
+				"commit":     cardiganntest.Upstream.Commit,
+				"settings":   map[string]any{"apiurl": "https://api.example"},
+			},
+		}}})
+		cardiganntest.Install()
+		Expect(New(nil).TestByName(context.Background(), "YTS")).
+			To(MatchError(ErrUnreachable))
+	})
+
 	It("files a response it cannot read under ErrBadResponse", func() {
 		routeAll(func(w http.ResponseWriter, _ *http.Request) {
 			_, _ = w.Write([]byte(`not json`))
@@ -126,7 +159,7 @@ var _ = Describe("a cardigann indexer", Label("unit", "indexers"), func() {
 			_, _ = w.Write([]byte("d8:announce0:e"))
 		})
 		target, ok, err := ResolveDownload(context.Background(), nil,
-			"https://yts.gg/torrent/download/AAA")
+			"https://yts.gg/torrent/download/AAA", "")
 		Expect(err).NotTo(HaveOccurred())
 		Expect(ok).To(BeTrue())
 		Expect(string(target.Bytes)).To(Equal("d8:announce0:e"))
@@ -136,10 +169,70 @@ var _ = Describe("a cardigann indexer", Label("unit", "indexers"), func() {
 		_, ok, err = ResolveDownload(
 			context.Background(),
 			nil,
-			"https://elsewhere.example/x",
+			"https://elsewhere.example/x", "",
 		)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(ok).To(BeFalse())
+	})
+
+	It("picks the indexer a shared host's link was found on", func() {
+		entry := func(name, site, apiurl string) map[string]any {
+			c := map[string]any{
+				"definition": "yts", "commit": cardiganntest.Upstream.Commit,
+			}
+			if site != "" {
+				c["site"] = site
+			}
+			if apiurl != "" {
+				c["settings"] = map[string]any{"apiurl": apiurl}
+			}
+			return map[string]any{
+				"name": name, "protocol": "cardigann",
+				"enabled": true, "cardigann": c,
+			}
+		}
+		const other = "https://yts.torrentbay.st/"
+		configtest.Setup(map[string]any{"indexers": []map[string]any{
+			entry("First", other, "yts.gg"),
+			entry("Second", other, "yts.gg"),
+			entry("Site", "", ""),
+			{
+				"name": "Torznab", "protocol": "torznab", "enabled": true,
+				"host": "yts.gg", "port": 443, "use_ssl": true,
+				"api_key": "k",
+			},
+		}})
+		cardiganntest.Install()
+		owner := func(link, name string) string {
+			u, err := url.Parse(link)
+			Expect(err).NotTo(HaveOccurred())
+			ix, ok := cardigannOwner(u, name)
+			Expect(ok).To(Equal(ix.Name != ""))
+			return ix.Name
+		}
+		Expect(owner("https://yts.gg/d/1", "Second")).To(Equal("Second"))
+		Expect(owner("https://yts.gg/d/1", "")).To(Equal("Site"))
+		Expect(owner(other+"d/1", "Site")).To(Equal("First"))
+		Expect(owner("https://yts.gg:443/d/1", "")).To(Equal("Site"))
+
+		By("leaving out a link that drops https on the same port")
+		Expect(owner("http://yts.gg:443/d/1", "")).To(BeEmpty())
+
+		By("leaving a Torznab indexer on that host its own release")
+		Expect(owner("https://yts.gg/d/1", "Torznab")).To(BeEmpty())
+	})
+
+	It("fetches a link on the API host its searches go to itself", func() {
+		urls := routeAll(func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = w.Write([]byte("d8:announce0:e"))
+		})
+		target, ok, err := ResolveDownload(context.Background(), nil,
+			"https://movies-api.accel.li/download/AAA", "")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(ok).To(BeTrue())
+		Expect(string(target.Bytes)).To(Equal("d8:announce0:e"))
+		Expect(urls()).To(HaveLen(1))
+		Expect(urls()[0].Path).To(Equal("/download/AAA"))
 	})
 })
 
@@ -371,7 +464,7 @@ var _ = Describe(
 				_, _ = w.Write([]byte("d8:announce0:e"))
 			})
 			target, ok, err := ResolveDownload(context.Background(), store,
-				"https://13city.org/download.php?id=7")
+				"https://13city.org/download.php?id=7", "")
 			Expect(err).NotTo(HaveOccurred())
 			Expect(ok).To(BeTrue())
 			Expect(string(target.Bytes)).To(Equal("d8:announce0:e"))
@@ -383,7 +476,7 @@ var _ = Describe(
 				w.WriteHeader(http.StatusFound)
 			})
 			target, ok, err := ResolveDownload(context.Background(), store,
-				"https://13city.org/download.php?id=7")
+				"https://13city.org/download.php?id=7", "")
 			Expect(err).NotTo(HaveOccurred())
 			Expect(ok).To(BeTrue())
 			Expect(target.Magnet).To(Equal("magnet:?xt=urn:btih:abc"))
@@ -500,7 +593,7 @@ var _ = Describe(
 			hang()
 
 			_, ok, err := ResolveDownload(short(), nil,
-				"https://yts.gg/torrent/download/AAA?passkey="+secret)
+				"https://yts.gg/torrent/download/AAA?passkey="+secret, "")
 			Expect(ok).To(BeTrue())
 			Expect(err).To(MatchError(context.DeadlineExceeded))
 			Expect(err.Error()).NotTo(ContainSubstring(secret))

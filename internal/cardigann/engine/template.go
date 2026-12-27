@@ -1,9 +1,11 @@
 package engine
 
 import (
+	"bytes"
 	"fmt"
 	"maps"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"text/template"
@@ -97,26 +99,320 @@ func render(text string, v *vars, mode templateMode) (string, error) {
 	if !strings.Contains(text, "{{") {
 		return text, nil
 	}
-	key := templateKey{text, mode}
-	cached, ok := templateCache.Load(key)
-	if !ok {
-		t, err := template.New("").
-			Option("missingkey=zero").
-			Funcs(templateFuncs).
-			Parse(text)
-		if err != nil {
-			return "", fmt.Errorf("template %q: %w", text, err)
-		}
-		if mode == urlEncoded {
-			encodeActions(t.Tree, t.Root)
-		}
-		cached, _ = templateCache.LoadOrStore(key, t)
+	t, err := parsed(text, mode)
+	if err != nil {
+		return "", err
 	}
+	return execute(t, text, v)
+}
+
+func execute(t *template.Template, text string, v *vars) (string, error) {
 	var b strings.Builder
-	if err := cached.(*template.Template).Execute(&b, v.data()); err != nil {
+	if err := t.Execute(&b, v.data()); err != nil {
 		return "", fmt.Errorf("template %q: %w", text, err)
 	}
 	return b.String(), nil
+}
+
+func parsed(text string, mode templateMode) (*template.Template, error) {
+	key := templateKey{text, mode}
+	if t, ok := templateCache.Load(key); ok {
+		return t.(*template.Template), nil
+	}
+	t, err := template.New("").
+		Option("missingkey=zero").
+		Funcs(templateFuncs).
+		Parse(text)
+	if err != nil {
+		return nil, fmt.Errorf("template %q: %w", text, err)
+	}
+	if mode == urlEncoded {
+		encodeActions(t.Tree, t.Root)
+	}
+	cached, _ := templateCache.LoadOrStore(key, t)
+	return cached.(*template.Template), nil
+}
+
+// maxBranches bounds what one path is taken apart into.
+const maxBranches = 256
+
+// renderBranches renders every form a URL's template takes up to its query,
+// whatever is searched for: a condition on the settings is decided by v, any
+// other goes both ways. A path that cannot be taken apart, yet names no host,
+// is answered empty.
+func renderBranches(text string, v *vars, mode templateMode) ([]string, error) {
+	if !strings.Contains(text, "{{") {
+		return []string{text}, nil
+	}
+	t, err := parsed(text, mode)
+	if err != nil {
+		return nil, err
+	}
+	forms, ok := v.branches(t.Root)
+	if (!ok || len(forms) > maxBranches || slices.ContainsFunc(forms, choosesHost)) &&
+		!v.namesHost(text) {
+		return []string{""}, nil
+	}
+	if !ok {
+		return nil, fmt.Errorf("template %q: a choice only a search decides", text)
+	}
+	if len(forms) > maxBranches {
+		return nil, fmt.Errorf("template %q: too many conditions", text)
+	}
+	out := make([]string, 0, len(forms))
+	for _, nodes := range forms {
+		if choosesHost(nodes) {
+			return nil, fmt.Errorf(
+				"template %q: a choice only a search decides", text,
+			)
+		}
+		one, err := template.New("").
+			Option("missingkey=zero").
+			Funcs(templateFuncs).
+			AddParseTree("", &parse.Tree{Root: list(nodes)})
+		if err != nil {
+			return nil, fmt.Errorf("template %q: %w", text, err)
+		}
+		s, err := execute(one, text, v)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, s)
+	}
+	return out, nil
+}
+
+// namesHost reports whether a path can leave the site: it, or a setting it reads,
+// holds the "//" a host comes after.
+func (v *vars) namesHost(text string) bool {
+	return strings.Contains(text, "//") ||
+		slices.ContainsFunc(refs(configRef, text), func(name string) bool {
+			return name != "sitelink" && strings.Contains(v.config[name], "//")
+		})
+}
+
+func list(nodes []parse.Node) *parse.ListNode {
+	return &parse.ListNode{NodeType: parse.NodeList, Nodes: nodes}
+}
+
+// branches lists the node sequences a template's list comes to, stopping past
+// maxBranches. A literal '?' ends the host and path, so nothing after it counts.
+// It answers false for a with or a range on anything but a plain field, or
+// around a condition: what its body reads is only known during a search.
+func (v *vars) branches(l *parse.ListNode) ([][]parse.Node, bool) {
+	out := [][]parse.Node{nil}
+	if l == nil {
+		return out, true
+	}
+	for _, n := range l.Nodes {
+		alts := [][]parse.Node{{n}}
+		switch n := n.(type) {
+		case *parse.TextNode:
+			if bytes.IndexByte(n.Text, '?') >= 0 {
+				return appendEach(out, alts), true
+			}
+		case *parse.IfNode:
+			yes, ok := v.branches(n.List)
+			no, okElse := v.branches(n.ElseList)
+			if !ok || !okElse {
+				return nil, false
+			}
+			alts = append(yes, no...)
+			if val, known := v.settled(n.Pipe); known {
+				alts = no
+				if val {
+					alts = yes
+				}
+			} else if onSettings(n.Pipe) {
+				alts = nil
+				for _, y := range yes {
+					for _, e := range no {
+						if len(alts) > maxBranches {
+							break
+						}
+						b := n.BranchNode
+						b.List, b.ElseList = list(y), list(e)
+						alts = append(
+							alts,
+							[]parse.Node{&parse.IfNode{BranchNode: b}},
+						)
+					}
+				}
+			}
+		case *parse.WithNode:
+			no, ok := v.branches(n.ElseList)
+			if !ok || !plainBlock(&n.BranchNode) {
+				return nil, false
+			}
+			alts = v.taken(n.Pipe, alts, no)
+		case *parse.RangeNode:
+			no, ok := v.branches(n.ElseList)
+			if !ok || !plainBlock(&n.BranchNode) {
+				return nil, false
+			}
+			alts = append(alts, no...)
+		}
+		if out = appendEach(out, alts); len(out) > maxBranches {
+			return out, true
+		}
+	}
+	return out, true
+}
+
+// taken is which of a with's two ways the settings leave open.
+func (v *vars) taken(cond parse.Node, yes, no [][]parse.Node) [][]parse.Node {
+	val, known := v.settled(cond)
+	switch {
+	case !known:
+		return append(yes, no...)
+	case val:
+		return yes
+	default:
+		return no
+	}
+}
+
+// hostOpen matches what comes before a part of a URL that can still name its
+// host, with \x00 for an action: nothing, or a scheme and no '/' after its "//".
+var hostOpen = regexp.MustCompile(
+	`(?i)^\s*(([a-z\x00]+:)?//[^/?#]*|https?:?/?|(https?)?\x00[^/?#]*|)$`,
+)
+
+// choosesHost reports whether one form of a URL may take its host from an and or
+// an or that a search decides: the operand it answers is only known then.
+func choosesHost(nodes []parse.Node) bool {
+	before := ""
+	for _, n := range nodes {
+		if t, ok := n.(*parse.TextNode); ok {
+			before += string(t.Text)
+			continue
+		}
+		if hostOpen.MatchString(before) && chooses(n) {
+			return true
+		}
+		before += "\x00"
+	}
+	return false
+}
+
+// chooses reports whether a node answers an operand of an and or an or that
+// reads more than the settings.
+func chooses(n parse.Node) bool {
+	switch n := n.(type) {
+	case *parse.ActionNode:
+		return chooses(n.Pipe) && !onSettings(n.Pipe)
+	case *parse.IfNode:
+		return slices.ContainsFunc(n.List.Nodes, chooses) ||
+			n.ElseList != nil && slices.ContainsFunc(n.ElseList.Nodes, chooses)
+	case *parse.WithNode:
+		return slices.ContainsFunc(n.List.Nodes, chooses)
+	case *parse.RangeNode:
+		return slices.ContainsFunc(n.List.Nodes, chooses)
+	case *parse.PipeNode:
+		return slices.ContainsFunc(n.Cmds, func(c *parse.CommandNode) bool {
+			return slices.ContainsFunc(c.Args, chooses)
+		})
+	case *parse.IdentifierNode:
+		return n.Ident == "and" || n.Ident == "or"
+	}
+	return false
+}
+
+// plainBlock reports whether a with or a range reads one field of the settings
+// or the search, and holds no block of its own.
+func plainBlock(n *parse.BranchNode) bool {
+	if len(n.Pipe.Cmds) != 1 || len(n.Pipe.Cmds[0].Args) != 1 {
+		return false
+	}
+	// Endpoints has a value for these only: a block on another would be skipped.
+	f, ok := n.Pipe.Cmds[0].Args[0].(*parse.FieldNode)
+	if !ok || !slices.Contains(
+		[]string{"Config", "Query", "Keywords", "Categories"}, f.Ident[0],
+	) {
+		return false
+	}
+	return !slices.ContainsFunc(n.List.Nodes, func(n parse.Node) bool {
+		switch n.(type) {
+		case *parse.IfNode, *parse.WithNode, *parse.RangeNode:
+			return true
+		}
+		return false
+	})
+}
+
+// appendEach is every tail after every head, stopping just past maxBranches: a
+// definition is read before anybody approves it, and conditions in one another
+// multiply.
+func appendEach(heads, tails [][]parse.Node) [][]parse.Node {
+	out := make([][]parse.Node, 0, min(len(heads)*len(tails), maxBranches+1))
+	for _, h := range heads {
+		for _, t := range tails {
+			if len(out) > maxBranches {
+				return out
+			}
+			out = append(out, slices.Concat(h, t))
+		}
+	}
+	return out
+}
+
+// settled reads a condition that comes out the same whatever is searched for: a
+// setting, or an and, an or or a not that the settings decide.
+func (v *vars) settled(n parse.Node) (val, known bool) {
+	switch n := n.(type) {
+	case *parse.PipeNode:
+		if len(n.Decl) == 0 && len(n.Cmds) == 1 {
+			return v.settled(n.Cmds[0])
+		}
+	case *parse.FieldNode:
+		if n.Ident[0] == "Config" && len(n.Ident) == 2 {
+			return v.config[n.Ident[1]] != "", true
+		}
+	case *parse.CommandNode:
+		if len(n.Args) == 1 {
+			return v.settled(n.Args[0])
+		}
+		fn, ok := n.Args[0].(*parse.IdentifierNode)
+		if !ok {
+			return false, false
+		}
+		switch fn.Ident {
+		case "not":
+			val, known = v.settled(n.Args[1])
+			return !val, known && len(n.Args) == 2
+		case "and", "or":
+			known = true
+			for _, a := range n.Args[1:] {
+				one, ok := v.settled(a)
+				if ok && one == (fn.Ident == "or") {
+					return one, true
+				}
+				known = known && ok
+			}
+			return fn.Ident == "and", known
+		}
+	}
+	return false, false
+}
+
+// onSettings reports whether a condition reads the settings and nothing else.
+func onSettings(n parse.Node) bool {
+	switch n := n.(type) {
+	case *parse.PipeNode:
+		return len(n.Decl) == 0 && !slices.ContainsFunc(
+			n.Cmds, func(c *parse.CommandNode) bool { return !onSettings(c) },
+		)
+	case *parse.CommandNode:
+		return !slices.ContainsFunc(
+			n.Args, func(a parse.Node) bool { return !onSettings(a) },
+		)
+	case *parse.FieldNode:
+		return slices.Contains([]string{"Config", "True", "False"}, n.Ident[0])
+	case *parse.IdentifierNode, *parse.StringNode,
+		*parse.NumberNode, *parse.BoolNode:
+		return true
+	}
+	return false
 }
 
 func encodeActions(tree *parse.Tree, n parse.Node) {

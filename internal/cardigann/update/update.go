@@ -34,6 +34,7 @@ import (
 
 	"github.com/datahearth/streamline/internal/cardigann"
 	"github.com/datahearth/streamline/internal/cardigann/definitions"
+	"github.com/datahearth/streamline/internal/cardigann/engine"
 	"github.com/datahearth/streamline/internal/cardigann/snapshot"
 	"github.com/datahearth/streamline/internal/config"
 )
@@ -41,6 +42,12 @@ import (
 // ErrNoUpdate is an approval or rejection for a definition with no update
 // held.
 var ErrNoUpdate = errors.New("no update is held for that definition")
+
+// ErrChanged is an approval of an update whose reasons grew since it was held,
+// as an indexer it is for was edited: the new ones are to be read first.
+var ErrChanged = errors.New(
+	"an indexer this update is for has changed: read the reasons again",
+)
 
 var (
 	// mu serialises fetches, runs, approvals and rejections.
@@ -61,9 +68,24 @@ type Pending struct {
 	Indexers []string
 	// Commit is the upstream revision of the new version.
 	Commit string
-	// Diff runs from the version the first of Indexers is pinned to.
+	// Diff runs from the version the first of Indexers is pinned to. One from
+	// each version an indexer turned out to run since follows it.
 	Diff string
 	spec []byte
+	// have is the version at each commit Indexers were pinned to, nil for one
+	// that does not read.
+	have map[string][]byte
+}
+
+// addReasons adds those p does not list yet, and reports whether there were any.
+func (p *Pending) addReasons(reasons []string) bool {
+	before := len(p.Reasons)
+	for _, r := range reasons {
+		if !slices.Contains(p.Reasons, r) {
+			p.Reasons = append(p.Reasons, r)
+		}
+	}
+	return len(p.Reasons) > before
 }
 
 // Result says what a run did.
@@ -133,7 +155,7 @@ func Run(ctx context.Context, client *http.Client) (Result, error) {
 	set := definitions.Current()
 	commit := set.Upstream().Commit
 	cfg := config.Get()
-	apply := map[string][]string{}
+	apply := map[string][]config.IndexerEntry{}
 	next := map[string]Pending{}
 	for _, ix := range cfg.Indexers {
 		if ix.Protocol != "cardigann" || ix.Cardigann == nil {
@@ -155,12 +177,16 @@ func Run(ctx context.Context, client *http.Client) (Result, error) {
 			}
 			continue
 		}
+		def, err := definitions.Decode(latest)
+		if err != nil {
+			return res, err
+		}
 		var have []byte
 		var reasons []string
 		if pinned != "" {
 			have, err = definitions.Resolve(ctx, client, cfg.DataDir, file, pinned)
 			if err == nil {
-				reasons, err = trustChanges(have, latest)
+				reasons, err = trustChanges(have, latest, ix.Cardigann)
 			}
 			if err != nil {
 				reasons = []string{
@@ -168,33 +194,29 @@ func Run(ctx context.Context, client *http.Client) (Result, error) {
 				}
 			}
 		}
+		reasons = append(removals(def, ix, cfg.ReadOnly), reasons...)
 		if bytes.Equal(bytes.TrimSpace(have), bytes.TrimSpace(latest)) {
 			continue
 		}
-		if len(reasons) == 0 && !cfg.ReadOnly {
-			apply[file] = append(apply[file], ix.Name)
+		// A version turned down stays so once an edit clears its reasons.
+		if rejected[file] == sourceSHA(latest) {
 			continue
 		}
-		if rejected[file] == sourceSHA(latest) {
+		if len(reasons) == 0 && !cfg.ReadOnly {
+			apply[file] = append(apply[file], ix)
 			continue
 		}
 		p, ok := next[file]
 		if !ok {
-			def, err := definitions.Decode(latest)
-			if err != nil {
-				return res, err
-			}
 			p = Pending{
 				File: file, Name: def.Name, Commit: commit, spec: latest,
+				have: map[string][]byte{},
 				Diff: diff(file, string(have), string(latest)),
 			}
 		}
 		p.Indexers = append(p.Indexers, ix.Name)
-		for _, r := range reasons {
-			if !slices.Contains(p.Reasons, r) {
-				p.Reasons = append(p.Reasons, r)
-			}
-		}
+		p.have[pinned] = have
+		p.addReasons(reasons)
 		next[file] = p
 	}
 	for _, file := range slices.Sorted(maps.Keys(apply)) {
@@ -209,10 +231,16 @@ func Run(ctx context.Context, client *http.Client) (Result, error) {
 			commit,
 			latest,
 			apply[file],
-		); err != nil {
+		); errors.Is(err, config.ErrCardigannChanged) {
+			slog.WarnContext(ctx, "left a definition update for the next run",
+				"definition", file, "error", err)
+			continue
+		} else if err != nil {
 			return res, err
 		}
-		res.Applied = append(res.Applied, apply[file]...)
+		for _, ix := range apply[file] {
+			res.Applied = append(res.Applied, ix.Name)
+		}
 	}
 	keep := map[string]bool{}
 	for _, ix := range config.Get().Indexers {
@@ -233,12 +261,12 @@ func pin(
 	ctx context.Context,
 	dataDir, file, commit string,
 	spec []byte,
-	indexers []string,
+	read []config.IndexerEntry,
 ) error {
 	if err := definitions.Keep(dataDir, file, commit, spec); err != nil {
 		return err
 	}
-	return config.PinCardigann(ctx, indexers, commit)
+	return config.PinCardigann(ctx, read, commit)
 }
 
 func diff(file, a, b string) string {
@@ -271,9 +299,52 @@ func Approve(ctx context.Context, file string) error {
 	if !ok {
 		return ErrNoUpdate
 	}
+	def, err := definitions.Decode(p.spec)
+	if err != nil {
+		return err
+	}
+	cfg := config.Get()
+	var read []config.IndexerEntry
+	changed := false
+	for _, ix := range cfg.Indexers {
+		if !slices.Contains(p.Indexers, ix.Name) || ix.Cardigann == nil ||
+			ix.Cardigann.Definition != file || ix.Cardigann.Commit == p.Commit {
+			continue
+		}
+		read = append(read, ix)
+		reasons := removals(def, ix, cfg.ReadOnly)
+		have, ok := p.have[ix.Cardigann.Commit]
+		if !ok {
+			reasons = append(reasons, fmt.Sprintf(
+				"%s runs another version since: %.7s", ix.Name, ix.Cardigann.Commit,
+			))
+			if have, err = definitions.Pinned(
+				cfg.DataDir, file, ix.Cardigann.Commit,
+			); err != nil {
+				reasons = append(reasons,
+					"the pinned version does not read: "+err.Error())
+			}
+			p.have[ix.Cardigann.Commit] = have
+			p.Diff += diff(file, string(have), string(p.spec))
+		}
+		if have != nil {
+			trust, err := trustChanges(have, p.spec, ix.Cardigann)
+			if err != nil {
+				trust = []string{"the pinned version does not read: " + err.Error()}
+			}
+			reasons = append(reasons, trust...)
+		}
+		changed = p.addReasons(reasons) || changed
+	}
+	if changed {
+		held[file] = p
+		return ErrChanged
+	}
 	if err := pin(
-		ctx, config.Get().DataDir, file, p.Commit, p.spec, p.Indexers,
-	); err != nil {
+		ctx, cfg.DataDir, file, p.Commit, p.spec, read,
+	); errors.Is(err, config.ErrCardigannChanged) {
+		return ErrChanged
+	} else if err != nil {
 		return err
 	}
 	delete(held, file)
@@ -302,8 +373,13 @@ var urlHost = regexp.MustCompile(`(?i)(?:\bhttps?:)?//([^/"'\s?#\\]+)`)
 
 // trustChanges names what a change does to where a definition sends things
 // and how it logs in: the hosts it names (links, legacy links, any absolute
-// or scheme-relative URL anywhere in it) and its login block.
-func trustChanges(old, next []byte) ([]string, error) {
+// or scheme-relative URL anywhere in it), the hosts its requests go to
+// under the entry's settings, its login block, and how it builds the links it
+// downloads from.
+func trustChanges(
+	old, next []byte,
+	entry *config.CardigannIndexer,
+) ([]string, error) {
 	var a, b cardigann.Definition
 	if err := json.Unmarshal(old, &a); err != nil {
 		return nil, err
@@ -313,9 +389,40 @@ func trustChanges(old, next []byte) ([]string, error) {
 	}
 	var reasons []string
 	ha, hb := hosts(old), hosts(next)
+	settings := entry.Resolved()
+	had, _ := engine.Fit(&a, settings)
+	fits, _ := engine.Fit(&b, settings)
+	from, unreadA := engine.Endpoints(&a, siteOf(&a, entry), had)
+	to, unreadB := engine.Endpoints(&b, siteOf(&b, entry), fits)
+	if !samePaths(&a, &b, had, fits) {
+		if unreadA != nil {
+			reasons = append(reasons,
+				"cannot tell where its requests go now: "+unreadA.Error())
+		}
+		if unreadB != nil {
+			reasons = append(reasons,
+				"cannot tell where its requests go after the update: "+
+					unreadB.Error())
+		}
+	}
+	for _, u := range from {
+		ha[strings.ToLower(u.Host)] = true
+	}
+	known := hosts([]byte(strings.Join(a.Links, "\n")))
+	for _, u := range from {
+		known[strings.ToLower(u.Host)] = true
+	}
+	reached := map[string]bool{}
+	for _, u := range to {
+		h := strings.ToLower(u.Host)
+		hb[h] = true
+		reached[h] = !known[h]
+	}
 	var added, gone []string
 	for h := range hb {
-		if !ha[h] {
+		// A host the old version only mentioned, a legacy link say, is new
+		// once requests go there.
+		if !ha[h] || reached[h] {
 			added = append(added, h)
 		}
 	}
@@ -343,7 +450,62 @@ func trustChanges(old, next []byte) ([]string, error) {
 	if !bytes.Equal(la, lb) {
 		reasons = append(reasons, "login changed")
 	}
+	// Settings that do not read were told of above.
+	ra, errA := engine.LinkRecipe(&a, had)
+	rb, errB := engine.LinkRecipe(&b, fits)
+	if errA == nil && errB == nil && ra != rb {
+		reasons = append(reasons, "builds its download links another way")
+	}
 	return reasons, nil
+}
+
+// samePaths reports whether both versions send requests to the same paths under
+// the entry's settings, and by default: a mistyped setting may be cleared later.
+func samePaths(a, b *cardigann.Definition, had, fits map[string]string) bool {
+	for _, s := range [][2]map[string]string{{had, fits}, {nil, nil}} {
+		was, errA := engine.PathRecipe(a, s[0])
+		is, errB := engine.PathRecipe(b, s[1])
+		if errA != nil || errB != nil || was != is {
+			return false
+		}
+	}
+	return true
+}
+
+// siteOf is the site an entry runs def at: its own while def still has it.
+func siteOf(def *cardigann.Definition, entry *config.CardigannIndexer) string {
+	if _, err := engine.Site(def, entry.Site); err != nil {
+		return ""
+	}
+	return entry.Site
+}
+
+// removals names what config.PinCardigann takes out of an entry for def to
+// run: the settings it refuses, and a site it no longer has. A read-only
+// configuration is edited by hand, so there they say what to edit. They name the
+// entry, so that one says nothing of another under the same definition.
+func removals(
+	def *cardigann.Definition,
+	ix config.IndexerEntry,
+	readOnly bool,
+) []string {
+	settings := "drops settings of %s: %s"
+	site := "site %s of %s is gone, its first link takes over"
+	if readOnly {
+		settings = "remove these settings of %s from the config file: %s"
+		site = "site %s is gone, remove it from %s in the config file"
+	}
+	var out []string
+	entry := ix.Cardigann
+	if _, refused := engine.Fit(def, entry.Resolved()); len(refused) > 0 {
+		out = append(out, fmt.Sprintf(
+			settings, ix.Name, strings.Join(refused, ", "),
+		))
+	}
+	if _, err := engine.Site(def, entry.Site); err != nil {
+		out = append(out, fmt.Sprintf(site, entry.Site, ix.Name))
+	}
+	return out
 }
 
 func hosts(raw []byte) map[string]bool {

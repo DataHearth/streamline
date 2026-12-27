@@ -82,19 +82,22 @@ func (k Kind) mode(m cardigann.Modes) (string, []string) {
 	return "search", m.Search
 }
 
+// queryFields is every key Prowlarr's .Query map holds.
+var queryFields = []string{
+	"Type", "Q", "Limit", "Offset", "Extended", "APIKey", "Genre",
+	"Movie", "Year", "IMDBID", "IMDBIDShort", "TMDBID",
+	"Series", "Ep", "Season", "TVDBID", "TVRageID", "TVMazeID",
+	"TraktID", "DoubanID", "Episode",
+	"Album", "Artist", "Label", "Track",
+	"Author", "Title", "Publisher", "Keywords",
+}
+
 // queryVars builds the .Query map (GetQueryVariableDefaults plus the
 // criteria's own keys): every key Prowlarr knows is present, so a template
 // reading one this search does not fill gets "".
 func (e *Engine) queryVars(q Query) map[string]string {
 	qv := map[string]string{}
-	for _, k := range []string{
-		"Type", "Q", "Limit", "Offset", "Extended", "APIKey", "Genre",
-		"Movie", "Year", "IMDBID", "IMDBIDShort", "TMDBID",
-		"Series", "Ep", "Season", "TVDBID", "TVRageID", "TVMazeID",
-		"TraktID", "DoubanID", "Episode",
-		"Album", "Artist", "Label", "Track",
-		"Author", "Title", "Publisher", "Keywords",
-	} {
+	for _, k := range queryFields {
 		qv[k] = ""
 	}
 	typ, params := q.Kind.mode(e.def.Caps.Modes)

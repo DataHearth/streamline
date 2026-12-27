@@ -114,17 +114,28 @@ configured `cardigann` entry's pinned version with the catalog's version of its
 - **The trust hold**: a changed definition is compared on the **hosts it names** — links,
   legacy links and every absolute `http(s)://` **or scheme-relative `//host/…`** URL
   anywhere in its JSON (a path written that way resolves against the site to another host,
-  and re-points a query or header secret as surely) — and its **login block**. Neither
-  changing → `config.PinCardigann` writes the new version into the entry at once. Either
+  and re-points a query or header secret as surely) — on the hosts its search, login
+  and download paths come to under the entry's settings (`engine.Endpoints`, which takes
+  both ways of a condition on the search: an `apiurl` default is a bare host name, and an
+  entry that sets its own is not moved by it; a host only mentioned before, as a legacy
+  link is, counts as new) — its **login block**, and how it **builds download links**
+  (`engine.LinkRecipe`: a filter can prepend a host without naming a URL). None
+  changing → `config.PinCardigann` writes the new version into the entry at once. Any
   changing → the entry keeps its version and the update is **held**, with its reasons, the
   indexers it is for, a unified diff (`hexops/gotextdiff`) from the version the first of
-  them is pinned to, and the new `commit`. An entry with no `commit` (written by hand
+  them is pinned to, and the new `commit`. A version that no longer takes one of the entry's
+  settings (`engine.Fit`: undeclared, or an option gone) or its `site` is held too, with
+  that named beside the rest: approving takes them out of the entry, as the version cannot
+  run with them. An entry with no `commit` (written by hand
   without one) takes the catalog's as an ordinary change; one whose pinned version cannot
   be read is held with that as its reason.
 - **A read-only configuration holds every change** (`Pending.Reasons` empty when it is held
   for that alone): nothing can be written, and the SPA turns *Approve* into *Copy commit*
   for the operator to set as `cardigann.commit` in the file and redeploy. `Approve` there
   answers `config.ErrReadOnly` (403).
+- **An approval reads the entries again**: one edited since the hold can give the update a
+  reason nobody was shown (a setting it would now drop). `Approve` then adds it to the held
+  update and answers `ErrChanged` (409).
 - A definition upstream **deletes or this converter refuses** leaves the entries running it
   on the version they are pinned to — there is nothing to remove and no removal to approve.
 - **Everything held is in memory.** `Approve` keeps the held version and pins every entry
@@ -412,7 +423,8 @@ indexers:
   "now", "… ago", today/yesterday/tomorrow, "<weekday> at", a missing year filled — but its
   last resort, the DateTimeRoutines fuzzy parser, is **a layout list here** (`fuzzyLayouts`,
   month-first as its USDate default). A shape neither knows fails the field.
-- **Downloads**: a release link on an enabled cardigann entry's site is resolved at grab
+- **Downloads**: a release link on an enabled cardigann entry's site, or on another host
+  its paths name (`engine.Endpoints`: an `apiurl` setting), is resolved at grab
   time (`indexer.ResolveDownload`, called from `download.resolveTorrentSource`): the
   `before` request, then the `infohash` block or the first `selectors` entry whose link is
   a magnet or a bencoded body (`testlinktorrent`), with the download (else search) headers
@@ -420,10 +432,11 @@ indexers:
   proxy, solver, pacing and session), the bytes or the magnet handed back. The manager's
   own fetch, with the shared client, is for Torznab and Prowlarr links only: it used to
   take the resolved URL and headers and so left from the server's real address, where a
-  proxied tracker's clearance was no good. The owner is found by **host** (`cardigannSite`
-  against the link) before any engine is built, so an unrelated entry that no longer runs
-  costs the grab nothing. `checkReleaseSource` admits the tracker's site host and port for
-  a cardigann entry. No v11 download selector sets `usebeforeresponse`, so the model has no
+  proxied tracker's clearance was no good. The owner is found by **host** (`CardigannEndpoints`
+  against the link; of several on one host, the indexer the release was found on, else the
+  one whose site it is) before any engine is built, so an unrelated entry that no longer runs
+  costs the grab nothing. `checkReleaseSource` admits the host and port of those same
+  endpoints for a cardigann entry. No v11 download selector sets `usebeforeresponse`, so the model has no
   such field there and each selector re-reads the release page.
 - **Test** runs the feed query (no term) and passes on a readable answer, results or not.
   **Feed** is the same query.
@@ -555,7 +568,11 @@ not to, is `internal/indexer`'s** (`Cardigann.run`).
 A port of Prowlarr's `FlareSolverr` indexer proxy and `CloudFlareDetectionService`, applied
 in `Engine.do` — the one choke point every request goes through (search, login, captcha,
 download block, the torrent fetch), so all of them are covered. Every redirect-following
-request stops at a `magnet:` hop, which a transport cannot take; `Fetch` hands it back.
+request stops at a `magnet:` hop, which a transport cannot take; `Fetch` hands it back. A
+hop off the tracker's registrable domains (`Engine.trusts`: those of the first request's
+host, the endpoints and the definition's links) goes out
+without a `Referer` and without the definition's headers, either of which may hold the API
+key; only the ones that describe the client (`User-Agent`, `Accept`…) stay.
 
 - **Detection** (`isChallenge`) is Prowlarr's, exactly: the `Server` header must be
   `cloudflare`, `cloudflare-nginx` or `ddos-guard`, and then either a 503/403 whose body is

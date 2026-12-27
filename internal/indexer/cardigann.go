@@ -518,7 +518,7 @@ func clampU32(n int64) uint32 {
 }
 
 // CardigannSite is where a cardigann entry's tracker lives — the host its
-// release and download links point at.
+// release pages are on. CardigannEndpoints has the hosts of its download links.
 func CardigannSite(ix config.IndexerEntry) (string, error) {
 	u, err := cardigannSite(ix)
 	if err != nil {
@@ -538,6 +538,47 @@ func cardigannSite(ix config.IndexerEntry) (*url.URL, error) {
 	return engine.Site(def, ix.Cardigann.Site)
 }
 
+// CardigannEndpoints lists the hosts a cardigann entry's download links may
+// point at: its tracker's site, then any other host its requests go to.
+func CardigannEndpoints(ix config.IndexerEntry) ([]*url.URL, error) {
+	if ix.Cardigann == nil {
+		return nil, fmt.Errorf("indexer %q has no cardigann block", ix.Name)
+	}
+	def, err := config.Get().CardigannDefinition(ix)
+	if err != nil {
+		return nil, fmt.Errorf("indexer %q: %w", ix.Name, err)
+	}
+	// One path whose host does not read leaves the others usable.
+	hosts, err := engine.Endpoints(
+		def, ix.Cardigann.Site, ix.Cardigann.Resolved(),
+	)
+	if len(hosts) == 0 {
+		return nil, fmt.Errorf("indexer %q: %w", ix.Name, err)
+	}
+	return hosts, nil
+}
+
+// SameOrigin reports whether a and b are on one host and port under one
+// scheme, its default port spelled out or not.
+func SameOrigin(a, b *url.URL) bool {
+	return a.Scheme == b.Scheme &&
+		strings.EqualFold(a.Hostname(), b.Hostname()) && PortOf(a) == PortOf(b)
+}
+
+// PortOf is the port u is reached on, its scheme's default when it names none.
+func PortOf(u *url.URL) string {
+	if p := u.Port(); p != "" {
+		return p
+	}
+	switch u.Scheme {
+	case "http":
+		return "80"
+	case "https":
+		return "443"
+	}
+	return ""
+}
+
 // DownloadTarget is what a release link came to: the .torrent the tracker
 // served, or the magnet it resolved or redirected to.
 type DownloadTarget struct {
@@ -545,48 +586,82 @@ type DownloadTarget struct {
 	Magnet string
 }
 
-// ResolveDownload finds the enabled cardigann indexer whose site the link
-// points at, resolves it through that definition's download block and
+// ResolveDownload finds the enabled cardigann indexer whose site or API host
+// the link points at, resolves it through that definition's download block and
 // fetches it through that indexer's own client — its proxy, solver, pacing
 // and session. ok is false when no cardigann indexer owns the link, which is
-// then fetched as it is. The owner is found by host alone, so an unrelated
-// entry that no longer runs costs nothing here.
+// then fetched as it is. name is the indexer the release was found on, which
+// settles a host several of them share. The owner is found by host, so an
+// unrelated entry that no longer runs costs nothing here.
 func ResolveDownload(
 	ctx context.Context,
 	store db.Store,
-	link string,
+	link, name string,
 ) (DownloadTarget, bool, error) {
 	u, err := url.Parse(link)
 	if err != nil {
 		return DownloadTarget{}, false, nil
 	}
+	ix, ok := cardigannOwner(u, name)
+	if !ok {
+		return DownloadTarget{}, false, nil
+	}
+	c, err := newCardigann(ctx, ix, store)
+	if err != nil {
+		return DownloadTarget{}, true, err
+	}
+	var t DownloadTarget
+	err = c.run(ctx, func() error {
+		d, err := c.engine.Resolve(ctx, link)
+		if err != nil {
+			return err
+		}
+		t.Bytes, t.Magnet, err = c.engine.Fetch(ctx, d)
+		return err
+	})
+	if err != nil {
+		return DownloadTarget{}, true, err
+	}
+	return t, true, nil
+}
+
+// cardigannOwner picks the enabled cardigann entry a link on u's host belongs
+// to. Several may answer for one host: the one called name comes first, then
+// one whose own site it is, then one that only searches there.
+func cardigannOwner(u *url.URL, name string) (config.IndexerEntry, bool) {
+	var owner config.IndexerEntry
+	best := 0
 	for _, ix := range config.EnabledIndexers() {
 		if ix.Protocol != "cardigann" {
-			continue
-		}
-		site, err := cardigannSite(ix)
-		if err != nil || !strings.EqualFold(site.Host, u.Host) {
-			continue
-		}
-		c, err := newCardigann(ctx, ix, store)
-		if err != nil {
-			return DownloadTarget{}, true, err
-		}
-		var t DownloadTarget
-		err = c.run(ctx, func() error {
-			d, err := c.engine.Resolve(ctx, link)
-			if err != nil {
-				return err
+			// The release came from a Torznab indexer on this very host.
+			if ix.Name == name && strings.EqualFold(u.Hostname(), ix.Host) &&
+				PortOf(u) == strconv.Itoa(int(ix.Port)) {
+				return config.IndexerEntry{}, false
 			}
-			t.Bytes, t.Magnet, err = c.engine.Fetch(ctx, d)
-			return err
-		})
-		if err != nil {
-			return DownloadTarget{}, true, err
+			continue
 		}
-		return t, true, nil
+		endpoints, err := CardigannEndpoints(ix)
+		if err != nil {
+			continue
+		}
+		at := slices.IndexFunc(endpoints, func(e *url.URL) bool {
+			return SameOrigin(e, u)
+		})
+		rank := 0
+		switch {
+		case at < 0:
+		case ix.Name == name:
+			rank = 3
+		case at == 0:
+			rank = 2
+		default:
+			rank = 1
+		}
+		if rank > best {
+			owner, best = ix, rank
+		}
 	}
-	return DownloadTarget{}, false, nil
+	return owner, best > 0
 }
 
 // SessionState is what the settings page shows of a built-in indexer's

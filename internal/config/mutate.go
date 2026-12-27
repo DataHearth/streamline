@@ -200,6 +200,10 @@ var (
 		"secret is file-managed; edit the file, not the UI",
 	)
 
+	// ErrCardigannChanged refuses to pin a built-in indexer edited since the
+	// new version of its definition was judged against it.
+	ErrCardigannChanged = errors.New("edited since this update was checked")
+
 	// ErrSettingFileOnly refuses a built-in indexer setting ending
 	// SettingFileSuffix from the API: a path it could write is a file the
 	// server would read and send to a tracker.

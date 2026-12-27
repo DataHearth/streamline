@@ -16,7 +16,9 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"mime"
+	"net"
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
@@ -26,6 +28,8 @@ import (
 	"sync"
 	"time"
 
+	"golang.org/x/net/idna"
+	"golang.org/x/net/publicsuffix"
 	"golang.org/x/text/encoding"
 	"golang.org/x/text/encoding/htmlindex"
 	"golang.org/x/text/encoding/unicode"
@@ -93,16 +97,18 @@ type Session struct {
 
 // Engine is one configured indexer.
 type Engine struct {
-	def      *cardigann.Definition
-	site     *url.URL
-	config   map[string]string
-	cats     categoryMap
-	client   *http.Client
-	encoding encoding.Encoding
-	pace     *pacer
-	clock    func() time.Time
-	ua       string
-	solver   *Solver
+	def  *cardigann.Definition
+	site *url.URL
+	// endpoints is what Endpoints answers for this indexer.
+	endpoints []*url.URL
+	config    map[string]string
+	cats      categoryMap
+	client    *http.Client
+	encoding  encoding.Encoding
+	pace      *pacer
+	clock     func() time.Time
+	ua        string
+	solver    *Solver
 }
 
 // New checks a definition and the operator's settings for it.
@@ -116,6 +122,9 @@ func New(def *cardigann.Definition, o Options) (*Engine, error) {
 		return nil, err
 	}
 	config["sitelink"] = site.String()
+	// A path whose host does not read fails on its own, as a connection
+	// error; a request to any other host still works.
+	hosts, _ := endpoints(def, site, config)
 
 	enc, err := htmlindex.Get(def.Encoding)
 	if err != nil {
@@ -140,16 +149,17 @@ func New(def *cardigann.Definition, o Options) (*Engine, error) {
 		clock = time.Now
 	}
 	e := &Engine{
-		def:      def,
-		site:     site,
-		config:   config,
-		cats:     newCategoryMap(def.Caps),
-		client:   &client,
-		encoding: enc,
-		pace:     pacerFor(o.Name, gap),
-		clock:    clock,
-		ua:       o.Session.UserAgent,
-		solver:   o.Solver,
+		def:       def,
+		site:      site,
+		endpoints: hosts,
+		config:    config,
+		cats:      newCategoryMap(def.Caps),
+		client:    &client,
+		encoding:  enc,
+		pace:      pacerFor(o.Name, gap),
+		clock:     clock,
+		ua:        o.Session.UserAgent,
+		solver:    o.Solver,
 	}
 	e.resetCookies(o.Session.Cookies)
 	return e, nil
@@ -213,6 +223,111 @@ func Site(def *cardigann.Definition, override string) (*url.URL, error) {
 		return nil, fmt.Errorf("%s: link %q: %w", def.ID, link, err)
 	}
 	return u, nil
+}
+
+// Endpoints lists the hosts a definition sends requests to, by scheme and
+// host: its site first, then every other its search, login and download paths
+// name, whatever the search. A tracker that serves its API from a host of its
+// own (an "apiurl" setting) hands out download links on that host. With an
+// error come the hosts that could be worked out.
+func Endpoints(
+	def *cardigann.Definition,
+	override string,
+	settings map[string]string,
+) ([]*url.URL, error) {
+	site, err := Site(def, override)
+	if err != nil {
+		return nil, err
+	}
+	config, err := Config(def, settings)
+	if err != nil {
+		return []*url.URL{site}, err
+	}
+	config["sitelink"] = site.String()
+	return endpoints(def, site, config)
+}
+
+func endpoints(
+	def *cardigann.Definition,
+	site *url.URL,
+	config map[string]string,
+) ([]*url.URL, error) {
+	query := map[string]string{}
+	for _, k := range queryFields {
+		query[k] = "1"
+	}
+	v := &vars{
+		config:      config,
+		query:       query,
+		result:      map[string]string{},
+		keywords:    "1",
+		categories:  []string{"1"},
+		downloadURI: uriVars(site),
+	}
+	out := []*url.URL{site}
+	var errs []error
+	for _, p := range requestPaths(def) {
+		rendered, err := renderBranches(p.text, v, p.mode)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("%s: %s: %w", def.ID, p.name, err))
+			continue
+		}
+		for _, r := range rendered {
+			if p.mode == urlEncoded {
+				r = strings.ReplaceAll(r, "+", "%20")
+			}
+			ref, err := url.Parse(strings.TrimSpace(r))
+			if err != nil {
+				// A path may carry a passkey, and url.Parse quotes it whole.
+				errs = append(errs, fmt.Errorf(
+					"%s: %s: %w", def.ID, p.name, otelx.RedactTransportError(err),
+				))
+				continue
+			}
+			u := site.ResolveReference(ref)
+			if u.Host == "" || slices.ContainsFunc(out, func(o *url.URL) bool {
+				return o.Scheme == u.Scheme && strings.EqualFold(o.Host, u.Host)
+			}) {
+				continue
+			}
+			out = append(out, &url.URL{Scheme: u.Scheme, Host: u.Host, Path: "/"})
+		}
+	}
+	return out, errors.Join(errs...)
+}
+
+// requestPath is a path a definition sends requests to, and the escaping the
+// engine renders it under.
+type requestPath struct {
+	name string
+	text string
+	mode templateMode
+}
+
+func requestPaths(def *cardigann.Definition) []requestPath {
+	var out []requestPath
+	for i, p := range def.Search.Paths {
+		out = append(out, requestPath{
+			fmt.Sprintf("search path %d", i), p.Path, urlEncoded,
+		})
+	}
+	if l := def.Login; l != nil {
+		path := l.Path
+		if l.Method == "oneurl" {
+			one, _ := l.Inputs.Get("oneurl")
+			path += string(one)
+		}
+		out = append(out,
+			requestPath{"login path", path, plainText},
+			requestPath{"login submitpath", l.SubmitPath, plainText})
+	}
+	if d := def.Download; d != nil && d.Before != nil {
+		out = append(
+			out,
+			requestPath{"download before path", d.Before.Path, plainText},
+		)
+	}
+	return out
 }
 
 // Config resolves the operator's settings against the definition's, the way
@@ -279,6 +394,29 @@ func Config(
 		return nil, fmt.Errorf("%s: %w", def.ID, errors.Join(errs...))
 	}
 	return out, nil
+}
+
+// Fit splits the operator's settings into the ones Config takes for def and
+// the names of the ones it refuses, sorted: what a new version of a definition
+// no longer declares, or an option it no longer offers.
+func Fit(
+	def *cardigann.Definition,
+	values map[string]string,
+) (map[string]string, []string) {
+	kept := map[string]string{}
+	var refused []string
+	if _, err := Config(def, nil); err != nil {
+		return maps.Clone(values), nil
+	}
+	for name, value := range values {
+		if _, err := Config(def, map[string]string{name: value}); err != nil {
+			refused = append(refused, name)
+			continue
+		}
+		kept[name] = value
+	}
+	slices.Sort(refused)
+	return kept, refused
 }
 
 // selectDefault reads a select's default as one of its option keys. Two
@@ -419,6 +557,16 @@ func (e *Engine) send(ctx context.Context, r request) (*response, error) {
 		if len(via) >= maxRedirects {
 			return fmt.Errorf("stopped after %d redirects", maxRedirects)
 		}
+		// net/http withholds only its own credential headers from another
+		// domain, and quotes the last URL, API key included, as the Referer.
+		if !e.trusts(next.URL, via[0].URL) {
+			for k := range r.headers {
+				if !harmlessHeaders[http.CanonicalHeaderKey(k)] {
+					next.Header.Del(k)
+				}
+			}
+			next.Header.Del("Referer")
+		}
 		return nil
 	}
 	resp, err := client.Do(req)
@@ -444,6 +592,47 @@ func (e *Engine) send(ctx context.Context, r request) (*response, error) {
 		body:     text,
 		url:      req.URL,
 	}, nil
+}
+
+// harmlessHeaders are the headers a definition sets that say what the client
+// is or accepts, and so hold no key: a third party may refuse a request
+// without them.
+var harmlessHeaders = map[string]bool{
+	"Accept":          true,
+	"Accept-Language": true,
+	"Content-Type":    true,
+	"User-Agent":      true,
+}
+
+// trusts reports whether u is on the registrable domain of the host first was
+// sent to, or of one of the definition's links or endpoints: where the headers
+// the definition sends, which may hold an API key, are meant to go. Legacy links are left out, as a domain the
+// tracker has given up may belong to somebody else.
+func (e *Engine) trusts(u, first *url.URL) bool {
+	domain := registrable(u)
+	same := func(o *url.URL) bool { return registrable(o) == domain }
+	return same(first) || slices.ContainsFunc(e.endpoints, same) ||
+		slices.ContainsFunc(e.def.Links, func(link string) bool {
+			o, err := url.Parse(link)
+			return err == nil && same(o)
+		})
+}
+
+// registrable is the domain u's host was registered as (tracker.example for
+// dl.tracker.example), or the host itself for an address or a local name.
+func registrable(u *url.URL) string {
+	host := strings.ToLower(u.Hostname())
+	// A page may write in punycode a name its definition spells out.
+	if ascii, err := idna.Lookup.ToASCII(host); err == nil {
+		host = ascii
+	}
+	if net.ParseIP(host) != nil {
+		return host
+	}
+	if d, err := publicsuffix.EffectiveTLDPlusOne(host); err == nil {
+		return d
+	}
+	return host
 }
 
 // decode reads a body in the charset its Content-Type names, else the

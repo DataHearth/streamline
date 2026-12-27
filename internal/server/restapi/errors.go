@@ -111,6 +111,11 @@ const codeAPIKeyQuota = "api_key_quota" //nolint:gosec // an error code, not a c
 // 422 says nothing about the one field the operator has to fill in.
 const codeSecretRequired = "secret_required"
 
+// codeUpdateChanged marks a 409 raised because an indexer edited since a
+// definition update was held gives it reasons the approval was not read
+// against. The generic 409 says something already exists.
+const codeUpdateChanged = "update_changed"
+
 // codeSecretFileManaged marks a 403 raised because the secret the edit would
 // set, or send to a new address, is read from a *_file path. Without it the
 // SPA says "you don't have permission" to an admin who has every permission

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
+	"reflect"
 	"slices"
 	"strings"
 
@@ -254,18 +255,53 @@ func UpdateIndexer(ctx context.Context, name string, p IndexerPatch) error {
 	})
 }
 
-// PinCardigann pins the named built-in indexers to upstream commit's
-// version of their definition, which must be kept already
-// (definitions.Resolve).
-func PinCardigann(ctx context.Context, names []string, commit string) error {
+// PinCardigann pins built-in indexers to upstream commit's version of their
+// definition, which must be kept already (definitions.Resolve), and takes out
+// what it refuses. One no longer as in read, which that version was judged on,
+// is ErrCardigannChanged.
+func PinCardigann(ctx context.Context, read []IndexerEntry, commit string) error {
+	names := make([]string, len(read))
+	for i, ix := range read {
+		names[i] = ix.Name
+	}
 	return Update(ctx, func(c *Config) error {
 		for i, x := range c.Indexers {
-			if !slices.Contains(names, x.Name) || x.Cardigann == nil {
+			at := slices.Index(names, x.Name)
+			if at < 0 || x.Cardigann == nil {
 				continue
+			}
+			if !reflect.DeepEqual(x.Cardigann, read[at].Cardigann) {
+				return fmt.Errorf("indexer %q: %w", x.Name, ErrCardigannChanged)
 			}
 			next := *x.Cardigann
 			next.Commit = commit
 			x.Cardigann = &next
+			def, err := c.CardigannDefinition(x)
+			if err != nil {
+				return fmt.Errorf("indexer %q: %w", x.Name, err)
+			}
+			_, refused := engine.Fit(def, next.Resolved())
+			gone := ""
+			if _, err := engine.Site(def, next.Site); err != nil {
+				gone, next.Site = next.Site, ""
+			}
+			if len(refused) > 0 || gone != "" {
+				slog.WarnContext(
+					ctx,
+					"took out what a built-in indexer's new definition version refuses",
+					"indexer.name",
+					x.Name,
+					"settings",
+					strings.Join(refused, ", "),
+					"site",
+					gone,
+				)
+			}
+			next.Settings = maps.Clone(next.Settings)
+			for _, name := range refused {
+				delete(next.Settings, name)
+				delete(next.Settings, name+SettingFileSuffix)
+			}
 			if err := c.CheckCardigann(x); err != nil {
 				return fmt.Errorf("indexer %q: %w", x.Name, err)
 			}
