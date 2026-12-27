@@ -4,10 +4,13 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
 
+	"github.com/datahearth/streamline/internal/cardigann"
+	"github.com/datahearth/streamline/internal/cardigann/engine"
 	"github.com/datahearth/streamline/internal/quality"
 )
 
@@ -106,9 +109,10 @@ type IndexerEntry struct {
 // CardigannIndexer configures a tracker run from a Cardigann definition,
 // pinned to the upstream commit it was saved at: an upstream change reaches
 // it only through the update job, which holds one that re-points its hosts
-// or its login for an administrator. The converted version itself is kept
-// under the data directory (internal/cardigann/definitions), fetched again
-// at that commit when it is not.
+// or its login, or drops one of these settings, for an administrator. The
+// converted version itself is kept under the data directory
+// (internal/cardigann/definitions), fetched again at that commit when it is
+// not.
 type CardigannIndexer struct {
 	// Definition is the definition's upstream file name without .yml —
 	// "eztv", not its display name.
@@ -159,6 +163,33 @@ func (c *CardigannIndexer) Resolved() map[string]string {
 		}
 	}
 	return out
+}
+
+// FitTo returns the entry without what def does not take, and names that: a
+// setting it no longer declares or a value it refuses, and a site that is not
+// one of its links.
+func (c *CardigannIndexer) FitTo(
+	def *cardigann.Definition,
+) (*CardigannIndexer, []string) {
+	next := *c
+	next.Settings = maps.Clone(c.Settings)
+	var gone []string
+	for _, name := range engine.Refused(def, c.Resolved()) {
+		delete(next.Settings, name)
+		delete(next.Settings, name+SettingFileSuffix)
+		what := "setting " + name
+		if slices.ContainsFunc(def.Settings, func(s cardigann.Setting) bool {
+			return s.Name == name
+		}) {
+			what = "the value of setting " + name
+		}
+		gone = append(gone, what)
+	}
+	if _, err := engine.Site(def, c.Site); err != nil {
+		next.Site = ""
+		gone = append(gone, "site "+c.Site)
+	}
+	return &next, gone
 }
 
 type QualityProfileEntry struct {

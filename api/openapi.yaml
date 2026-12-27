@@ -3880,8 +3880,9 @@ paths:
       summary: List held definition updates
       description: >-
         Upstream changes to the definition a configured built-in indexer
-        carries that would move it to other domains or change its login —
-        every change, when the configuration is read-only. They are held —
+        carries that would move it to other domains, change its login or drop
+        a setting it has — every change, when the configuration is read-only.
+        They are held —
         the indexer keeps running the version it carries — until approved.
         Held updates live in memory: a restart forgets them, and the next
         `cardigann-update` run finds them again.
@@ -3905,9 +3906,11 @@ paths:
       operationId: approveCardigannUpdate
       summary: Put a held definition update in force
       description: >-
-        Pins every indexer it was held for to the new version's commit. A
+        Pins every indexer it was held for to the new version's commit, and
+        takes out of each the settings and `site` that version drops. A
         read-only configuration answers 403: set each entry's
-        `cardigann.commit` to the update's `commit` in the file instead.
+        `cardigann.commit` to the update's `commit` in the file instead, and
+        remove what its `reasons` say it drops.
       tags: [indexers]
       responses:
         "204":
@@ -14547,8 +14550,9 @@ components:
           items:
             type: string
           description: >-
-            What the change does to where the definition sends things or how
-            it logs in; empty for a change held only because the configuration
+            What the change does to where the definition sends things, how it
+            logs in or which of the indexers' settings it takes; empty for a
+            change held only because the configuration
             is read-only.
         indexers:
           type: array

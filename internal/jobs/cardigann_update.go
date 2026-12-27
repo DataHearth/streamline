@@ -12,7 +12,7 @@ import (
 // CardigannUpdate returns a scheduler JobFunc reading upstream's Cardigann
 // definitions into the catalog and moving the built-in indexers to the new
 // version of theirs. A change that touches an indexer's domains or its
-// login waits for an administrator.
+// login, or drops a setting it has, waits for an administrator.
 func CardigannUpdate() scheduler.JobFunc {
 	return func(ctx context.Context) error {
 		res, err := update.Run(ctx, otelx.HTTPClient)

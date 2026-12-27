@@ -2,9 +2,9 @@
 // upstream and brings the copy each configured built-in indexer carries
 // along — Prowlarr's IndexerDefinitionUpdateService, with one difference
 // that matters: a change that would move a configured tracker to other
-// domains, or change how its login works, is held until an administrator
-// approves it. A definition is code that receives the tracker credentials;
-// an upstream edit should not re-point them unseen.
+// domains, change how its login works, or drop a setting it has, is held
+// until an administrator approves it. A definition is code that receives the
+// tracker credentials; an upstream edit should not re-point them unseen.
 //
 // The catalog lives in memory (internal/cardigann/definitions); an indexer's
 // entry names the upstream commit its definition is read at, and the
@@ -52,8 +52,9 @@ var (
 )
 
 // Pending is a new version of a definition configured indexers run, held
-// for an administrator: one that re-points its hosts or its login, or any
-// change at all when the configuration is read-only.
+// for an administrator: one that re-points its hosts or its login or drops a
+// setting an indexer has, or any change at all when the configuration is
+// read-only.
 type Pending struct {
 	File     string
 	Name     string
@@ -118,11 +119,11 @@ func fetch(ctx context.Context, client *http.Client) (Result, error) {
 }
 
 // Run fetches upstream and brings every configured built-in indexer to the
-// catalog's version of its definition: a change that leaves its hosts and
-// its login alone is pinned in its entry, any other is held. A definition
-// upstream no longer carries, or that this converter refuses, leaves the
-// indexers running it on the version they are pinned to. Kept versions no
-// entry is pinned to any more are removed.
+// catalog's version of its definition: a change that leaves its hosts, its
+// login and the entry's settings alone is pinned in its entry, any other is
+// held. A definition upstream no longer carries, or that this converter
+// refuses, leaves the indexers running it on the version they are pinned to.
+// Kept versions no entry is pinned to any more are removed.
 func Run(ctx context.Context, client *http.Client) (Result, error) {
 	mu.Lock()
 	defer mu.Unlock()
@@ -171,6 +172,15 @@ func Run(ctx context.Context, client *http.Client) (Result, error) {
 		if bytes.Equal(bytes.TrimSpace(have), bytes.TrimSpace(latest)) {
 			continue
 		}
+		def, err := definitions.Decode(latest)
+		if err != nil {
+			return res, err
+		}
+		// The entry is named, as another one on this definition may not set it.
+		_, gone := ix.Cardigann.FitTo(def)
+		for _, g := range gone {
+			reasons = append(reasons, fmt.Sprintf("drops %s, set on %s", g, ix.Name))
+		}
 		if len(reasons) == 0 && !cfg.ReadOnly {
 			apply[file] = append(apply[file], ix.Name)
 			continue
@@ -180,10 +190,6 @@ func Run(ctx context.Context, client *http.Client) (Result, error) {
 		}
 		p, ok := next[file]
 		if !ok {
-			def, err := definitions.Decode(latest)
-			if err != nil {
-				return res, err
-			}
 			p = Pending{
 				File: file, Name: def.Name, Commit: commit, spec: latest,
 				Diff: diff(file, string(have), string(latest)),
@@ -262,8 +268,9 @@ func List() []Pending {
 }
 
 // Approve writes a held update into the entries of the indexers it was held
-// for. A read-only configuration refuses it (config.ErrReadOnly): there the
-// file is edited by hand, and the next run finds the update in force.
+// for, without the settings it drops. A read-only configuration refuses it
+// (config.ErrReadOnly): there the file is edited by hand, and the next run
+// finds the update in force.
 func Approve(ctx context.Context, file string) error {
 	mu.Lock()
 	defer mu.Unlock()

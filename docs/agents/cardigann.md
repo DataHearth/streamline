@@ -114,9 +114,11 @@ configured `cardigann` entry's pinned version with the catalog's version of its
 - **The trust hold**: a changed definition is compared on the **hosts it names** — links,
   legacy links and every absolute `http(s)://` **or scheme-relative `//host/…`** URL
   anywhere in its JSON (a path written that way resolves against the site to another host,
-  and re-points a query or header secret as surely) — and its **login block**. Neither
-  changing → `config.PinCardigann` writes the new version into the entry at once. Either
-  changing → the entry keeps its version and the update is **held**, with its reasons, the
+  and re-points a query or header secret as surely) — and its **login block**, and checked
+  against the entry (`CardigannIndexer.FitTo`): a setting it no longer declares, a value it
+  refuses, a `site` it no longer links. None of these → `config.PinCardigann` writes the new
+  version into the entry at once. Any
+  of them → the entry keeps its version and the update is **held**, with its reasons, the
   indexers it is for, a unified diff (`hexops/gotextdiff`) from the version the first of
   them is pinned to, and the new `commit`. An entry with no `commit` (written by hand
   without one) takes the catalog's as an ordinary change; one whose pinned version cannot
@@ -128,7 +130,7 @@ configured `cardigann` entry's pinned version with the catalog's version of its
 - A definition upstream **deletes or this converter refuses** leaves the entries running it
   on the version they are pinned to — there is nothing to remove and no removal to approve.
 - **Everything held is in memory.** `Approve` keeps the held version and pins every entry
-  it was held for to its commit; `Reject` remembers the refused upstream `sha256` so the same version is not
+  it was held for to its commit, without what `FitTo` leaves out; `Reject` remembers the refused upstream `sha256` so the same version is not
   proposed again, a later one is. A restart forgets both, and the next run works the held
   set out again from the config — a rejection is asked again once per process, which is
   the price of not keeping a file of it.

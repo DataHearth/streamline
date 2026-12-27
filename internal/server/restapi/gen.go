@@ -5838,7 +5838,7 @@ type CardigannUpdate struct {
 	Indexers []string `json:"indexers"`
 	Name     string   `json:"name"`
 
-	// Reasons What the change does to where the definition sends things or how it logs in; empty for a change held only because the configuration is read-only.
+	// Reasons What the change does to where the definition sends things, how it logs in or which of the indexers' settings it takes; empty for a change held only because the configuration is read-only.
 	Reasons []string `json:"reasons"`
 }
 
