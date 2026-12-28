@@ -77,7 +77,7 @@ type Claims struct {
 	Role        string `json:"role"`
 	JTI         string `json:"jti,omitempty"`
 	// APIKeyID and APIKeyName name the API key a request authenticated with,
-	// zero for a session. The middleware sets them; no token carries them.
+	// zero when there is none. The middleware sets them; no token carries them.
 	APIKeyID   uint32 `json:"-"`
 	APIKeyName string `json:"-"`
 	jwt.RegisteredClaims

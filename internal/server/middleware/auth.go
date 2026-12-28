@@ -54,6 +54,9 @@ type Authenticator interface {
 // decided at request time (an extension mount that checks its own
 // credentials); nil means none.
 //
+// A /api/v1/ request carrying a Delegated is decided before all of that, as an
+// API key of that user and scope would be.
+//
 // In "disabled" mode a request with no credential is let through as an admin
 // with no account, under the same refusals as the trusted-network grant.
 // In "trusted-network" mode requests from trusted CIDRs are assigned the
@@ -82,6 +85,14 @@ func NewAuth(
 
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			// First, so that neither an exclusion nor the trusted-network grant
+			// can answer for an account whose own limits apply.
+			if d, ok := delegatedFrom(r.Context()); ok &&
+				strings.HasPrefix(r.URL.Path, "/api/v1/") {
+				serveKeyHolder(next, w, r, d, "delegated")
+				return
+			}
+
 			for _, p := range excludePaths {
 				if r.URL.Path == p ||
 					(strings.HasSuffix(p, "/") && strings.HasPrefix(r.URL.Path, p)) {
@@ -158,44 +169,9 @@ func authenticateAPI(
 			rejectAPI(limiter, w, r, "invalid API key")
 			return
 		}
-		if sessionOnly(r) {
-			rejectedAuth(ctx, "session-only route via api key", "api_key")
-			// Not metered: the credential is valid, this is authorization.
-			http.Error(
-				w,
-				"this action requires session authentication",
-				http.StatusForbidden,
-			)
-			return
-		}
-		// A read key's limit is the key's, not its owner's: checked here,
-		// before the request reaches the RBAC table, so no role widens it.
-		// Not metered: the credential is valid, this is authorization.
-		if ak.Scope != apikey.ScopeFull && !readMethod(r.Method) {
-			rejectedAuth(ctx, "write via read-only api key", "api_key")
-			http.Error(w, "this API key is read-only", http.StatusForbidden)
-			return
-		}
-		if identityMutationForAPIKey(r) {
-			rejectedAuth(ctx, "identity mutation via api key", "api_key")
-			// Not metered: the credential is valid, this is authorization.
-			http.Error(
-				w,
-				"this action requires session authentication",
-				http.StatusForbidden,
-			)
-			return
-		}
-		u := ak.Edges.Owner
-		ctx := auth.ContextWithClaims(ctx, &auth.Claims{
-			UserID:      u.ID,
-			Email:       u.Email,
-			DisplayName: u.DisplayName,
-			Role:        string(u.Role),
-			APIKeyID:    ak.ID,
-			APIKeyName:  ak.Name,
-		})
-		next.ServeHTTP(w, r.WithContext(ctx))
+		serveKeyHolder(next, w, r, Delegated{
+			User: ak.Edges.Owner, Scope: ak.Scope, Key: ak,
+		}, "api_key")
 		return
 	}
 	if tok := extractBearer(r); tok != "" {
@@ -248,6 +224,57 @@ func authenticateAPI(
 	}
 	rejectedAuth(ctx, "no credentials", "none")
 	rejectAPI(limiter, w, r, "unauthorized")
+}
+
+// serveKeyHolder passes on a request made with a credential narrower than a
+// session, as the account d names, unless keyRefusal refuses it.
+func serveKeyHolder(
+	next http.Handler,
+	w http.ResponseWriter,
+	r *http.Request,
+	d Delegated,
+	method string,
+) {
+	ctx := r.Context()
+	if reason, message := keyRefusal(r, d.Scope); reason != "" {
+		rejectedAuth(ctx, reason, method)
+		// Not metered: the credential is valid, this is authorization.
+		http.Error(w, message, http.StatusForbidden)
+		return
+	}
+	claims := &auth.Claims{
+		UserID:      d.User.ID,
+		Email:       d.User.Email,
+		DisplayName: d.User.DisplayName,
+		Role:        string(d.User.Role),
+	}
+	if d.Key != nil {
+		claims.APIKeyID, claims.APIKeyName = d.Key.ID, d.Key.Name
+	}
+	next.ServeHTTP(w, r.WithContext(auth.ContextWithClaims(ctx, claims)))
+}
+
+// keyRefusal is every rule that holds a key to less than its owner's session:
+// why the request is refused, for the log, and what the caller is told, both
+// empty when it is allowed. A new rule goes here and nowhere else, since API
+// keys and delegated requests share it.
+//
+// The scope is the credential's, not its owner's: checked here, before the
+// request reaches the RBAC table, so no role widens it.
+func keyRefusal(
+	r *http.Request,
+	scope apikey.Scope,
+) (reason, message string) {
+	const needsSession = "this action requires session authentication"
+	switch {
+	case sessionOnly(r):
+		return "session-only route via api key", needsSession
+	case scope != apikey.ScopeFull && !readMethod(r.Method):
+		return "write via read-only api key", "this API key is read-only"
+	case identityMutationForAPIKey(r):
+		return "identity mutation via api key", needsSession
+	}
+	return "", ""
 }
 
 // rejectedAuth logs and counts one API authentication rejection.
