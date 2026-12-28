@@ -183,11 +183,7 @@ func movieTitle(m restapi.Movie) title {
 		AddedAt:        m.AddedAt,
 	}
 	for _, f := range val(m.MediaFiles) {
-		t.hold(videoFile{
-			size: f.Size, quality: val(f.Quality), source: val(f.ParsedSource),
-			resolution: resolutionOf(val(f.ParsedResolution), f.MediaInfo),
-			missing:    val(f.MissingFromDisk),
-		})
+		t.hold(movieFile(f))
 	}
 	return t
 }
@@ -387,6 +383,16 @@ func (t *title) hold(f videoFile) {
 	}
 }
 
+func movieFile(f restapi.MediaFile) videoFile {
+	return videoFile{
+		size: f.Size, quality: val(f.Quality), source: val(f.ParsedSource),
+		resolution: cmp.Or(
+			val(f.ParsedResolution), probedResolution(f.MediaInfo),
+		),
+		missing: val(f.MissingFromDisk),
+	}
+}
+
 // episodeFiles is each file a show holds, specials included. A double episode
 // is one file on two episodes.
 func episodeFiles(s restapi.TVShow) []videoFile {
@@ -414,10 +420,6 @@ func episodeFiles(s restapi.TVShow) []videoFile {
 // resolution for it, only the quality its import recorded, which is one.
 func episodeResolution(e restapi.Episode) string {
 	return cmp.Or(probedResolution(e.MediaInfo), val(e.Quality))
-}
-
-func resolutionOf(parsed string, probe *restapi.MediaInfo) string {
-	return cmp.Or(parsed, probedResolution(probe))
 }
 
 // probedResolution names what the probe measured. A film wider than 16:9 is

@@ -110,6 +110,10 @@ func (f *fakeAPI) last() fakeCall {
 	return f.calls[len(f.calls)-1]
 }
 
+var ownerFixture = ent.User{
+	ID: callerID, Role: entuser.RoleMember, AssistantWrites: true,
+}
+
 type oneKey struct{ role entuser.Role }
 
 func (k oneKey) ValidateAPIKey(context.Context, string) (*ent.ApiKey, error) {
