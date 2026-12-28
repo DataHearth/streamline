@@ -93,6 +93,8 @@ const BY_CODE: Record<string, () => string> = {
 	// Creating an API key past the per-account cap: the fix is revoking one,
 	// not anything in the form.
 	api_key_quota: i18n.err_api_key_quota,
+	// Full access for an app, asked while the server was told to allow none.
+	assistant_writes_off: i18n.assistants_server_off,
 	// The built-in indexer catalog is read from GitHub: the fix is this server
 	// reaching it, not anything in the form.
 	catalog_unavailable: i18n.err_catalog_unavailable,
