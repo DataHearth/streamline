@@ -874,6 +874,56 @@ quality_profiles:
 		})
 	})
 
+	Describe("mcp", func() {
+		loadMCP := func(body string) (*Config, error) {
+			GinkgoHelper()
+			dir := GinkgoT().TempDir()
+			dataDir := filepath.Join(dir, "data")
+			Expect(os.MkdirAll(dataDir, 0o755)).To(Succeed())
+			cfgFile := filepath.Join(dir, "config.yaml")
+			Expect(os.WriteFile(
+				cfgFile,
+				[]byte("data_dir: "+dataDir+"\n"+body),
+				0o600,
+			)).To(Succeed())
+			return Load(cfgFile)
+		}
+
+		It("keeps mcp and its writes off by default", func() {
+			cfg, err := loadMCP("")
+			Expect(err).NotTo(HaveOccurred())
+			Expect(cfg.MCP).To(Equal(MCPConfig{}))
+		})
+
+		It("reads both switches from the file", func() {
+			cfg, err := loadMCP("mcp:\n  enabled: true\n  writes: true\n")
+			Expect(err).NotTo(HaveOccurred())
+			Expect(cfg.MCP).To(Equal(MCPConfig{Enabled: true, Writes: true}))
+		})
+
+		It("refuses mcp.enabled with auth.mode disabled", func() {
+			_, err := loadMCP("auth:\n  mode: disabled\nmcp:\n  enabled: true\n")
+			Expect(err).To(MatchError(And(
+				ContainSubstring("mcp.enabled"),
+				ContainSubstring("auth.mode"),
+			)))
+		})
+
+		It("accepts auth.mode disabled while mcp is off", func() {
+			_, err := loadMCP("auth:\n  mode: disabled\nmcp:\n  writes: true\n")
+			Expect(err).NotTo(HaveOccurred())
+		})
+
+		It("accepts mcp.enabled with auth.mode full and trusted-network", func() {
+			for _, mode := range []string{"full", "trusted-network"} {
+				_, err := loadMCP(
+					"auth:\n  mode: " + mode + "\nmcp:\n  enabled: true\n",
+				)
+				Expect(err).NotTo(HaveOccurred(), mode)
+			}
+		})
+	})
+
 	Describe("transcoding", func() {
 		loadTranscoding := func(body string) (*Config, error) {
 			GinkgoHelper()
