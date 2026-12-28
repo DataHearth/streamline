@@ -134,6 +134,49 @@ var _ = Describe(
 				Entry("smtp unset", map[string]any{}, false, ""),
 			)
 
+			DescribeTable("AuthMe reports what assistants may do",
+				func(
+					override map[string]any, publicURL string, own bool,
+					want UserAssistants,
+				) {
+					configtest.Setup(override)
+					if publicURL != "" {
+						GinkgoT().Setenv("STREAMLINE_PUBLIC_URL", publicURL)
+					}
+					app.auth.EXPECT().GetUserByID(mock.Anything, app.adminID).
+						Return(&ent.User{
+							ID: app.adminID, Email: "admin@test.com", Role: "admin",
+							AuthMethod: "local", AssistantWrites: own,
+						}, nil).
+						Once()
+					resp := authGET(app, app.adminKey, "/api/v1/auth/me")
+					defer resp.Body.Close()
+					Expect(resp.StatusCode).To(Equal(http.StatusOK))
+
+					var u User
+					Expect(json.NewDecoder(resp.Body).Decode(&u)).To(Succeed())
+					Expect(u.Assistants).To(HaveValue(Equal(want)))
+				},
+				Entry("off, with no public URL", map[string]any{}, "", true,
+					UserAssistants{Writes: true}),
+				Entry("on, the user's switch off",
+					map[string]any{"mcp": map[string]any{
+						"enabled": true, "writes": true,
+					}},
+					"https://media.example", false,
+					UserAssistants{
+						Enabled: true, ServerWrites: true,
+						Address: new("https://media.example/mcp"),
+					}),
+				Entry("on over plain http, written with a slash",
+					map[string]any{"mcp": map[string]any{"enabled": true}},
+					"http://nas.lan:8080/", true,
+					UserAssistants{
+						Enabled: true, Writes: true,
+						Address: new("http://nas.lan:8080/mcp"),
+					}),
+			)
+
 			It("returns 401 without auth", func() {
 				req := app.req(
 					http.MethodPatch,

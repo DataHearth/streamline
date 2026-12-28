@@ -296,6 +296,7 @@ var _ = g.Describe("authenticateAPI", g.Label("unit"), func() {
 				http.MethodDelete,
 				"/api/v1/auth/me/sessions/2",
 			),
+			g.Entry("oauth consent", http.MethodPost, "/api/v1/oauth/consent"),
 			g.Entry("password change", http.MethodPost, "/api/v1/auth/password"),
 			g.Entry("invite create", http.MethodPost, "/api/v1/auth/invites"),
 			g.Entry("user admin", http.MethodPatch, "/api/v1/users/2"),

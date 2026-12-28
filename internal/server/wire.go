@@ -43,6 +43,7 @@ import (
 	"github.com/datahearth/streamline/internal/media/tvshow"
 	"github.com/datahearth/streamline/internal/mediaserver"
 	"github.com/datahearth/streamline/internal/metadata"
+	"github.com/datahearth/streamline/internal/oauth"
 	"github.com/datahearth/streamline/internal/observability"
 	"github.com/datahearth/streamline/internal/posters"
 	"github.com/datahearth/streamline/internal/request"
@@ -591,6 +592,19 @@ func NewFromConfig(ctx context.Context) (*App, error) {
 		jobs.PurgeAPIKeys(authSvc),
 		scheduler.WithSystem(),
 	)
+	// Purged even while OAuth is off: the rows outlive the setting.
+	oauthSvc := oauth.NewService(
+		store, oauth.NewClientResolver(oauth.GuardedHTTPClient()),
+	)
+	sched.Register(
+		"purge-oauth-grants",
+		time.Hour,
+		jobs.PurgeOAuthGrants(oauthSvc),
+		scheduler.WithSystem(),
+	)
+	if _, on := oauth.Issuer(); !on {
+		oauthSvc = nil
+	}
 	sched.Register(
 		"extension-cache-sweep",
 		time.Hour,
@@ -693,6 +707,7 @@ func NewFromConfig(ctx context.Context) (*App, error) {
 		Reverifier:      imp,
 		Prober:          prober,
 		Transcoder:      transcoder,
+		OAuth:           oauthSvc,
 		Music:           musicSvc,
 		Books:           bookSvc,
 		MetadataBook:    bookMeta,

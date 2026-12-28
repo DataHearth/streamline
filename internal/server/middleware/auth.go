@@ -308,6 +308,8 @@ var identityPrefixes = []string{
 	// Mints per-user extension credentials and hands back the plaintext
 	// secret in the response.
 	"/api/v1/account",
+	// Consenting issues a 30-day token to an app.
+	"/api/v1/oauth",
 	"/api/v1/users",
 	// Registration mode and the OIDC providers decide who can get an account
 	// at all: a key opening registration, or re-pointing a provider, mints

@@ -30,6 +30,7 @@ import (
 	"github.com/datahearth/streamline/internal/media/tvshow"
 	"github.com/datahearth/streamline/internal/mediaserver"
 	"github.com/datahearth/streamline/internal/metadata"
+	"github.com/datahearth/streamline/internal/oauth"
 	"github.com/datahearth/streamline/internal/posters"
 	"github.com/datahearth/streamline/internal/request"
 	"github.com/datahearth/streamline/internal/rss"
@@ -107,6 +108,8 @@ type Config struct {
 	Transcoder      *transcoding.Worker
 	AuthMiddleware  func(http.Handler) http.Handler
 	HTTPLog         func(http.Handler) http.Handler
+	// OAuth is the authorization server; nil while OAuth is off.
+	OAuth *oauth.Service
 	// Extensions dispatches the paths extensions mount; nil mounts none.
 	Extensions func(http.Handler) http.Handler
 }
@@ -159,6 +162,7 @@ func New(cfg Config) *Server {
 		PublicURL:       config.PublicURL(),
 		Prober:          cfg.Prober,
 		Transcoder:      cfg.Transcoder,
+		OAuth:           cfg.OAuth,
 	})
 
 	s := &Server{

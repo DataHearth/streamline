@@ -24,11 +24,12 @@ func (s *Server) UpdateMe(
 	if req.Body != nil {
 		patch.DisplayName = req.Body.DisplayName
 		patch.DeviceEmail = req.Body.DeviceEmail
+		patch.AssistantWrites = req.Body.AssistantWrites
 	}
 	u, err := s.auth.UpdateProfile(ctx, claims.UserID, patch)
 	switch {
 	case err == nil:
-		return UpdateMe200JSONResponse(toAPIUserWithSend(u)), nil
+		return UpdateMe200JSONResponse(toAPIMe(u)), nil
 	case errors.Is(err, auth.ErrInvalidDeviceEmail):
 		return UpdateMe422JSONResponse{
 			UnprocessableEntityJSONResponse: unprocessableResp(err.Error()),

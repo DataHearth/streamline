@@ -32,6 +32,7 @@ import (
 	"github.com/datahearth/streamline/internal/media/tvshow"
 	"github.com/datahearth/streamline/internal/mediaserver"
 	"github.com/datahearth/streamline/internal/metadata"
+	"github.com/datahearth/streamline/internal/oauth"
 	"github.com/datahearth/streamline/internal/request"
 	"github.com/datahearth/streamline/internal/rss"
 	"github.com/datahearth/streamline/internal/scheduler"
@@ -80,6 +81,8 @@ type Server struct {
 	publicURL       string
 	prober          ffmpeg.Prober
 	hardcover       authRejecter
+	// oauth is nil while OAuth is off (see oauth.Issuer).
+	oauth *oauth.Service
 	// transcoder is nil in any composition that wired no worker; the
 	// /transcoding/* handlers read that as the feature being off.
 	transcoder *transcoding.Worker
@@ -137,6 +140,8 @@ type Deps struct {
 	Prober          ffmpeg.Prober
 	Hardcover       authRejecter
 	Transcoder      *transcoding.Worker
+	// OAuth is the authorization server; nil while OAuth is off.
+	OAuth *oauth.Service
 }
 
 // New constructs a Server from the given Deps.
@@ -180,6 +185,7 @@ func New(d Deps) *Server {
 		prober:          d.Prober,
 		hardcover:       d.Hardcover,
 		transcoder:      d.Transcoder,
+		oauth:           d.OAuth,
 	}
 }
 

@@ -69,6 +69,12 @@ var minRole = map[string]string{
 	"DeleteMySession": roleRequestOnly,
 	"ChangePassword":  roleRequestOnly,
 
+	// Letting an assistant act for them is any user's own decision.
+	"GetOAuthConsent":      roleRequestOnly,
+	"DecideOAuthConsent":   roleRequestOnly,
+	"ListMyConnectedApps":  roleRequestOnly,
+	"RevokeMyConnectedApp": roleRequestOnly,
+
 	"ListAccountExtensions":     roleRequestOnly,
 	"GetExtensionCredential":    roleRequestOnly,
 	"RotateExtensionCredential": roleRequestOnly,
@@ -309,15 +315,16 @@ var minRole = map[string]string{
 	"SetTorrentFilePriority": roleAdmin,
 	"SetTorrentListenPort":   roleAdmin,
 
-	"ListUsers":         roleAdmin,
-	"CreateUser":        roleAdmin,
-	"GetUser":           roleAdmin,
-	"UpdateUser":        roleAdmin,
-	"DeleteUser":        roleAdmin,
-	"ResetUserPassword": roleAdmin,
-	"RevokeUserApiKey":  roleAdmin,
-	"RevokeUserSession": roleAdmin,
-	"UnlockUser":        roleAdmin,
+	"ListUsers":              roleAdmin,
+	"CreateUser":             roleAdmin,
+	"GetUser":                roleAdmin,
+	"UpdateUser":             roleAdmin,
+	"DeleteUser":             roleAdmin,
+	"ResetUserPassword":      roleAdmin,
+	"RevokeUserApiKey":       roleAdmin,
+	"RevokeUserConnectedApp": roleAdmin,
+	"RevokeUserSession":      roleAdmin,
+	"UnlockUser":             roleAdmin,
 
 	"AddBook":                       roleMember,
 	"AddBookSeries":                 roleMember,

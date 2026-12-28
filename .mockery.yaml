@@ -90,6 +90,9 @@ packages:
       ArtistPhotoProvider: {}
       Provider: {}
       TVProvider: {}
+  github.com/datahearth/streamline/internal/oauth:
+    interfaces:
+      GrantPurger: {}
   github.com/datahearth/streamline/internal/posters:
     interfaces:
       Manager: {}

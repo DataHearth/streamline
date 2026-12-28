@@ -130,6 +130,11 @@ type TokenResponse struct {
 	Scope        string `json:"scope"`
 }
 
+// GrantPurger drops the connected apps whose connection has long expired.
+type GrantPurger interface {
+	Purge(ctx context.Context, before time.Time) (int, error)
+}
+
 // Service is the authorization server.
 type Service struct {
 	store   db.Store
