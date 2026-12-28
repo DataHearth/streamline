@@ -5,6 +5,7 @@ import (
 
 	"github.com/datahearth/streamline/ent"
 	"github.com/datahearth/streamline/ent/apikey"
+	"github.com/datahearth/streamline/internal/auth"
 )
 
 // Delegated is the account a request to /api/v1 acts for and what it may do,
@@ -17,6 +18,21 @@ type Delegated struct {
 	Scope apikey.Scope
 	// Key is the API key behind the credential, nil when there is none.
 	Key *ent.ApiKey
+}
+
+// Claims names the account as a session's claims would, without a session: JTI
+// stays empty.
+func (d Delegated) Claims() *auth.Claims {
+	claims := &auth.Claims{
+		UserID:      d.User.ID,
+		Email:       d.User.Email,
+		DisplayName: d.User.DisplayName,
+		Role:        string(d.User.Role),
+	}
+	if d.Key != nil {
+		claims.APIKeyID, claims.APIKeyName = d.Key.ID, d.Key.Name
+	}
+	return claims
 }
 
 type delegatedKey struct{}

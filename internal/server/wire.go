@@ -76,10 +76,13 @@ type App struct {
 
 // httpAccessSkip filters which requests bypass the HTTP access log.
 // Health probes and static assets/Scalar docs would otherwise drown out
-// the signal in real traffic.
+// the signal in real traffic. A request /mcp made of itself is part of one
+// already logged.
 func httpAccessSkip(r *http.Request) bool {
 	p := r.URL.Path
 	switch {
+	case middleware.IsDelegated(r.Context()):
+		return true
 	case p == "/health":
 		return true
 	case strings.HasPrefix(p, "/static/"):
@@ -368,9 +371,10 @@ func NewFromConfig(ctx context.Context) (*App, error) {
 		libraryScanner{client: dbClient, jobs: sched},
 		musicRequests{client: dbClient, music: musicSvc, requests: reqSvc},
 	)
+	apiLimiter := apiFailureLimiter()
 	authMW := middleware.NewAuth(
 		authSvc,
-		apiFailureLimiter(),
+		apiLimiter,
 		authExcludePaths,
 		extMgr.SelfAuthenticated,
 	)
@@ -604,6 +608,11 @@ func NewFromConfig(ctx context.Context) (*App, error) {
 	)
 	if _, on := oauth.Issuer(); !on {
 		oauthSvc = nil
+		if cfg.MCP.Enabled {
+			slog.InfoContext(ctx, "assistants can only connect to /mcp with an "+
+				"API key: signing in needs an https public URL without a path",
+				"public_url", config.PublicURL())
+		}
 	}
 	sched.Register(
 		"extension-cache-sweep",
@@ -708,6 +717,7 @@ func NewFromConfig(ctx context.Context) (*App, error) {
 		Prober:          prober,
 		Transcoder:      transcoder,
 		OAuth:           oauthSvc,
+		APILimiter:      apiLimiter,
 		Music:           musicSvc,
 		Books:           bookSvc,
 		MetadataBook:    bookMeta,
@@ -831,4 +841,9 @@ var authExcludePaths = []string{
 	"/auth/config",
 	"/auth/invite/",
 	"/auth/oidc/",
+	// These three check their own credentials, and answer what a client
+	// expects of them where the login redirect would stop it.
+	"/mcp",
+	"/oauth/token",
+	"/.well-known/",
 }

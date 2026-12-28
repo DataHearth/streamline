@@ -373,11 +373,19 @@ var _ = Describe("AuthService unit", Label("unit", "auth"), func() {
 			Expect(got.ID).To(Equal(uint32(8)))
 		})
 
-		It("returns invalid when the lookup errors", func() {
+		It("refuses a key nobody holds", func() {
+			storeMock.FindAPIKeyByHash(ctx, mock.AnythingOfType("string")).
+				Return(nil, &ent.NotFoundError{}).Once()
+			_, err := svc.ValidateAPIKey(ctx, "raw-key")
+			Expect(err).To(MatchError(ErrInvalidAPIKey))
+		})
+
+		It("tells a failed lookup from an invalid key", func() {
 			storeMock.FindAPIKeyByHash(ctx, mock.AnythingOfType("string")).
 				Return(nil, errors.New("query fail")).Once()
 			_, err := svc.ValidateAPIKey(ctx, "raw-key")
-			Expect(err).To(MatchError("invalid API key"))
+			Expect(err).To(MatchError(ContainSubstring("query fail")))
+			Expect(err).NotTo(MatchError(ErrInvalidAPIKey))
 		})
 	})
 

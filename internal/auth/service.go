@@ -784,7 +784,8 @@ func (s *auth) ValidateToken(tokenString string) (*Claims, error) {
 //
 // An expired key is refused with the same error as an unknown one: a caller
 // probing keys learns nothing from the difference, and the row stays only
-// until the purge job drops it.
+// until the purge job drops it. Any error but ErrInvalidAPIKey is a store
+// failure and says nothing about the key.
 func (s *auth) ValidateAPIKey(
 	ctx context.Context,
 	key string,
@@ -792,12 +793,15 @@ func (s *auth) ValidateAPIKey(
 	hash := hashAPIKey(key)
 
 	ak, err := s.db.FindAPIKeyByHash(ctx, hash)
+	if ent.IsNotFound(err) {
+		return nil, ErrInvalidAPIKey
+	}
 	if err != nil {
-		return nil, errInvalidAPIKey
+		return nil, fmt.Errorf("find api key: %w", err)
 	}
 	now := time.Now()
 	if ak.ExpiresAt != nil && !now.Before(*ak.ExpiresAt) {
-		return nil, errInvalidAPIKey
+		return nil, ErrInvalidAPIKey
 	}
 
 	// Best-effort: a failed stamp must not reject an otherwise valid key.

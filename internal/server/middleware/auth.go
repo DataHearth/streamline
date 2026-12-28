@@ -242,16 +242,7 @@ func serveKeyHolder(
 		http.Error(w, message, http.StatusForbidden)
 		return
 	}
-	claims := &auth.Claims{
-		UserID:      d.User.ID,
-		Email:       d.User.Email,
-		DisplayName: d.User.DisplayName,
-		Role:        string(d.User.Role),
-	}
-	if d.Key != nil {
-		claims.APIKeyID, claims.APIKeyName = d.Key.ID, d.Key.Name
-	}
-	next.ServeHTTP(w, r.WithContext(auth.ContextWithClaims(ctx, claims)))
+	next.ServeHTTP(w, r.WithContext(auth.ContextWithClaims(ctx, d.Claims())))
 }
 
 // keyRefusal is every rule that holds a key to less than its owner's session:

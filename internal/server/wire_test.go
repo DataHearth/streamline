@@ -1,9 +1,13 @@
 package server
 
 import (
+	"net/http"
+	"net/http/httptest"
+
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
+	"github.com/datahearth/streamline/internal/server/middleware"
 	"github.com/datahearth/streamline/internal/testutil/configtest"
 )
 
@@ -49,5 +53,18 @@ var _ = Describe("apiFailureLimiter", Label("unit", "server", "auth"), func() {
 			"auth": map[string]any{"api_failure_limit": "lots"},
 		})
 		Expect(spend(20)).To(BeFalse())
+	})
+})
+
+var _ = Describe("httpAccessSkip", Label("unit", "server"), func() {
+	It("leaves out what /mcp asks of the API, and only that", func() {
+		r := httptest.NewRequest(http.MethodGet, "/api/v1/movies", nil)
+		Expect(httpAccessSkip(r)).To(BeFalse())
+		Expect(httpAccessSkip(r.WithContext(
+			middleware.ContextWithDelegated(r.Context(), middleware.Delegated{}),
+		))).To(BeTrue())
+		Expect(httpAccessSkip(
+			httptest.NewRequest(http.MethodPost, "/mcp", nil),
+		)).To(BeFalse())
 	})
 })

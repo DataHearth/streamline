@@ -9,8 +9,9 @@ import (
 
 const (
 	corsMethods = "GET, HEAD, POST, PUT, PATCH, DELETE"
-	corsHeaders = "Authorization, X-API-Key, Content-Type, Range, If-None-Match, If-Modified-Since"
-	corsExposed = "Content-Length, Content-Range, Retry-After"
+	corsHeaders = "Authorization, X-API-Key, Content-Type, Range, If-None-Match, If-Modified-Since, " +
+		"Mcp-Protocol-Version, Mcp-Method, Mcp-Name"
+	corsExposed = "Content-Length, Content-Range, Retry-After, WWW-Authenticate"
 )
 
 // CORS lets a page served from an origin listed in server.cors_origins read

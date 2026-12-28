@@ -39,9 +39,9 @@ var (
 	// scope or a negative lifetime. Handlers map to 422.
 	ErrAPIKeyInvalid = errors.New("invalid api key request")
 
-	// errInvalidAPIKey is ValidateAPIKey's one refusal, for an unknown and an
+	// ErrInvalidAPIKey is ValidateAPIKey's one refusal, for an unknown and an
 	// expired key alike.
-	errInvalidAPIKey = errors.New("invalid API key")
+	ErrInvalidAPIKey = errors.New("invalid API key")
 
 	// ErrInvalidDeviceEmail is returned when a device address is not a bare
 	// email address. Handlers map to 422.
