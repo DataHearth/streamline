@@ -37,6 +37,7 @@ import (
 	"github.com/datahearth/streamline/ent/metadatachange"
 	"github.com/datahearth/streamline/ent/movie"
 	"github.com/datahearth/streamline/ent/musiccredit"
+	"github.com/datahearth/streamline/ent/oauthgrant"
 	"github.com/datahearth/streamline/ent/oidcidentity"
 	"github.com/datahearth/streamline/ent/person"
 	"github.com/datahearth/streamline/ent/request"
@@ -135,6 +136,7 @@ func checkColumn(t, c string) error {
 			metadatachange.Table:      metadatachange.ValidColumn,
 			movie.Table:               movie.ValidColumn,
 			musiccredit.Table:         musiccredit.ValidColumn,
+			oauthgrant.Table:          oauthgrant.ValidColumn,
 			oidcidentity.Table:        oidcidentity.ValidColumn,
 			person.Table:              person.ValidColumn,
 			request.Table:             request.ValidColumn,

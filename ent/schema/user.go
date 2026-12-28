@@ -31,12 +31,18 @@ func (User) Fields() []ent.Field {
 		field.Uint8("failed_login_count").Default(0),
 		field.Time("last_failed_login_at").Optional().Nillable(),
 		field.Time("locked_until").Optional().Nillable(),
+		// assistant_writes is the user's own say on whether AI assistants acting
+		// for them at /mcp may change anything. The server and each connection
+		// have theirs, and a write needs all three.
+		field.Bool("assistant_writes").Default(true),
 	}
 }
 
 func (User) Edges() []ent.Edge {
 	return []ent.Edge{
 		edge.To("api_keys", ApiKey.Type).
+			Annotations(entsql.OnDelete(entsql.Cascade)),
+		edge.To("oauth_grants", OAuthGrant.Type).
 			Annotations(entsql.OnDelete(entsql.Cascade)),
 		edge.To("oidc_identities", OIDCIdentity.Type).
 			Annotations(entsql.OnDelete(entsql.Cascade)),

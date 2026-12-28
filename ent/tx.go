@@ -62,6 +62,8 @@ type Tx struct {
 	Movie *MovieClient
 	// MusicCredit is the client for interacting with the MusicCredit builders.
 	MusicCredit *MusicCreditClient
+	// OAuthGrant is the client for interacting with the OAuthGrant builders.
+	OAuthGrant *OAuthGrantClient
 	// OIDCIdentity is the client for interacting with the OIDCIdentity builders.
 	OIDCIdentity *OIDCIdentityClient
 	// Person is the client for interacting with the Person builders.
@@ -244,6 +246,7 @@ func (tx *Tx) init() {
 	tx.MetadataChange = NewMetadataChangeClient(tx.config)
 	tx.Movie = NewMovieClient(tx.config)
 	tx.MusicCredit = NewMusicCreditClient(tx.config)
+	tx.OAuthGrant = NewOAuthGrantClient(tx.config)
 	tx.OIDCIdentity = NewOIDCIdentityClient(tx.config)
 	tx.Person = NewPersonClient(tx.config)
 	tx.Request = NewRequestClient(tx.config)

@@ -40,6 +40,7 @@ import (
 	"github.com/datahearth/streamline/ent/metadatachange"
 	"github.com/datahearth/streamline/ent/movie"
 	"github.com/datahearth/streamline/ent/musiccredit"
+	"github.com/datahearth/streamline/ent/oauthgrant"
 	"github.com/datahearth/streamline/ent/oidcidentity"
 	"github.com/datahearth/streamline/ent/person"
 	"github.com/datahearth/streamline/ent/request"
@@ -110,6 +111,8 @@ type Client struct {
 	Movie *MovieClient
 	// MusicCredit is the client for interacting with the MusicCredit builders.
 	MusicCredit *MusicCreditClient
+	// OAuthGrant is the client for interacting with the OAuthGrant builders.
+	OAuthGrant *OAuthGrantClient
 	// OIDCIdentity is the client for interacting with the OIDCIdentity builders.
 	OIDCIdentity *OIDCIdentityClient
 	// Person is the client for interacting with the Person builders.
@@ -172,6 +175,7 @@ func (c *Client) init() {
 	c.MetadataChange = NewMetadataChangeClient(c.config)
 	c.Movie = NewMovieClient(c.config)
 	c.MusicCredit = NewMusicCreditClient(c.config)
+	c.OAuthGrant = NewOAuthGrantClient(c.config)
 	c.OIDCIdentity = NewOIDCIdentityClient(c.config)
 	c.Person = NewPersonClient(c.config)
 	c.Request = NewRequestClient(c.config)
@@ -302,6 +306,7 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		MetadataChange:      NewMetadataChangeClient(cfg),
 		Movie:               NewMovieClient(cfg),
 		MusicCredit:         NewMusicCreditClient(cfg),
+		OAuthGrant:          NewOAuthGrantClient(cfg),
 		OIDCIdentity:        NewOIDCIdentityClient(cfg),
 		Person:              NewPersonClient(cfg),
 		Request:             NewRequestClient(cfg),
@@ -359,6 +364,7 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		MetadataChange:      NewMetadataChangeClient(cfg),
 		Movie:               NewMovieClient(cfg),
 		MusicCredit:         NewMusicCreditClient(cfg),
+		OAuthGrant:          NewOAuthGrantClient(cfg),
 		OIDCIdentity:        NewOIDCIdentityClient(cfg),
 		Person:              NewPersonClient(cfg),
 		Request:             NewRequestClient(cfg),
@@ -405,10 +411,10 @@ func (c *Client) Use(hooks ...Hook) {
 		c.BookContribution, c.BookEdition, c.BookSeries, c.Credit, c.DownloadRecord,
 		c.Episode, c.FileRemoval, c.ImportScan, c.ImportScanAlbum, c.ImportScanBook,
 		c.ImportScanFile, c.ImportScanShow, c.IndexerSession, c.Invite, c.MediaEvent,
-		c.MediaFile, c.MetadataChange, c.Movie, c.MusicCredit, c.OIDCIdentity,
-		c.Person, c.Request, c.ScheduledJob, c.Season, c.Session, c.TVShow,
-		c.TitleTorrentRemoval, c.TorrentDataRemoval, c.TorrentSession, c.Track,
-		c.TranscodeJob, c.User,
+		c.MediaFile, c.MetadataChange, c.Movie, c.MusicCredit, c.OAuthGrant,
+		c.OIDCIdentity, c.Person, c.Request, c.ScheduledJob, c.Season, c.Session,
+		c.TVShow, c.TitleTorrentRemoval, c.TorrentDataRemoval, c.TorrentSession,
+		c.Track, c.TranscodeJob, c.User,
 	} {
 		n.Use(hooks...)
 	}
@@ -422,10 +428,10 @@ func (c *Client) Intercept(interceptors ...Interceptor) {
 		c.BookContribution, c.BookEdition, c.BookSeries, c.Credit, c.DownloadRecord,
 		c.Episode, c.FileRemoval, c.ImportScan, c.ImportScanAlbum, c.ImportScanBook,
 		c.ImportScanFile, c.ImportScanShow, c.IndexerSession, c.Invite, c.MediaEvent,
-		c.MediaFile, c.MetadataChange, c.Movie, c.MusicCredit, c.OIDCIdentity,
-		c.Person, c.Request, c.ScheduledJob, c.Season, c.Session, c.TVShow,
-		c.TitleTorrentRemoval, c.TorrentDataRemoval, c.TorrentSession, c.Track,
-		c.TranscodeJob, c.User,
+		c.MediaFile, c.MetadataChange, c.Movie, c.MusicCredit, c.OAuthGrant,
+		c.OIDCIdentity, c.Person, c.Request, c.ScheduledJob, c.Season, c.Session,
+		c.TVShow, c.TitleTorrentRemoval, c.TorrentDataRemoval, c.TorrentSession,
+		c.Track, c.TranscodeJob, c.User,
 	} {
 		n.Intercept(interceptors...)
 	}
@@ -484,6 +490,8 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.Movie.mutate(ctx, m)
 	case *MusicCreditMutation:
 		return c.MusicCredit.mutate(ctx, m)
+	case *OAuthGrantMutation:
+		return c.OAuthGrant.mutate(ctx, m)
 	case *OIDCIdentityMutation:
 		return c.OIDCIdentity.mutate(ctx, m)
 	case *PersonMutation:
@@ -5200,6 +5208,155 @@ func (c *MusicCreditClient) mutate(ctx context.Context, m *MusicCreditMutation) 
 	}
 }
 
+// OAuthGrantClient is a client for the OAuthGrant schema.
+type OAuthGrantClient struct {
+	config
+}
+
+// NewOAuthGrantClient returns a client for the OAuthGrant from the given config.
+func NewOAuthGrantClient(c config) *OAuthGrantClient {
+	return &OAuthGrantClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `oauthgrant.Hooks(f(g(h())))`.
+func (c *OAuthGrantClient) Use(hooks ...Hook) {
+	c.hooks.OAuthGrant = append(c.hooks.OAuthGrant, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `oauthgrant.Intercept(f(g(h())))`.
+func (c *OAuthGrantClient) Intercept(interceptors ...Interceptor) {
+	c.inters.OAuthGrant = append(c.inters.OAuthGrant, interceptors...)
+}
+
+// Create returns a builder for creating a OAuthGrant entity.
+func (c *OAuthGrantClient) Create() *OAuthGrantCreate {
+	mutation := newOAuthGrantMutation(c.config, OpCreate)
+	return &OAuthGrantCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of OAuthGrant entities.
+func (c *OAuthGrantClient) CreateBulk(builders ...*OAuthGrantCreate) *OAuthGrantCreateBulk {
+	return &OAuthGrantCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *OAuthGrantClient) MapCreateBulk(slice any, setFunc func(*OAuthGrantCreate, int)) *OAuthGrantCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &OAuthGrantCreateBulk{err: fmt.Errorf("calling to OAuthGrantClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*OAuthGrantCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &OAuthGrantCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for OAuthGrant.
+func (c *OAuthGrantClient) Update() *OAuthGrantUpdate {
+	mutation := newOAuthGrantMutation(c.config, OpUpdate)
+	return &OAuthGrantUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *OAuthGrantClient) UpdateOne(_m *OAuthGrant) *OAuthGrantUpdateOne {
+	mutation := newOAuthGrantMutation(c.config, OpUpdateOne, withOAuthGrant(_m))
+	return &OAuthGrantUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *OAuthGrantClient) UpdateOneID(id uint32) *OAuthGrantUpdateOne {
+	mutation := newOAuthGrantMutation(c.config, OpUpdateOne, withOAuthGrantID(id))
+	return &OAuthGrantUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for OAuthGrant.
+func (c *OAuthGrantClient) Delete() *OAuthGrantDelete {
+	mutation := newOAuthGrantMutation(c.config, OpDelete)
+	return &OAuthGrantDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *OAuthGrantClient) DeleteOne(_m *OAuthGrant) *OAuthGrantDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *OAuthGrantClient) DeleteOneID(id uint32) *OAuthGrantDeleteOne {
+	builder := c.Delete().Where(oauthgrant.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &OAuthGrantDeleteOne{builder}
+}
+
+// Query returns a query builder for OAuthGrant.
+func (c *OAuthGrantClient) Query() *OAuthGrantQuery {
+	return &OAuthGrantQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeOAuthGrant},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a OAuthGrant entity by its id.
+func (c *OAuthGrantClient) Get(ctx context.Context, id uint32) (*OAuthGrant, error) {
+	return c.Query().Where(oauthgrant.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *OAuthGrantClient) GetX(ctx context.Context, id uint32) *OAuthGrant {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// QueryOwner queries the owner edge of a OAuthGrant.
+func (c *OAuthGrantClient) QueryOwner(_m *OAuthGrant) *UserQuery {
+	query := (&UserClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(oauthgrant.Table, oauthgrant.FieldID, id),
+			sqlgraph.To(user.Table, user.FieldID),
+			sqlgraph.Edge(sqlgraph.M2O, true, oauthgrant.OwnerTable, oauthgrant.OwnerColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
+// Hooks returns the client hooks.
+func (c *OAuthGrantClient) Hooks() []Hook {
+	return c.hooks.OAuthGrant
+}
+
+// Interceptors returns the client interceptors.
+func (c *OAuthGrantClient) Interceptors() []Interceptor {
+	return c.inters.OAuthGrant
+}
+
+func (c *OAuthGrantClient) mutate(ctx context.Context, m *OAuthGrantMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&OAuthGrantCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&OAuthGrantUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&OAuthGrantUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&OAuthGrantDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown OAuthGrant mutation op: %q", m.Op())
+	}
+}
+
 // OIDCIdentityClient is a client for the OIDCIdentity schema.
 type OIDCIdentityClient struct {
 	config
@@ -7176,6 +7333,22 @@ func (c *UserClient) QueryAPIKeys(_m *User) *ApiKeyQuery {
 	return query
 }
 
+// QueryOauthGrants queries the oauth_grants edge of a User.
+func (c *UserClient) QueryOauthGrants(_m *User) *OAuthGrantQuery {
+	query := (&OAuthGrantClient{config: c.config}).Query()
+	query.path = func(context.Context) (fromV *sql.Selector, _ error) {
+		id := _m.ID
+		step := sqlgraph.NewStep(
+			sqlgraph.From(user.Table, user.FieldID, id),
+			sqlgraph.To(oauthgrant.Table, oauthgrant.FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, user.OauthGrantsTable, user.OauthGrantsColumn),
+		)
+		fromV = sqlgraph.Neighbors(_m.driver.Dialect(), step)
+		return fromV, nil
+	}
+	return query
+}
+
 // QueryOidcIdentities queries the oidc_identities edge of a User.
 func (c *UserClient) QueryOidcIdentities(_m *User) *OIDCIdentityQuery {
 	query := (&OIDCIdentityClient{config: c.config}).Query()
@@ -7256,17 +7429,17 @@ type (
 		BookEdition, BookSeries, Credit, DownloadRecord, Episode, FileRemoval,
 		ImportScan, ImportScanAlbum, ImportScanBook, ImportScanFile, ImportScanShow,
 		IndexerSession, Invite, MediaEvent, MediaFile, MetadataChange, Movie,
-		MusicCredit, OIDCIdentity, Person, Request, ScheduledJob, Season, Session,
-		TVShow, TitleTorrentRemoval, TorrentDataRemoval, TorrentSession, Track,
-		TranscodeJob, User []ent.Hook
+		MusicCredit, OAuthGrant, OIDCIdentity, Person, Request, ScheduledJob, Season,
+		Session, TVShow, TitleTorrentRemoval, TorrentDataRemoval, TorrentSession,
+		Track, TranscodeJob, User []ent.Hook
 	}
 	inters struct {
 		Album, ApiKey, Artist, ArtistMember, Author, Book, BookContribution,
 		BookEdition, BookSeries, Credit, DownloadRecord, Episode, FileRemoval,
 		ImportScan, ImportScanAlbum, ImportScanBook, ImportScanFile, ImportScanShow,
 		IndexerSession, Invite, MediaEvent, MediaFile, MetadataChange, Movie,
-		MusicCredit, OIDCIdentity, Person, Request, ScheduledJob, Season, Session,
-		TVShow, TitleTorrentRemoval, TorrentDataRemoval, TorrentSession, Track,
-		TranscodeJob, User []ent.Interceptor
+		MusicCredit, OAuthGrant, OIDCIdentity, Person, Request, ScheduledJob, Season,
+		Session, TVShow, TitleTorrentRemoval, TorrentDataRemoval, TorrentSession,
+		Track, TranscodeJob, User []ent.Interceptor
 	}
 )

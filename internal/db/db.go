@@ -519,6 +519,38 @@ type Store interface {
 	DeleteAPIKeysByUser(ctx context.Context, userID uint32) (int, error)
 	PurgeExpiredAPIKeys(ctx context.Context, before time.Time) (int, error)
 
+	// oauth grants (apps connected to /mcp); every find loads the owner
+	UpsertOAuthGrant(
+		ctx context.Context,
+		p UpsertOAuthGrantParams,
+	) (*ent.OAuthGrant, error)
+	FindOAuthGrantByAccessHash(
+		ctx context.Context,
+		hash string,
+	) (*ent.OAuthGrant, error)
+	FindOAuthGrantByRefreshHash(
+		ctx context.Context,
+		hash string,
+	) (*ent.OAuthGrant, error)
+	FindOAuthGrantByRefreshFamily(
+		ctx context.Context,
+		hash string,
+	) (*ent.OAuthGrant, error)
+	RotateOAuthGrant(
+		ctx context.Context,
+		id uint32,
+		p RotateOAuthGrantParams,
+	) (bool, error)
+	ListOAuthGrantsByUser(
+		ctx context.Context,
+		userID uint32,
+	) ([]*ent.OAuthGrant, error)
+	CountOAuthGrantsByUser(ctx context.Context, userID uint32) (int, error)
+	DeleteOAuthGrant(ctx context.Context, userID, id uint32) (int, error)
+	DeleteOAuthGrantsByUser(ctx context.Context, userID uint32) (int, error)
+	TouchOAuthGrant(ctx context.Context, id uint32, at time.Time) error
+	PurgeOAuthGrants(ctx context.Context, before time.Time) (int, error)
+
 	// torrent sessions (builtin BitTorrent engine persistence)
 	// IndexerSession returns nil, nil when the indexer has none.
 	IndexerSession(ctx context.Context, name string) (*ent.IndexerSession, error)

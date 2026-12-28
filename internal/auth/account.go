@@ -71,6 +71,9 @@ func validatePassword(p string) error {
 type ProfilePatch struct {
 	DisplayName *string
 	DeviceEmail *string
+	// AssistantWrites is whether AI assistants acting for the user may change
+	// anything.
+	AssistantWrites *bool
 }
 
 // UpdateProfile writes the user-editable profile fields.
@@ -84,7 +87,7 @@ func (s *auth) UpdateProfile(
 	)
 	defer span.End()
 
-	var params db.UpdateUserParams
+	params := db.UpdateUserParams{AssistantWrites: p.AssistantWrites}
 	if p.DisplayName != nil {
 		dn := strings.TrimSpace(*p.DisplayName)
 		params.DisplayName = &dn
@@ -111,7 +114,7 @@ func (s *auth) UpdateProfile(
 
 // ChangePassword verifies the current password, applies the new one, revokes
 // every other active session for userID so peer devices are signed out, and
-// deletes every API key the user owns. keepJTI is the session the caller wants
+// deletes every API key and connected app the user owns. keepJTI is the session the caller wants
 // to stay logged in on — pass Claims.JTI from the request context. Key
 // revocation is unconditional: a caller who authenticates this request with
 // X-API-Key loses that key too, because rotating the password is meant to cut
@@ -172,8 +175,14 @@ func (s *auth) ChangePassword(
 		slog.ErrorContext(ctx, "failed to revoke api keys",
 			"user.id", userID, "error", err)
 	}
+	disconnected, err := s.db.DeleteOAuthGrantsByUser(ctx, userID)
+	if err != nil {
+		slog.ErrorContext(ctx, "failed to disconnect the user's apps",
+			"user.id", userID, "error", err)
+	}
 	slog.InfoContext(ctx, "password changed",
-		"user.id", userID, "api_keys_revoked", revoked)
+		"user.id", userID, "api_keys_revoked", revoked,
+		"apps_disconnected", disconnected)
 	return nil
 }
 

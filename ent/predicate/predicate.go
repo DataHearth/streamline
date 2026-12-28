@@ -81,6 +81,9 @@ type Movie func(*sql.Selector)
 // MusicCredit is the predicate function for musiccredit builders.
 type MusicCredit func(*sql.Selector)
 
+// OAuthGrant is the predicate function for oauthgrant builders.
+type OAuthGrant func(*sql.Selector)
+
 // OIDCIdentity is the predicate function for oidcidentity builders.
 type OIDCIdentity func(*sql.Selector)
 
