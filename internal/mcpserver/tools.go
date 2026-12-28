@@ -60,7 +60,7 @@ type toolDef struct {
 }
 
 // tools is every tool there is. Which of them a caller may use is refusal's.
-var tools []toolDef
+var tools = readers
 
 // define builds a tool from what it does. Its annotations follow from its
 // audience: clients skip their confirmation for a read-only tool, so the two
