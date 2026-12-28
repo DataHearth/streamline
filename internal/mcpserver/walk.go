@@ -39,6 +39,19 @@ func get[T any](
 	return out, err
 }
 
+func post[T any](
+	ctx context.Context,
+	d Dispatcher,
+	c Caller,
+	path string,
+	query url.Values,
+	body any,
+) (T, error) {
+	var out T
+	err := d.Do(ctx, c, http.MethodPost, apiRoot+path, query, body, &out)
+	return out, err
+}
+
 // walk reads every page of a list.
 func walk[T any](
 	ctx context.Context,

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
@@ -159,15 +160,11 @@ type toolAnswer struct {
 	} `json:"error"`
 }
 
-func (t *toolbox) callIn(
-	ctx context.Context, tool string, args any,
-) toolAnswer {
+func (t *toolbox) rpc(ctx context.Context, method string, params, out any) {
 	GinkgoHelper()
-	body, err := json.Marshal(map[string]any{
-		"jsonrpc": "2.0", "id": 1, "method": "tools/call",
-		"params": map[string]any{"name": tool, "arguments": args},
-	})
-	Expect(err).NotTo(HaveOccurred())
+	body := must(json.Marshal(map[string]any{
+		"jsonrpc": "2.0", "id": 1, "method": method, "params": params,
+	}))
 	req := httptest.NewRequestWithContext(
 		ctx, http.MethodPost, "/mcp", bytes.NewReader(body),
 	)
@@ -177,9 +174,34 @@ func (t *toolbox) callIn(
 	rr := httptest.NewRecorder()
 	t.mcp.ServeHTTP(rr, req)
 	Expect(rr.Code).To(Equal(http.StatusOK), rr.Body.String())
+	Expect(json.Unmarshal(rr.Body.Bytes(), out)).To(Succeed(), rr.Body.String())
+}
+
+func (t *toolbox) callIn(
+	ctx context.Context, tool string, args any,
+) toolAnswer {
+	GinkgoHelper()
 	var a toolAnswer
-	Expect(json.Unmarshal(rr.Body.Bytes(), &a)).To(Succeed(), rr.Body.String())
+	t.rpc(ctx, methodCallTool, map[string]any{
+		"name": tool, "arguments": args,
+	}, &a)
 	return a
+}
+
+// list is the tools the caller is offered.
+func (t *toolbox) list() []*mcp.Tool {
+	GinkgoHelper()
+	var a struct {
+		Result mcp.ListToolsResult `json:"result"`
+	}
+	t.rpc(context.Background(), methodListTools, map[string]any{}, &a)
+	return a.Result.Tools
+}
+
+func must[T any](v T, err error) T {
+	GinkgoHelper()
+	Expect(err).NotTo(HaveOccurred())
+	return v
 }
 
 // ask calls a tool that must work, and reads its answer.

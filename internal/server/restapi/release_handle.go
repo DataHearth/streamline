@@ -12,11 +12,11 @@ import (
 	"github.com/datahearth/streamline/internal/config"
 )
 
-// releaseHandlePrefix marks a download_url this server sealed. Anything
+// ReleaseHandlePrefix marks a download_url this server sealed. Anything
 // without it is taken as a plain link, which checkReleaseSource still holds
 // to the configured indexers — so an API client posting a link of its own is
 // unaffected.
-const releaseHandlePrefix = "slr1."
+const ReleaseHandlePrefix = "slr1."
 
 // errBadReleaseHandle is what a grab gets for a handle that no longer opens,
 // in practice one from a search made before the session secret rotated.
@@ -44,12 +44,12 @@ func sealReleaseLink(link string) string {
 		return ""
 	}
 	sealed := aead.Seal(nonce, nonce, []byte(link), nil)
-	return releaseHandlePrefix + base64.RawURLEncoding.EncodeToString(sealed)
+	return ReleaseHandlePrefix + base64.RawURLEncoding.EncodeToString(sealed)
 }
 
 // openReleaseLink reverses sealReleaseLink, and passes a plain link through.
 func openReleaseLink(v string) (string, error) {
-	enc, sealed := strings.CutPrefix(v, releaseHandlePrefix)
+	enc, sealed := strings.CutPrefix(v, ReleaseHandlePrefix)
 	if !sealed {
 		return v, nil
 	}
