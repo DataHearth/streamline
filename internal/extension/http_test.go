@@ -22,6 +22,7 @@ import (
 	"github.com/datahearth/streamline/internal/auth"
 	"github.com/datahearth/streamline/internal/config"
 	"github.com/datahearth/streamline/internal/db"
+	"github.com/datahearth/streamline/internal/testutil"
 	"github.com/datahearth/streamline/internal/testutil/configtest"
 )
 
@@ -123,8 +124,7 @@ var _ = Describe("Manager.Middleware", Label("integration"), func() {
 		mgr = NewManager(dir, corePath, nil, nil, nil)
 		DeferCleanup(func() { Expect(mgr.Close(ctx)).To(Succeed()) })
 
-		wasm, err := filepath.Abs("testdata/echo/echo.wasm")
-		Expect(err).NotTo(HaveOccurred())
+		wasm := testutil.EchoModule("echo.wasm")
 		entry = config.ExtensionEntry{
 			Name:    "echo",
 			Source:  wasm,
@@ -588,8 +588,7 @@ var _ = Describe("send_file", Label("integration"), func() {
 		mgr = NewManager(dir, corePath, nil, nil, nil)
 		DeferCleanup(func() { Expect(mgr.Close(ctx)).To(Succeed()) })
 
-		wasm, err := filepath.Abs("testdata/echo/echo.wasm")
-		Expect(err).NotTo(HaveOccurred())
+		wasm := testutil.EchoModule("echo.wasm")
 		cfg.Extensions = []config.ExtensionEntry{{
 			Name: "echo", Source: wasm, Enabled: true,
 			Grants: config.ExtensionGrants{

@@ -7,6 +7,8 @@ import (
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+
+	"github.com/datahearth/streamline/internal/testutil"
 )
 
 type fakeSQL struct{}
@@ -27,7 +29,7 @@ var _ = Describe("Module", Label("unit"), func() {
 	}
 
 	BeforeEach(func() {
-		wasm, err := os.ReadFile("testdata/echo/echo.wasm")
+		wasm, err := os.ReadFile(testutil.EchoModule("echo.wasm"))
 		Expect(err).NotTo(HaveOccurred())
 		m, err = Compile(context.Background(), wasm)
 		Expect(err).NotTo(HaveOccurred())
