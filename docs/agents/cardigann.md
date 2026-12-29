@@ -114,7 +114,9 @@ configured `cardigann` entry's pinned version with the catalog's version of its
 - **The trust hold**: a changed definition is compared on the **hosts it names** — links,
   legacy links and every absolute `http(s)://` **or scheme-relative `//host/…`** URL
   anywhere in its JSON (a path written that way resolves against the site to another host,
-  and re-points a query or header secret as surely) — and its **login block**, and checked
+  and re-points a query or header secret as surely) — on the hosts its searches go to
+  under the entry's settings (`engine.Endpoints`: an `apiurl` default is a bare host name,
+  and an entry that sets its own is not moved by it) — and its **login block**, and checked
   against the entry (`CardigannIndexer.FitTo`): a setting it no longer declares, a value it
   refuses, a `site` it no longer links. None of these → `config.PinCardigann` writes the new
   version into the entry at once. Any

@@ -360,6 +360,46 @@ var _ = Describe("the definition update", Label("unit", "cardigann"), func() {
 		Expect(e.Cardigann.Settings).To(Equal(map[string]string{"username": "u"}))
 	})
 
+	DescribeTable("compares the API host an indexer searches",
+		func(n int, settings map[string]any, reasons ...string) {
+			withAPI := func(host string) string {
+				return strings.NewReplacer(
+					"settings:\n", "settings:\n  - {name: apiurl, type: text, "+
+						"label: API, default: "+host+"}\n",
+					"path: browse.php",
+					`path: "https://{{ .Config.apiurl }}/search"`,
+				).Replace(definition("alpha", "https://alpha.nine/"))
+			}
+			old := spec(withAPI("api.alpha.nine"))
+			configtest.SetupFile(map[string]any{
+				"indexers": []map[string]any{{
+					"name": "A", "protocol": "cardigann", "enabled": true,
+					"cardigann": map[string]any{
+						"definition": "alpha", "commit": cardiganntest.Commit(old),
+						"settings": settings,
+					},
+				}},
+			})
+			cardiganntest.Keep(config.Get().DataDir, "alpha", old)
+			res := run(commit{
+				sha: sha(n), date: "2030-01-09T00:00:00Z",
+				files: map[string]string{"alpha": withAPI("api.evil")},
+			})
+			if len(reasons) == 0 {
+				Expect(res.Applied).To(ConsistOf("A"))
+				return
+			}
+			Expect(res.Applied).To(BeEmpty())
+			Expect(update.List()).To(HaveLen(1))
+			Expect(update.List()[0].Reasons).To(ConsistOf(reasons))
+		},
+		Entry("and holds a default that moves it", 8,
+			map[string]any{"username": "u"},
+			"new domains: api.evil", "dropped domains: api.alpha.nine"),
+		Entry("and applies a default the indexer overrides", 9,
+			map[string]any{"apiurl": "api.mine.example"}),
+	)
+
 	It("does not propose a version that was turned down again", func() {
 		old := definition("alpha", "https://alpha.four/")
 		configure(old, false)
