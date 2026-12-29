@@ -6,7 +6,7 @@
 	import { api } from "@lib/api";
 	import { BOOKS, createAction, deleteFailed, MOVIES, MUSIC, SERIES, updateFailed } from "@lib/actions";
 	import { formatRelative } from "@lib/dates";
-	import { followChange, isItemRemoved, keepChange, ownerHref } from "@lib/metadata-changes";
+	import { followChange, isItemRemoved, keepChange, ownerHref, ownerRoute } from "@lib/metadata-changes";
 	import { NOUN_FILE } from "@lib/nouns";
 	import { albumPosterUrl, artistPosterUrl, bookPosterUrl, moviePosterUrl, tvPosterUrl } from "@lib/posters";
 	import type { MetadataChange, MetadataChangeEdition } from "@lib/types";
@@ -33,7 +33,7 @@
 		onPickEdition?: () => void;
 	} = $props();
 
-	let navigate = $state<(p: string) => void>(() => {});
+	let navigate = $state<(path: string, params?: Record<string, string>) => void>(() => {});
 	onMount(() => goto.subscribe((fn) => (navigate = fn)));
 
 	const provider = $derived(
@@ -221,16 +221,21 @@
 		succeeded: () => i18n.library_removed({ title: c.owner.title }),
 		after: () => {
 			deleteOpen = false;
+			if (variant !== "banner") return;
 			// A removed album leaves its artist's page standing.
-			if (variant === "banner")
-				navigate(c.owner.type === "album" && c.owner.artist_id ? `/music/${c.owner.artist_id}` : sectionHref);
+			if (c.owner.type === "album" && c.owner.artist_id) {
+				navigate("/music/[id]", { id: String(c.owner.artist_id) });
+			} else navigate(sectionHref);
 		},
 	}));
 
 	function pickEdition() {
 		if (onPickEdition) onPickEdition();
 		else if (c.owner.type === "album" && variant === "banner") pickOpen = !pickOpen;
-		else navigate(ownerHref(c));
+		else {
+			const { path, params } = ownerRoute(c);
+			navigate(path, params);
+		}
 	}
 
 	const pillTone = $derived(
