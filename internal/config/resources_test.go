@@ -3,6 +3,7 @@ package config_test
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -10,6 +11,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
+	defs "github.com/datahearth/streamline/internal/cardigann"
 	"github.com/datahearth/streamline/internal/cardigann/definitions"
 	"github.com/datahearth/streamline/internal/config"
 	"github.com/datahearth/streamline/internal/testutil/cardiganntest"
@@ -1113,6 +1115,101 @@ var _ = Describe("cardigann indexer", Label("unit", "config"), func() {
 		Expect(patch(config.CardigannPatch{Site: &first})).To(Succeed())
 		got, _ := config.FindIndexer(e.Name)
 		Expect(got.Cardigann.Settings).To(HaveKeyWithValue("password", "p"))
+	})
+
+	Context("with a definition that searches an API host of its own", func() {
+		const name = "3dtorrents"
+		patch := func(c config.CardigannPatch) error {
+			return config.UpdateIndexer(
+				ctx, name, config.IndexerPatch{Cardigann: &c},
+			)
+		}
+		// withAPI gives the login fixture an apiurl setting its search uses.
+		withAPI := func(settings map[string]string) config.IndexerEntry {
+			GinkgoHelper()
+			e := cardigann(name, settings)
+			def := cardiganntest.Definition(name)
+			host := defs.Str("api.3dtorrents.example")
+			def.Settings = append(def.Settings, defs.Setting{
+				Name: "apiurl", Type: "text", Label: "API", Default: &host,
+			})
+			def.Search.Paths[0].Path = "https://{{ .Config.apiurl }}/search"
+			spec, err := json.Marshal(def)
+			Expect(err).NotTo(HaveOccurred())
+			e.Cardigann.Commit = cardiganntest.Keep(
+				config.Get().DataDir, name, spec,
+			)
+			return e
+		}
+
+		It("asks for the secrets again when an edit moves that host", func() {
+			Expect(config.AddIndexer(ctx, withAPI(map[string]string{
+				"username": "u", "password": "p",
+			}))).To(Succeed())
+			Expect(patch(config.CardigannPatch{Settings: map[string]string{
+				"username": "u", "password": "", "apiurl": "api.evil",
+			}})).To(MatchError(config.ErrSecretRequired))
+			got, _ := config.FindIndexer(name)
+			Expect(got.Cardigann.Settings).NotTo(HaveKey("apiurl"))
+
+			By("taking the move with the secrets sent again")
+			Expect(patch(config.CardigannPatch{Settings: map[string]string{
+				"username": "u", "password": "q", "apiurl": "api.other",
+			}})).To(Succeed())
+
+			By("asking again when the setting is left out for its default")
+			Expect(patch(config.CardigannPatch{Settings: map[string]string{
+				"username": "u",
+			}})).To(MatchError(config.ErrSecretRequired))
+		})
+
+		It("keeps the secrets through an edit that leaves the host alone", func() {
+			Expect(config.AddIndexer(ctx, withAPI(map[string]string{
+				"username": "u", "password": "p",
+			}))).To(Succeed())
+			Expect(patch(config.CardigannPatch{Settings: map[string]string{
+				"username": "v", "apiurl": "api.3dtorrents.example",
+			}})).To(Succeed())
+			got, _ := config.FindIndexer(name)
+			Expect(got.Cardigann.Settings).To(HaveKeyWithValue("username", "v"))
+			Expect(got.Cardigann.Settings).To(HaveKeyWithValue("password", "p"))
+		})
+
+		It("answers a setting the definition refuses with its own error", func() {
+			Expect(config.AddIndexer(ctx, withAPI(map[string]string{
+				"username": "u", "password": "p",
+			}))).To(Succeed())
+			err := patch(config.CardigannPatch{Settings: map[string]string{
+				"username": "u", "nosuch": "1",
+			}})
+			Expect(err).To(MatchError(ContainSubstring("nosuch")))
+			Expect(err).NotTo(MatchError(config.ErrSecretRequired))
+		})
+
+		It("refuses to move a file-held secret to another API host", func() {
+			e := withAPI(nil)
+			spec, err := definitions.Pinned(
+				config.Get().DataDir, name, e.Cardigann.Commit,
+			)
+			Expect(err).NotTo(HaveOccurred())
+			secret := filepath.Join(GinkgoT().TempDir(), "pass")
+			Expect(os.WriteFile(secret, []byte("s3cret"), 0o600)).To(Succeed())
+			// The entry is in the config file, as an operator writes it.
+			configtest.SetupFile(map[string]any{"indexers": []any{map[string]any{
+				"name": name, "protocol": "cardigann", "enabled": true,
+				"cardigann": map[string]any{
+					"definition": name,
+					"commit":     e.Cardigann.Commit,
+					"settings": map[string]any{
+						"username": "u", "password_file": secret,
+					},
+				},
+			}}})
+			cardiganntest.Keep(config.Get().DataDir, name, spec)
+			Expect(patch(config.CardigannPatch{Settings: map[string]string{
+				"username": "u", "apiurl": "api.evil",
+			}})).To(MatchError(config.ErrSecretFileDestination))
+		})
 	})
 
 	Context("with a setting read from a file", func() {
