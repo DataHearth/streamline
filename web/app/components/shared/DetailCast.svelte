@@ -58,8 +58,8 @@
 		)}
 	>
 		{#each members as { member, roles }, i (i)}
-			{@const href = memberHref(member)}
-			{@const src = photo(member)}
+			{const href = $derived(memberHref(member))}
+			{const src = $derived(photo(member))}
 			<svelte:element
 				this={href ? "a" : "div"}
 				{href}

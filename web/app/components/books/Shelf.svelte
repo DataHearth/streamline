@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { fromAction } from "svelte/attachments";
 	import { markIndex, pendingChangesQuery } from "@lib/metadata-changes";
 	import { ArrowRight, ChevronLeft, ChevronRight } from "@lucide/svelte";
 	import { twMerge } from "tailwind-merge";
@@ -85,7 +86,7 @@
 	</div>
 	<div
 		bind:this={scroller}
-		use:dragScroll
+		{@attach fromAction(dragScroll)}
 		onscroll={sync}
 		class={twMerge(
 			"-mx-4 flex snap-x gap-3 overflow-x-auto scroll-px-4 px-4 pb-2 pt-3 [scrollbar-width:none] md:-mx-6 md:gap-4 md:scroll-px-6 md:px-6 [&::-webkit-scrollbar]:hidden",

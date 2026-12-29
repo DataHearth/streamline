@@ -98,12 +98,12 @@
 		</div>
 		<form.Field name="bind_interface">
 			{#snippet children(field)}
-				{@const opts = INTERFACES.some((o) => o.value === field.state.value)
+				{const opts = $derived(INTERFACES.some((o) => o.value === field.state.value)
 					? INTERFACES
 					: [
 							...INTERFACES,
 							{ value: field.state.value, label: field.state.value },
-						]}
+						])}
 				<div class="block">
 					<Select
 						label={i18n.builtin_bind_interface()}

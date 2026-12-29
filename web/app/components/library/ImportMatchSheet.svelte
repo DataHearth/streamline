@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { fromAction } from "svelte/attachments";
 	import { BELOW_MD, createMediaQuery } from "@lib/viewport.svelte";
 	import { closeOnBack } from "@lib/close-on-back.svelte";
 	import { createQuery } from "@tanstack/svelte-query";
@@ -165,7 +166,7 @@
 		></button>
 
 		<div
-			use:sheetSwipe={{ onDismiss: onClose }}
+			{@attach fromAction(sheetSwipe, () => ({ onDismiss: onClose }))}
 			transition:fly={{ y: centred ? 16 : 420, duration: centred ? 180 : 280, easing: cubicOut }}
 			class={twMerge(
 				"absolute inset-x-0 bottom-0 flex max-h-[92dvh] flex-col overflow-hidden rounded-t-2xl border-t border-border-strong bg-bg-elevated shadow-4",

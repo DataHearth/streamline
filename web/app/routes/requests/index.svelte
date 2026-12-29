@@ -389,7 +389,7 @@
 			aria-label={i18n.requests_status()}
 		>
 			{#each tabs as t (t.key)}
-				{@const active = tab === t.key}
+				{const active = $derived(tab === t.key)}
 				<button
 					type="button"
 					onclick={() => (tab = t.key)}
@@ -469,8 +469,8 @@
 		{:else}
 			<div class="hidden flex-col gap-2 lg:flex">
 				{#each visible as r (r.id)}
-					{@const expanded = expandedId === r.id}
-					{@const meta = STATUS_META[r.status]}
+					{const expanded = $derived(expandedId === r.id)}
+					{const meta = $derived(STATUS_META[r.status])}
 					<article class="overflow-hidden rounded-lg border border-border bg-bg-elevated">
 						<button
 							type="button"
@@ -605,8 +605,8 @@
 
 								{#if isReviewer}
 									{#if r.status === "pending"}
-										{@const profileLocked = (r.media_type === "album" || r.media_type === "track") && !!expandedMbHit?.held}
-										{@const keyIssue = hardcoverCode(approveErrors[r.id])}
+										{const profileLocked = $derived((r.media_type === "album" || r.media_type === "track") && !!expandedMbHit?.held)}
+										{const keyIssue = $derived(hardcoverCode(approveErrors[r.id]))}
 										{#if approveErrors[r.id] === "album_not_found" || keyIssue}
 											<div
 												role="alert"

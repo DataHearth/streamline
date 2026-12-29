@@ -35,7 +35,7 @@
 			</p>
 			<div class="flex flex-none gap-1 @md:gap-1.5">
 				{#each items as item, i (item.media)}
-					{@const Icon = item.icon}
+					{const Icon = $derived(item.icon)}
 					<button
 						type="button"
 						aria-label={item.label}

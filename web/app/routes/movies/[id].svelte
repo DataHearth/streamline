@@ -6,6 +6,7 @@
 	import { createQuery } from "@tanstack/svelte-query";
 	import { params, goto } from "@roxi/routify";
 	import { onMount } from "svelte";
+	import { fromAction } from "svelte/attachments";
 	import { oneOf, param, setParam, syncRouteQuery } from "@lib/url-state.svelte";
 	import { api, errorText } from "@lib/api";
 	import { auth } from "@lib/auth.svelte";
@@ -223,7 +224,7 @@
 	>
 		<div bind:this={tabTrack} class="tabs-track flex w-full gap-0.5">
 			{#each TABS as t (t.key)}
-				{@const active = tab === t.key}
+				{const active = $derived(tab === t.key)}
 				<button
 					type="button"
 					onclick={() => (tab = t.key)}
@@ -246,7 +247,7 @@
 	</nav>
 
 	<div
-		use:swipeTabs={{ keys: TABS.map((t) => t.key), current: tab, onChange: (k) => (tab = k), track: tabTrack }}
+		{@attach fromAction(swipeTabs<Tab>, () => ({ keys: TABS.map((t) => t.key), current: tab, onChange: (k) => (tab = k), track: tabTrack }))}
 		class={twMerge(
 			"min-h-[60dvh] w-full px-4 pt-6 md:px-8 md:pb-6",
 			auth.canAddDirectly ? "pb-24" : "pb-6",

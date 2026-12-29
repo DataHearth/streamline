@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { fromAction } from "svelte/attachments";
 	import Button from "@components/shared/Button.svelte";
 	import MonitorToggle from "@components/shared/MonitorToggle.svelte";
 	import DownloadLink, { downloadsEpisode } from "@components/shared/DownloadLink.svelte";
@@ -53,7 +54,7 @@
 </script>
 
 {#snippet status(ep: Episode)}
-	{@const meta = STATUS_META[episodeStatus(ep, showMonitored)]}
+	{const meta = $derived(STATUS_META[episodeStatus(ep, showMonitored)])}
 	<DownloadLink status={ep.status} match={(q) => downloadsEpisode(q, seriesId, seasonNumber, ep.number)}>
 		<LabelPill token={meta.token} label={meta.label} variant="translucent" live={meta.live} />
 	</DownloadLink>
@@ -73,7 +74,7 @@
      keep the actions reachable should a row still be wider, since below lg the
      app hides every scrollbar. -->
 <div
-	use:dragScroll
+	{@attach fromAction(dragScroll)}
 	class="@container overflow-x-auto overflow-y-hidden rounded-lg border border-border bg-bg-elevated/70 backdrop-blur-md"
 >
 	<table class="w-full text-sm">
@@ -109,7 +110,7 @@
 		</thead>
 		<tbody>
 			{#each episodes as ep (ep.id)}
-				{@const monitorDisabled = ep.status === "unaired" && !seasonMonitored}
+				{const monitorDisabled = $derived(ep.status === "unaired" && !seasonMonitored)}
 				<tr
 					class={twMerge(
 						"group border-b border-border last:border-b-0 transition hover:bg-surface",

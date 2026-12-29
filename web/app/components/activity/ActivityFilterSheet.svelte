@@ -82,7 +82,7 @@
 				<div class={label}>{i18n.filter_sort()}</div>
 				<div class="flex flex-wrap gap-2">
 					{#each sortChips as opt (opt.key)}
-						{@const active = sortKey === opt.key}
+						{const active = $derived(sortKey === opt.key)}
 						<button
 							type="button"
 							aria-pressed={active}

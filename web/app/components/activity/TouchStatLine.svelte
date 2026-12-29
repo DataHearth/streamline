@@ -14,10 +14,7 @@
 >
 	{#each stats as s, i (s.label)}
 		<div
-			class="min-w-0 flex-1"
-			class:border-l={i > 0}
-			class:border-border={i > 0}
-			class:pl-3={i > 0}
+			class={["min-w-0 flex-1", { "border-l": i > 0, "border-border": i > 0, "pl-3": i > 0 }]}
 		>
 			<div
 				class="truncate font-mono text-[15px] font-semibold tabular-nums"

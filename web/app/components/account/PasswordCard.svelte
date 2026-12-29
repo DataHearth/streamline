@@ -150,7 +150,7 @@
 		</form.Field>
 		<form.Field name="new_password">
 			{#snippet children(field)}
-				{@const score = strengthOf(field.state.value ?? "")}
+				{const score = $derived(strengthOf(field.state.value ?? ""))}
 				<div class="grid gap-1.5">
 					<TextField
 						{field}
@@ -185,11 +185,11 @@
 		</form.Field>
 		<form.Field name="confirm_password">
 			{#snippet children(field)}
-				{@const newPw = form.state.values.new_password}
-				{@const mismatched =
-					!!field.state.value &&
+				{const newPw = $derived(form.state.values.new_password)}
+				{const mismatched =
+					$derived(!!field.state.value &&
 					!!newPw &&
-					field.state.value !== newPw}
+					field.state.value !== newPw)}
 				<div class="grid gap-1">
 					<TextField
 						{field}

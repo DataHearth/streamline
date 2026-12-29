@@ -62,7 +62,7 @@
 	label: string,
 	count?: number,
 )}
-	{@const active = isActiveFn(path)}
+	{const active = $derived(isActiveFn(path))}
 	<a
 		href={path}
 		aria-current={active ? "page" : undefined}

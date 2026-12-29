@@ -18,6 +18,7 @@
 
 <script lang="ts">
 	import { onDestroy, tick } from "svelte";
+	import { fromAction } from "svelte/attachments";
 	import { fly } from "svelte/transition";
 	import { cubicOut } from "svelte/easing";
 	import { Ellipsis, EllipsisVertical } from "@lucide/svelte";
@@ -174,7 +175,7 @@
 {#if open}
 	<div
 		bind:this={menuEl}
-		use:portal
+		{@attach fromAction(portal)}
 		role="menu"
 		transition:fly={{ duration: 140, y: -4, easing: cubicOut }}
 		class="kebab-menu fixed z-50 overflow-hidden rounded-md border border-border-strong bg-bg-elevated shadow-4"
@@ -183,7 +184,7 @@
 		style:--menu-width="{MENU_W}px"
 	>
 		{#each items as item (item.key)}
-			{@const Icon = item.icon}
+			{const Icon = $derived(item.icon)}
 			{#if item.dividerBefore}
 				<hr class="h-px border-0 bg-border" />
 			{/if}

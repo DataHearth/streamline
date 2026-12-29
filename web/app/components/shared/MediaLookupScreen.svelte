@@ -437,8 +437,8 @@
 			{:else}
 				<ul class="grid grid-cols-3 gap-3">
 					{#each results as r (r.id)}
-						{@const held = isHeld(r)}
-						{@const asked = requested.has(r.id)}
+						{const held = $derived(isHeld(r))}
+						{const asked = $derived(requested.has(r.id))}
 						<li>
 							<button
 								type="button"
@@ -599,7 +599,7 @@
 		{/snippet}
 
 		{#snippet footer()}
-			{@const settling = !!selected && outcome.showing(selected.id)}
+			{const settling = $derived(!!selected && outcome.showing(selected.id))}
 			{#if selectedHeld && !settling}
 				<div
 					class="flex h-[46px] items-center justify-between gap-3 rounded-xl border border-border bg-surface px-3.5"

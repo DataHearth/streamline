@@ -274,8 +274,8 @@
 			})}
 		</p>
 	{:else if library.data && download.data}
-		{@const lib = library.data}
-		{@const dl = download.data}
+		{const lib = $derived(library.data)}
+		{const dl = $derived(download.data)}
 
 		<section class="mt-6 rounded-lg border border-border bg-bg-card p-4">
 			<h2 class="text-sm font-semibold text-fg">{i18n.library_roots()}</h2>

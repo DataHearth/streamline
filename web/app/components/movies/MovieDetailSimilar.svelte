@@ -123,7 +123,7 @@
 			class="poster-scroll -m-2 p-2"
 		>
 			{#each recs as rec (rec.tmdb_id)}
-				{@const localId = libraryByTmdb.get(rec.tmdb_id)}
+				{const localId = $derived(libraryByTmdb.get(rec.tmdb_id))}
 				{#snippet poster()}
 					<div class="relative aspect-[2/3] w-full bg-bg-card">
 						<div

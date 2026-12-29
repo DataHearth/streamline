@@ -111,7 +111,7 @@
 	{:else}
 		<div class="overflow-hidden rounded-xl border border-border bg-bg-elevated">
 			{#each rows as t (t.hash)}
-				{@const swipe = swipes(t)}
+				{const swipe = $derived(swipes(t))}
 				<TouchRow
 					status={t.status}
 					progress={t.progress}

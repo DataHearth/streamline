@@ -60,7 +60,7 @@
 >
 	<div class="flex shrink-0 items-center gap-1.5" aria-hidden="true">
 		{#each STEPS as step, i (step.label)}
-			{@const state = states[i]}
+			{const state = $derived(states[i])}
 			<span
 				class="rounded-full transition-colors {state === 'done'
 					? 'h-2 w-2 bg-status-available'
@@ -86,7 +86,7 @@
 	aria-label={i18n.imports_progress()}
 >
 	{#each STEPS as step, i (step.label)}
-		{@const state = states[i]}
+		{const state = $derived(states[i])}
 		<li
 			class="flex flex-1 items-center gap-1.5 last:flex-none md:gap-2.5"
 			aria-current={state === "current" ? "step" : undefined}

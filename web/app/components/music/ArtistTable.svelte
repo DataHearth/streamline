@@ -89,9 +89,9 @@
 					</tr>
 				{/if}
 				{#each s.items as a (a.id)}
-					{@const t = artistTally(a)}
-					{@const failed = artistNow(a).failed}
-					{@const isSel = selected?.has(String(a.id)) ?? false}
+					{const t = $derived(artistTally(a))}
+					{const failed = $derived(artistNow(a).failed)}
+					{const isSel = $derived(selected?.has(String(a.id)) ?? false)}
 					<tr class={twMerge("group border-b border-border transition last:border-b-0 hover:bg-surface", isSel && "bg-accent-soft")}>
 						{#if onToggle}
 							<td class="py-2 pl-3">

@@ -270,14 +270,14 @@
 						</span>
 					</button>
 					{#if canControl}
-						{@const fp = folderPriority(row.path)}
+						{const fp = $derived(folderPriority(row.path))}
 						<div
 							class="inline-flex shrink-0 overflow-hidden rounded-md border border-border"
 							role="radiogroup"
 							aria-label={i18n.torrent_priority_folder({ name: row.name })}
 						>
 							{#each PRIOS as p (p.key)}
-								{@const sel = fp === p.key}
+								{const sel = $derived(fp === p.key)}
 								<button
 									type="button"
 									aria-pressed={sel}
@@ -314,8 +314,8 @@
 						</div>
 					{/if}
 				{:else}
-					{@const f = row.file}
-					{@const skip = f.priority === "skip"}
+					{const f = $derived(row.file)}
+					{const skip = $derived(f.priority === "skip")}
 					<FileText
 						size={14}
 						class={twMerge("shrink-0", skip ? "text-fg-faint" : "text-fg-subtle")}
@@ -366,7 +366,7 @@
 							aria-label={i18n.common_priority()}
 						>
 							{#each PRIOS as p (p.key)}
-								{@const sel = f.priority === p.key}
+								{const sel = $derived(f.priority === p.key)}
 								<button
 									type="button"
 									aria-pressed={sel}

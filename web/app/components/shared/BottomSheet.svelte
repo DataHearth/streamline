@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from "svelte";
+	import { fromAction } from "svelte/attachments";
 	import { fade, fly } from "svelte/transition";
 	import { cubicOut } from "svelte/easing";
 	import { X } from "@lucide/svelte";
@@ -88,7 +89,7 @@
 	></button>
 
 	<div
-		use:sheetSwipe={{ onDismiss: onClose }}
+		{@attach fromAction(sheetSwipe, () => ({ onDismiss: onClose }))}
 		transition:fly={{ y: 420, duration: 280, easing: cubicOut }}
 		class={twMerge(
 			"absolute inset-x-0 bottom-0 flex max-h-[88dvh] flex-col overflow-hidden rounded-t-2xl border-t border-border-strong bg-bg-elevated shadow-4",

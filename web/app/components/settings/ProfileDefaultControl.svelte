@@ -64,7 +64,7 @@
 				{i18n.quality_make_default_for()}
 			</li>
 			{#each kinds as k (k.value)}
-				{@const on = held.includes(k.value)}
+				{const on = $derived(held.includes(k.value))}
 				<DropdownOption
 					label={k.label}
 					selected={on}

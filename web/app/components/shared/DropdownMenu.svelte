@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from "svelte";
+	import { fromAction } from "svelte/attachments";
 	import { onDestroy, tick, untrack } from "svelte";
 
 	// The app's one dropdown surface. Everything that opens a list under a
@@ -234,12 +235,11 @@
 {#if shown}
 	<div
 		bind:this={menuEl}
-		use:portal
-		class="dd fixed z-[200] overflow-hidden rounded-md border border-border bg-bg-elevated shadow-3"
-		class:dd-in={placed && !closing}
-		class:dd-out={closing}
-		class:dd-up={flipped}
-		class:opacity-0={!placed}
+		{@attach fromAction(portal)}
+		class={[
+			"dd fixed z-[200] overflow-hidden rounded-md border border-border bg-bg-elevated shadow-3",
+			{ "dd-in": placed && !closing, "dd-out": closing, "dd-up": flipped, "opacity-0": !placed },
+		]}
 		style:--dd-top="{menuTop}px"
 		style:--dd-left="{menuLeft}px"
 		style:--dd-width={matchAnchor ? `${menuWidth}px` : "auto"}

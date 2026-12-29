@@ -255,7 +255,7 @@
 
 		<form.Field name="priority">
 			{#snippet children(field)}
-				{@const errors = fieldErrorMessages(field)}
+				{const errors = $derived(fieldErrorMessages(field))}
 				<div>
 					<label
 						class="flex items-center gap-1.5 text-xs font-medium text-fg-muted"
@@ -277,9 +277,10 @@
 							}}
 							onblur={() => field.handleBlur()}
 							readonly={lock()}
-							class="h-9 w-16 rounded-md border bg-bg-elevated px-2 text-center text-sm text-fg focus-visible:outline-2 focus-visible:outline-accent read-only:cursor-not-allowed read-only:opacity-70"
-							class:border-status-failed={errors.length > 0}
-							class:border-border={errors.length === 0}
+							class={[
+								"h-9 w-16 rounded-md border bg-bg-elevated px-2 text-center text-sm text-fg focus-visible:outline-2 focus-visible:outline-accent read-only:cursor-not-allowed read-only:opacity-70",
+								{ "border-status-failed": errors.length > 0, "border-border": errors.length === 0 },
+							]}
 						/>
 					</label>
 					{#each errors as msg}

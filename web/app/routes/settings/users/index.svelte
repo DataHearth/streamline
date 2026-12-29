@@ -413,7 +413,7 @@
 />
 
 {#snippet sortHeader(key: SortKey, label: string)}
-	{@const active = sort === key}
+	{const active = $derived(sort === key)}
 	<th
 		class="px-4 py-2.5"
 		aria-sort={active ? (order === "asc" ? "ascending" : "descending") : "none"}

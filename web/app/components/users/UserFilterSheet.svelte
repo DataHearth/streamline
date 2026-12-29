@@ -68,7 +68,7 @@
 		<div class={label}>{i18n.common_role()}</div>
 		<div class="flex flex-wrap gap-2">
 			{#each roles as r (r.key)}
-				{@const on = role === r.key}
+				{const on = $derived(role === r.key)}
 				<button
 					type="button"
 					aria-pressed={on}
@@ -84,7 +84,7 @@
 			<div class={label}>{i18n.common_sort_by()}</div>
 			<div class="flex flex-wrap gap-2">
 				{#each sorts as s (s.key)}
-					{@const on = sort === s.key}
+					{const on = $derived(sort === s.key)}
 					<button
 						type="button"
 						aria-pressed={on}

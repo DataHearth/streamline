@@ -106,8 +106,10 @@
 		onclick={() => (open = false)}
 		tabindex={open ? 0 : -1}
 		aria-hidden={!open}
-		class="scrim fixed inset-0 z-40 h-full w-full cursor-default bg-black/55 md:hidden"
-		class:on={open}
+		class={[
+			"scrim fixed inset-0 z-40 h-full w-full cursor-default bg-black/55 md:hidden",
+			{ on: open },
+		]}
 	></button>
 
 	<fieldset
@@ -119,8 +121,7 @@
 				<a
 					href="/imports"
 					onclick={() => (open = false)}
-					class="fan-item flex items-center gap-3"
-					class:on={open}
+					class={["fan-item flex items-center gap-3", { on: open }]}
 					style="--din:{(fan.length - 1 - i) * 35}ms; --dout:{i * 25}ms"
 					tabindex={open ? 0 : -1}
 					aria-hidden={!open}
@@ -140,8 +141,7 @@
 				<button
 					type="button"
 					onclick={() => pick(item.id)}
-					class="fan-item flex items-center gap-3"
-					class:on={open}
+					class={["fan-item flex items-center gap-3", { on: open }]}
 					style="--din:{(fan.length - 1 - i) * 35}ms; --dout:{i * 25}ms"
 					tabindex={open ? 0 : -1}
 					aria-hidden={!open}
@@ -166,11 +166,13 @@
 			aria-haspopup="menu"
 			aria-expanded={open}
 			aria-label={open ? i18n.common_close() : heading}
-			class={twMerge(
-				"pill grid h-[52px] w-[52px] place-items-center rounded-full shadow-4",
-				open ? "bg-surface-2 text-fg-muted" : "bg-accent text-fg-on-accent",
-			)}
-			class:open
+			class={[
+				twMerge(
+					"pill grid h-[52px] w-[52px] place-items-center rounded-full shadow-4",
+					open ? "bg-surface-2 text-fg-muted" : "bg-accent text-fg-on-accent",
+				),
+				{ open },
+			]}
 		>
 			<!-- A plus turned 45° is the close mark, so the icon morphs rather than
 			     being swapped for an X. -->

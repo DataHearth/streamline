@@ -182,9 +182,9 @@
 
 <div class="overflow-hidden rounded-lg border border-border bg-bg-elevated/60">
 	{#each seasons as s (s.number)}
-		{@const open = openSeason === s.number}
-		{@const missing = missingEpisodes(s.episodes ?? [], showMonitored)}
-		{@const headline = seasonHeadline(seasonTallies(s, showMonitored), missing)}
+		{const open = $derived(openSeason === s.number)}
+		{const missing = $derived(missingEpisodes(s.episodes ?? [], showMonitored))}
+		{const headline = $derived(seasonHeadline(seasonTallies(s, showMonitored), missing))}
 		<section class="border-b border-border last:border-b-0">
 			<div
 				class={twMerge(
@@ -277,7 +277,7 @@
 			{#if open}
 				<ul transition:slide={{ duration: 180, easing: cubicOut }}>
 					{#each s.episodes ?? [] as ep (ep.id)}
-						{@const st = episodeStatus(ep, showMonitored)}
+						{const st = $derived(episodeStatus(ep, showMonitored))}
 						<li
 							class="flex items-center gap-2.5 border-t border-border bg-bg-deep px-3 py-2.5"
 						>

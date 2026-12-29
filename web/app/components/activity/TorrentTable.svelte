@@ -181,7 +181,7 @@
 							)}
 						>
 							{#if h.key}
-								{@const key = h.key}
+								{const key = $derived(h.key)}
 								<button
 									type="button"
 									onclick={() => toggleSort(key, h.numeric ?? false)}

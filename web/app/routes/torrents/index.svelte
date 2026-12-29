@@ -2,6 +2,7 @@
 	import Button from "@components/shared/Button.svelte";
 	import { BELOW_MD, createMediaQuery } from "@lib/viewport.svelte";
 	import { untrack } from "svelte";
+	import { fromAction } from "svelte/attachments";
 	import {
 		createQuery,
 		createMutation,
@@ -368,7 +369,7 @@
 </script>
 
 <div
-	use:pullRefresh={{ onRefresh: refreshAll, disabled: torrentsNotConfigured }}
+	{@attach fromAction(pullRefresh, () => ({ onRefresh: refreshAll, disabled: torrentsNotConfigured }))}
 	class="group relative flex flex-col px-4 py-6 md:px-6"
 >
 	<div
