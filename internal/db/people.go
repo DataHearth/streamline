@@ -131,100 +131,77 @@ func creditItemKey(cr *entsql.SelectTable) string {
 
 // ListPeople pages the library's cast members by credit count. Counting,
 // filtering, ordering and paging all happen in SQL — the alternative is
-// loading every person and every credit into Go to count names.
+// loading every person and every credit into Go to count names. The ranking
+// reads indexes alone, and only the page's own people are read whole: a person
+// row carries a biography, and reading each one off a slow disk takes seconds.
 func (db *DB) ListPeople(
 	ctx context.Context,
 	p ListPeopleParams,
 ) ([]Person, error) {
-	var rows []struct {
-		ID           uint32 `sql:"id"`
-		TMDBID       uint32 `sql:"tmdb_id"`
-		TVDBID       uint32 `sql:"tvdb_id"`
-		Name         string `sql:"name"`
-		ProfileURL   string `sql:"profile_url"`
-		Biography    string `sql:"biography"`
-		KnownFor     string `sql:"known_for"`
-		Birthday     string `sql:"birthday"`
-		Deathday     string `sql:"deathday"`
-		PlaceOfBirth string `sql:"place_of_birth"`
-		IMDbID       string `sql:"imdb_id"`
-		InstagramID  string `sql:"instagram_id"`
-		TwitterID    string `sql:"twitter_id"`
-		Credits      uint32 `sql:"credits"`
+	var ranked []struct {
+		ID      uint32 `sql:"id"`
+		Credits uint32 `sql:"title_credits"`
 	}
 	err := db.client.Person.Query().
-		Modify(func(s *entsql.Selector) {
-			cr := joinCredits(s)
-			credits := creditItemKey(cr)
-			s.Select(
-				entsql.As(s.C(person.FieldID), "id"),
-				entsql.As(s.C(person.FieldTmdbID), "tmdb_id"),
-				entsql.As(s.C(person.FieldTvdbID), "tvdb_id"),
-				entsql.As(s.C(person.FieldName), "name"),
-				entsql.As(s.C(person.FieldProfileURL), "profile_url"),
-				entsql.As(s.C(person.FieldBiography), "biography"),
-				entsql.As(s.C(person.FieldKnownFor), "known_for"),
-				entsql.As(s.C(person.FieldBirthday), "birthday"),
-				entsql.As(s.C(person.FieldDeathday), "deathday"),
-				entsql.As(s.C(person.FieldPlaceOfBirth), "place_of_birth"),
-				entsql.As(s.C(person.FieldImdbID), "imdb_id"),
-				entsql.As(s.C(person.FieldInstagramID), "instagram_id"),
-				entsql.As(s.C(person.FieldTwitterID), "twitter_id"),
-				entsql.As(credits, "credits"),
-			)
-			peopleWhere(s, p.Query)
-			// Ordered by the aggregate itself rather than by its output alias:
-			// which one an alias resolves to next to a real column of the same
-			// name is not worth relying on.
-			s.GroupBy(s.C(person.FieldID)).
-				OrderExpr(entsql.Raw(
-					credits + " DESC, " + s.C(person.FieldName) + " ASC",
-				)).
-				Limit(int(p.Limit)).
-				Offset(int(p.Offset))
-		}).
-		Scan(ctx, &rows)
+		Modify(func(s *entsql.Selector) { rankPeople(s, p) }).
+		Scan(ctx, &ranked)
 	if err != nil {
 		return nil, fmt.Errorf("list people: %w", err)
 	}
 
-	out := make([]Person, 0, len(rows))
-	for _, r := range rows {
-		out = append(out, Person{
-			ID:           r.ID,
-			TMDBID:       r.TMDBID,
-			TVDBID:       r.TVDBID,
-			Name:         r.Name,
-			ProfileURL:   r.ProfileURL,
-			Biography:    r.Biography,
-			KnownFor:     r.KnownFor,
-			Birthday:     r.Birthday,
-			Deathday:     r.Deathday,
-			PlaceOfBirth: r.PlaceOfBirth,
-			IMDbID:       r.IMDbID,
-			InstagramID:  r.InstagramID,
-			TwitterID:    r.TwitterID,
-			Credits:      r.Credits,
-		})
+	ids := make([]uint32, 0, len(ranked))
+	for _, r := range ranked {
+		ids = append(ids, r.ID)
+	}
+	rows, err := db.client.Person.Query().Where(person.IDIn(ids...)).All(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list people: %w", err)
+	}
+	byID := make(map[uint32]*ent.Person, len(rows))
+	for _, row := range rows {
+		byID[row.ID] = row
+	}
+
+	out := make([]Person, 0, len(ranked))
+	for _, r := range ranked {
+		// Gone between the two reads.
+		row, ok := byID[r.ID]
+		if !ok {
+			continue
+		}
+		item := personRow(row)
+		item.Credits = r.Credits
+		out = append(out, item)
 	}
 	return out, nil
 }
 
-// joinCredits inner-joins the title credits, which both drops a person no
-// movie or series credits and gives the count something to aggregate over.
-// Episode credits stay out: a long show's guest list would bury the cast.
-func joinCredits(s *entsql.Selector) *entsql.SelectTable {
-	cr := entsql.Dialect(s.Dialect()).Table(credit.Table).As("person_credit")
-	s.Join(cr).OnP(entsql.And(
-		entsql.ColumnsEQ(s.C(person.FieldID), cr.C(credit.PersonColumn)),
-		entsql.IsNull(cr.C(credit.EpisodeColumn)),
-	))
-	return cr
-}
-
-func peopleWhere(s *entsql.Selector, query string) {
-	if query != "" {
-		s.Where(foldContains(s, person.FieldName, query))
+// rankPeople turns s into the page of person ids p asks for, each with its
+// credit count, the most credited first. It counts per person rather than over
+// a join, so that SQLite walks the names and never starts from the credits,
+// where it would read a row of both tables for each.
+func rankPeople(s *entsql.Selector, p ListPeopleParams) {
+	// The partial index on title credits answers both subqueries alone.
+	// Episode credits stay out: a long show's guest list would bury the cast.
+	titleCredits := func() (*entsql.Selector, *entsql.SelectTable) {
+		cr := entsql.Dialect(s.Dialect()).Table(credit.Table).As("person_credit")
+		return entsql.Dialect(s.Dialect()).Select().From(cr).Where(entsql.And(
+			entsql.ColumnsEQ(cr.C(credit.PersonColumn), s.C(person.FieldID)),
+			entsql.IsNull(cr.C(credit.EpisodeColumn)),
+		)), cr
+	}
+	credited, cr := titleCredits()
+	count, countCr := titleCredits()
+	s.Select(entsql.As(s.C(person.FieldID), "id")).
+		AppendSelectExprAs(
+			count.SelectExpr(entsql.Raw(creditItemKey(countCr))), "title_credits",
+		).
+		Where(entsql.Exists(credited.Select(cr.C(credit.PersonColumn)))).
+		OrderBy(entsql.Desc("title_credits"), s.C(person.FieldName)).
+		Limit(int(p.Limit)).
+		Offset(int(p.Offset))
+	if p.Query != "" {
+		s.Where(foldContains(s, person.FieldName, p.Query))
 	}
 }
 

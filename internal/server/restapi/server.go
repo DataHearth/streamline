@@ -189,7 +189,7 @@ func New(d Deps) *Server {
 func Mount(r chi.Router, s *Server) {
 	handler := NewStrictHandlerWithOptions(
 		s,
-		[]StrictMiddlewareFunc{roleGuard},
+		[]StrictMiddlewareFunc{dropAbandonedRead, roleGuard},
 		StrictHTTPServerOptions{
 			RequestErrorHandlerFunc:  requestError,
 			ResponseErrorHandlerFunc: responseError,
@@ -250,6 +250,24 @@ func paramErrMessage(err error) string {
 // statusClientClosedRequest is nginx's non-standard status for a request whose
 // client hung up before the answer.
 const statusClientClosedRequest = 499
+
+// dropAbandonedRead answers a read whose client hung up through responseError,
+// whatever the handler made of its cancelled query: most turn it into a 500.
+// A write keeps its own answer, since it may have gone through.
+func dropAbandonedRead(f StrictHandlerFunc, _ string) StrictHandlerFunc {
+	return func(
+		ctx context.Context,
+		w http.ResponseWriter,
+		r *http.Request,
+		request any,
+	) (any, error) {
+		resp, err := f(ctx, w, r, request)
+		if r.Method == http.MethodGet && errors.Is(ctx.Err(), context.Canceled) {
+			return nil, ctx.Err()
+		}
+		return resp, err
+	}
+}
 
 // responseError handles a handler returning a non-nil error. The generated
 // default writes err.Error() as text/plain, which would hand the client the
