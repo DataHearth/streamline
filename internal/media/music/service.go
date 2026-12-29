@@ -141,11 +141,13 @@ type Manager interface {
 		ctx context.Context,
 		albumID uint32,
 		files []PreviewFile,
+		replace bool,
 	) (*ReleaseFilesView, error)
 	ArtistUploadPreview(
 		ctx context.Context,
 		artistID uint32,
 		files []PreviewFile,
+		replace bool,
 	) (*DiscographyFilesView, error)
 	UploadAlbum(
 		ctx context.Context,

@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"maps"
 	"slices"
 
 	"go.opentelemetry.io/otel/attribute"
@@ -13,8 +14,11 @@ import (
 	"github.com/datahearth/streamline/ent"
 	"github.com/datahearth/streamline/ent/album"
 	"github.com/datahearth/streamline/ent/downloadrecord"
+	"github.com/datahearth/streamline/ent/schema"
+	"github.com/datahearth/streamline/internal/config"
 	"github.com/datahearth/streamline/internal/db"
 	"github.com/datahearth/streamline/internal/library"
+	"github.com/datahearth/streamline/internal/library/albumimport"
 	"github.com/datahearth/streamline/internal/otelx"
 	"github.com/datahearth/streamline/internal/upload"
 )
@@ -30,12 +34,57 @@ type UploadOptions struct {
 	Title   string
 }
 
+// UploadOutcome is what the import of an upload would do, tier aside: that is
+// measured on the files themselves, once they are here.
+type UploadOutcome string
+
+const (
+	// UploadImports places files with nothing to ask.
+	UploadImports UploadOutcome = "import"
+	// UploadReview holds the upload for a person to answer the reasons.
+	UploadReview UploadOutcome = "review"
+	// UploadNothing places no file and asks nothing: the import would fail, or
+	// end with the library as it is.
+	UploadNothing UploadOutcome = "nothing"
+)
+
+// UploadVerdict is the import's decision on an upload not sent yet, with the
+// reasons it would be held for.
+type UploadVerdict struct {
+	Outcome UploadOutcome
+	Reasons []schema.HoldReason
+}
+
+func uploadVerdict(nothing bool, reasons []schema.HoldReason) *UploadVerdict {
+	if nothing {
+		return &UploadVerdict{Outcome: UploadNothing}
+	}
+	if len(reasons) == 0 && config.Get().Library.Probe.AlwaysAsk {
+		reasons = []schema.HoldReason{{Check: "always_ask"}}
+	}
+	if len(reasons) > 0 {
+		return &UploadVerdict{Outcome: UploadReview, Reasons: reasons}
+	}
+	return &UploadVerdict{Outcome: UploadImports}
+}
+
+// uploadRules is what the importer goes by on an uploaded record.
+func uploadRules(replace bool) albumimport.Rules {
+	rules := albumimport.Rules{ByHand: true}
+	if replace {
+		rules.Replace = downloadrecord.ReplaceModeAll
+	}
+	return rules
+}
+
 // AlbumUploadPreview reads the files about to be uploaded against the album's
-// tracks, by their tags then their names, as the import will.
+// tracks, by their tags then their names, and decides as the import will.
+// upload.ErrRejected answers disc images, which the import refuses.
 func (s *Service) AlbumUploadPreview(
 	ctx context.Context,
 	albumID uint32,
 	files []PreviewFile,
+	replace bool,
 ) (*ReleaseFilesView, error) {
 	ctx, span := tracer.Start(ctx, "music.album_upload_preview",
 		trace.WithAttributes(
@@ -62,18 +111,27 @@ func (s *Service) AlbumUploadPreview(
 	if err := upload.CheckSpace(filesSize(files)); err != nil {
 		return nil, otelx.RecordSpanError(span, err)
 	}
-	view := albumFilesView(a, files, wav)
-	view.TracksPending = a.MetadataFetchedAt == nil
+	view, plan := albumFilesView(a, inImportOrder(files), wav, uploadRules(replace))
+	if a.MetadataFetchedAt == nil {
+		view.TracksPending = true
+		return view, nil
+	}
+	if library.CueImage(filePaths(files), len(a.Edges.Tracks)) {
+		return nil, otelx.RecordSpanError(span, fmt.Errorf(
+			"%w: this is a %s", upload.ErrRejected, library.CueImageReason))
+	}
+	view.Verdict = uploadVerdict(plan.Nothing(true), plan.Doubts(true))
 	return view, nil
 }
 
 // ArtistUploadPreview reads the files about to be uploaded, as
-// AlbumUploadPreview does, against every album of the artist: an upload fills any of them, monitored
-// or not, so every one is a folder's candidate.
+// AlbumUploadPreview does, against every album of the artist: an upload fills
+// any of them, monitored or not, so every one is a folder's candidate.
 func (s *Service) ArtistUploadPreview(
 	ctx context.Context,
 	artistID uint32,
 	files []PreviewFile,
+	replace bool,
 ) (*DiscographyFilesView, error) {
 	ctx, span := tracer.Start(ctx, "music.artist_upload_preview",
 		trace.WithAttributes(
@@ -95,7 +153,9 @@ func (s *Service) ArtistUploadPreview(
 		return nil, otelx.RecordSpanError(span, err)
 	}
 	all := db.ArtistAlbums(art)
-	view := packFilesView(all, all, files, wav)
+	view, plans := packFilesView(
+		all, all, inImportOrder(files), wav, uploadRules(replace),
+	)
 
 	// Only what would be sent counts: the sheet leaves unmatched folders out.
 	var sent int64
@@ -116,7 +176,55 @@ func (s *Service) ArtistUploadPreview(
 	if err := s.checkAlbumsFree(ctx, matched...); err != nil {
 		return nil, otelx.RecordSpanError(span, err)
 	}
+	if view.Verdict, err = packVerdict(all, plans); err != nil {
+		return nil, otelx.RecordSpanError(span, err)
+	}
 	return view, nil
+}
+
+// packVerdict decides over the folders an upload keeps, the ones naming an
+// album. Of two folders naming one album the import reads the first only, and
+// asks which is right.
+func packVerdict(
+	all []*ent.Album,
+	plans map[string]albumimport.Plan,
+) (*UploadVerdict, error) {
+	dirs := slices.Sorted(maps.Keys(plans))
+	reasons, err := albumimport.FolderDoubts(
+		dirs, all, func() ([]*ent.Album, error) { return all, nil },
+	)
+	if err != nil {
+		return nil, err
+	}
+	nothing := true
+	read := map[uint32]bool{}
+	for _, dir := range dirs {
+		a := library.MatchPackDir(dir, all)
+		if read[a.ID] {
+			continue
+		}
+		read[a.ID] = true
+		// The import fetches the tracks first, so nothing is known of it here.
+		if a.MetadataFetchedAt == nil {
+			nothing = false
+			continue
+		}
+		if plans[dir].Nothing(false) {
+			continue
+		}
+		nothing = false
+		reasons = append(reasons, plans[dir].Doubts(false)...)
+	}
+	return uploadVerdict(nothing, reasons), nil
+}
+
+// inImportOrder sorts files as the importer lists them: of two files for one
+// track, the first is placed.
+func inImportOrder(files []PreviewFile) []PreviewFile {
+	return slices.SortedFunc(
+		slices.Values(files),
+		func(a, b PreviewFile) int { return cmp.Compare(a.Path, b.Path) },
+	)
 }
 
 func filePaths(files []PreviewFile) []string {

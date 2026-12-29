@@ -13,7 +13,17 @@ Uploads go onto something **already in the library**. Add the artist or book fir
 | Artist page | A discography: one folder per album | Each folder is matched to an album of the artist (monitored or not, any type); folders matching none are skipped |
 | Book page | An ebook or an audiobook, per slot | An ebook keeps the one file your profile prefers; an audiobook keeps its folder |
 
-Choose **Upload files** on the page, then drop a folder or files on the sheet, or use the folder or file picker. Before any byte is sent, Streamline shows which file goes where, so a multi-gigabyte upload is never sent for nothing. For music, your browser reads each file's tags with the same tag library the import uses, and the preview matches them the way the import does: by tags, then by file name for whatever they lack. A browser that cannot run it says so and goes by the names alone. **Replace existing files** is offered when the target already has files.
+Choose **Upload files** on the page, then drop a folder or files on the sheet, or use the folder or file picker. Before any byte is sent, Streamline shows which file goes where, so a multi-gigabyte upload is never sent for nothing. For music, your browser reads each file's tags with the same tag library the import uses, and the preview matches them the way the import does: by tags, then by file name for whatever they lack. A browser that cannot run it says so and goes by the names alone.
+
+For music the preview also says what the import would decide, with the reason for each file it doubts:
+
+- **Nothing to say**: the files are placed as shown.
+- **To check**: a file matches no track or carries another track's title, two files are on one track, a file is tagged as another album, or the album would stay incomplete. You can still send them: the import places nothing and waits in **Activity**, where you pick the track of each file.
+- **Nothing to import**: no audio, or every matched track already has a file and you are not replacing them. **Send** stays off.
+
+The audio quality is the one thing the preview cannot tell: it is measured once the files are there, and a quality your profile does not accept holds the import too.
+
+**Replace existing files** is offered when the target already has files.
 
 Only audio (for music) or the slot's formats (for a book) are kept, along with `.cue` files, which the importer reads to refuse a CUE disc image. Anything else, such as artwork, `.nfo` files and a PDF booklet in a music folder, is discarded. A file of the wrong kind (a video on an album, an MP3 on an ebook) refuses the whole upload and names the file, and so does a file named as audio that holds none, once everything has arrived. That check reads the file's headers, so it catches a file that was never audio, not one cut short partway through. A WAV is converted to FLAC when it is imported, or refused when that conversion is unavailable: see [WAV releases](Music-and-Books#wav-releases). The web UI takes at most 5000 files at once.
 

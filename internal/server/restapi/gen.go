@@ -3823,6 +3823,27 @@ func (e UploadPreviewOutcomeOutcome) Valid() bool {
 	}
 }
 
+// Defines values for UploadVerdictOutcome.
+const (
+	UploadVerdictOutcomeImport  UploadVerdictOutcome = "import"
+	UploadVerdictOutcomeNothing UploadVerdictOutcome = "nothing"
+	UploadVerdictOutcomeReview  UploadVerdictOutcome = "review"
+)
+
+// Valid indicates whether the value is a known member of the UploadVerdictOutcome enum.
+func (e UploadVerdictOutcome) Valid() bool {
+	switch e {
+	case UploadVerdictOutcomeImport:
+		return true
+	case UploadVerdictOutcomeNothing:
+		return true
+	case UploadVerdictOutcomeReview:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for UserAuthMethod.
 const (
 	UserAuthMethodBoth  UserAuthMethod = "both"
@@ -6061,6 +6082,9 @@ type DiscographyFiles struct {
 
 	// Folders Every folder holding audio, in the torrent's order.
 	Folders []DiscographyFolder `json:"folders"`
+
+	// Verdict Upload preview only, absent with `tracks_pending`. What the import would decide on these files.
+	Verdict *UploadVerdict `json:"verdict,omitempty"`
 }
 
 // DiscographyFolder defines model for DiscographyFolder.
@@ -9732,6 +9756,9 @@ type ReleaseFiles struct {
 
 	// TracksPending Upload preview only. The album's tracks are not known yet, so nothing could be matched.
 	TracksPending *bool `json:"tracks_pending,omitempty"`
+
+	// Verdict Upload preview only, absent with `tracks_pending`. What the import would decide on these files.
+	Verdict *UploadVerdict `json:"verdict,omitempty"`
 }
 
 // ReleaseTrack defines model for ReleaseTrack.
@@ -11438,6 +11465,20 @@ type UploadPreviewRequest struct {
 //	Ignored for a book.
 type UploadPreviewTags map[string][]string
 
+// UploadVerdict Upload preview only, absent with `tracks_pending`. What the import would decide on these files.
+type UploadVerdict struct {
+	// Outcome `import` places files with nothing to ask; `review` holds the upload in the queue for
+	// a person to answer `reasons`; `nothing` places no file and asks nothing.
+	Outcome UploadVerdictOutcome `json:"outcome"`
+
+	// Reasons What a held upload would be held for, `file` being the path sent. Empty unless `review`.
+	Reasons []HoldReason `json:"reasons"`
+}
+
+// UploadVerdictOutcome `import` places files with nothing to ask; `review` holds the upload in the queue for
+// a person to answer `reasons`; `nothing` places no file and asks nothing.
+type UploadVerdictOutcome string
+
 // User defines model for User.
 type User struct {
 	AuthMethod UserAuthMethod `json:"auth_method"`
@@ -12730,6 +12771,12 @@ type UploadMusicAlbumParams struct {
 	Title *UploadTitle `form:"title,omitempty" json:"title,omitempty"`
 }
 
+// PreviewMusicAlbumUploadParams defines parameters for PreviewMusicAlbumUpload.
+type PreviewMusicAlbumUploadParams struct {
+	// ReplaceExisting Replace the files the target already holds, once the new ones are placed.
+	ReplaceExisting *UploadReplaceExisting `form:"replace_existing,omitempty" json:"replace_existing,omitempty"`
+}
+
 // ListMusicArtistsParams defines parameters for ListMusicArtists.
 type ListMusicArtistsParams struct {
 	Page  *SeriesPage  `form:"page,omitempty" json:"page,omitempty"`
@@ -12839,6 +12886,12 @@ type UploadMusicArtistParams struct {
 
 	// Title The dropped folder's name, the record's title. Defaults to `Upload`.
 	Title *UploadTitle `form:"title,omitempty" json:"title,omitempty"`
+}
+
+// PreviewMusicArtistUploadParams defines parameters for PreviewMusicArtistUpload.
+type PreviewMusicArtistUploadParams struct {
+	// ReplaceExisting Replace the files the target already holds, once the new ones are placed.
+	ReplaceExisting *UploadReplaceExisting `form:"replace_existing,omitempty" json:"replace_existing,omitempty"`
 }
 
 // SearchMusicArtistsParams defines parameters for SearchMusicArtists.
@@ -14043,7 +14096,7 @@ type ServerInterface interface {
 	UploadMusicAlbum(w http.ResponseWriter, r *http.Request, id ResourceID, params UploadMusicAlbumParams)
 	// PreviewMusicAlbumUpload Read files about to be uploaded against the album's tracks
 	// (POST /music/albums/{id}/upload/preview)
-	PreviewMusicAlbumUpload(w http.ResponseWriter, r *http.Request, id ResourceID)
+	PreviewMusicAlbumUpload(w http.ResponseWriter, r *http.Request, id ResourceID, params PreviewMusicAlbumUploadParams)
 	// ListMusicArtists List music artists
 	// (GET /music/artists)
 	ListMusicArtists(w http.ResponseWriter, r *http.Request, params ListMusicArtistsParams)
@@ -14088,7 +14141,7 @@ type ServerInterface interface {
 	UploadMusicArtist(w http.ResponseWriter, r *http.Request, id ResourceID, params UploadMusicArtistParams)
 	// PreviewMusicArtistUpload Read files about to be uploaded against every album of the artist
 	// (POST /music/artists/{id}/upload/preview)
-	PreviewMusicArtistUpload(w http.ResponseWriter, r *http.Request, id ResourceID)
+	PreviewMusicArtistUpload(w http.ResponseWriter, r *http.Request, id ResourceID, params PreviewMusicArtistUploadParams)
 	// ApplyMusicMonitoredTypes Apply the monitored release types to existing artists (admin)
 	// (POST /music/monitored-types/apply)
 	ApplyMusicMonitoredTypes(w http.ResponseWriter, r *http.Request)
@@ -15498,7 +15551,7 @@ func (_ Unimplemented) UploadMusicAlbum(w http.ResponseWriter, r *http.Request, 
 
 // PreviewMusicAlbumUpload Read files about to be uploaded against the album's tracks
 // (POST /music/albums/{id}/upload/preview)
-func (_ Unimplemented) PreviewMusicAlbumUpload(w http.ResponseWriter, r *http.Request, id ResourceID) {
+func (_ Unimplemented) PreviewMusicAlbumUpload(w http.ResponseWriter, r *http.Request, id ResourceID, params PreviewMusicAlbumUploadParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -15588,7 +15641,7 @@ func (_ Unimplemented) UploadMusicArtist(w http.ResponseWriter, r *http.Request,
 
 // PreviewMusicArtistUpload Read files about to be uploaded against every album of the artist
 // (POST /music/artists/{id}/upload/preview)
-func (_ Unimplemented) PreviewMusicArtistUpload(w http.ResponseWriter, r *http.Request, id ResourceID) {
+func (_ Unimplemented) PreviewMusicArtistUpload(w http.ResponseWriter, r *http.Request, id ResourceID, params PreviewMusicArtistUploadParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -21784,8 +21837,24 @@ func (siw *ServerInterfaceWrapper) PreviewMusicAlbumUpload(w http.ResponseWriter
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params PreviewMusicAlbumUploadParams
+
+	// ------------- Optional query parameter "replace_existing" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "replace_existing", r.URL.Query(), &params.ReplaceExisting, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "replace_existing"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "replace_existing", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.PreviewMusicAlbumUpload(w, r, id)
+		siw.Handler.PreviewMusicAlbumUpload(w, r, id, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -22441,8 +22510,24 @@ func (siw *ServerInterfaceWrapper) PreviewMusicArtistUpload(w http.ResponseWrite
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params PreviewMusicArtistUploadParams
+
+	// ------------- Optional query parameter "replace_existing" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "replace_existing", r.URL.Query(), &params.ReplaceExisting, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "replace_existing"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "replace_existing", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.PreviewMusicArtistUpload(w, r, id)
+		siw.Handler.PreviewMusicArtistUpload(w, r, id, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -40029,8 +40114,9 @@ func (response UploadMusicAlbum500JSONResponse) VisitUploadMusicAlbumResponse(w 
 }
 
 type PreviewMusicAlbumUploadRequestObject struct {
-	Id   ResourceID `json:"id"`
-	Body *PreviewMusicAlbumUploadJSONRequestBody
+	Id     ResourceID `json:"id"`
+	Params PreviewMusicAlbumUploadParams
+	Body   *PreviewMusicAlbumUploadJSONRequestBody
 }
 
 type PreviewMusicAlbumUploadResponseObject interface {
@@ -41275,8 +41361,9 @@ func (response UploadMusicArtist500JSONResponse) VisitUploadMusicArtistResponse(
 }
 
 type PreviewMusicArtistUploadRequestObject struct {
-	Id   ResourceID `json:"id"`
-	Body *PreviewMusicArtistUploadJSONRequestBody
+	Id     ResourceID `json:"id"`
+	Params PreviewMusicArtistUploadParams
+	Body   *PreviewMusicArtistUploadJSONRequestBody
 }
 
 type PreviewMusicArtistUploadResponseObject interface {
@@ -53779,10 +53866,11 @@ func (sh *strictHandler) UploadMusicAlbum(w http.ResponseWriter, r *http.Request
 }
 
 // PreviewMusicAlbumUpload operation middleware
-func (sh *strictHandler) PreviewMusicAlbumUpload(w http.ResponseWriter, r *http.Request, id ResourceID) {
+func (sh *strictHandler) PreviewMusicAlbumUpload(w http.ResponseWriter, r *http.Request, id ResourceID, params PreviewMusicAlbumUploadParams) {
 	var request PreviewMusicAlbumUploadRequestObject
 
 	request.Id = id
+	request.Params = params
 
 	var body PreviewMusicAlbumUploadJSONRequestBody
 	if err := runtime.BindJSONBody(r, &body); err != nil {
@@ -54215,10 +54303,11 @@ func (sh *strictHandler) UploadMusicArtist(w http.ResponseWriter, r *http.Reques
 }
 
 // PreviewMusicArtistUpload operation middleware
-func (sh *strictHandler) PreviewMusicArtistUpload(w http.ResponseWriter, r *http.Request, id ResourceID) {
+func (sh *strictHandler) PreviewMusicArtistUpload(w http.ResponseWriter, r *http.Request, id ResourceID, params PreviewMusicArtistUploadParams) {
 	var request PreviewMusicArtistUploadRequestObject
 
 	request.Id = id
+	request.Params = params
 
 	var body PreviewMusicArtistUploadJSONRequestBody
 	if err := runtime.BindJSONBody(r, &body); err != nil {

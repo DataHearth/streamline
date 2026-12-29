@@ -408,8 +408,8 @@ func (_c *MockManager_AlbumTags_Call) RunAndReturn(run func(ctx context.Context,
 }
 
 // AlbumUploadPreview provides a mock function for the type MockManager
-func (_mock *MockManager) AlbumUploadPreview(ctx context.Context, albumID uint32, files []music.PreviewFile) (*music.ReleaseFilesView, error) {
-	ret := _mock.Called(ctx, albumID, files)
+func (_mock *MockManager) AlbumUploadPreview(ctx context.Context, albumID uint32, files []music.PreviewFile, replace bool) (*music.ReleaseFilesView, error) {
+	ret := _mock.Called(ctx, albumID, files, replace)
 
 	if len(ret) == 0 {
 		panic("no return value specified for AlbumUploadPreview")
@@ -417,18 +417,18 @@ func (_mock *MockManager) AlbumUploadPreview(ctx context.Context, albumID uint32
 
 	var r0 *music.ReleaseFilesView
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32, []music.PreviewFile) (*music.ReleaseFilesView, error)); ok {
-		return returnFunc(ctx, albumID, files)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32, []music.PreviewFile, bool) (*music.ReleaseFilesView, error)); ok {
+		return returnFunc(ctx, albumID, files, replace)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32, []music.PreviewFile) *music.ReleaseFilesView); ok {
-		r0 = returnFunc(ctx, albumID, files)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32, []music.PreviewFile, bool) *music.ReleaseFilesView); ok {
+		r0 = returnFunc(ctx, albumID, files, replace)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).(*music.ReleaseFilesView)
 		}
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, uint32, []music.PreviewFile) error); ok {
-		r1 = returnFunc(ctx, albumID, files)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, uint32, []music.PreviewFile, bool) error); ok {
+		r1 = returnFunc(ctx, albumID, files, replace)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -444,11 +444,12 @@ type MockManager_AlbumUploadPreview_Call struct {
 //   - ctx context.Context
 //   - albumID uint32
 //   - files []music.PreviewFile
-func (_e *MockManager_Expecter) AlbumUploadPreview(ctx any, albumID any, files any) *MockManager_AlbumUploadPreview_Call {
-	return &MockManager_AlbumUploadPreview_Call{Call: _e.mock.On("AlbumUploadPreview", ctx, albumID, files)}
+//   - replace bool
+func (_e *MockManager_Expecter) AlbumUploadPreview(ctx any, albumID any, files any, replace any) *MockManager_AlbumUploadPreview_Call {
+	return &MockManager_AlbumUploadPreview_Call{Call: _e.mock.On("AlbumUploadPreview", ctx, albumID, files, replace)}
 }
 
-func (_c *MockManager_AlbumUploadPreview_Call) Run(run func(ctx context.Context, albumID uint32, files []music.PreviewFile)) *MockManager_AlbumUploadPreview_Call {
+func (_c *MockManager_AlbumUploadPreview_Call) Run(run func(ctx context.Context, albumID uint32, files []music.PreviewFile, replace bool)) *MockManager_AlbumUploadPreview_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -462,10 +463,15 @@ func (_c *MockManager_AlbumUploadPreview_Call) Run(run func(ctx context.Context,
 		if args[2] != nil {
 			arg2 = args[2].([]music.PreviewFile)
 		}
+		var arg3 bool
+		if args[3] != nil {
+			arg3 = args[3].(bool)
+		}
 		run(
 			arg0,
 			arg1,
 			arg2,
+			arg3,
 		)
 	})
 	return _c
@@ -476,7 +482,7 @@ func (_c *MockManager_AlbumUploadPreview_Call) Return(releaseFilesView *music.Re
 	return _c
 }
 
-func (_c *MockManager_AlbumUploadPreview_Call) RunAndReturn(run func(ctx context.Context, albumID uint32, files []music.PreviewFile) (*music.ReleaseFilesView, error)) *MockManager_AlbumUploadPreview_Call {
+func (_c *MockManager_AlbumUploadPreview_Call) RunAndReturn(run func(ctx context.Context, albumID uint32, files []music.PreviewFile, replace bool) (*music.ReleaseFilesView, error)) *MockManager_AlbumUploadPreview_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -688,8 +694,8 @@ func (_c *MockManager_ArtistPackFiles_Call) RunAndReturn(run func(ctx context.Co
 }
 
 // ArtistUploadPreview provides a mock function for the type MockManager
-func (_mock *MockManager) ArtistUploadPreview(ctx context.Context, artistID uint32, files []music.PreviewFile) (*music.DiscographyFilesView, error) {
-	ret := _mock.Called(ctx, artistID, files)
+func (_mock *MockManager) ArtistUploadPreview(ctx context.Context, artistID uint32, files []music.PreviewFile, replace bool) (*music.DiscographyFilesView, error) {
+	ret := _mock.Called(ctx, artistID, files, replace)
 
 	if len(ret) == 0 {
 		panic("no return value specified for ArtistUploadPreview")
@@ -697,18 +703,18 @@ func (_mock *MockManager) ArtistUploadPreview(ctx context.Context, artistID uint
 
 	var r0 *music.DiscographyFilesView
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32, []music.PreviewFile) (*music.DiscographyFilesView, error)); ok {
-		return returnFunc(ctx, artistID, files)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32, []music.PreviewFile, bool) (*music.DiscographyFilesView, error)); ok {
+		return returnFunc(ctx, artistID, files, replace)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32, []music.PreviewFile) *music.DiscographyFilesView); ok {
-		r0 = returnFunc(ctx, artistID, files)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32, []music.PreviewFile, bool) *music.DiscographyFilesView); ok {
+		r0 = returnFunc(ctx, artistID, files, replace)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).(*music.DiscographyFilesView)
 		}
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, uint32, []music.PreviewFile) error); ok {
-		r1 = returnFunc(ctx, artistID, files)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, uint32, []music.PreviewFile, bool) error); ok {
+		r1 = returnFunc(ctx, artistID, files, replace)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -724,11 +730,12 @@ type MockManager_ArtistUploadPreview_Call struct {
 //   - ctx context.Context
 //   - artistID uint32
 //   - files []music.PreviewFile
-func (_e *MockManager_Expecter) ArtistUploadPreview(ctx any, artistID any, files any) *MockManager_ArtistUploadPreview_Call {
-	return &MockManager_ArtistUploadPreview_Call{Call: _e.mock.On("ArtistUploadPreview", ctx, artistID, files)}
+//   - replace bool
+func (_e *MockManager_Expecter) ArtistUploadPreview(ctx any, artistID any, files any, replace any) *MockManager_ArtistUploadPreview_Call {
+	return &MockManager_ArtistUploadPreview_Call{Call: _e.mock.On("ArtistUploadPreview", ctx, artistID, files, replace)}
 }
 
-func (_c *MockManager_ArtistUploadPreview_Call) Run(run func(ctx context.Context, artistID uint32, files []music.PreviewFile)) *MockManager_ArtistUploadPreview_Call {
+func (_c *MockManager_ArtistUploadPreview_Call) Run(run func(ctx context.Context, artistID uint32, files []music.PreviewFile, replace bool)) *MockManager_ArtistUploadPreview_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -742,10 +749,15 @@ func (_c *MockManager_ArtistUploadPreview_Call) Run(run func(ctx context.Context
 		if args[2] != nil {
 			arg2 = args[2].([]music.PreviewFile)
 		}
+		var arg3 bool
+		if args[3] != nil {
+			arg3 = args[3].(bool)
+		}
 		run(
 			arg0,
 			arg1,
 			arg2,
+			arg3,
 		)
 	})
 	return _c
@@ -756,7 +768,7 @@ func (_c *MockManager_ArtistUploadPreview_Call) Return(discographyFilesView *mus
 	return _c
 }
 
-func (_c *MockManager_ArtistUploadPreview_Call) RunAndReturn(run func(ctx context.Context, artistID uint32, files []music.PreviewFile) (*music.DiscographyFilesView, error)) *MockManager_ArtistUploadPreview_Call {
+func (_c *MockManager_ArtistUploadPreview_Call) RunAndReturn(run func(ctx context.Context, artistID uint32, files []music.PreviewFile, replace bool) (*music.DiscographyFilesView, error)) *MockManager_ArtistUploadPreview_Call {
 	_c.Call.Return(run)
 	return _c
 }

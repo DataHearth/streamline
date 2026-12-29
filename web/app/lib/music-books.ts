@@ -8,6 +8,7 @@ import { formatDate, formatDateShort } from "./dates";
 import { formatBytes } from "./format";
 import { authorPosterUrl, artistPosterUrl } from "./posters";
 import { spellLatin } from "./text";
+import type { HoldReason } from "./types";
 
 export type MediaState = "available" | "wanted" | "downloading";
 
@@ -1003,7 +1004,10 @@ export type ReleaseTrack = {
 	// False only for a track cut from a monitored album, which the import leaves out.
 	monitored: boolean;
 };
-export type ReleaseFiles = { files: ReleaseFile[]; tracks: ReleaseTrack[] };
+export type ReleaseFiles = { files: ReleaseFile[]; tracks: ReleaseTrack[]; verdict?: UploadVerdict };
+// What the import would decide on files not sent yet, by its own code. An
+// upload preview only; a reason's file is the path that was sent.
+export type UploadVerdict = { outcome: "import" | "review" | "nothing"; reasons: HoldReason[] };
 // A discography pack read against the artist (POST /music/artists/{id}/release-files):
 // albums is what the grab links and fills; a folder naming any other album is
 // skipped by the import (waiting false).
@@ -1011,4 +1015,5 @@ export type DiscographyFiles = {
 	files: { path: string; size: number; album_id?: number; track_id?: number }[];
 	folders: { path: string; album_id?: number; waiting: boolean }[];
 	albums: { id: number; title: string; year?: number; in_release: boolean; tracks: ReleaseTrack[] }[];
+	verdict?: UploadVerdict;
 };

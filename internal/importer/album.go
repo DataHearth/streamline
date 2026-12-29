@@ -20,6 +20,7 @@ import (
 	"github.com/datahearth/streamline/internal/db"
 	"github.com/datahearth/streamline/internal/events"
 	"github.com/datahearth/streamline/internal/library"
+	"github.com/datahearth/streamline/internal/library/albumimport"
 	"github.com/datahearth/streamline/internal/library/audiotags"
 	"github.com/datahearth/streamline/internal/media/music"
 	"github.com/datahearth/streamline/internal/mediaserver"
@@ -73,14 +74,6 @@ func listAudioFiles(path string, wav bool) ([]string, error) {
 	)
 	slices.Sort(out)
 	return out, err
-}
-
-// albumFile is one source file bound to the track it fills.
-type albumFile struct {
-	path string
-	info audiotags.Info
-	tr   *ent.Track
-	q    albumFileQuality
 }
 
 // PlannedFile is one file of a held album and the track it most likely fills;
@@ -256,18 +249,12 @@ func (w *Worker) importAlbumFiles(
 	}
 
 	profile, haveProfile := config.ResolveMusicQualityProfile(artist.QualityProfile)
-	plan, skippedCovered, unplaced := w.planAlbumImport(
-		ctx,
-		rec,
-		alb,
-		files,
-		profile,
-	)
+	plan := w.planAlbumImport(ctx, rec, alb, files, profile)
 	// A person can answer for a single album, in the resolve prompt. A pack has
 	// no per-file prompt, so it keeps asking only when most titles agree.
 	ask := !pack && !rec.VerificationBypassed && rec.Edges.Track == nil
-	if len(plan) == 0 && (!ask || len(unplaced) == 0) {
-		if skippedCovered > 0 {
+	if plan.Nothing(ask) {
+		if plan.Has(albumimport.Covered) {
 			return nil, false, otelx.RecordSpanError(span, ErrTracksHeld)
 		}
 		return nil, false, otelx.RecordSpanError(span, ErrNoAlbumTracks)
@@ -279,16 +266,10 @@ func (w *Worker) importAlbumFiles(
 		// Someone chose this track for this file: its tags are no evidence of a
 		// wrong download, only of where the recording was first released.
 		if rec.Edges.Track == nil {
-			reasons = append(
-				albumHoldReasons(plan, alb),
-				trackHoldReasons(plan, ask)...)
-		}
-		if ask {
-			reasons = append(reasons, unplaced...)
-			reasons = append(reasons, missingHoldReasons(plan, alb)...)
+			reasons = plan.Doubts(ask)
 		}
 		if haveProfile {
-			reasons = append(reasons, tierHoldReasons(plan, profile)...)
+			reasons = append(reasons, plan.TierDoubts(profile)...)
 		}
 		// A pack asks once for the whole download, before its first album.
 		if len(reasons) == 0 && !pack {
@@ -328,9 +309,9 @@ func (w *Worker) importAlbumFiles(
 				"path", convertDir, "error", err)
 		}
 	}()
-	for _, f := range plan {
-		src, fileMode, format, q := f.path, mode, f.info.Format, f.q
-		if isWAV(f.path) {
+	for _, f := range plan.Placed() {
+		src, fileMode, format, q := f.Path, mode, f.Info.Format, f.Quality
+		if isWAV(f.Path) {
 			if convertDir == "" {
 				dir, err := os.MkdirTemp(libCfg.MusicPath, convertDirPattern)
 				if err != nil {
@@ -339,10 +320,18 @@ func (w *Worker) importAlbumFiles(
 				}
 				convertDir = dir
 			}
-			converted, measured, err := w.convertWAV(ctx, f.path, convertDir)
+			converted, measured, err := w.convertWAV(ctx, f.Path, convertDir)
 			if err != nil {
-				slog.WarnContext(ctx, "album import: WAV conversion failed",
-					"file", filepath.Base(f.path), "track.id", f.tr.ID, "error", err)
+				slog.WarnContext(
+					ctx,
+					"album import: WAV conversion failed",
+					"file",
+					filepath.Base(f.Path),
+					"track.id",
+					f.Track.ID,
+					"error",
+					err,
+				)
 				firstErr = errors.Join(firstErr, err)
 				continue
 			}
@@ -350,31 +339,31 @@ func (w *Worker) importAlbumFiles(
 			// The FLAC is what the library holds: a float WAV measures 32-bit
 			// and its FLAC 24.
 			facts := library.AudioFactsFromProbe(measured)
-			q.tier, q.known = quality.AudioTierOf(facts)
-			q.probed = true
-			q.bitDepth, q.sampleRateHz = facts.BitDepth, facts.SampleRateHz
+			q.Tier, q.Known = quality.AudioTierOf(facts)
+			q.Probed = true
+			q.BitDepth, q.SampleRateHz = facts.BitDepth, facts.SampleRateHz
 		}
-		old := f.tr.Edges.MediaFiles
+		old := f.Track.Edges.MediaFiles
 		moved, err := setAside(ctx, old)
 		if err != nil {
 			slog.WarnContext(ctx, "album import: set existing file aside failed",
-				"track.id", f.tr.ID, "error", err)
+				"track.id", f.Track.ID, "error", err)
 			firstErr = errors.Join(firstErr, err)
 			continue
 		}
 		imported, err := w.lib.ImportAlbumTrack(
-			ctx, src, artist, alb, f.tr, multiDisc,
+			ctx, src, artist, alb, f.Track, multiDisc,
 			library.AudioNaming{
-				Quality:      tierName(q),
-				BitDepth:     q.bitDepth,
-				SampleRateHz: q.sampleRateHz,
+				Quality:      q.Name(),
+				BitDepth:     q.BitDepth,
+				SampleRateHz: q.SampleRateHz,
 			},
 			fileMode,
 		)
 		if err != nil {
 			putBack(ctx, moved)
 			slog.WarnContext(ctx, "album import: track import failed",
-				"file", filepath.Base(f.path), "track.id", f.tr.ID, "error", err)
+				"file", filepath.Base(f.Path), "track.id", f.Track.ID, "error", err)
 			firstErr = errors.Join(firstErr, err)
 			continue
 		}
@@ -382,15 +371,15 @@ func (w *Worker) importAlbumFiles(
 		replaced = append(replaced, old...)
 
 		rows = append(rows, db.AdoptAlbumFile{
-			TrackID:     f.tr.ID,
+			TrackID:     f.Track.ID,
 			Path:        imported.Path,
-			Quality:     tierName(q),
+			Quality:     q.Name(),
 			Format:      format,
 			Size:        imported.Size,
 			TagsPending: tagging,
-			Measured:    q.probed,
-			BitDepth:    q.bitDepth,
-			SampleRate:  q.sampleRateHz,
+			Measured:    q.Probed,
+			BitDepth:    q.BitDepth,
+			SampleRate:  q.SampleRateHz,
 		})
 	}
 	if len(rows) == 0 {
@@ -462,52 +451,49 @@ func (w *Worker) importAlbumFiles(
 	return changed, false, nil
 }
 
-// planAlbumImport binds each source file to the track it fills. A track
-// already holding a file is left alone unless the record replaces it: a record
-// in replace mode all takes every track it covers, one in upgrades mode only
-// the tracks whose held tier the profile lets this file beat. Two files never
-// fill one track: the first wins. skippedCovered counts the files dropped
-// because their track was already filled in the library, and unplaced names
-// the ones dropped for matching no track or losing one to another file.
+// planAlbumImport reads the files' tags and decides what becomes of each.
 func (w *Worker) planAlbumImport(
 	ctx context.Context,
 	rec *ent.DownloadRecord,
 	alb *ent.Album,
-	files []string,
+	paths []string,
 	profile config.MusicQualityProfileEntry,
-) ([]albumFile, int, []schema.HoldReason) {
-	claim := library.ParseMusicRelease(rec.Title)
-	claimed := map[uint32]struct{}{}
-	var (
-		plan           []albumFile
-		skippedCovered int
-		unplaced       []schema.HoldReason
-	)
-	// Every file's tags first: whether their numbers name the album's tracks
-	// is decided over the whole release.
-	paths := make([]string, 0, len(files))
-	infos := make([]audiotags.Info, 0, len(files))
-	for _, path := range files {
+) albumimport.Plan {
+	files := make([]albumimport.File, 0, len(paths))
+	for _, path := range paths {
 		info, err := library.ReadTrackInfo(path)
 		if err != nil {
 			slog.WarnContext(ctx, "album import: tag read failed",
 				"file", path, "error", err)
 			continue
 		}
-		paths = append(paths, path)
-		infos = append(infos, info)
+		files = append(files, albumimport.File{Path: path, Info: info})
 	}
-	var uploadedTrack *ent.Track
-	if rec.Edges.Track != nil {
-		for _, t := range alb.Edges.Tracks {
-			if t.ID == rec.Edges.Track.ID {
-				uploadedTrack = t
-				break
-			}
+	claim := library.ParseMusicRelease(rec.Title)
+	rules := albumimport.Rules{
+		Replace: rec.ReplaceMode,
+		Profile: profile,
+		ByHand:  rec.Uploaded || rec.TrackAssignments != nil,
+		Assess: func(path string) albumimport.Quality {
+			return w.assessAlbumFile(ctx, path, claim)
+		},
+	}
+	switch {
+	case rec.Edges.Track != nil:
+		uploaded := trackByID(alb.Edges.Tracks, rec.Edges.Track.ID)
+		rules.Track = func(string) *ent.Track { return uploaded }
+	case rec.TrackAssignments != nil:
+		rules.Track = func(path string) *ent.Track {
+			return trackByID(alb.Edges.Tracks, rec.TrackAssignments[path])
 		}
 	}
-	matcher := library.NewTrackMatcher(alb.Edges.Tracks, infos)
-	if uploadedTrack == nil && !matcher.ByNumber() {
+	plan := albumimport.New(alb, files, rules)
+	logAlbumPlan(ctx, alb, plan)
+	return plan
+}
+
+func logAlbumPlan(ctx context.Context, alb *ent.Album, plan albumimport.Plan) {
+	if plan.ByTitle {
 		slog.InfoContext(
 			ctx,
 			"album import: track numbers name other titles, matching by title",
@@ -515,72 +501,32 @@ func (w *Worker) planAlbumImport(
 			alb.ID,
 		)
 	}
-	for i, path := range paths {
-		info := infos[i]
-		var tr *ent.Track
-		switch {
-		case rec.Edges.Track != nil:
-			tr = uploadedTrack
-		case rec.TrackAssignments != nil:
-			tr = assignedTrack(alb.Edges.Tracks, rec.TrackAssignments[path])
-		default:
-			tr = matcher.Match(info)
-		}
-		if tr == nil {
+	for _, f := range plan.Files {
+		file := filepath.Base(f.Path)
+		switch f.Outcome {
+		case albumimport.Unmatched:
 			slog.WarnContext(ctx, "album import: file matched no track",
-				"file", filepath.Base(path), "album.id", alb.ID)
-			unplaced = append(unplaced, schema.HoldReason{
-				File: path, Check: "track", Actual: info.Title,
-			})
-			continue
-		}
-		if skipsTrack(rec, alb, tr) {
+				"file", file, "album.id", alb.ID)
+		case albumimport.Unmonitored:
 			slog.InfoContext(ctx, "album import: leaving out an unmonitored track",
-				"track.id", tr.ID, "file", filepath.Base(path))
-			continue
-		}
-		if _, dup := claimed[tr.ID]; dup {
+				"track.id", f.Track.ID, "file", file)
+		case albumimport.Duplicate:
 			slog.WarnContext(
 				ctx,
 				"album import: track already filled by another file",
 				"file",
-				filepath.Base(path),
+				file,
 				"track.id",
-				tr.ID,
+				f.Track.ID,
 			)
-			unplaced = append(unplaced, schema.HoldReason{
-				File: path, Check: "track", Expected: tr.Title, Actual: info.Title,
-			})
-			continue
-		}
-		q := w.assessAlbumFile(ctx, path, claim)
-		if len(db.PresentFiles(tr.Edges.MediaFiles)) > 0 &&
-			!replacesTrack(rec, tr, q, profile) {
-			skippedCovered++
+		case albumimport.Covered:
 			slog.InfoContext(ctx, "album import: leaving track's file in place",
-				"track.id", tr.ID, "file", filepath.Base(path))
-			continue
+				"track.id", f.Track.ID, "file", file)
 		}
-		claimed[tr.ID] = struct{}{}
-		plan = append(plan, albumFile{path: path, info: info, tr: tr, q: q})
 	}
-	return plan, skippedCovered, unplaced
 }
 
-// skipsTrack reports whether the import leaves tr out: a track cut from a
-// monitored album, unless someone put the file there by hand, through an
-// upload or by placing it in the resolve prompt.
-func skipsTrack(rec *ent.DownloadRecord, alb *ent.Album, tr *ent.Track) bool {
-	return cutTrack(alb, tr) && !rec.Uploaded && rec.TrackAssignments == nil
-}
-
-// cutTrack reports whether tr is left out of a monitored album. Every track of
-// an unmonitored album is wanted by whoever imports into it.
-func cutTrack(alb *ent.Album, tr *ent.Track) bool {
-	return alb.Monitored && !tr.Monitored
-}
-
-func assignedTrack(tracks []*ent.Track, id uint32) *ent.Track {
+func trackByID(tracks []*ent.Track, id uint32) *ent.Track {
 	if i := slices.IndexFunc(tracks, func(t *ent.Track) bool {
 		return t.ID == id
 	}); i >= 0 {
@@ -599,38 +545,11 @@ func missingTracks(alb *ent.Album, rows []db.AdoptAlbumFile) int {
 	missing := 0
 	for _, t := range alb.Edges.Tracks {
 		_, got := filled[t.ID]
-		if !got && len(t.Edges.MediaFiles) == 0 && !cutTrack(alb, t) {
+		if !got && len(t.Edges.MediaFiles) == 0 && !albumimport.Cut(alb, t) {
 			missing++
 		}
 	}
 	return missing
-}
-
-// replacesTrack decides whether an incoming file takes the place of the files
-// its track already holds.
-func replacesTrack(
-	rec *ent.DownloadRecord,
-	tr *ent.Track,
-	q albumFileQuality,
-	profile config.MusicQualityProfileEntry,
-) bool {
-	switch rec.ReplaceMode {
-	case downloadrecord.ReplaceModeAll:
-		return true
-	case downloadrecord.ReplaceModeUpgrades:
-		have, haveKnown := heldTrackTier(tr)
-		return q.known && profile.Profile().Replaces(have, haveKnown, q.tier)
-	}
-	return false
-}
-
-// tierName is what MediaFile.quality stores: the tier, or empty when it could
-// not be established.
-func tierName(q albumFileQuality) string {
-	if !q.known {
-		return ""
-	}
-	return q.tier.String()
 }
 
 // recordAlbumImported files one imported event for the album, however many

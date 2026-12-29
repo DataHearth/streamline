@@ -1,10 +1,10 @@
 <script lang="ts">
-	import { Check, CircleAlert, CircleCheck, CircleX, LoaderCircle, X } from "@lucide/svelte";
+	import { Check, CircleAlert, CircleCheck, CircleHelp, CircleX, LoaderCircle, X } from "@lucide/svelte";
 	import { errorText } from "@lib/api";
 	import { twMerge } from "tailwind-merge";
 	import { formatBytes } from "@lib/format";
 	import type { DiscographyFiles, ReleaseFiles } from "@lib/music-books";
-	import type { PackFiles } from "@lib/types";
+	import type { HoldReason, PackFiles } from "@lib/types";
 	import { m as i18n } from "@lib/paraglide/messages.js";
 
 	// A list of files read against the scope: an album's tracks, a season's or
@@ -29,6 +29,14 @@
 		namesOnly?: boolean;
 	} = $props();
 	const upload = $derived(variant === "upload");
+	// Doubts drawn from the names alone are not the import's: it reads the tags.
+	const verdict = $derived.by(() => {
+		const v = raw && "verdict" in raw ? raw.verdict : undefined;
+		return namesOnly && v?.outcome === "review" ? undefined : v;
+	});
+	// A name that names no track proves nothing: the import reads the tags. An
+	// episode has only its name, for the import too.
+	const guess = $derived(kind === "tracks" && (!upload || namesOnly));
 
 	// Every answer, folded to one of two shapes. "missing" is what a grab
 	// without replace_existing is for: a monitored track with no file, an episode still
@@ -93,6 +101,13 @@
 
 	const data = $derived(raw ? fold(raw) : undefined);
 
+	const GUESSES = {
+		allOne: i18n.release_files_named_all_one,
+		allOther: i18n.release_files_named_all_other,
+		some: i18n.release_files_named_some,
+		noneOne: i18n.release_files_named_none_one,
+		noneOther: i18n.release_files_named_none_other,
+	};
 	const TEXT = {
 		tracks: {
 			all: i18n.release_files_tracks,
@@ -115,7 +130,7 @@
 			hint: i18n.release_files_ep_hint,
 		},
 	};
-	let text = $derived(TEXT[kind === "discography" ? "tracks" : kind]);
+	let text = $derived({ ...TEXT[kind === "discography" ? "tracks" : kind], ...(guess ? GUESSES : {}) });
 
 	let items = $derived(data && !data.pack ? data.items : []);
 	let missing = $derived(items.filter((t) => t.missing));
@@ -123,17 +138,11 @@
 	let inRelease = $derived(items.filter((t) => t.in).length);
 
 	type Tone = "good" | "part" | "none";
-	let tone = $derived<Tone>(
-		missing.length === 0
-			? inRelease === items.length
-				? "good"
-				: "part"
-			: covered === missing.length
-				? "good"
-				: covered > 0
-					? "part"
-					: "none",
-	);
+	let tone = $derived.by<Tone>(() => {
+		if (missing.length === 0) return inRelease === items.length ? "good" : "part";
+		if (covered === missing.length) return "good";
+		return covered > 0 || guess ? "part" : "none";
+	});
 	let packAll = $derived(data?.pack ? data.albums : []);
 	// An upload is rarely the whole discography: an album it leaves out is no
 	// fault, and every other album of the artist marked as one buries what matched.
@@ -173,6 +182,35 @@
 		if (covered > 0) return text.some({ covered, count });
 		return (count === 1 ? text.noneOne : text.noneOther)({ count });
 	});
+	const base = (path: string) => path.split("/").pop() || path;
+	// Two files on one track read like a title that contradicts it, but for the
+	// track the preview puts both on.
+	const crowded = $derived.by(() => {
+		const seen = new Map<number, number>();
+		if (raw && "tracks" in raw) for (const f of raw.files) if (f.track_id) seen.set(f.track_id, (seen.get(f.track_id) ?? 0) + 1);
+		return new Set(raw && "tracks" in raw ? raw.files.filter((f) => f.track_id && (seen.get(f.track_id) ?? 0) > 1).map((f) => f.path) : []);
+	});
+	function explain(r: HoldReason): string {
+		const expected = r.expected ?? "";
+		const actual = r.actual ?? "";
+		switch (r.check) {
+			case "album":
+				return i18n.upload_reason_album({ album: actual });
+			case "folder":
+				return i18n.upload_reason_folder({ album: expected });
+			case "missing":
+				return i18n.upload_reason_missing({ covered: actual, count: expected });
+			case "always_ask":
+				return i18n.upload_reason_always_ask();
+			default:
+				if (!expected) return i18n.upload_reason_no_track();
+				if (crowded.has(r.file)) return i18n.upload_reason_crowded({ track: expected });
+				return i18n.upload_reason_title({ title: actual, track: expected });
+		}
+	}
+
+	const VERDICT_TONE = { import: "good", review: "part", nothing: "none" } as const;
+	const verdictTone = $derived<Tone | undefined>(verdict && VERDICT_TONE[verdict.outcome]);
 	const TONE: Record<Tone, string> = {
 		good: "text-status-available",
 		part: "text-status-wanted",
@@ -194,7 +232,8 @@
 	{:else if !data}
 		<!-- nothing read yet -->
 	{:else if data.pack}
-		{@render headline(packTone, packSummary)}
+		{@render headline(verdictTone && verdictTone !== "good" ? verdictTone : packTone, packSummary)}
+		{@render decision()}
 		{#if packAlbums.length > 0}
 			<div class="mt-2.5 eyebrow text-[9.5px] text-fg-subtle">
 				{upload ? i18n.upload_pack_heading() : i18n.release_files_pack_heading()}
@@ -242,8 +281,9 @@
 		</p>
 	{:else}
 		{#if !(upload && items.length === 0)}
-			{@render headline(tone, summary)}
+			{@render headline(verdictTone ?? tone, summary)}
 		{/if}
+		{@render decision()}
 		{#if missing.length > 0}
 			<div class="mt-2.5 eyebrow text-[9.5px] text-fg-subtle">
 				{text.heading()}
@@ -253,6 +293,8 @@
 					<li class="flex items-center gap-2">
 						{#if t.in}
 							<Check size={13} class="shrink-0 text-status-available" aria-label={i18n.release_files_track_in()} />
+						{:else if guess}
+							<CircleHelp size={13} class="shrink-0 text-fg-subtle" aria-label={i18n.release_files_track_unnamed()} />
 						{:else}
 							<X size={13} class="shrink-0 text-status-failed" aria-label={i18n.release_files_track_out()} />
 						{/if}
@@ -278,6 +320,27 @@
 		{/if}
 		{line}
 	</p>
+{/snippet}
+
+{#snippet decision()}
+	{#if verdict?.outcome === "nothing"}
+		<p class="mt-1.5 text-status-failed">
+			{items.some((t) => t.in) || packCovered > 0 ? i18n.upload_verdict_held() : i18n.upload_verdict_nothing()}
+		</p>
+	{:else if verdict?.outcome === "review"}
+		<p class="mt-1.5 text-fg-muted">{i18n.upload_verdict_review()}</p>
+		<ul class="mt-1.5 flex max-h-56 flex-col gap-1 overflow-y-auto overscroll-contain">
+			{#each verdict.reasons as r (`${r.check}:${r.file}`)}
+				<li class="min-w-0">
+					{#if r.file}
+						<span class="break-all font-mono text-[11px] text-fg" title={r.file}>{base(r.file)}</span>
+						<span class="text-fg-subtle" aria-hidden="true">·</span>
+					{/if}
+					<span class="text-status-held">{explain(r)}</span>
+				</li>
+			{/each}
+		</ul>
+	{/if}
 {/snippet}
 
 {#snippet fileList(files: PanelFile[])}

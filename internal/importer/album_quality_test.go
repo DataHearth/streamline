@@ -18,99 +18,9 @@ import (
 	"github.com/datahearth/streamline/internal/ffmpeg"
 	mockffmpeg "github.com/datahearth/streamline/internal/ffmpeg/mocks"
 	"github.com/datahearth/streamline/internal/library"
-	"github.com/datahearth/streamline/internal/library/audiotags"
 	msmocks "github.com/datahearth/streamline/internal/mediaserver/mocks"
-	"github.com/datahearth/streamline/internal/quality"
 	"github.com/datahearth/streamline/internal/testutil/configtest"
 )
-
-func albumFileQualityOf(tier string) albumFileQuality {
-	t, ok := quality.ParseAudioTier(tier)
-	return albumFileQuality{tier: t, known: ok}
-}
-
-var _ = Describe("replacesTrack", Label("unit", "importer"), func() {
-	profile := config.MusicQualityProfileEntry{
-		Name:           "p",
-		Tiers:          []string{"hires", "lossless", "high"},
-		Preferred:      "lossless",
-		UpgradeAllowed: true,
-	}
-	track := func(quality ...string) *ent.Track {
-		tr := &ent.Track{}
-		for _, q := range quality {
-			tr.Edges.MediaFiles = append(
-				tr.Edges.MediaFiles,
-				&ent.MediaFile{Quality: q},
-			)
-		}
-		return tr
-	}
-	rec := func(mode downloadrecord.ReplaceMode) *ent.DownloadRecord {
-		return &ent.DownloadRecord{ReplaceMode: mode}
-	}
-	incoming := func(tier string) albumFileQuality {
-		return albumFileQualityOf(tier)
-	}
-
-	It("takes every covered track in replace mode all", func() {
-		Expect(replacesTrack(
-			rec(
-				downloadrecord.ReplaceModeAll,
-			),
-			track("lossless"),
-			incoming("high"),
-			profile,
-		)).To(BeTrue())
-	})
-
-	It("leaves a covered track alone with no replace mode", func() {
-		Expect(replacesTrack(
-			rec(
-				downloadrecord.ReplaceModeNone,
-			),
-			track("high"),
-			incoming("lossless"),
-			profile,
-		)).To(BeFalse())
-	})
-
-	It("upgrades a track only when the incoming tier beats its own", func() {
-		up := rec(downloadrecord.ReplaceModeUpgrades)
-		Expect(
-			replacesTrack(up, track("high"), incoming("lossless"), profile),
-		).To(BeTrue())
-		Expect(
-			replacesTrack(up, track("high"), incoming("high"), profile),
-		).To(BeFalse())
-		Expect(
-			replacesTrack(up, track("lossless"), incoming("hires"), profile),
-		).To(BeFalse())
-	})
-
-	It("neither upgrades nor blocks on a held file of unknown tier", func() {
-		up := rec(downloadrecord.ReplaceModeUpgrades)
-		Expect(
-			replacesTrack(up, track(""), incoming("lossless"), profile),
-		).To(BeFalse())
-		Expect(
-			replacesTrack(up, track("high", ""), incoming("lossless"), profile),
-		).To(BeFalse())
-	})
-
-	It("compares against the worst file a track holds", func() {
-		up := rec(downloadrecord.ReplaceModeUpgrades)
-		Expect(
-			replacesTrack(
-				up,
-				track("lossless", "high"),
-				incoming("lossless"),
-				profile,
-			),
-		).
-			To(BeTrue())
-	})
-})
 
 var _ = Describe(
 	"Worker album tier verification",
@@ -276,7 +186,7 @@ var _ = Describe(
 					Return(&ffmpeg.AudioInfo{Codec: "flac", BitDepth: 16, SampleRateHz: 44100, DurationSec: 200}, nil).
 					Times(2)
 
-				plan, _, _ := w.planAlbumImport(
+				plan := w.planAlbumImport(
 					context.Background(),
 					rec,
 					alb,
@@ -285,8 +195,8 @@ var _ = Describe(
 				)
 
 				placed := map[string]uint32{}
-				for _, f := range plan {
-					placed[f.path] = f.tr.ID
+				for _, f := range plan.Placed() {
+					placed[f.Path] = f.Track.ID
 				}
 				Expect(placed).To(Equal(rec.TrackAssignments))
 			})
@@ -469,172 +379,3 @@ var _ = Describe(
 		})
 	},
 )
-
-var _ = Describe("albumHoldReasons", Label("unit", "importer"), func() {
-	alb := &ent.Album{Title: "Twoism"}
-	file := func(album string) albumFile {
-		return albumFile{
-			path: "/dl/" + album + ".mp3",
-			info: audiotags.Info{Album: album},
-		}
-	}
-
-	It(
-		"holds files tagged as another album and lets the album's own through",
-		func() {
-			reasons := albumHoldReasons(
-				[]albumFile{file("Hi Scores"), file("Twoism"), file("")},
-				alb,
-			)
-			Expect(reasons).To(ConsistOf(schema.HoldReason{
-				File:     "/dl/Hi Scores.mp3",
-				Check:    "album",
-				Expected: "Twoism",
-				Actual:   "Hi Scores",
-			}))
-		},
-	)
-
-	It("lets through files tagged with one of the album's other titles", func() {
-		episode := &ent.Album{Title: "エピソード", Aliases: []string{"Episode"}}
-		Expect(albumHoldReasons(
-			[]albumFile{file("Episode"), file("エピソード")}, episode,
-		)).To(BeEmpty())
-		Expect(albumHoldReasons([]albumFile{file("Stranger")}, episode)).
-			To(HaveLen(1))
-	})
-})
-
-var _ = Describe("trackHoldReasons", Label("unit", "importer"), func() {
-	file := func(track, title string) albumFile {
-		return albumFile{
-			path: "/dl/" + title + ".flac",
-			info: audiotags.Info{Title: title},
-			tr:   &ent.Track{Title: track},
-		}
-	}
-
-	It("holds only the bonus tracks another edition swapped in", func() {
-		reasons := trackHoldReasons([]albumFile{
-			file("Enter the Machine", "Enter The Machine"),
-			file("I Am Legend / Out for Blood", "I Am Legend-Out For Blood"),
-			file("Heart of Darkness (live in Paris 2004)", "Burning Angel (Live)"),
-		}, false)
-		Expect(reasons).To(ConsistOf(schema.HoldReason{
-			File:     "/dl/Burning Angel (Live).flac",
-			Check:    "track",
-			Expected: "Heart of Darkness (live in Paris 2004)",
-			Actual:   "Burning Angel (Live)",
-		}))
-	})
-
-	It("accepts a title a release shortens", func() {
-		Expect(trackHoldReasons([]albumFile{
-			file("The Czar: Usurper / Escape / Martyr / Spiral", "The Czar"),
-		}, false)).To(BeEmpty())
-	})
-
-	It("accepts a store's label and holds another spelling", func() {
-		reasons := trackHoldReasons([]albumFile{
-			file("Un élan du cœur", "Un élan de cœur"),
-			file("Cardiotonic", "Cardiotonic"),
-			file("Dancefloor Bastards", "Dancefloor Bastards [Explicit]"),
-		}, true)
-		Expect(reasons).To(ConsistOf(schema.HoldReason{
-			File:     "/dl/Un élan de cœur.flac",
-			Check:    "track",
-			Expected: "Un élan du cœur",
-			Actual:   "Un élan de cœur",
-		}))
-	})
-
-	It("sets aside the label every file of a live album carries", func() {
-		Expect(trackHoldReasons([]albumFile{
-			file("Des milliards", "Des milliards (Live)"),
-			file("Comme on vibre", "Comme on vibre (Live)"),
-			file("Fluidité", "Fluidité (Live)"),
-		}, true)).To(BeEmpty())
-	})
-
-	It("lists every title that differs when a person can answer", func() {
-		reasons := trackHoldReasons([]albumFile{
-			file("Regret", "Regret"),
-			file("New Land", "Nouvelle terre"),
-			file("Hail the Apocalypse", "後悔"),
-			file("後悔", "後悔"),
-			file("Intro", ""),
-		}, true)
-		Expect(reasons).To(HaveLen(2))
-		Expect(reasons[0].Actual).To(Equal("Nouvelle terre"))
-		Expect(reasons[1].Actual).To(Equal("後悔"))
-	})
-
-	It("keeps the numbers of a release whose titles are mostly translated", func() {
-		Expect(trackHoldReasons([]albumFile{
-			file("Oblivion", "Oubli"),
-			file("Divinations", "Divinations"),
-			file("Quintessence", "Quintessence (FR)"),
-			file("The Last Baron", "Le Dernier Baron"),
-			file("Ghost of Karelia", "Fantôme de Carélie"),
-		}, false)).To(BeEmpty())
-	})
-
-	It("holds at exactly half the titles agreeing", func() {
-		Expect(trackHoldReasons([]albumFile{
-			file("Oblivion", "Oblivion"),
-			file("Divinations", "Something Else"),
-		}, false)).To(HaveLen(1))
-	})
-
-	It("takes an untagged title as no evidence", func() {
-		Expect(trackHoldReasons([]albumFile{
-			file("Oblivion", "Oblivion"),
-			file("Divinations", ""),
-		}, false)).To(BeEmpty())
-	})
-
-	It("takes a title in a script it cannot compare as no evidence", func() {
-		Expect(trackHoldReasons([]albumFile{
-			file("Oblivion", "Oblivion"),
-			file("Divinations", "東京"),
-			file("東京", "Divinations"),
-		}, false)).To(BeEmpty())
-	})
-})
-
-var _ = Describe("missingHoldReasons", Label("unit", "importer"), func() {
-	var alb *ent.Album
-
-	BeforeEach(func() {
-		alb = &ent.Album{Monitored: true}
-		for id := uint32(1); id <= 4; id++ {
-			alb.Edges.Tracks = append(
-				alb.Edges.Tracks,
-				&ent.Track{ID: id, Monitored: true},
-			)
-		}
-	})
-	filled := func(ids ...uint32) []albumFile {
-		out := make([]albumFile, 0, len(ids))
-		for _, id := range ids {
-			out = append(out, albumFile{tr: alb.Edges.Tracks[id-1]})
-		}
-		return out
-	}
-
-	It("leaves a cut track out of the gap and the total", func() {
-		alb.Edges.Tracks[3].Monitored = false
-		Expect(missingHoldReasons(filled(1), alb)).To(ConsistOf(
-			schema.HoldReason{Check: "missing", Expected: "3", Actual: "1"},
-		))
-		Expect(missingHoldReasons(filled(1, 2, 3), alb)).To(BeEmpty())
-	})
-
-	It("counts every track of an unmonitored album", func() {
-		alb.Monitored = false
-		alb.Edges.Tracks[3].Monitored = false
-		Expect(missingHoldReasons(filled(1, 2, 3), alb)).To(ConsistOf(
-			schema.HoldReason{Check: "missing", Expected: "4", Actual: "3"},
-		))
-	})
-})

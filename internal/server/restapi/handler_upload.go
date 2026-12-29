@@ -154,6 +154,16 @@ func previewMusicFiles(body *UploadPreviewRequest) ([]music.PreviewFile, error) 
 	return out, nil
 }
 
+func toUploadVerdict(v *music.UploadVerdict) *UploadVerdict {
+	if v == nil {
+		return nil
+	}
+	return &UploadVerdict{
+		Outcome: UploadVerdictOutcome(v.Outcome),
+		Reasons: toHoldReasons(v.Reasons),
+	}
+}
+
 func tooManyFiles() UnprocessableEntityJSONResponse {
 	return errUploadRejected("at most 5000 files can be previewed at once")
 }
@@ -388,9 +398,12 @@ func (s *Server) PreviewMusicAlbumUpload(
 			UnprocessableEntityJSONResponse: tooManyFiles(),
 		}, nil
 	}
-	view, err := s.music.AlbumUploadPreview(ctx, request.Id, files)
+	view, err := s.music.AlbumUploadPreview(
+		ctx, request.Id, files, uploadReplace(request.Params.ReplaceExisting),
+	)
 	if err == nil {
 		out := toReleaseFiles(view)
+		out.Verdict = toUploadVerdict(view.Verdict)
 		if view.TracksPending {
 			out.TracksPending = &view.TracksPending
 		}
@@ -427,9 +440,13 @@ func (s *Server) PreviewMusicArtistUpload(
 			UnprocessableEntityJSONResponse: tooManyFiles(),
 		}, nil
 	}
-	view, err := s.music.ArtistUploadPreview(ctx, request.Id, files)
+	view, err := s.music.ArtistUploadPreview(
+		ctx, request.Id, files, uploadReplace(request.Params.ReplaceExisting),
+	)
 	if err == nil {
-		return PreviewMusicArtistUpload200JSONResponse(toDiscographyFiles(view)), nil
+		out := toDiscographyFiles(view)
+		out.Verdict = toUploadVerdict(view.Verdict)
+		return PreviewMusicArtistUpload200JSONResponse(out), nil
 	}
 	kind := classifyUpload(err)
 	if r, ok := unprocessableUpload(kind, err); ok {

@@ -9,8 +9,9 @@ import (
 	"github.com/datahearth/streamline/internal/library"
 )
 
-// albumWantedTracks must agree with the importer's cutTrack, db.PresentFiles
-// and replacesTrack, or a selection drops a file the import would place.
+// albumWantedTracks must agree with what albumimport.New places (cut tracks,
+// tracks that keep their file), or a selection drops a file the import would
+// place.
 func albumWantedTracks(
 	alb *ent.Album,
 	mode downloadrecord.ReplaceMode,

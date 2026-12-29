@@ -106,11 +106,12 @@
 	}));
 	const namesOnly = $derived(readsTags && tags.data === null);
 
+	const replacing = $derived(readsTags && replace && holdsFiles);
 	const preview = createQuery(() => ({
-		queryKey: ["upload-preview", target, id, target === "book" ? chosenSlot : "", selectionKey],
+		queryKey: ["upload-preview", target, id, target === "book" ? chosenSlot : "", selectionKey, replacing],
 		queryFn: () =>
 			api<AlbumPreview | DiscographyFiles | BookPreview>(
-				`${base}/upload/preview${target === "book" ? `?slot=${chosenSlot}` : ""}`,
+				`${base}/upload/preview?${target === "book" ? `slot=${chosenSlot}` : `replace_existing=${replacing}`}`,
 				{
 					method: "POST",
 					body: {
@@ -119,6 +120,8 @@
 				},
 			),
 		enabled: previewable && (!readsTags || tags.isSuccess),
+		// Ticking "replace" asks again about the same files: the list stays up.
+		placeholderData: (last, query) => (query?.queryKey[4] === selectionKey ? last : undefined),
 		retry: false,
 		refetchOnWindowFocus: false,
 		staleTime: 60_000,
@@ -129,14 +132,15 @@
 	const book = $derived(target === "book" ? (preview.data as BookPreview | undefined) : undefined);
 	const skippedFolders = $derived(artist?.folders.filter((f) => !f.album_id).map((f) => f.path) ?? []);
 
-	// Send waits for the preview and needs something it says would import.
+	// Send waits for the preview and is off only where the import would do
+	// nothing: files in doubt are sent, and settled in the resolve dialog.
 	const wouldImport = $derived.by(() => {
 		if (entries.length === 0 || tooMany || wrongCount) return false;
 		if ((target === "track" || target === "book") && holdsFiles && !replace) return false;
 		if (target === "track") return true;
-		if (preview.isPending || preview.isError || !preview.data) return false;
-		if (album) return !!album.tracks_pending || album.files.some((f) => f.track_id);
-		if (artist) return artist.files.some((f) => f.album_id);
+		if (preview.isPending || preview.isPlaceholderData || preview.isError || !preview.data) return false;
+		if (album) return !!album.tracks_pending || album.verdict?.outcome !== "nothing";
+		if (artist) return artist.verdict?.outcome !== "nothing";
 		// The server refuses a whole upload over one refused file, after reading it.
 		return !!book && book.files.some((f) => f.outcome === "kept") && !book.files.some((f) => f.outcome === "refused");
 	});

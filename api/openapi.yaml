@@ -2118,10 +2118,16 @@ paths:
          file and whether the files seem to carry it. Files are matched as the import matches
          them, by tags then by name; without `tags` only the name is left to go by.
          `tracks_pending` says the album's tracks are not known yet, so nothing could be matched.
+         `verdict` is what the import would decide, by the same code, with the same
+         `replace_existing` as the upload; only the audio quality is left to it, since it is
+         measured on the files.
          Answers what the upload itself would refuse, before anything is sent: 409
          `upload_conflict` for a download in flight on the album, 422 `no_space`, and 422
-         `upload_rejected` for an unsafe name, media of the wrong kind or more than 5000 entries.
+         `upload_rejected` for an unsafe name, media of the wrong kind or more than 5000 entries,
+         and also for disc images cut by a CUE sheet, which the import refuses.
       tags: [music]
+      parameters:
+        - $ref: "#/components/parameters/UploadReplaceExisting"
       requestBody:
         $ref: "#/components/requestBodies/PreviewUploadNames"
       responses:
@@ -2222,9 +2228,11 @@ paths:
         Files are grouped by album folder and each folder matched by title (and year when it
          names one) against every album of the artist, monitored or not, of any type. A folder
          matching none has `waiting: false` and is skipped by the upload. Files are matched to
-         tracks by tags then by name, as the album preview does. More than 5000
-         entries answers 422.
+         tracks by tags then by name, and `verdict` decided, as the album preview does. More
+         than 5000 entries answers 422.
       tags: [music]
+      parameters:
+        - $ref: "#/components/parameters/UploadReplaceExisting"
       requestBody:
         $ref: "#/components/requestBodies/PreviewUploadNames"
       responses:
@@ -13666,6 +13674,8 @@ components:
           description: The albums the grab would link and fill, with their tracks.
           items:
             $ref: "#/components/schemas/DiscographyAlbum"
+        verdict:
+          $ref: "#/components/schemas/UploadVerdict"
 
     DiscographyFile:
       type: object
@@ -13735,6 +13745,25 @@ components:
         tracks_pending:
           type: boolean
           description: Upload preview only. The album's tracks are not known yet, so nothing could be matched.
+        verdict:
+          $ref: "#/components/schemas/UploadVerdict"
+
+    UploadVerdict:
+      type: object
+      required: [outcome, reasons]
+      description: Upload preview only, absent with `tracks_pending`. What the import would decide on these files.
+      properties:
+        outcome:
+          type: string
+          enum: [import, review, nothing]
+          description: |
+            `import` places files with nothing to ask; `review` holds the upload in the queue for
+            a person to answer `reasons`; `nothing` places no file and asks nothing.
+        reasons:
+          type: array
+          description: What a held upload would be held for, `file` being the path sent. Empty unless `review`.
+          items:
+            $ref: "#/components/schemas/HoldReason"
 
     ReleaseFile:
       type: object

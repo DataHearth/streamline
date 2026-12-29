@@ -14,6 +14,7 @@ import (
 	"github.com/datahearth/streamline/internal/download"
 	"github.com/datahearth/streamline/internal/indexer"
 	"github.com/datahearth/streamline/internal/library"
+	"github.com/datahearth/streamline/internal/library/albumimport"
 	"github.com/datahearth/streamline/internal/library/audiotags"
 	"github.com/datahearth/streamline/internal/otelx"
 )
@@ -30,6 +31,9 @@ type ReleaseFilesView struct {
 	// TracksPending says the album's tracks are not known yet, so nothing could
 	// be matched. Only an upload preview sets it.
 	TracksPending bool
+	// Verdict is set on an upload preview only: names alone do not say what the
+	// import will find in a torrent's files.
+	Verdict *UploadVerdict
 }
 
 // PreviewFile is a file to read against the library before the importer sees
@@ -104,7 +108,9 @@ func (s *Service) AlbumReleaseFiles(
 		return nil, otelx.RecordSpanError(span, err)
 	}
 
-	view := albumFilesView(a, torrentFiles(files), library.ConvertsWAV(s.prober))
+	view, _ := albumFilesView(
+		a, torrentFiles(files), library.ConvertsWAV(s.prober), albumimport.Rules{},
+	)
 	span.SetAttributes(
 		attribute.Int("files", len(view.Files)),
 		attribute.Int("tracks_matched", countInRelease(view.Tracks)),
@@ -122,34 +128,43 @@ func countInRelease(tracks []ReleaseTrackView) int {
 	return n
 }
 
-// albumFilesView reads a file list against the album's tracks.
+// audioFiles is the files an import would read, with their tags completed the
+// way it completes them.
+func audioFiles(files []PreviewFile, wav bool) []albumimport.File {
+	out := make([]albumimport.File, 0, len(files))
+	for _, f := range files {
+		if library.IsReleaseAudio(f.Path, wav) {
+			out = append(out, albumimport.File{
+				Path: f.Path, Info: library.CompleteTrackInfo(f.Tags, f.Path),
+			})
+		}
+	}
+	return out
+}
+
+// albumFilesView reads a file list against the album's tracks, and returns the
+// import's plan for it too.
 func albumFilesView(
 	a *ent.Album,
 	files []PreviewFile,
 	wav bool,
-) *ReleaseFilesView {
+	rules albumimport.Rules,
+) (*ReleaseFilesView, albumimport.Plan) {
 	tracks := a.Edges.Tracks
-	var infos []audiotags.Info
-	for _, f := range files {
-		if library.IsReleaseAudio(f.Path, wav) {
-			infos = append(infos, library.CompleteTrackInfo(f.Tags, f.Path))
+	plan := albumimport.New(a, audioFiles(files, wav), rules)
+	trackOf := make(map[string]uint32, len(plan.Files))
+	in := make(map[uint32]bool, len(tracks))
+	for _, d := range plan.Files {
+		if d.Track != nil {
+			trackOf[d.Path] = d.Track.ID
+			in[d.Track.ID] = true
 		}
 	}
-	// The importer's own decision, made over the whole release.
-	matcher := library.NewTrackMatcher(tracks, infos)
-	in := make(map[uint32]bool, len(tracks))
 	view := &ReleaseFilesView{Files: make([]ReleaseFileView, 0, len(files))}
 	for _, f := range files {
-		fv := ReleaseFileView{Path: f.Path, Size: f.Size}
-		if library.IsReleaseAudio(f.Path, wav) {
-			if t := matcher.Match(
-				library.CompleteTrackInfo(f.Tags, f.Path),
-			); t != nil {
-				fv.TrackID = t.ID
-				in[t.ID] = true
-			}
-		}
-		view.Files = append(view.Files, fv)
+		view.Files = append(view.Files, ReleaseFileView{
+			Path: f.Path, Size: f.Size, TrackID: trackOf[f.Path],
+		})
 	}
 	view.Tracks = make([]ReleaseTrackView, 0, len(tracks))
 	for _, t := range tracks {
@@ -161,5 +176,5 @@ func albumFilesView(
 			cmp.Compare(x.Position, y.Position),
 		)
 	})
-	return view
+	return view, plan
 }

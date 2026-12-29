@@ -17,6 +17,7 @@ import (
 	"github.com/datahearth/streamline/ent/album"
 	entbook "github.com/datahearth/streamline/ent/book"
 	"github.com/datahearth/streamline/ent/downloadrecord"
+	"github.com/datahearth/streamline/ent/schema"
 	"github.com/datahearth/streamline/internal/config"
 	"github.com/datahearth/streamline/internal/db"
 	"github.com/datahearth/streamline/internal/download"
@@ -996,15 +997,7 @@ func toQueueEntry(e download.QueueEntry) QueueEntry {
 		out.FailureReason = &e.FailureReason
 	}
 	if len(e.HoldReasons) > 0 {
-		reasons := make([]HoldReason, 0, len(e.HoldReasons))
-		for _, r := range e.HoldReasons {
-			reasons = append(reasons, HoldReason{
-				File:     r.File,
-				Check:    HoldReasonCheck(r.Check),
-				Expected: &r.Expected,
-				Actual:   &r.Actual,
-			})
-		}
+		reasons := toHoldReasons(e.HoldReasons)
 		out.HoldReasons = &reasons
 	}
 	if e.SelectionState != "" && e.SelectionState != "skipped" {
@@ -1736,4 +1729,17 @@ func cardigannSettingsToAPI(
 		}
 	}
 	return shown, set
+}
+
+func toHoldReasons(in []schema.HoldReason) []HoldReason {
+	out := make([]HoldReason, 0, len(in))
+	for _, r := range in {
+		out = append(out, HoldReason{
+			File:     r.File,
+			Check:    HoldReasonCheck(r.Check),
+			Expected: &r.Expected,
+			Actual:   &r.Actual,
+		})
+	}
+	return out
 }

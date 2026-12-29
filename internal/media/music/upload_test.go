@@ -3,6 +3,7 @@ package music
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sync"
@@ -15,11 +16,13 @@ import (
 	"github.com/datahearth/streamline/ent"
 	"github.com/datahearth/streamline/ent/album"
 	"github.com/datahearth/streamline/ent/downloadrecord"
+	"github.com/datahearth/streamline/ent/schema"
 	"github.com/datahearth/streamline/ent/track"
 	"github.com/datahearth/streamline/internal/db"
 	"github.com/datahearth/streamline/internal/download"
 	"github.com/datahearth/streamline/internal/indexer"
 	"github.com/datahearth/streamline/internal/library/audiotags"
+	"github.com/datahearth/streamline/internal/testutil/configtest"
 	"github.com/datahearth/streamline/internal/upload"
 )
 
@@ -398,21 +401,28 @@ var _ = Describe("uploads", Label("unit", "integration", "music"), func() {
 
 			want, err := e.svc.AlbumReleaseFiles(e.ctx, al.ID, release)
 			Expect(err).NotTo(HaveOccurred())
-			got, err := e.svc.AlbumUploadPreview(e.ctx, al.ID, torrentFiles(files))
+			got, err := e.svc.AlbumUploadPreview(
+				e.ctx,
+				al.ID,
+				torrentFiles(files),
+				false,
+			)
 			Expect(err).NotTo(HaveOccurred())
-			Expect(got).To(Equal(want))
+			Expect(got.Files).To(Equal(want.Files))
+			Expect(got.Tracks).To(Equal(want.Tracks))
 			Expect(got.Files[0].TrackID).NotTo(BeZero())
+			Expect(want.Verdict).To(BeNil(), "names are no verdict on a torrent")
 		})
 
 		It("reads the tags before the name, as the import does", func() {
 			seedAlbum()
 			named := []PreviewFile{{Path: "rip-a.flac", Size: 1}}
-			v, err := e.svc.AlbumUploadPreview(e.ctx, al.ID, named)
+			v, err := e.svc.AlbumUploadPreview(e.ctx, al.ID, named, false)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(v.Files[0].TrackID).To(BeZero())
 
 			named[0].Tags = audiotags.Info{Title: "Intro", Track: 1, Disc: 1}
-			v, err = e.svc.AlbumUploadPreview(e.ctx, al.ID, named)
+			v, err = e.svc.AlbumUploadPreview(e.ctx, al.ID, named, false)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(v.Files[0].TrackID).NotTo(BeZero())
 			Expect(v.Tracks[0].InRelease).To(BeTrue())
@@ -425,9 +435,142 @@ var _ = Describe("uploads", Label("unit", "integration", "music"), func() {
 			v, err := e.svc.ArtistUploadPreview(e.ctx, artist.ID, []PreviewFile{{
 				Path: "Album A/rip-a.flac", Size: 1,
 				Tags: audiotags.Info{Title: "One", Track: 1, Disc: 1},
-			}})
+			}}, false)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(v.Files[0].TrackID).NotTo(BeZero())
+		})
+
+		Describe("the verdict on an album", func() {
+			tagged := func(path, title string, track uint16) PreviewFile {
+				return PreviewFile{
+					Path: path, Size: 1,
+					Tags: audiotags.Info{Title: title, Track: track},
+				}
+			}
+			verdict := func(replace bool, files ...PreviewFile) *UploadVerdict {
+				GinkgoHelper()
+				v, err := e.svc.AlbumUploadPreview(e.ctx, al.ID, files, replace)
+				Expect(err).NotTo(HaveOccurred())
+				return v.Verdict
+			}
+			BeforeEach(seedAlbum)
+
+			It("imports files that agree with every track", func() {
+				Expect(verdict(false,
+					tagged("a.flac", "Regret", 1), tagged("b.flac", "Intro", 2),
+				)).To(Equal(&UploadVerdict{Outcome: UploadImports}))
+			})
+
+			It("reviews a title that contradicts its track", func() {
+				Expect(verdict(false,
+					tagged("a.flac", "Regret", 1), tagged("b.flac", "Outro", 2),
+				)).To(Equal(&UploadVerdict{
+					Outcome: UploadReview,
+					Reasons: []schema.HoldReason{{
+						File: "b.flac", Check: "track",
+						Expected: "Intro", Actual: "Outro",
+					}},
+				}))
+			})
+
+			It("reviews files it recognises none of, for a person to place", func() {
+				v := verdict(false, tagged("a.flac", "Unknown", 0))
+				Expect(v.Outcome).To(Equal(UploadReview))
+				Expect(v.Reasons).To(ContainElement(schema.HoldReason{
+					File: "a.flac", Check: "track", Actual: "Unknown",
+				}))
+			})
+
+			It(
+				"places the file the import places, whatever order they came in",
+				func() {
+					v := verdict(
+						false,
+						tagged(
+							"b.flac",
+							"Intro",
+							2,
+						),
+						tagged("a copy.flac", "Regret", 1),
+						tagged("a.flac", "Regret", 1),
+					)
+					Expect(v.Reasons).To(ConsistOf(schema.HoldReason{
+						File: "a.flac", Check: "track",
+						Expected: "Regret", Actual: "Regret",
+					}))
+				},
+			)
+
+			It("reviews an album the files would leave incomplete", func() {
+				Expect(verdict(false, tagged("a.flac", "Regret", 1)).Reasons).
+					To(ConsistOf(schema.HoldReason{
+						Check: "missing", Expected: "2", Actual: "1",
+					}))
+			})
+
+			It("reviews every import while always_ask is on", func() {
+				configtest.Setup(map[string]any{
+					"library": map[string]any{
+						"probe": map[string]any{"always_ask": true},
+					},
+				})
+				Expect(verdict(false,
+					tagged("a.flac", "Regret", 1), tagged("b.flac", "Intro", 2),
+				).Reasons).To(ConsistOf(schema.HoldReason{Check: "always_ask"}))
+			})
+
+			It("imports nothing over held tracks unless they are replaced", func() {
+				tracks := al.QueryTracks().AllX(e.ctx)
+				for _, t := range tracks {
+					e.client.MediaFile.Create().SetTrack(t).
+						SetPath(fmt.Sprintf("/m/%d.flac", t.ID)).SetSize(1).
+						SaveX(e.ctx)
+				}
+				files := []PreviewFile{
+					tagged("a.flac", "Regret", 1), tagged("b.flac", "Intro", 2),
+				}
+				Expect(verdict(false, files...).Outcome).To(Equal(UploadNothing))
+				Expect(verdict(true, files...).Outcome).To(Equal(UploadImports))
+			})
+
+			It("imports nothing from a folder holding no audio", func() {
+				Expect(
+					verdict(false, PreviewFile{Path: "cover.jpg", Size: 1}).Outcome,
+				).
+					To(Equal(UploadNothing))
+			})
+
+			It("refuses a disc image, as the import does", func() {
+				_, err := e.svc.AlbumUploadPreview(e.ctx, al.ID, []PreviewFile{
+					{Path: "Life.flac", Size: 1}, {Path: "Life.cue", Size: 1},
+				}, false)
+				Expect(err).To(MatchError(upload.ErrRejected))
+			})
+		})
+
+		It("reviews two folders of a discography naming one album", func() {
+			artist, _ := e.seedArtist("Avatar",
+				albumSeed{mbid: "rg-a", title: "Album A", tracks: []string{"One"}},
+			)
+			files := []PreviewFile{
+				{Path: "Album A/01 - One.flac", Size: 1},
+				{Path: "Bootleg/01 - One.flac", Size: 1},
+			}
+			v, err := e.svc.ArtistUploadPreview(e.ctx, artist.ID, files, false)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(v.Verdict).To(Equal(&UploadVerdict{Outcome: UploadImports}),
+				"a folder naming no album is not sent, so it asks nothing")
+
+			files[1].Path = "Copy/Album A/01 - One.flac"
+			v, err = e.svc.ArtistUploadPreview(e.ctx, artist.ID, files, false)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(v.Verdict).To(Equal(&UploadVerdict{
+				Outcome: UploadReview,
+				Reasons: []schema.HoldReason{{
+					File: "Copy/Album A", Check: "folder",
+					Expected: "Album A", Actual: "Album A",
+				}},
+			}))
 		})
 
 		It("reads a discography against every album of the artist", func() {
@@ -442,8 +585,7 @@ var _ = Describe("uploads", Label("unit", "integration", "music"), func() {
 					{Path: "Album A/01 - One.flac", Size: 1},
 					{Path: "Album B/01.flac", Size: 1},
 					{Path: "Bootleg/01.flac", Size: 1},
-				},
-			)
+				}, false)
 			Expect(err).NotTo(HaveOccurred())
 			got := map[string]uint32{}
 			for _, f := range v.Folders {
@@ -469,7 +611,7 @@ var _ = Describe("uploads", Label("unit", "integration", "music"), func() {
 
 			_, err = e.svc.AlbumUploadPreview(e.ctx, al.ID, []PreviewFile{
 				{Path: "01.flac", Size: 1},
-			})
+			}, false)
 			Expect(err).To(MatchError(upload.ErrConflict))
 		})
 
@@ -477,12 +619,12 @@ var _ = Describe("uploads", Label("unit", "integration", "music"), func() {
 			seedAlbum()
 			_, err := e.svc.AlbumUploadPreview(e.ctx, al.ID, []PreviewFile{
 				{Path: "01.flac", Size: 1}, {Path: "Booklet.pdf", Size: 1},
-			})
+			}, false)
 			Expect(err).NotTo(HaveOccurred())
 
 			_, err = e.svc.AlbumUploadPreview(e.ctx, al.ID, []PreviewFile{
 				{Path: "01.flac", Size: 1}, {Path: "bonus.mkv", Size: 1},
-			})
+			}, false)
 			Expect(err).To(MatchError(upload.ErrRejected))
 		})
 
@@ -492,7 +634,7 @@ var _ = Describe("uploads", Label("unit", "integration", "music"), func() {
 
 			v, err := e.svc.AlbumUploadPreview(e.ctx, al.ID, []PreviewFile{
 				{Path: "01.flac", Size: 1},
-			})
+			}, false)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(v.TracksPending).To(BeTrue())
 		})
@@ -517,21 +659,19 @@ var _ = Describe("uploads", Label("unit", "integration", "music"), func() {
 				artist.ID,
 				[]PreviewFile{
 					{Path: "Album A/01.flac", Size: 1},
-				},
-			)
+				}, false)
 			Expect(err).NotTo(HaveOccurred())
 			_, err = e.svc.ArtistUploadPreview(
 				e.ctx,
 				artist.ID,
 				[]PreviewFile{
 					{Path: "Album B/01.flac", Size: 1},
-				},
-			)
+				}, false)
 			Expect(err).To(MatchError(upload.ErrConflict))
 		})
 
 		It("maps a missing artist to ErrArtistNotFound", func() {
-			_, err := e.svc.ArtistUploadPreview(e.ctx, 999, nil)
+			_, err := e.svc.ArtistUploadPreview(e.ctx, 999, nil, false)
 			Expect(err).To(MatchError(ErrArtistNotFound))
 		})
 	})

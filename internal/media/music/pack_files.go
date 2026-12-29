@@ -10,7 +10,7 @@ import (
 	"github.com/datahearth/streamline/internal/db"
 	"github.com/datahearth/streamline/internal/indexer"
 	"github.com/datahearth/streamline/internal/library"
-	"github.com/datahearth/streamline/internal/library/audiotags"
+	"github.com/datahearth/streamline/internal/library/albumimport"
 	"github.com/datahearth/streamline/internal/otelx"
 )
 
@@ -26,6 +26,8 @@ type DiscographyFilesView struct {
 	// still waiting (wanted, paused or failed). Empty means the grab would be
 	// refused, since a pack fills nothing else.
 	Albums []PackAlbumView
+	// Verdict is set on an upload preview only, as ReleaseFilesView's is.
+	Verdict *UploadVerdict
 }
 
 type PackFileView struct {
@@ -98,11 +100,12 @@ func (s *Service) ArtistPackFiles(
 		}
 	}
 
-	view := packFilesView(
+	view, _ := packFilesView(
 		linked,
 		all,
 		torrentFiles(files),
 		library.ConvertsWAV(s.prober),
+		albumimport.Rules{},
 	)
 	span.SetAttributes(
 		attribute.Int("files", len(view.Files)),
@@ -124,69 +127,59 @@ func countNamed(albums []PackAlbumView) int {
 }
 
 // packFilesView reads a file list against the albums a folder may name:
-// linked are the ones an import would fill, all every album of the artist.
+// linked are the ones an import would fill, all every album of the artist. It
+// returns the import's plan of each folder it would fill too.
 func packFilesView(
 	linked, all []*ent.Album,
 	files []PreviewFile,
 	wav bool,
-) *DiscographyFilesView {
+	rules albumimport.Rules,
+) (*DiscographyFilesView, map[string]albumimport.Plan) {
 	byID := make(map[uint32]*ent.Album, len(all))
 	for _, a := range all {
 		byID[a.ID] = a
 	}
+	view := &DiscographyFilesView{Files: make([]PackFileView, 0, len(files))}
 
-	// Each folder is one album import, which decides over its own files
-	// whether their numbers name the album's tracks.
-	byDir := map[string][]audiotags.Info{}
-	for _, f := range files {
-		if library.IsReleaseAudio(f.Path, wav) {
-			dir := library.PackAlbumDir(f.Path)
-			byDir[dir] = append(
-				byDir[dir], library.CompleteTrackInfo(f.Tags, f.Path),
-			)
+	// Each folder is one album import, planned over its own files.
+	byDir := map[string][]albumimport.File{}
+	named := map[uint32]bool{}
+	for _, f := range audioFiles(files, wav) {
+		dir := library.PackAlbumDir(f.Path)
+		if _, seen := byDir[dir]; !seen {
+			pf := PackFolderView{Path: dir}
+			if a := library.MatchPackDir(dir, linked); a != nil {
+				pf.AlbumID, pf.Waiting = a.ID, true
+				named[a.ID] = true
+			} else if a := library.MatchPackDir(dir, all); a != nil {
+				pf.AlbumID = a.ID
+			}
+			view.Folders = append(view.Folders, pf)
+		}
+		byDir[dir] = append(byDir[dir], f)
+	}
+
+	plans := map[string]albumimport.Plan{}
+	target := map[string]PackFileView{}
+	in := map[uint32]bool{}
+	for _, pf := range view.Folders {
+		if !pf.Waiting {
+			continue
+		}
+		plan := albumimport.New(byID[pf.AlbumID], byDir[pf.Path], rules)
+		plans[pf.Path] = plan
+		for _, d := range plan.Files {
+			fv := PackFileView{AlbumID: pf.AlbumID}
+			if d.Track != nil {
+				fv.TrackID = d.Track.ID
+				in[d.Track.ID] = true
+			}
+			target[d.Path] = fv
 		}
 	}
-	matchers := map[string]library.TrackMatcher{}
-
-	view := &DiscographyFilesView{Files: make([]PackFileView, 0, len(files))}
-	folders := map[string]int{}
-	named := map[uint32]bool{}
-	in := map[uint32]bool{}
 	for _, f := range files {
-		fv := PackFileView{Path: f.Path, Size: f.Size}
-		if library.IsReleaseAudio(f.Path, wav) {
-			dir := library.PackAlbumDir(f.Path)
-			i, seen := folders[dir]
-			if !seen {
-				pf := PackFolderView{Path: dir}
-				if a := library.MatchPackDir(dir, linked); a != nil {
-					pf.AlbumID, pf.Waiting = a.ID, true
-					named[a.ID] = true
-				} else if a := library.MatchPackDir(dir, all); a != nil {
-					pf.AlbumID = a.ID
-				}
-				i = len(view.Folders)
-				folders[dir] = i
-				view.Folders = append(view.Folders, pf)
-			}
-			if pf := view.Folders[i]; pf.Waiting {
-				fv.AlbumID = pf.AlbumID
-				m, ok := matchers[dir]
-				if !ok {
-					m = library.NewTrackMatcher(
-						byID[pf.AlbumID].Edges.Tracks,
-						byDir[dir],
-					)
-					matchers[dir] = m
-				}
-				if t := m.Match(
-					library.CompleteTrackInfo(f.Tags, f.Path),
-				); t != nil {
-					fv.TrackID = t.ID
-					in[t.ID] = true
-				}
-			}
-		}
+		fv := target[f.Path]
+		fv.Path, fv.Size = f.Path, f.Size
 		view.Files = append(view.Files, fv)
 	}
 
@@ -201,5 +194,5 @@ func packFilesView(
 		}
 		view.Albums = append(view.Albums, av)
 	}
-	return view
+	return view, plans
 }

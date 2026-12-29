@@ -5,16 +5,15 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"path/filepath"
 	"slices"
 
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/datahearth/streamline/ent"
-	"github.com/datahearth/streamline/ent/schema"
 	"github.com/datahearth/streamline/internal/config"
 	"github.com/datahearth/streamline/internal/library"
+	"github.com/datahearth/streamline/internal/library/albumimport"
 	"github.com/datahearth/streamline/internal/mediaserver"
 	"github.com/datahearth/streamline/internal/otelx"
 )
@@ -47,9 +46,17 @@ func (w *Worker) importPackRecord(
 	keep := w.sourceFilter(ctx, rec)
 	byDir, dirs := packFolders(keep.Filter(files))
 	if !rec.VerificationBypassed {
-		reasons, err := w.folderHoldReasons(ctx, artist.ID, dirs, linked)
+		reasons, err := albumimport.FolderDoubts(
+			dirs,
+			linked,
+			func() ([]*ent.Album, error) {
+				return w.db.ListArtistAlbumTitles(ctx, artist.ID)
+			},
+		)
 		if err != nil {
-			return otelx.RecordSpanError(span, err)
+			return otelx.RecordSpanError(
+				span, fmt.Errorf("list artist albums: %w", err),
+			)
 		}
 		if len(reasons) == 0 {
 			reasons = alwaysAsk(rec.SavePath)
@@ -160,47 +167,6 @@ func (w *Worker) packAlbum(
 		return nil, fmt.Errorf("load chosen album %d: %w", id, err)
 	}
 	return alb, nil
-}
-
-// folderHoldReasons lists the folders that name no album of the artist and the
-// ones naming an album an earlier folder already took.
-func (w *Worker) folderHoldReasons(
-	ctx context.Context,
-	artistID uint32,
-	dirs []string,
-	linked []*ent.Album,
-) ([]schema.HoldReason, error) {
-	var (
-		out    []schema.HoldReason
-		albums []*ent.Album
-		taken  = map[uint32]struct{}{}
-	)
-	for _, d := range dirs {
-		if alb := library.MatchPackDir(d, linked); alb != nil {
-			if _, dup := taken[alb.ID]; dup {
-				out = append(out, schema.HoldReason{
-					File:     d,
-					Check:    "folder",
-					Expected: alb.Title,
-					Actual:   filepath.Base(d),
-				})
-			}
-			taken[alb.ID] = struct{}{}
-			continue
-		}
-		if albums == nil {
-			var err error
-			if albums, err = w.db.ListArtistAlbumTitles(ctx, artistID); err != nil {
-				return nil, fmt.Errorf("list artist albums: %w", err)
-			}
-		}
-		if library.MatchPackDir(d, albums) == nil {
-			out = append(out, schema.HoldReason{
-				File: d, Check: "folder", Actual: filepath.Base(d),
-			})
-		}
-	}
-	return out, nil
 }
 
 // PlannedFolder is one folder of a held pack and the linked album it names;

@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/mock"
 
 	"github.com/datahearth/streamline/ent"
+	"github.com/datahearth/streamline/ent/schema"
 	"github.com/datahearth/streamline/internal/library/audiotags"
 	"github.com/datahearth/streamline/internal/media/music"
 	"github.com/datahearth/streamline/internal/upload"
@@ -76,7 +77,7 @@ var _ = Describe("Handler: uploads", Label("unit", "server"), func() {
 		Expect(e.Message).To(ContainSubstring("an earlier upload for this album"))
 	})
 
-	It("hands the tags the caller read to the preview", func() {
+	It("hands the tags the caller read to the preview and its verdict back", func() {
 		app.music.EXPECT().
 			AlbumUploadPreview(mock.Anything, uint32(7), []music.PreviewFile{
 				{
@@ -84,23 +85,33 @@ var _ = Describe("Handler: uploads", Label("unit", "server"), func() {
 					Tags: audiotags.Info{Title: "Stop", Track: 4, Disc: 1},
 				},
 				{Path: "b.flac", Size: 2},
-			}).
-			Return(&music.ReleaseFilesView{}, nil).
+			}, true).
+			Return(&music.ReleaseFilesView{Verdict: &music.UploadVerdict{
+				Outcome: music.UploadReview,
+				Reasons: []schema.HoldReason{{File: "b.flac", Check: "track"}},
+			}}, nil).
 			Once()
 
 		resp := app.do(app.req(
-			http.MethodPost, "/api/v1/music/albums/7/upload/preview", app.memberKey,
+			http.MethodPost,
+			"/api/v1/music/albums/7/upload/preview?replace_existing=true",
+			app.memberKey,
 			strings.NewReader(`{"files":[
 				{"path":"a.flac","size":1,"tags":{"TITLE":["Stop"],"TRACKNUMBER":["4/14"],"DISCNUMBER":["1"]}},
 				{"path":"b.flac","size":2}]}`),
 		))
 
 		Expect(resp.StatusCode).To(Equal(http.StatusOK))
+		var got ReleaseFiles
+		Expect(json.NewDecoder(resp.Body).Decode(&got)).To(Succeed())
+		Expect(got.Verdict.Outcome).To(BeEquivalentTo("review"))
+		Expect(got.Verdict.Reasons).To(HaveLen(1))
+		Expect(got.Verdict.Reasons[0].File).To(Equal("b.flac"))
 	})
 
 	It("answers a busy album from the preview with 409 upload_conflict", func() {
 		app.music.EXPECT().
-			AlbumUploadPreview(mock.Anything, uint32(7), mock.Anything).
+			AlbumUploadPreview(mock.Anything, uint32(7), mock.Anything, false).
 			Return(nil, upload.ErrConflict).
 			Once()
 
@@ -115,7 +126,7 @@ var _ = Describe("Handler: uploads", Label("unit", "server"), func() {
 
 	It("answers a refused preview with 422 upload_rejected and the reason", func() {
 		app.music.EXPECT().
-			AlbumUploadPreview(mock.Anything, uint32(7), mock.Anything).
+			AlbumUploadPreview(mock.Anything, uint32(7), mock.Anything, false).
 			Return(nil, fmt.Errorf("%w: bonus.mkv", upload.ErrRejected)).
 			Once()
 
