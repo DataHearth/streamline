@@ -3,6 +3,8 @@ package engine
 import (
 	"context"
 	"net/http"
+	"net/url"
+	"strings"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -143,6 +145,76 @@ var _ = Describe(
 			Expect(err.Error()).To(ContainSubstring("/login.php"))
 			Expect(err.Error()).NotTo(ContainSubstring("SECRET"))
 		})
+
+		DescribeTable(
+			"sends its own headers no further than the tracker's hosts",
+			func(target string, kept bool) {
+				got := map[string]http.Header{}
+				trk := newTracker(func(w http.ResponseWriter, r *http.Request) {
+					host := r.Header.Get("X-Original-Host")
+					got[host] = r.Header.Clone()
+					if r.URL.Path == "/d/1" {
+						http.Redirect(w, r, target, http.StatusFound)
+						return
+					}
+					_, _ = w.Write([]byte("d8:announce0:e"))
+				})
+				def := convertFixture(strings.NewReplacer(
+					"settings:\n",
+					"settings:\n  - {name: apiurl, type: text, label: API, default: rest.example}\n",
+					"path: api/search",
+					`path: "https://{{ .Config.apiurl }}/search"`,
+					"  inputs:\n",
+					"  headers:\n    API-Key: [SECRET]\n    User-Agent: [Custom/1]\n  inputs:\n",
+				).Replace(jsonDefinition))
+				def.Links = append(def.Links, "https://www.moved.example/")
+				eng, err := New(
+					def,
+					Options{Name: "json-hop " + target, Client: trk.client()},
+				)
+				Expect(err).NotTo(HaveOccurred())
+
+				d, err := eng.Resolve(
+					context.Background(), "https://rest.example/d/1?apikey=SECRET",
+				)
+				Expect(err).NotTo(HaveOccurred())
+				body, _, err := eng.Fetch(context.Background(), d)
+				Expect(err).NotTo(HaveOccurred())
+				Expect(string(body)).To(Equal("d8:announce0:e"))
+
+				Expect(got["rest.example"].Get("API-Key")).To(Equal("SECRET"))
+				u, err := url.Parse(target)
+				Expect(err).NotTo(HaveOccurred())
+				landed := got[u.Host]
+				Expect(landed).NotTo(BeNil())
+				if kept {
+					Expect(landed.Get("API-Key")).To(Equal("SECRET"))
+					return
+				}
+				Expect(landed.Get("API-Key")).To(BeEmpty())
+				Expect(landed.Get("Referer")).To(BeEmpty())
+				Expect(landed.Get("User-Agent")).To(Equal("Custom/1"))
+			},
+			Entry("the tracker's site", "https://api.example/file", true),
+			Entry(
+				"a subdomain of the API host",
+				"https://dl.rest.example/file",
+				true,
+			),
+			Entry(
+				"another of the tracker's links",
+				"https://www.moved.example/f",
+				true,
+			),
+			Entry("that link without its www", "https://moved.example/file", true),
+			Entry(
+				"a sibling host of one of its links",
+				"https://dl.moved.example/file",
+				true,
+			),
+			Entry("a third party", "https://cdn.other/file", false),
+			Entry("a look-alike host", "https://evilrest.example/file", false),
+		)
 	},
 )
 

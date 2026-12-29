@@ -103,6 +103,8 @@ type Engine struct {
 	clock    func() time.Time
 	ua       string
 	solver   *Solver
+	// trusted is the hosts the definition's own headers may go to.
+	trusted []string
 }
 
 // New checks a definition and the operator's settings for it.
@@ -116,6 +118,19 @@ func New(def *cardigann.Definition, o Options) (*Engine, error) {
 		return nil, err
 	}
 	config["sitelink"] = site.String()
+	hosts, err := Endpoints(def, o.Site, o.Settings)
+	if err != nil {
+		return nil, err
+	}
+	trusted := make([]string, 0, len(hosts)+len(def.Links))
+	for _, h := range hosts {
+		trusted = append(trusted, bareHost(h))
+	}
+	for _, link := range def.Links {
+		if u, err := url.Parse(link); err == nil {
+			trusted = append(trusted, bareHost(u))
+		}
+	}
 
 	enc, err := htmlindex.Get(def.Encoding)
 	if err != nil {
@@ -150,6 +165,7 @@ func New(def *cardigann.Definition, o Options) (*Engine, error) {
 		clock:    clock,
 		ua:       o.Session.UserAgent,
 		solver:   o.Solver,
+		trusted:  trusted,
 	}
 	e.resetCookies(o.Session.Cookies)
 	return e, nil
@@ -468,6 +484,16 @@ func (e *Engine) send(ctx context.Context, r request) (*response, error) {
 		if len(via) >= maxRedirects {
 			return fmt.Errorf("stopped after %d redirects", maxRedirects)
 		}
+		// net/http withholds only its own credential headers from another
+		// domain, and quotes the last URL, passkey included, as the Referer.
+		if !e.trusts(next.URL, via[0].URL) {
+			for k := range r.headers {
+				if !clientHeaders[http.CanonicalHeaderKey(k)] {
+					next.Header.Del(k)
+				}
+			}
+			next.Header.Del("Referer")
+		}
 		return nil
 	}
 	resp, err := client.Do(req)
@@ -493,6 +519,31 @@ func (e *Engine) send(ctx context.Context, r request) (*response, error) {
 		body:     text,
 		url:      req.URL,
 	}, nil
+}
+
+// clientHeaders are the headers that say what the client is or accepts, so
+// they hold no key: a third party may refuse a request without them.
+var clientHeaders = map[string]bool{
+	"Accept":          true,
+	"Accept-Language": true,
+	"Content-Type":    true,
+	"User-Agent":      true,
+}
+
+// trusts reports whether u is one of the tracker's hosts or the one first was
+// sent to, or a subdomain of one: where the headers the definition sets, which
+// may hold an API key, are meant to go.
+func (e *Engine) trusts(u, first *url.URL) bool {
+	host := strings.ToLower(u.Hostname())
+	under := func(t string) bool {
+		return host == t || strings.HasSuffix(host, "."+t)
+	}
+	return under(bareHost(first)) || slices.ContainsFunc(e.trusted, under)
+}
+
+// bareHost is u's host without its port or a leading "www.".
+func bareHost(u *url.URL) string {
+	return strings.TrimPrefix(strings.ToLower(u.Hostname()), "www.")
 }
 
 // decode reads a body in the charset its Content-Type names, else the
