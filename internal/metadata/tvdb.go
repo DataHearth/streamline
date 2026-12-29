@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -28,6 +29,9 @@ import (
 const maxTokenResponse = 1 << 20
 
 const tvdbBaseURL = "https://api4.thetvdb.com/v4"
+
+// imdbTitleID is the form of an IMDb title id.
+var imdbTitleID = regexp.MustCompile(`^tt\d+$`)
 
 type TVDB struct {
 	apiKey  string
@@ -472,7 +476,7 @@ func (t *TVDB) GetSeries(ctx context.Context, tvdbID uint32) (*TVDetails, error)
 		d.Aliases = append(d.Aliases, tr.Name)
 	}
 	for _, r := range ext.Data.RemoteIDs {
-		if strings.EqualFold(r.SourceName, "imdb") {
+		if strings.EqualFold(r.SourceName, "imdb") && imdbTitleID.MatchString(r.ID) {
 			d.IMDbID = r.ID
 			break
 		}
