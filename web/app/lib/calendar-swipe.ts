@@ -5,6 +5,12 @@
 // itself on the first move: it waits until the travel is decisively sideways
 // (RATIO) and past SLOP. Until then the browser keeps the touch and the page
 // scrolls normally, which is why nothing here calls preventDefault.
+//
+// The region carries `touch-action: pan-y pinch-zoom`, which leaves the browser
+// the vertical scroll and the zoom only. With the default it takes a sideways
+// drag for a pan of its own and answers with `pointercancel`, so the swipe never
+// ends, and Chromium can turn that pan into its back/forward navigation. It
+// stays on while the swipe is disabled, for that second reason.
 
 const COMMIT = 56; // px of horizontal travel that counts as a swipe
 const RATIO = 1.6; // |dx| must beat |dy| by this much to be horizontal
@@ -22,6 +28,8 @@ export function monthSwipe(
 	let startY = 0;
 	let horizontal = false;
 	let dead = false;
+
+	node.style.touchAction = "pan-y pinch-zoom";
 
 	const end = () => {
 		id = null;
