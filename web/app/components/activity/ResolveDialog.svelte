@@ -2,6 +2,7 @@
 	import Dialog from "@components/modals/Dialog.svelte";
 	import Checkbox from "@components/forms/Checkbox.svelte";
 	import Select from "@components/forms/Select.svelte";
+	import Skeleton from "@components/shared/Skeleton.svelte";
 	import AlbumEditionPicker from "@components/music/AlbumEditionPicker.svelte";
 	import { createQuery } from "@tanstack/svelte-query";
 	import { api } from "@lib/api";
@@ -51,8 +52,6 @@
 		if (!item) openedFor = null;
 	});
 
-	// A discography pack has no plan and answers 409: the dialog then keeps its
-	// plain "Import anyway".
 	const heldFiles = $derived(
 		new Set(
 			(item?.hold_reasons ?? [])
@@ -60,9 +59,14 @@
 				.map((r) => r.file),
 		),
 	);
+	// Only one whole album has a track plan. A pack (`artist`) or a single track
+	// is answered 409, and keeps the findings and its plain "Import anyway".
 	const needsPlan = $derived(
-		heldFiles.size > 0 ||
-			(item?.hold_reasons ?? []).some((r) => r.check === "missing"),
+		!!item?.album &&
+			!item.artist &&
+			!item.track &&
+			(heldFiles.size > 0 ||
+				(item.hold_reasons ?? []).some((r) => r.check === "missing")),
 	);
 	// Held because the files are at neither path streamline looks: nothing can
 	// be imported as-is, and the monitor releases it once they are found.
@@ -87,6 +91,10 @@
 		refetchOnWindowFocus: false,
 	}));
 	const plan = $derived(needsPlan ? planQuery.data : undefined);
+	// The view is settled before the plan is in: showing the findings meanwhile
+	// swapped one layout for another under the reader. They are the fallback for
+	// a plan that failed to load.
+	const showPlan = $derived(!!plan || (needsPlan && planQuery.isPending));
 
 	const heldFolders = $derived(
 		new Set(
@@ -104,6 +112,7 @@
 		refetchOnWindowFocus: false,
 	}));
 	const folderPlan = $derived(heldFolders.size > 0 ? folderQuery.data : undefined);
+	const showFolderPlan = $derived(!!folderPlan || (heldFolders.size > 0 && folderQuery.isPending));
 
 	// The chosen album per folder, "" for a folder left out.
 	let folderChoices = $state<Record<string, string>>({});
@@ -121,7 +130,7 @@
 		}
 	});
 	const planFolders = $derived(
-		(folderPlan?.folders ?? []).toSorted(
+		(folderPlan?.folders ?? [...heldFolders].map((folder) => ({ folder }))).toSorted(
 			(a, b) => Number(heldFolders.has(b.folder)) - Number(heldFolders.has(a.folder)),
 		),
 	);
@@ -154,7 +163,7 @@
 	});
 
 	const planFiles = $derived(
-		(plan?.files ?? []).toSorted(
+		(plan?.files ?? [...heldFiles].map((file) => ({ file }))).toSorted(
 			(a, b) => Number(heldFiles.has(b.file)) - Number(heldFiles.has(a.file)),
 		),
 	);
@@ -230,8 +239,8 @@
 		for (const r of item?.hold_reasons ?? []) {
 			if (
 				r.check === "missing" ||
-				(plan && r.check === "track") ||
-				(folderPlan && r.check === "folder")
+				(showPlan && r.check === "track") ||
+				(showFolderPlan && r.check === "folder")
 			)
 				continue;
 			let g = out.get(r.file);
@@ -252,6 +261,10 @@
 
 	let fileCount = $derived(holdFileCount(item?.hold_reasons));
 </script>
+
+{#snippet choiceLoading()}
+	<Skeleton h={36} round="md" class="min-h-11 lg:min-h-0" />
+{/snippet}
 
 <Dialog
 	open={item !== null}
@@ -275,7 +288,7 @@
 							]
 						: []),
 					{
-						label: plan || folderPlan ? i18n.hold_import() : i18n.hold_import_anyway(),
+						label: showPlan || showFolderPlan ? i18n.hold_import() : i18n.hold_import_anyway(),
 						variant: "ghost" as const,
 						dismiss: false,
 						disabled:
@@ -356,7 +369,7 @@
 		{/each}
 	</div>
 
-	{#if folderPlan}
+	{#if showFolderPlan}
 		<p class="mt-4 text-sm text-fg-muted">{i18n.hold_folder_help()}</p>
 		<ul class="mt-2 flex max-h-80 flex-col gap-2 overflow-y-auto">
 			{#each planFolders as f (f.folder)}
@@ -369,16 +382,20 @@
 						{f.folder.split("/").pop()}
 					</span>
 					<div>
-						<Select
-							ariaLabel={f.folder.split("/").pop()}
-							value={folderChoices[f.folder] ?? ""}
-							options={albumOptions}
-							onChange={(v) => (folderChoices[f.folder] = v)}
-							searchable={albumOptions.length > 10}
-							maxHeight={240}
-						/>
-						{#if albumTaken(folderChoices[f.folder] ?? "")}
-							<p class="mt-1 text-xs text-status-held">{i18n.hold_folder_taken()}</p>
+						{#if folderPlan}
+							<Select
+								ariaLabel={f.folder.split("/").pop()}
+								value={folderChoices[f.folder] ?? ""}
+								options={albumOptions}
+								onChange={(v) => (folderChoices[f.folder] = v)}
+								searchable={albumOptions.length > 10}
+								maxHeight={240}
+							/>
+							{#if albumTaken(folderChoices[f.folder] ?? "")}
+								<p class="mt-1 text-xs text-status-held">{i18n.hold_folder_taken()}</p>
+							{/if}
+						{:else}
+							{@render choiceLoading()}
 						{/if}
 					</div>
 				</li>
@@ -386,7 +403,7 @@
 		</ul>
 	{/if}
 
-	{#if plan}
+	{#if showPlan}
 		{#if item?.album}
 			<div class="mt-4">
 				{#key item.album.id}
@@ -412,16 +429,20 @@
 						{f.file.split("/").pop()}
 					</span>
 					<div>
-						<Select
-							ariaLabel={f.file.split("/").pop()}
-							value={choices[f.file] ?? ""}
-							options={trackOptions}
-							onChange={(v) => (choices[f.file] = v)}
-							searchable={trackOptions.length > 10}
-							maxHeight={240}
-						/>
-						{#if taken(choices[f.file] ?? "")}
-							<p class="mt-1 text-xs text-status-held">{i18n.hold_track_taken()}</p>
+						{#if plan}
+							<Select
+								ariaLabel={f.file.split("/").pop()}
+								value={choices[f.file] ?? ""}
+								options={trackOptions}
+								onChange={(v) => (choices[f.file] = v)}
+								searchable={trackOptions.length > 10}
+								maxHeight={240}
+							/>
+							{#if taken(choices[f.file] ?? "")}
+								<p class="mt-1 text-xs text-status-held">{i18n.hold_track_taken()}</p>
+							{/if}
+						{:else}
+							{@render choiceLoading()}
 						{/if}
 					</div>
 				</li>
