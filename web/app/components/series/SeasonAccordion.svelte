@@ -1,4 +1,5 @@
 <script lang="ts">
+	import DownloadLink, { downloadsEpisode } from "@components/shared/DownloadLink.svelte";
 	import MonitorToggle from "@components/shared/MonitorToggle.svelte";
 	import SeasonProgress from "./SeasonProgress.svelte";
 	import { auth } from "@lib/auth.svelte";
@@ -314,7 +315,9 @@
 												: "text-fg-subtle",
 									)}
 								>
-									{epLine(ep)}
+									<DownloadLink status={st} match={(q) => downloadsEpisode(q, seriesId, s.number, ep.number)}>
+										{epLine(ep)}
+									</DownloadLink>
 								</span>
 							</span>
 							<span

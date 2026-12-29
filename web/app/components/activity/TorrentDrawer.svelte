@@ -8,6 +8,7 @@
 		X,
 		Copy,
 		ExternalLink,
+		ListVideo,
 		Check,
 		Pause,
 		Play,
@@ -34,6 +35,7 @@
 		formatRatio,
 	} from "@lib/format";
 	import { formatRelative, formatDateTime } from "@lib/dates";
+	import { downloadHref } from "@lib/activity-nav";
 	import { torrentHref, torrentRelease } from "@lib/activity-touch";
 	import { m as i18n } from "@lib/paraglide/messages.js";
 	import type {
@@ -254,6 +256,15 @@
 						>
 							<ExternalLink size={12} aria-hidden="true" />
 							{i18n.activity_open_item()}
+						</a>
+					{/if}
+					{#if torrent.download_id}
+						<a
+							href={downloadHref(torrent.download_id)}
+							class="touch-hit inline-flex items-center gap-1 text-xs font-semibold text-accent hover:underline"
+						>
+							<ListVideo size={12} aria-hidden="true" />
+							{i18n.activity_open_download()}
 						</a>
 					{/if}
 					<span class="ml-auto font-mono text-xs tabular-nums text-fg-subtle">

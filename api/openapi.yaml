@@ -6554,6 +6554,24 @@ paths:
   /activity/history/{id}:
     parameters:
       - $ref: "#/components/parameters/ResourceID"
+    get:
+      operationId: getHistoryItem
+      summary: One history record.
+      description: |
+        A terminal record (completed or failed) as a history row, for a
+        link to a record further back than the pages already loaded. 404
+        when the record is absent or not terminal; an in-flight record is
+        on the queue.
+      tags: [activity]
+      responses:
+        "200":
+          description: The history row.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HistoryEntry"
+        "404":
+          $ref: "#/components/responses/NotFound"
     delete:
       operationId: deleteHistoryItem
       summary: Delete one history record.
@@ -10109,6 +10127,9 @@ components:
           minimum: 0
           maximum: 4294967295
           x-go-type: uint32
+        imdb_id:
+          type: string
+          description: 'IMDb id, "tt" and digits. Absent when TMDB links none.'
         quality_profile:
           type: string
           description: Name of the quality profile (empty resolves to the movie default).
@@ -10808,6 +10829,9 @@ components:
         tvdb_id:
           type: integer
           x-go-type: uint32
+        imdb_id:
+          type: string
+          description: 'IMDb id, "tt" and digits. Absent when TVDB links none.'
         network:
           type: string
         certification:
@@ -14873,6 +14897,13 @@ components:
             upload).
         media:
           $ref: "#/components/schemas/TorrentMedia"
+        download_id:
+          type: integer
+          x-go-type: uint32
+          description: |
+            That newest record, while it is on the queue or in the history,
+            so the torrent links to its detail. Absent when untracked or
+            when the record is an adoption proposal.
 
     TorrentFile:
       type: object
@@ -17990,6 +18021,15 @@ components:
           $ref: "#/components/schemas/ActivityBookRef"
         book_series:
           $ref: "#/components/schemas/SeriesRef"
+        download_id:
+          type: integer
+          x-go-type: uint32
+          description: |
+            The download record the event came from — a grab, the download
+            completing or failing, a hold, and what its import recorded
+            (the imported row, a replaced file's removal). Set only while
+            the record is on the queue or in the history
+            (`GET /activity/history/{id}` reads a terminal one).
 
     ArtistRef:
       type: object

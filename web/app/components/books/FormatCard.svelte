@@ -4,6 +4,7 @@
 	import SearchOutcome from "@components/shared/SearchOutcome.svelte";
 	import { BookOpen, Eye, Headphones, Info } from "@lucide/svelte";
 	import { formatBytes } from "@lib/format";
+	import DownloadLink from "@components/shared/DownloadLink.svelte";
 	import LabelPill from "@components/shared/LabelPill.svelte";
 	import LangChip from "./LangChip.svelte";
 	import { editionDetail, formatLabel, languageName, type Edition, type FormatSlot } from "@lib/music-books";
@@ -15,6 +16,7 @@
 	// grabs on its own) and the manual one (onManualSearch, which lists the
 	// releases to pick from).
 	let {
+		bookId,
 		slot,
 		edition,
 		editionCount,
@@ -27,6 +29,7 @@
 		onChangeEdition,
 		onMonitor,
 	}: {
+		bookId: number;
 		slot: FormatSlot;
 		edition: Edition | undefined;
 		editionCount: number;
@@ -76,7 +79,9 @@
 			{#if slot.file?.missing_from_disk}
 				<LabelPill token="wanted" label={i18n.file_missing_from_disk()} size="md" variant="translucent" />
 			{/if}
-			<LabelPill token={pill.token} label={pill.label} size="md" variant="translucent" live={pill.live} />
+			<DownloadLink status={slot.state} match={(q) => q.book?.id === bookId && q.book.slot === slot.format}>
+				<LabelPill token={pill.token} label={pill.label} size="md" variant="translucent" live={pill.live} />
+			</DownloadLink>
 		</span>
 	</div>
 

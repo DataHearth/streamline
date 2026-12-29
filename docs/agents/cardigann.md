@@ -412,7 +412,8 @@ indexers:
   "now", "… ago", today/yesterday/tomorrow, "<weekday> at", a missing year filled — but its
   last resort, the DateTimeRoutines fuzzy parser, is **a layout list here** (`fuzzyLayouts`,
   month-first as its USDate default). A shape neither knows fails the field.
-- **Downloads**: a release link on an enabled cardigann entry's site is resolved at grab
+- **Downloads**: a release link on an enabled cardigann entry's site, or on another host
+  its search paths name (`engine.Endpoints`: an `apiurl` setting), is resolved at grab
   time (`indexer.ResolveDownload`, called from `download.resolveTorrentSource`): the
   `before` request, then the `infohash` block or the first `selectors` entry whose link is
   a magnet or a bencoded body (`testlinktorrent`), with the download (else search) headers
@@ -420,10 +421,12 @@ indexers:
   proxy, solver, pacing and session), the bytes or the magnet handed back. The manager's
   own fetch, with the shared client, is for Torznab and Prowlarr links only: it used to
   take the resolved URL and headers and so left from the server's real address, where a
-  proxied tracker's clearance was no good. The owner is found by **host** (`cardigannSite`
-  against the link) before any engine is built, so an unrelated entry that no longer runs
-  costs the grab nothing. `checkReleaseSource` admits the tracker's site host and port for
-  a cardigann entry. No v11 download selector sets `usebeforeresponse`, so the model has no
+  proxied tracker's clearance was no good. The owner is found by **host**
+  (`CardigannEndpoints` against the link) before any engine is built, so an unrelated entry
+  that no longer runs costs the grab nothing. `checkReleaseSource` admits the host and port
+  of those same endpoints for a cardigann entry. `Endpoints` renders each search path once,
+  as for a search by keyword, under the entry's settings: a path that does not read is
+  left out, and under settings that do not read the site is listed alone. No v11 download selector sets `usebeforeresponse`, so the model has no
   such field there and each selector re-reads the release page.
 - **Test** runs the feed query (no term) and passes on a readable answer, results or not.
   **Feed** is the same query.

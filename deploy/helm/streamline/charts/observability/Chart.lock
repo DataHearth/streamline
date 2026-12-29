@@ -1,18 +1,18 @@
 dependencies:
 - name: alloy
   repository: https://grafana.github.io/helm-charts
-  version: 1.16.0
+  version: 1.17.0
 - name: victoria-metrics-single
   repository: https://victoriametrics.github.io/helm-charts/
-  version: 0.52.0
+  version: 0.54.0
 - name: victoria-logs-single
   repository: https://victoriametrics.github.io/helm-charts/
-  version: 0.13.14
+  version: 0.13.16
 - name: victoria-traces-single
   repository: https://victoriametrics.github.io/helm-charts/
   version: 0.1.13
 - name: grafana
   repository: https://grafana.github.io/helm-charts
   version: 10.5.15
-digest: sha256:1ad3e09c3d548b9f7720b6a742fe4c4bce43de07732bd14ddb97e0fcbe11a3a0
-generated: "2026-11-30T05:39:24.608553246Z"
+digest: sha256:434c70db75766f3d11708ddea63084d8f30721040af363a739b1f65bc16bbf00
+generated: "2026-12-28T06:30:18.406668787Z"

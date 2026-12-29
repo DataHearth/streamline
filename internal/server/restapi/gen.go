@@ -4909,6 +4909,13 @@ type ActivityEvent struct {
 	BookSeries *SeriesRef `json:"book_series,omitempty"`
 	CreatedAt  time.Time  `json:"created_at"`
 
+	// DownloadId The download record the event came from — a grab, the download
+	// completing or failing, a hold, and what its import recorded
+	// (the imported row, a replaced file's removal). Set only while
+	// the record is on the queue or in the history
+	// (`GET /activity/history/{id}` reads a terminal one).
+	DownloadId *uint32 `json:"download_id,omitempty"`
+
 	// Episode Show + S/E context for a TV download record (queue/history rows are
 	// titled from it). Absent on movie records. `season` and `episode` are
 	// those of the one episode the record is filed under; `scope` says what
@@ -7970,6 +7977,9 @@ type Movie struct {
 	Genres *[]string `json:"genres,omitempty"`
 	Id     uint32    `json:"id"`
 
+	// ImdbId IMDb id, "tt" and digits. Absent when TMDB links none.
+	ImdbId *string `json:"imdb_id,omitempty"`
+
 	// MediaFiles Files attached to this movie. Only populated by GET /movies/{id};
 	// list responses carry file_summary instead. Absent when the movie
 	// has no files on disk.
@@ -10595,6 +10605,9 @@ type TVShow struct {
 	HaveEpisodes *uint32 `json:"have_episodes,omitempty"`
 	Id           uint32  `json:"id"`
 
+	// ImdbId IMDb id, "tt" and digits. Absent when TVDB links none.
+	ImdbId *string `json:"imdb_id,omitempty"`
+
 	// ImportingEpisodes Episodes past the grab and being written into the library. Cuts
 	// across the counts above the same way.
 	ImportingEpisodes *uint32 `json:"importing_episodes,omitempty"`
@@ -10706,6 +10719,11 @@ type TorrentAddResult struct {
 type TorrentDetails struct {
 	AddedAt time.Time `json:"added_at"`
 
+	// DownloadId That newest record, while it is on the queue or in the history,
+	// so the torrent links to its detail. Absent when untracked or
+	// when the record is an adoption proposal.
+	DownloadId *uint32 `json:"download_id,omitempty"`
+
 	// DownloadSpeed Bytes per second.
 	DownloadSpeed int64 `json:"download_speed"`
 
@@ -10809,6 +10827,11 @@ type TorrentFilePriorityUpdatePriority string
 // TorrentInfo defines model for TorrentInfo.
 type TorrentInfo struct {
 	AddedAt time.Time `json:"added_at"`
+
+	// DownloadId That newest record, while it is on the queue or in the history,
+	// so the torrent links to its detail. Absent when untracked or
+	// when the record is an adoption proposal.
+	DownloadId *uint32 `json:"download_id,omitempty"`
 
 	// DownloadSpeed Bytes per second.
 	DownloadSpeed int64 `json:"download_speed"`
@@ -13462,6 +13485,9 @@ type ServerInterface interface {
 	// DeleteHistoryItem Delete one history record.
 	// (DELETE /activity/history/{id})
 	DeleteHistoryItem(w http.ResponseWriter, r *http.Request, id ResourceID)
+	// GetHistoryItem One history record.
+	// (GET /activity/history/{id})
+	GetHistoryItem(w http.ResponseWriter, r *http.Request, id ResourceID)
 	// BlockHistoryRelease Block the release of a finished download for its title.
 	// (POST /activity/history/{id}/block)
 	BlockHistoryRelease(w http.ResponseWriter, r *http.Request, id ResourceID)
@@ -14382,6 +14408,12 @@ func (_ Unimplemented) ClearCompletedHistory(w http.ResponseWriter, r *http.Requ
 // DeleteHistoryItem Delete one history record.
 // (DELETE /activity/history/{id})
 func (_ Unimplemented) DeleteHistoryItem(w http.ResponseWriter, r *http.Request, id ResourceID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetHistoryItem One history record.
+// (GET /activity/history/{id})
+func (_ Unimplemented) GetHistoryItem(w http.ResponseWriter, r *http.Request, id ResourceID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -16487,6 +16519,32 @@ func (siw *ServerInterfaceWrapper) DeleteHistoryItem(w http.ResponseWriter, r *h
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.DeleteHistoryItem(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetHistoryItem operation middleware
+func (siw *ServerInterfaceWrapper) GetHistoryItem(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id ResourceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetHistoryItem(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -26102,6 +26160,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Delete(options.BaseURL+"/activity/history/{id}", wrapper.DeleteHistoryItem)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/activity/history/{id}", wrapper.GetHistoryItem)
+	})
+	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/activity/history/{id}/block", wrapper.BlockHistoryRelease)
 	})
 	r.Group(func(r chi.Router) {
@@ -27052,6 +27113,42 @@ func (response DeleteHistoryItem500JSONResponse) VisitDeleteHistoryItemResponse(
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetHistoryItemRequestObject struct {
+	Id ResourceID `json:"id"`
+}
+
+type GetHistoryItemResponseObject interface {
+	VisitGetHistoryItemResponse(w http.ResponseWriter) error
+}
+
+type GetHistoryItem200JSONResponse HistoryEntry
+
+func (response GetHistoryItem200JSONResponse) VisitGetHistoryItemResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetHistoryItem404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response GetHistoryItem404JSONResponse) VisitGetHistoryItemResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -47424,6 +47521,9 @@ type StrictServerInterface interface {
 	// DeleteHistoryItem Delete one history record.
 	// (DELETE /activity/history/{id})
 	DeleteHistoryItem(ctx context.Context, request DeleteHistoryItemRequestObject) (DeleteHistoryItemResponseObject, error)
+	// GetHistoryItem One history record.
+	// (GET /activity/history/{id})
+	GetHistoryItem(ctx context.Context, request GetHistoryItemRequestObject) (GetHistoryItemResponseObject, error)
 	// BlockHistoryRelease Block the release of a finished download for its title.
 	// (POST /activity/history/{id}/block)
 	BlockHistoryRelease(ctx context.Context, request BlockHistoryReleaseRequestObject) (BlockHistoryReleaseResponseObject, error)
@@ -48575,6 +48675,32 @@ func (sh *strictHandler) DeleteHistoryItem(w http.ResponseWriter, r *http.Reques
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(DeleteHistoryItemResponseObject); ok {
 		if err := validResponse.VisitDeleteHistoryItemResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetHistoryItem operation middleware
+func (sh *strictHandler) GetHistoryItem(w http.ResponseWriter, r *http.Request, id ResourceID) {
+	var request GetHistoryItemRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetHistoryItem(ctx, request.(GetHistoryItemRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetHistoryItem")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetHistoryItemResponseObject); ok {
+		if err := validResponse.VisitGetHistoryItemResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

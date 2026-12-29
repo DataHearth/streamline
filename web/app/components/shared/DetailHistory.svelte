@@ -37,6 +37,7 @@
 </script>
 
 <script lang="ts">
+	import DownloadButton from "@components/shared/DownloadButton.svelte";
 	import { createInfiniteQuery } from "@tanstack/svelte-query";
 	import { SvelteSet } from "svelte/reactivity";
 	import { Activity, ChevronRight } from "@lucide/svelte";
@@ -256,8 +257,9 @@
 			{/if}
 		</div>
 		{@render when(event.created_at)}
-		<span class="font-mono text-[11px] text-fg-subtle">
+		<span class="flex items-center gap-2 font-mono text-[11px] text-fg-subtle">
 			{size(event)}
+			{#if event.download_id}<DownloadButton id={event.download_id} />{/if}
 		</span>
 	</li>
 {/snippet}

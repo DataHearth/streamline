@@ -9,6 +9,7 @@
 	import { cubicOut } from "svelte/easing";
 	import { twMerge } from "tailwind-merge";
 	import { formatDateShort } from "@lib/dates";
+	import DownloadLink, { downloadsRelease } from "@components/shared/DownloadLink.svelte";
 	import LabelPill from "@components/shared/LabelPill.svelte";
 	import ReleaseCover from "./ReleaseCover.svelte";
 	import ReleaseMark from "./ReleaseMark.svelte";
@@ -111,7 +112,9 @@
 			<div class="px-4 pb-4" transition:slide={{ duration: 200, easing: cubicOut }}>
 				<div class="flex flex-wrap items-center gap-2">
 					{#if pill}
-						<LabelPill token={pill.token} label={pill.label} variant="translucent" live={pill.live} />
+						<DownloadLink status={r.status} match={(q) => downloadsRelease(q, artistId, r)}>
+							<LabelPill token={pill.token} label={pill.label} variant="translucent" live={pill.live} />
+						</DownloadLink>
 					{/if}
 					<span class="font-mono text-[11px] text-fg-muted">{releaseFacts(r).join(" · ")}</span>
 				</div>

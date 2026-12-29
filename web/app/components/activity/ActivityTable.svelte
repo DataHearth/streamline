@@ -33,6 +33,7 @@
 		selected,
 		onToggle,
 		onToggleAll,
+		expandedId = $bindable(null),
 	}: {
 		view: "queue" | "history";
 		rows: (QueueEntry | HistoryEntry)[];
@@ -58,6 +59,8 @@
 		selected?: Set<number>;
 		onToggle?: (id: number, on: boolean) => void;
 		onToggleAll?: (on: boolean) => void;
+		// The row whose detail is open.
+		expandedId?: number | null;
 	} = $props();
 
 	let selectable = $derived(!!onToggle && !!selected);
@@ -222,7 +225,6 @@
 	// One row open at a time: two expanded details in a table read as two competing
 	// answers to "what am I looking at", and on a short viewport the second one
 	// pushes the first off screen.
-	let expandedId = $state<number | null>(null);
 	function toggle(id: number) {
 		expandedId = expandedId === id ? null : id;
 	}
