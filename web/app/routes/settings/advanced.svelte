@@ -486,7 +486,7 @@
 		{/if}
 
 		{#if status.data && status.data.total > 0}
-			{@const s = status.data}
+			{const s = $derived(status.data)}
 			<div
 				class="mt-4 rounded-md border border-border bg-bg p-3"
 				aria-live="polite"

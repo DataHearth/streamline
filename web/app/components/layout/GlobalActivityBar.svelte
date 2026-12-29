@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { fromAction } from "svelte/attachments";
 	import { useIsFetching, useIsMutating } from "@tanstack/svelte-query";
 	import { portal } from "@lib/focus-trap";
 	import ProgressBar from "@components/shared/ProgressBar.svelte";
@@ -39,7 +40,7 @@
 	     beats a z-300 confined to an ancestor's, and the bar would paint behind
 	     the backdrop, blurred. It portals to <body> too, where the two are
 	     comparable. -->
-	<div use:portal class="fixed inset-x-0 top-[env(safe-area-inset-top)] z-[300]">
+	<div {@attach fromAction(portal)} class="fixed inset-x-0 top-[env(safe-area-inset-top)] z-[300]">
 		<ProgressBar height={2} label={i18n.common_loading()} />
 	</div>
 {/if}

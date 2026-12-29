@@ -128,9 +128,11 @@
 						</summary>
 						<pre
 							class="mt-2 max-h-96 overflow-auto rounded bg-bg-deep p-3 font-mono text-[11px] leading-snug">{#each u.diff.split("\n") as line, n (n)}<span
-									class:text-status-available={line.startsWith("+")}
-									class:text-status-failed={line.startsWith("-")}
-									class:text-fg-muted={line.startsWith("@@")}
+									class={{
+										"text-status-available": line.startsWith("+"),
+										"text-status-failed": line.startsWith("-"),
+										"text-fg-muted": line.startsWith("@@"),
+									}}
 									>{line}
 </span>{/each}</pre>
 					</details>

@@ -362,8 +362,7 @@
 			{#each planFolders as f (f.folder)}
 				<li class="grid gap-1 sm:grid-cols-2 sm:items-center sm:gap-3">
 					<span
-						class="truncate font-mono text-xs"
-						class:text-fg={!heldFolders.has(f.folder)}
+						class={["truncate font-mono text-xs", { "text-fg": !heldFolders.has(f.folder) }]}
 						style:color={heldFolders.has(f.folder) ? "var(--status-held)" : undefined}
 						title={f.folder}
 					>
@@ -406,8 +405,7 @@
 			{#each planFiles as f (f.file)}
 				<li class="grid gap-1 sm:grid-cols-2 sm:items-center sm:gap-3">
 					<span
-						class="truncate font-mono text-xs"
-						class:text-fg={!heldFiles.has(f.file)}
+						class={["truncate font-mono text-xs", { "text-fg": !heldFiles.has(f.file) }]}
 						style:color={heldFiles.has(f.file) ? "var(--status-held)" : undefined}
 						title={f.file}
 					>

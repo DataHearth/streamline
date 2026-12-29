@@ -148,7 +148,7 @@
 {/snippet}
 
 {#if episode}
-	{@const meta = STATUS_META[episodeStatus(episode, showMonitored)]}
+	{const meta = $derived(STATUS_META[episodeStatus(episode, showMonitored)])}
 	<Modal open={true} title={episodeTitle(episode)} size="xl" {onClose}>
 		<div class="flex flex-wrap items-center gap-2">
 			<span

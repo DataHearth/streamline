@@ -315,7 +315,7 @@
 			{:else}
 				<ul class="grid grid-cols-3 gap-3">
 					{#each results as r (r.key)}
-						{@const done = isHeld(r) || requested.has(r.key)}
+						{const done = $derived(isHeld(r) || requested.has(r.key))}
 						<li>
 							<button type="button" onclick={() => pick(r)} class="w-full text-left transition active:opacity-80">
 								<div class="relative">
@@ -454,7 +454,7 @@
 		{/snippet}
 
 		{#snippet footer()}
-			{@const settling = !!selected && outcome.showing(requestKey(selected, album))}
+			{const settling = $derived(!!selected && outcome.showing(requestKey(selected, album)))}
 			{#if selectedHeld && !album && !settling}
 				{#if selectedLocalId !== undefined && selected}
 					<a
@@ -486,7 +486,7 @@
 					onChange={(v) => (qualityProfileName = v)}
 				/>
 				{#if selected}
-					{@const key = requestKey(selected, album)}
+					{const key = $derived(requestKey(selected, album))}
 					<OutcomeButton
 						size="lg"
 						class="mt-2.5"

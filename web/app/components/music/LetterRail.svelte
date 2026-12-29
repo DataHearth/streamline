@@ -91,7 +91,7 @@
 	class="fixed top-[calc(50%+2rem)] z-20 hidden max-h-[calc(100%-6rem)] w-6 -translate-y-1/2 touch-none select-none flex-col items-center md:flex"
 >
 	{#each LETTERS as l (l)}
-		{@const has = (letters[l] ?? 0) > 0}
+		{const has = $derived((letters[l] ?? 0) > 0)}
 		<button
 			type="button"
 			data-letter={l}

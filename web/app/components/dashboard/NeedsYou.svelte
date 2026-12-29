@@ -31,7 +31,7 @@
 		</h2>
 		<ul>
 			{#each items as item, i (item.key)}
-				{@const Icon = ICONS[item.key]}
+				{const Icon = $derived(ICONS[item.key])}
 				<li class={i > 0 ? "border-t border-border" : ""}>
 					<a href={item.href} class="flex min-h-[52px] items-center gap-3 px-4 py-2.5 transition hover:bg-surface">
 						<span class="grid h-8 w-8 shrink-0 place-items-center rounded-md" style={tint(item.token)}>
@@ -58,7 +58,7 @@
 			{i18n.dash_needs_you()}
 		</h2>
 		{#each items as item (item.key)}
-			{@const Icon = ICONS[item.key]}
+			{const Icon = $derived(ICONS[item.key])}
 			<a
 				href={item.href}
 				title={item.detail || undefined}

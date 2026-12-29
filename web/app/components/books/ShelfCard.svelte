@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { fromAction } from "svelte/attachments";
 	import type { CoverMark } from "@lib/metadata-changes";
 	import ChangeMark from "@components/changes/ChangeMark.svelte";
 	import { BookOpen, Headphones } from "@lucide/svelte";
@@ -53,7 +54,7 @@
 		s === "available" ? i18n.status_available() : s === "downloading" ? i18n.status_downloading() : i18n.status_wanted();
 </script>
 
-<div class="group relative" use:longPress={{ onLongPress: () => onLongPress?.(), disabled: !onLongPress || selectionActive }}>
+<div class="group relative" {@attach fromAction(longPress, () => ({ onLongPress: () => onLongPress?.(), disabled: !onLongPress || selectionActive }))}>
 <a
 	{href}
 	onclickcapture={onCardClick}

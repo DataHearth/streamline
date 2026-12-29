@@ -785,7 +785,7 @@
 		</div>
 
 		{#if scan.status === "failed"}
-			{@const keyIssue = hardcoverCode(scan.failure_code)}
+			{const keyIssue = $derived(hardcoverCode(scan.failure_code))}
 			<!-- A book scan that stopped on the Hardcover key says so: a key
 			     Hardcover refused partway through, or no key left at all. Then the
 			     provider's own words and the one place that fixes it. Imports are
@@ -1202,7 +1202,7 @@
 />
 
 {#snippet sortHeader(key: FileSortKey, label: string, phone = true)}
-	{@const active = sortKey === key}
+	{const active = $derived(sortKey === key)}
 	<th
 		class={twMerge("px-4 py-2.5", !phone && "hidden md:table-cell")}
 		aria-sort={active

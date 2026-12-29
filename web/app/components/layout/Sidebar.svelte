@@ -307,10 +307,10 @@
 		</div>
 		<ul class="flex flex-col gap-px pb-3">
 			{#each libraryItems as item (item.href)}
-				{@const active =
-					item.href === "/"
+				{const active =
+					$derived(item.href === "/"
 						? isActiveFn("/", {}, { recursive: false })
-						: isActiveFn(item.href)}
+						: isActiveFn(item.href))}
 				<li>
 					<a
 						href={item.href}
@@ -359,7 +359,7 @@
 		</div>
 		<ul class="flex flex-col gap-px pb-3">
 			{#each activityLinks as link (link.href)}
-				{@const current = activityCurrent(isActiveFn, link.href)}
+				{const current = $derived(activityCurrent(isActiveFn, link.href))}
 				<li>
 					<a
 						href={link.href}
@@ -396,7 +396,7 @@
 				</li>
 			{/each}
 			{#each opsItems as item (item.href)}
-				{@const active = isActiveFn(item.href)}
+				{const active = $derived(isActiveFn(item.href))}
 				<li>
 					<a
 						href={item.href}
@@ -434,7 +434,7 @@
 		{/if}
 
 		{#if auth.user}
-			{@const accountActive = isActiveFn("/account")}
+			{const accountActive = $derived(isActiveFn("/account"))}
 			<div class="flex items-center gap-1">
 				<a
 					href="/account"

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { fromAction } from "svelte/attachments";
 	import { countDownloading, countImporting, countWanted } from "@lib/nouns";
 	import { auth } from "@lib/auth.svelte";
 	import { Tv } from "@lucide/svelte";
@@ -54,7 +55,7 @@
      ~700px of page (and less inside a pane), where viewport media queries kept
      every column and the right-hand ones fell outside the box. -->
 <div
-	use:dragScroll
+	{@attach fromAction(dragScroll)}
 	class="@container overflow-x-auto overflow-y-hidden rounded-lg border border-border bg-bg-elevated/70 backdrop-blur-md"
 >
 	<table class="w-full text-sm">
@@ -101,8 +102,8 @@
 		</thead>
 		<tbody>
 			{#each series as show (show.id)}
-				{@const avail = availability(show)}
-				{@const isSel = selected.has(show.id)}
+				{const avail = $derived(availability(show))}
+				{const isSel = $derived(selected.has(show.id))}
 				<tr
 					class={twMerge(
 						"group border-b border-border last:border-b-0 transition",

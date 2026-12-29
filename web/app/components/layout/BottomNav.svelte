@@ -4,6 +4,7 @@
 	import { keyboardUp } from "@lib/keyboard.svelte";
 	import { roleLabel } from "@lib/roles";
 	import { onMount } from "svelte";
+	import { fromAction } from "svelte/attachments";
 	import {
 		LayoutDashboard,
 		Library,
@@ -319,7 +320,7 @@
 >
 	{#each primary as tab (tab.label)}
 		{#if tab.section}
-			{@const on = cellActive(tab.section) || sheet === tab.section}
+			{const on = $derived(cellActive(tab.section) || sheet === tab.section)}
 			<button
 				type="button"
 				onclick={() => toggleSheet(tab.section)}
@@ -332,10 +333,10 @@
 				<span>{tab.label}</span>
 			</button>
 		{:else}
-			{@const active =
-				tab.href === "/"
+			{const active =
+				$derived(tab.href === "/"
 					? isActiveFn("/", {}, { recursive: false })
-					: isActiveFn(tab.href ?? "")}
+					: isActiveFn(tab.href ?? ""))}
 			<a
 				href={tab.href}
 				aria-current={active ? "page" : undefined}
@@ -388,13 +389,13 @@
 		headerClass="pb-1"
 		bodyClass="px-2.5 pb-[max(env(safe-area-inset-bottom),12px)] pt-1"
 	>
-		<div use:sheetLinks>
+		<div {@attach fromAction(sheetLinks)}>
 			<ul class="flex flex-col gap-0.5">
 				{#each sheetRows as row (row.href)}
-					{@const active =
-						sheet === "Activity"
+					{const active =
+						$derived(sheet === "Activity"
 							? activityCurrent(isActiveFn, row.href)
-							: isActiveFn(row.href)}
+							: isActiveFn(row.href))}
 					<li>
 						<a
 							href={row.href}
@@ -490,7 +491,7 @@
 						</button>
 					</li>
 					{#each adminRows as row (row.href)}
-						{@const active = isActiveFn(row.href)}
+						{const active = $derived(isActiveFn(row.href))}
 						<li>
 							<a
 								href={row.href}

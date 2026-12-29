@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { fromAction } from "svelte/attachments";
 	import {
 		createQuery,
 		createMutation,
@@ -217,7 +218,7 @@
 </script>
 
 <div
-	use:pullRefresh={{ onRefresh: refreshAll, disabled }}
+	{@attach fromAction(pullRefresh, () => ({ onRefresh: refreshAll, disabled }))}
 	class="group relative flex flex-col px-4 py-6 md:px-6"
 >
 	<div

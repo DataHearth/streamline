@@ -43,8 +43,8 @@
 		>{label}</span
 	>
 	{#each options as o (o.value)}
-		{@const active = value === o.value}
-		{@const disabled = allLocked && !active}
+		{const active = $derived(value === o.value)}
+		{const disabled = $derived(allLocked && !active)}
 		<label
 			title={o.label}
 			class={twMerge(

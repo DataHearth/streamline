@@ -3,6 +3,7 @@
 </script>
 
 <script lang="ts">
+	import { fromAction } from "svelte/attachments";
 	import { twMerge } from "tailwind-merge";
 	import { dragScroll } from "@lib/drag-scroll";
 	import { m as i18n } from "@lib/paraglide/messages.js";
@@ -54,7 +55,7 @@
 >
 	<div
 		bind:this={strip}
-		use:dragScroll
+		{@attach fromAction(dragScroll)}
 		class="filter-chips flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto overscroll-x-contain [scrollbar-width:none] [touch-action:pan-x_pan-y] [&::-webkit-scrollbar]:hidden"
 	>
 		{#each cells as c (c.key)}

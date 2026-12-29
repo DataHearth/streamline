@@ -142,8 +142,8 @@
 								</span>
 							{/if}
 							{#if q.status === "downloading"}
-								{@const speed = formatSpeed(q.download_speed)}
-								{@const eta = formatEta(q.eta)}
+								{const speed = $derived(formatSpeed(q.download_speed))}
+								{const eta = $derived(formatEta(q.eta))}
 								{#if speed}
 									<span class="font-medium text-status-downloading">
 										↓ {speed}

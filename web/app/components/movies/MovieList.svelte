@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { fromAction } from "svelte/attachments";
 	import { auth } from "@lib/auth.svelte";
 	import { Film, ChevronUp, ChevronDown } from "@lucide/svelte";
 	import MonitorToggle from "@components/shared/MonitorToggle.svelte";
@@ -79,7 +80,7 @@
      ~700px of page, where viewport media queries kept every column and the
      right-hand ones fell outside the box. -->
 <div
-	use:dragScroll
+	{@attach fromAction(dragScroll)}
 	class="@container overflow-x-auto overflow-y-hidden rounded-lg border border-border bg-bg-elevated/70 backdrop-blur-md"
 >
 	<table class="w-full text-sm">
@@ -156,7 +157,7 @@
 		</thead>
 		<tbody>
 			{#each movies as movie (movie.id)}
-				{@const isSel = selected.has(movie.id)}
+				{const isSel = $derived(selected.has(movie.id))}
 				<tr
 					class={twMerge(
 						"group border-b border-border last:border-b-0 transition",

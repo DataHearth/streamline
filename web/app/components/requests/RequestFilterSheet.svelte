@@ -66,7 +66,7 @@
 		<div class={label}>{i18n.common_status()}</div>
 		<div class="flex flex-wrap gap-2">
 			{#each chips as c (c.key)}
-				{@const on = tab === c.key}
+				{const on = $derived(tab === c.key)}
 				<button
 					type="button"
 					aria-pressed={on}
@@ -87,7 +87,7 @@
 			<div class={label}>{i18n.imports_media_type()}</div>
 			<div class="flex flex-wrap gap-2">
 				{#each KIND_CHIPS as k (k.key)}
-					{@const on = kind === k.key}
+					{const on = $derived(kind === k.key)}
 					<button
 						type="button"
 						aria-pressed={on}

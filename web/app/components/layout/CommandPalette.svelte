@@ -197,8 +197,10 @@
 <dialog
 	bind:this={dialogEl}
 	aria-label={i18n.palette_label()}
-	class="palette max-h-[70dvh] w-[min(640px,92vw)] overflow-hidden rounded-xl border border-border-strong bg-bg-elevated text-fg shadow-4"
-	class:is-closing={closing}
+	class={[
+		"palette max-h-[70dvh] w-[min(640px,92vw)] overflow-hidden rounded-xl border border-border-strong bg-bg-elevated text-fg shadow-4",
+		{ "is-closing": closing },
+	]}
 	onclick={onBackdropClick}
 	oncancel={onCancel}
 	onclose={() => hide()}
@@ -243,8 +245,8 @@
 						{section.label}
 					</div>
 					{#each section.items as item, iIdx (`${item.kind}-${iIdx}`)}
-						{@const flatIdx = indexOf(sIdx, iIdx)}
-						{@const active = flatIdx === cursor}
+						{const flatIdx = $derived(indexOf(sIdx, iIdx))}
+						{const active = $derived(flatIdx === cursor)}
 						<button
 							type="button"
 							onmouseenter={() => (cursor = flatIdx)}
@@ -261,11 +263,11 @@
 							     centre in it and the titles line up. -->
 							<span class="grid w-8 shrink-0 place-items-center">
 							{#if item.kind === "movie" || item.kind === "series" || item.kind === "episode"}
-								{@const MediaIcon = item.kind === "movie" ? Film : Tv}
-								{@const poster =
-									item.kind === "movie"
+								{const MediaIcon = $derived(item.kind === "movie" ? Film : Tv)}
+								{const poster =
+									$derived(item.kind === "movie"
 										? moviePosterUrl({ id: item.id })
-										: tvPosterUrl(item.kind === "episode" ? item.seriesId : item.id)}
+										: tvPosterUrl(item.kind === "episode" ? item.seriesId : item.id))}
 								<div
 									class="relative h-9 w-6 shrink-0 overflow-hidden rounded-md bg-surface-2"
 								>
@@ -320,7 +322,7 @@
 									{/if}
 								</div>
 							{:else}
-								{@const Icon = item.icon}
+								{const Icon = $derived(item.icon)}
 								<div
 									class={twMerge(
 										"grid h-7 w-7 shrink-0 place-items-center rounded-md transition-colors",

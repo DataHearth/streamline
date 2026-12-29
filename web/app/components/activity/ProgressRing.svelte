@@ -44,8 +44,7 @@
 	aria-label={label ?? `${status} ${arc}%`}
 >
 	<div
-		class="ring absolute inset-0 rounded-full"
-		class:spin={reading.mode === "spin"}
+		class={["ring absolute inset-0 rounded-full", { spin: reading.mode === "spin" }]}
 		style:--c="var(--status-{status})"
 		style:--arc="{arc}%"
 		style:--w="{STROKE[size]}px"

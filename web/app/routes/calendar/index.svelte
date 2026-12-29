@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { fromAction } from "svelte/attachments";
 	import { createQuery } from "@tanstack/svelte-query";
 	import { ChevronLeft, ChevronRight, TriangleAlert } from "@lucide/svelte";
 	import { api } from "@lib/api";
@@ -162,11 +163,11 @@
 
 <div
 	class="flex flex-col px-4 py-5 md:px-6 md:py-6 lg:h-[calc(100dvh-var(--top-bar-height))] lg:min-h-0 lg:overflow-hidden"
-	use:monthSwipe={{
+	{@attach fromAction(monthSwipe, () => ({
 		onPrev: () => shift(-1),
 		onNext: () => shift(1),
 		disabled: view === "upcoming",
-	}}
+	}))}
 >
 	<!-- Phone: the view switch takes the heading line, the month label drops to
 	     the second row beside the filter. Two rows fit; three did not. -->

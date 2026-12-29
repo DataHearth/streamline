@@ -12,6 +12,7 @@
 </script>
 
 <script lang="ts">
+	import { fromAction } from "svelte/attachments";
 	import { Check, ChevronRight } from "@lucide/svelte";
 	import ProgressRing from "./ProgressRing.svelte";
 	import { twMerge } from "tailwind-merge";
@@ -156,7 +157,7 @@
 {:else if onResolve}
 	<div
 		class={cls}
-		use:longPress={{ onLongPress: () => onLongPress?.(), disabled: !onLongPress }}
+		{@attach fromAction(longPress, () => ({ onLongPress: () => onLongPress?.(), disabled: !onLongPress }))}
 	>
 		<button
 			type="button"
@@ -181,7 +182,7 @@
 		type="button"
 		onclick={onOpen}
 		class={cls}
-		use:longPress={{ onLongPress: () => onLongPress?.(), disabled: !onLongPress }}
+		{@attach fromAction(longPress, () => ({ onLongPress: () => onLongPress?.(), disabled: !onLongPress }))}
 	>
 		{@render body()}
 	</button>
@@ -219,7 +220,7 @@
 				settling = false;
 				if (offset === 0) side = null;
 			}}
-			use:swipeRow={{
+			{@attach fromAction(swipeRow, () => ({
 				start: !!swipeStart,
 				end: !!swipeEnd,
 				disabled: !swipeable,
@@ -230,7 +231,7 @@
 				},
 				onArmed: (on) => (armed = on),
 				onCommit: (side) => (side === "start" ? swipeStart : swipeEnd)?.onSwipe(),
-			}}
+			}))}
 		>
 			{@render row(rowClass)}
 		</div>

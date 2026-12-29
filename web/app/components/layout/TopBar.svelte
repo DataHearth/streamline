@@ -2,6 +2,7 @@
 	import Button from "@components/shared/Button.svelte";
 	import HealthPill from "./HealthPill.svelte";
 	import { onMount, tick, onDestroy } from "svelte";
+	import { fromAction } from "svelte/attachments";
 	import { fade, fly } from "svelte/transition";
 	import { cubicOut } from "svelte/easing";
 	import { activeRoute } from "@roxi/routify";
@@ -420,7 +421,7 @@
 {#if addOpen}
 	<div
 		bind:this={addMenu}
-		use:portal
+		{@attach fromAction(portal)}
 		role="menu"
 		aria-label={addHeading}
 		transition:fly={{ duration: 160, y: -4, easing: cubicOut }}

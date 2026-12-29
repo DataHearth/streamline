@@ -35,8 +35,10 @@
 		>
 			{#each CHIPS as chip (chip.key)}
 				<li
-					class="stat flex-1 rounded-md border border-border bg-bg-elevated px-3.5 py-1.5 text-center md:flex-none"
-					class:warn={chip.warn}
+					class={[
+						"stat flex-1 rounded-md border border-border bg-bg-elevated px-3.5 py-1.5 text-center md:flex-none",
+						{ warn: chip.warn },
+					]}
 				>
 					<div
 						class="stat-num font-mono text-xl font-bold tabular-nums leading-[1.1] text-fg"

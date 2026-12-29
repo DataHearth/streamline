@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { fromAction } from "svelte/attachments";
 	import { Search, X } from "@lucide/svelte";
 	import { twMerge } from "tailwind-merge";
 	import { dragScroll } from "@lib/drag-scroll";
@@ -80,11 +81,11 @@
 		</div>
 
 		<div
-			use:dragScroll
+			{@attach fromAction(dragScroll)}
 			class="chip-scroll -mx-3.5 mt-2.5 flex items-center gap-2 overflow-x-auto px-3.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
 		>
 			{#each CLASS_CHIPS as chip (chip.key)}
-				{@const on = classification === chip.key}
+				{const on = $derived(classification === chip.key)}
 				<button
 					type="button"
 					aria-pressed={on}

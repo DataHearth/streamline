@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onDestroy, tick } from "svelte";
+	import { fromAction } from "svelte/attachments";
 	import { MediaQuery } from "svelte/reactivity";
 	import { fly } from "svelte/transition";
 	import { cubicOut } from "svelte/easing";
@@ -191,10 +192,10 @@
 	>
 		{#each grid as week, w (w)}
 			{#each week as cell (cell.date.toISOString())}
-				{@const evs = eventsForDay(events, cell.date)}
-				{@const vis = evs.length <= slots ? evs.length : slots - 1}
-				{@const isToday = isSameDay(cell.date, today)}
-				{@const key = cell.date.toDateString()}
+				{const evs = $derived(eventsForDay(events, cell.date))}
+				{const vis = $derived(evs.length <= slots ? evs.length : slots - 1)}
+				{const isToday = $derived(isSameDay(cell.date, today))}
+				{const key = $derived(cell.date.toDateString())}
 				<div
 					class={twMerge(
 						"flex min-h-[92px] flex-col gap-1 overflow-hidden rounded-md border border-border p-1.5 lg:min-h-0",
@@ -269,7 +270,7 @@
 {#if openKey !== null}
 	<div
 		bind:this={popEl}
-		use:portal
+		{@attach fromAction(portal)}
 		role="dialog"
 		aria-label={i18n.calendar_releases_on({ day: popLabel })}
 		transition:fly={{ duration: 140, y: -4, easing: cubicOut }}
