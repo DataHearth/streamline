@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { Activity } from "@lucide/svelte";
+	import DownloadButton from "@components/shared/DownloadButton.svelte";
 	import { formatRelative, formatDateTime } from "@lib/dates";
 	import {
 		eventSubject,
@@ -37,11 +38,11 @@
 			label: event.type,
 		}}
 		{@const subject = eventSubject(event)}
-		<li>
+		<li class="flex items-center gap-1">
 			<svelte:element
 				this={subject.href ? "a" : "div"}
 				href={subject.href}
-				class="grid grid-cols-[26px_minmax(0,1fr)_auto] items-start gap-2.5 rounded-md px-2 py-2.5 transition {subject.href
+				class="grid min-w-0 flex-1 grid-cols-[26px_minmax(0,1fr)_auto] items-start gap-2.5 rounded-md px-2 py-2.5 transition {subject.href
 					? 'hover:bg-surface'
 					: ''}"
 			>
@@ -87,6 +88,7 @@
 					<span class="text-fg-subtle">{size(event.payload)}</span>
 				</div>
 			</svelte:element>
+			{#if event.download_id}<DownloadButton id={event.download_id} />{/if}
 		</li>
 	{/each}
 </ul>

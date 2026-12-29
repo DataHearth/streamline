@@ -5,6 +5,7 @@
 	import SearchOutcome from "@components/shared/SearchOutcome.svelte";
 	import { Tags, Upload } from "@lucide/svelte";
 	import MonitorToggle from "@components/shared/MonitorToggle.svelte";
+	import DownloadLink, { downloadsRelease } from "@components/shared/DownloadLink.svelte";
 	import LabelPill from "@components/shared/LabelPill.svelte";
 	import AlbumEditionPicker from "./AlbumEditionPicker.svelte";
 	import ReleaseCover from "./ReleaseCover.svelte";
@@ -79,7 +80,9 @@
 		<div class="@container min-w-0 flex-1">
 			<div class="flex flex-wrap items-center gap-2">
 				{#if pill}
-					<LabelPill token={pill.token} label={pill.label} size="md" variant="translucent" live={pill.live} />
+					<DownloadLink status={r.status} match={(q) => downloadsRelease(q, artistId, r)}>
+						<LabelPill token={pill.token} label={pill.label} size="md" variant="translucent" live={pill.live} />
+					</DownloadLink>
 				{/if}
 				<span class={caps}>{releaseTypeLabel(r.type)}</span>
 				{#if !up && releaseYear(r)}

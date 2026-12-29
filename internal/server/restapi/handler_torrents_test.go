@@ -103,6 +103,52 @@ var _ = Describe("Handler: Torrents", Label("unit", "server", "torrents"), func(
 	})
 
 	It(
+		"links a torrent to its download record only while Activity shows it",
+		func() {
+			const other = "00112233445566778899aabbccddeeff00112233"
+			app.torrents.EXPECT().RestoreProgress().
+				Return(bittorrent.RestoreProgress{}, false).Once()
+			app.torrents.EXPECT().ListViews(mock.Anything).Return(
+				[]bittorrent.TorrentView{
+					{
+						Hash:    testHash,
+						Name:    "Demo Movie",
+						Status:  download.StatusDownloading,
+						Tracked: true,
+						Record: db.TorrentRecord{
+							Title:    "Demo Movie",
+							RecordID: 42,
+							MovieID:  1,
+						},
+					},
+					// An adoption proposal: tracked, with no record Activity lists.
+					{
+						Hash:    other,
+						Name:    "Demo Proposal",
+						Status:  download.StatusSeeding,
+						Tracked: true,
+						Record: db.TorrentRecord{
+							Title:   "Demo Proposal",
+							MovieID: 2,
+						},
+					},
+				},
+			).Once()
+			app.torrents.EXPECT().PendingRemovals().Return(nil).Once()
+
+			resp, err := http.Get(app.srv.URL + "/api/v1/torrents")
+			Expect(err).NotTo(HaveOccurred())
+			defer resp.Body.Close()
+			Expect(resp.StatusCode).To(Equal(http.StatusOK))
+			var list TorrentList
+			Expect(json.NewDecoder(resp.Body).Decode(&list)).To(Succeed())
+			Expect(list.Items).To(HaveLen(2))
+			Expect(list.Items[0].DownloadId).To(HaveValue(Equal(uint32(42))))
+			Expect(list.Items[1].DownloadId).To(BeNil())
+		},
+	)
+
+	It(
 		"leaves the restore out of a list from an engine holding its torrents",
 		func() {
 			app.torrents.EXPECT().RestoreProgress().

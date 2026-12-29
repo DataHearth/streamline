@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Button from "@components/shared/Button.svelte";
 	import MonitorToggle from "@components/shared/MonitorToggle.svelte";
+	import DownloadLink, { downloadsEpisode } from "@components/shared/DownloadLink.svelte";
 	import LabelPill from "@components/shared/LabelPill.svelte";
 	import { auth } from "@lib/auth.svelte";
 	import { Info, Search, Trash2 } from "@lucide/svelte";
@@ -53,7 +54,9 @@
 
 {#snippet status(ep: Episode)}
 	{@const meta = STATUS_META[episodeStatus(ep, showMonitored)]}
-	<LabelPill token={meta.token} label={meta.label} variant="translucent" live={meta.live} />
+	<DownloadLink status={ep.status} match={(q) => downloadsEpisode(q, seriesId, seasonNumber, ep.number)}>
+		<LabelPill token={meta.token} label={meta.label} variant="translucent" live={meta.live} />
+	</DownloadLink>
 	{#if ep.missing_from_disk}
 		<span class="mt-1 block">
 			<LabelPill token="wanted" label={i18n.file_missing_from_disk()} variant="translucent" />

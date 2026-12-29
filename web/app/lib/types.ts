@@ -739,6 +739,8 @@ export type ActivityEvent = {
 	album?: ActivityAlbumRef;
 	book?: ActivityBookRef;
 	book_series?: SeriesRef;
+	// The download the event came from, while Activity still shows it.
+	download_id?: number;
 };
 
 export type ActivityList = {
@@ -1635,6 +1637,8 @@ export type Torrent = {
 	indexer?: string;
 	// The library title that record is for; absent when untracked.
 	media?: TorrentMedia;
+	// That record, while Activity shows it.
+	download_id?: number;
 };
 
 export type TorrentMedia = {
