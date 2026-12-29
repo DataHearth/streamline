@@ -90,6 +90,7 @@ export type TVShow = {
 	type: SeriesType;
 	monitored: boolean;
 	tvdb_id: number;
+	imdb_id?: string;
 	// First air date, ISO yyyy-mm-dd — the series counterpart to
 	// Movie.release_date. Absent for an announced show with no date set, which
 	// is why `year` stays and stays required.
@@ -307,6 +308,7 @@ export type Movie = {
 	certification?: string;
 	status: MovieStatus;
 	tmdb_id: number;
+	imdb_id?: string;
 	overview?: string;
 	runtime?: number;
 	monitored?: boolean;

@@ -91,6 +91,7 @@ func movieToAPI(m *ent.Movie) Movie {
 		Monitored:     m.Monitored,
 		TmdbId:        m.TmdbID,
 		AddedAt:       &m.CreateTime,
+		ImdbId:        optString(m.ImdbID),
 	}
 	if m.ReleaseDate != nil {
 		mov.ReleaseDate = &openapi_types.Date{Time: *m.ReleaseDate}
@@ -1296,6 +1297,7 @@ func tvShowBaseToAPI(s *ent.TVShow) TVShow {
 		Monitored:    s.Monitored,
 		TvdbId:       s.TvdbID,
 		AddedAt:      &s.CreateTime,
+		ImdbId:       optString(s.ImdbID),
 	}
 	if s.FirstAired != nil {
 		out.FirstAired = &openapi_types.Date{Time: *s.FirstAired}

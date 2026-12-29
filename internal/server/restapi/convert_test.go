@@ -43,6 +43,15 @@ var _ = Describe("convert", Label("unit", "server"), func() {
 			Expect(*api.Overview).To(Equal("dream heist"))
 		})
 
+		It("carries the IMDb id when there is one", func() {
+			Expect(movieToAPI(&ent.Movie{ImdbID: "tt0000001"}).ImdbId).
+				To(HaveValue(Equal("tt0000001")))
+			Expect(movieToAPI(&ent.Movie{}).ImdbId).To(BeNil())
+			Expect(tvShowBaseToAPI(&ent.TVShow{ImdbID: "tt0000002"}).ImdbId).
+				To(HaveValue(Equal("tt0000002")))
+			Expect(tvShowBaseToAPI(&ent.TVShow{}).ImdbId).To(BeNil())
+		})
+
 		It("carries the digital release date when TMDB published one", func() {
 			digital := time.Date(2026, 10, 29, 0, 0, 0, 0, time.UTC)
 			m := &ent.Movie{
