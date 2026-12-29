@@ -190,14 +190,14 @@ var _ = Describe("Manager", Label("unit", "downloads"), func() {
 		})
 
 		It("passes magnet links through without a fetch", func() {
-			src, err := resolveTorrentSource(ctx, nil, "magnet:?xt=urn:btih:abc")
+			src, err := resolveTorrentSource(ctx, nil, "magnet:?xt=urn:btih:abc", "")
 			Expect(err).NotTo(HaveOccurred())
 			Expect(src.Magnet).To(Equal("magnet:?xt=urn:btih:abc"))
 		})
 
 		DescribeTable("rejects URLs outside the configured indexers",
 			func(dl string) {
-				_, err := resolveTorrentSource(ctx, nil, dl)
+				_, err := resolveTorrentSource(ctx, nil, dl, "")
 				Expect(err).To(MatchError(ErrUntrustedSource))
 			},
 			Entry("cloud metadata", "http://169.254.169.254/latest/meta-data/"),
@@ -220,6 +220,7 @@ var _ = Describe("Manager", Label("unit", "downloads"), func() {
 				ctx,
 				nil,
 				"https://tracker.example/dl?id=1",
+				"",
 			)
 			Expect(err).NotTo(MatchError(ErrUntrustedSource))
 		})
@@ -262,6 +263,7 @@ var _ = Describe("Manager", Label("unit", "downloads"), func() {
 					ctx,
 					nil,
 					"https://yts.gg/torrent/download/AAA",
+					"",
 				)
 				Expect(err).NotTo(HaveOccurred())
 				Expect(string(src.Bytes)).To(Equal("d8:announce0:e"))
@@ -272,6 +274,7 @@ var _ = Describe("Manager", Label("unit", "downloads"), func() {
 					ctx,
 					nil,
 					"https://yts.mx/torrent/download/AAA",
+					"",
 				)
 				Expect(err).To(MatchError(ErrUntrustedSource))
 			})
@@ -315,7 +318,7 @@ var _ = Describe("Manager", Label("unit", "downloads"), func() {
 				dl := indexerRedirectingTo(
 					"http://169.254.169.254/latest/meta-data/",
 				)
-				_, err := resolveTorrentSource(ctx, nil, dl)
+				_, err := resolveTorrentSource(ctx, nil, dl, "")
 				Expect(err).To(MatchError(ErrUntrustedSource))
 			})
 
@@ -325,6 +328,7 @@ var _ = Describe("Manager", Label("unit", "downloads"), func() {
 					ctx,
 					nil,
 					indexerRedirectingTo(magnet),
+					"",
 				)
 				Expect(err).NotTo(HaveOccurred())
 				Expect(src.Magnet).To(Equal(magnet))
