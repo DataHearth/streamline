@@ -144,6 +144,8 @@ Beyond those, the series worth building alerts on:
 | `streamline.music.tag_writes` | Music tag writes by outcome — failures are usually file ownership, see [Tags and artwork](Music-and-Books#tags-and-artwork). |
 | `streamline.music.cover_resolutions` | Which source each album cover came from (`source`). |
 | `streamline.mailer.sends` | [Send to Kindle](Send-to-Kindle) emails by outcome — the only signal a background series send failed, besides its `WARN` line. |
+| `streamline.mcp.tool_calls` | What [assistants](MCP) call, by `tool` and `outcome` (`success`, `refused`, `error`). |
+| `streamline.oauth.tokens` | Tokens given to connected apps, by `grant_type` and `outcome`. |
 | `streamline.extension.requests` | Requests served by each extension (`extension`) and their `outcome`. |
 
 ### Logs

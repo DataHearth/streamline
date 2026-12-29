@@ -8,7 +8,7 @@ Every configuration key, its default, and where it can be changed from.
 - [What's editable at runtime](#whats-editable-at-runtime)
 - [CLI](#cli)
 - [Reference](#reference)
-  - [Top level](#top-level) · [server](#server) · [auth](#auth) · [library](#library) · [schedules](#schedules) · [metadata](#metadata) · [ffmpeg](#ffmpeg) · [transcoding](#transcoding) · [log](#log) · [otel](#otel) · [smtp](#smtp) · [events](#events) · [backup](#backup) · [extensions](#extensions)
+  - [Top level](#top-level) · [server](#server) · [auth](#auth) · [library](#library) · [schedules](#schedules) · [metadata](#metadata) · [ffmpeg](#ffmpeg) · [transcoding](#transcoding) · [log](#log) · [otel](#otel) · [smtp](#smtp) · [mcp](#mcp) · [events](#events) · [backup](#backup) · [extensions](#extensions)
   - [media_server](#media_server) · [download](#download) · [download_clients](#download_clients) · [indexers](#indexers) · [quality_profiles](#quality_profiles) · [custom_formats](#custom_formats)
 
 ---
@@ -56,7 +56,7 @@ Prefix `STREAMLINE_`. **A double underscore (`__`) is the path separator; a sing
 
 Arrays (`indexers`, `download_clients`, `media_server.servers`, `auth.oidc`, `quality_profiles`, `custom_formats`, `extensions`) can't be expressed sensibly as environment variables. Put them in the file and use [`_file` secret references](#secrets) for the sensitive parts.
 
-One variable that is not a config key is also read: **`STREAMLINE_PUBLIC_URL`** sets the canonical external base URL: the base of invite links, the fallback that marks the session cookie `Secure` when it is `https://`, and a host trusted for same-origin and trusted-network checks. Without it, Streamline derives a base from `http://<server.host>:<server.port>`. OIDC redirect URIs do not use it: each is built from the request.
+One variable that is not a config key is also read: **`STREAMLINE_PUBLIC_URL`** sets the canonical external base URL: the base of invite links, the fallback that marks the session cookie `Secure` when it is `https://`, and a host trusted for same-origin and trusted-network checks. [Assistants](MCP) can sign in only when it is an `https://` address with no path. Without it, Streamline derives a base from `http://<server.host>:<server.port>`. OIDC redirect URIs do not use it: each is built from the request.
 
 Without `GOMEMLIMIT` in the environment, Streamline sets Go's memory limit to 80% of the container's or systemd unit's memory limit, when there is one. The standard `OTEL_*` variables are covered under [Observability and Logging](Observability-and-Logging#opentelemetry).
 
@@ -164,7 +164,7 @@ Some config is hot — changed through the UI or API, applied immediately, persi
 | OIDC providers | ⚠️ CRUD works, but only loaded at startup — restart required | Settings → Single Sign-On |
 | Everything else | ❌ File only, restart required | — |
 
-Notably **not** runtime-editable: `data_dir`, server host/port, `server.trusted_proxies`, `server.cors_origins`, `auth.mode`, `auth.trusted_networks`, `auth.trusted_role`, `auth.seed_admin.*` and the session secrets.
+Notably **not** runtime-editable: `data_dir`, server host/port, `server.trusted_proxies`, `server.cors_origins`, `auth.mode`, `auth.trusted_networks`, `auth.trusted_role`, `auth.seed_admin.*`, the session secrets and `mcp.*`.
 
 > [!IMPORTANT]
 > The trust-boundary keys are deliberately file-only — the same reason the [OIDC](Authentication-and-SSO) provider API never exposes `allow_admin` or `email_linking`.
@@ -458,6 +458,15 @@ File-only and read at startup: it is not reachable through the settings API, and
 | `smtp.password_file` | string | `""` | Path to a file holding the password. Excluded with `password` |
 | `smtp.from` | string | `""` | Sender address. Required when `host` is set; it is the address you approve on Amazon's side |
 | `smtp.max_message_size_mb` | int | `25` | Raw attachment bytes per email, before base64 (1-65535) |
+
+### mcp
+
+The endpoint [assistants](MCP) such as Claude and ChatGPT connect to. File-only and read at startup.
+
+| Key | Type | Default | Notes |
+| --- | --- | --- | --- |
+| `mcp.enabled` | bool | `false` | Serve `/mcp`. Refused with `auth.mode: disabled`. Apps sign in only with an `https://` [`STREAMLINE_PUBLIC_URL`](#environment-variables); without one they need an API key |
+| `mcp.writes` | bool | `false` | Let assistants make changes. Off, every one of them can only read, whatever its user or connection allows |
 
 ### events
 

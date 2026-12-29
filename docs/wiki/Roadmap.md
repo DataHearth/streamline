@@ -75,6 +75,7 @@ Hardware encoding through VAAPI is shipped on Linux (`transcoding.hw_accel`, wit
 | Multi-user, SSO (OIDC), invites | ✅ Shipped |
 | API keys with a read-only scope and an expiry | ✅ Shipped |
 | Request system | ✅ Shipped |
+| [Assistants](MCP): an MCP server for Claude, ChatGPT and others, reading or making changes as the user | ✅ Shipped |
 | REST API (OpenAPI 3.0) | ✅ Shipped |
 | OpenTelemetry traces, metrics, logs | ✅ Shipped |
 | Docker images, Helm chart, single binary | ✅ Shipped |

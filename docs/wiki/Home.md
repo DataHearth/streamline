@@ -28,6 +28,7 @@ For anyone running Streamline for themselves, their family, or a handful of frie
 | **[Uploading files](Uploading-files)** | Sending albums, tracks, discographies and books from the browser or the API |
 | **[Extensions](Extensions)** | Adding the player, Subsonic and OPDS extensions, and writing your own ([Writing an extension](Writing-an-extension)) |
 | **[Send to Kindle](Send-to-Kindle)** | Emailing an ebook to your e-reader |
+| **[Assistants (MCP)](MCP)** | Using Streamline from Claude, ChatGPT or another AI assistant |
 | **[NixOS and Nix](NixOS)** | The flake, the NixOS module and the home-manager module |
 | **[Proxmox VE (LXC)](Proxmox)** | Installing and updating in a Proxmox container |
 | **[Troubleshooting](Troubleshooting)** | Nothing downloads, nothing imports, and other common walls |
