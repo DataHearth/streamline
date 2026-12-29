@@ -161,8 +161,10 @@
 		"min-h-11 rounded-md border border-border-strong px-4 text-sm text-fg transition-colors hover:bg-surface focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-ring lg:h-9 lg:min-h-0";
 </script>
 
+<!-- At least a screen tall below lg: a quiet month ends halfway down a phone, and
+     a flick in the blank under it would miss the swipe and leave the page. -->
 <div
-	class="flex flex-col px-4 py-5 md:px-6 md:py-6 lg:h-[calc(100dvh-var(--top-bar-height))] lg:min-h-0 lg:overflow-hidden"
+	class="flex min-h-[calc(100dvh-var(--top-bar-height)-5rem-env(safe-area-inset-bottom))] flex-col px-4 py-5 md:min-h-[calc(100dvh-var(--top-bar-height))] md:px-6 md:py-6 lg:h-[calc(100dvh-var(--top-bar-height))] lg:min-h-0 lg:overflow-hidden"
 	{@attach fromAction(monthSwipe, () => ({
 		onPrev: () => shift(-1),
 		onNext: () => shift(1),
