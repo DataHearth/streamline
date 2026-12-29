@@ -58,6 +58,10 @@ type ReleaseFileView struct {
 	// TrackID is the track the file points at; 0 for none, which is every
 	// file that is not audio.
 	TrackID uint32
+	// SuggestedTrackID is the track to offer for a file the verdict doubts; 0
+	// for a file in no doubt and for one with none to offer. Only an upload
+	// preview sets it.
+	SuggestedTrackID uint32
 }
 
 type ReleaseTrackView struct {

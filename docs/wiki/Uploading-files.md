@@ -15,13 +15,17 @@ Uploads go onto something **already in the library**. Add the artist or book fir
 
 Choose **Upload files** on the page, then drop a folder or files on the sheet, or use the folder or file picker. Before any byte is sent, Streamline shows which file goes where, so a multi-gigabyte upload is never sent for nothing. For music, your browser reads each file's tags with the same tag library the import uses, and the preview matches them the way the import does: by tags, then by file name for whatever they lack. A browser that cannot run it says so and goes by the names alone.
 
-For music the preview also says what the import would decide, with the reason for each file it doubts:
+For an album, the sheet asks about the files it is unsure of, and only about those:
 
-- **Nothing to say**: the files are placed as shown.
-- **To check**: a file matches no track or carries another track's title, two files are on one track, a file is tagged as another album, or the album would stay incomplete. You can still send them: the import places nothing and waits in **Activity**, where you pick the track of each file.
-- **Nothing to import**: no audio, or every matched track already has a file and you are not replacing them. **Send** stays off.
+- **Files to confirm**: a file matches no track or carries another track's title, two files are on one track, or a file is tagged as another album. Each one shows the reason and the track it would go on, with the closest title already picked when there is one. Pick another track, or leave the file out.
+- **Tracks recognised**: every other file, folded. Open the list to see which track each file goes on.
+- The line beside the buttons says whether the album will be complete, or which track stays empty.
 
-The audio quality is the one thing the preview cannot tell: it is measured once the files are there, and a quality your profile does not accept holds the import too.
+Your choices travel with the files, so the import does not ask again. Files left out are not sent, and neither are those whose track already has a file, unless you replace existing files.
+
+For a discography the preview says what the import would decide. When it has a doubt you can still send the files: the import places nothing and waits in **Activity**, where you settle it. An album does the same when your browser cannot read the tags.
+
+The audio quality is the one thing the preview cannot tell: it is measured once the files are there, and a quality your profile does not accept holds the import in **Activity**. So does the **Always ask before importing** setting.
 
 **Replace existing files** is offered when the target already has files.
 
@@ -62,5 +66,16 @@ curl -X POST -H "X-API-Key: $KEY" \
   -F "file=@02.flac;filename=Album/CD1/02.flac" \
   "https://streamline.example/api/v1/music/albums/42/upload?title=Album&replace_existing=false"
 ```
+
+An album upload also takes the track of each file, in a `track_assignments` field: a JSON list naming each audio file by its path as sent. Every audio file then needs its own track of the album (`422 upload_rejected` otherwise), and the import places them as told instead of matching them:
+
+```sh
+curl -X POST -H "X-API-Key: $KEY" \
+  -F 'track_assignments=[{"file": "01.flac", "track_id": 512}, {"file": "02.flac", "track_id": 513}]' \
+  -F "file=@01.flac" -F "file=@02.flac" \
+  "https://streamline.example/api/v1/music/albums/42/upload"
+```
+
+The preview gives the track ids, and a `suggested_track_id` for a file it doubts.
 
 A key needs `scope: full`; `read` keys cannot upload. The preview endpoints take a JSON list of `{path, size}`, plus, for music, an optional `tags`: the values of each tag under TagLib's names (`{"TITLE": ["Stop"], "ALBUM": ["Life"], "TRACKNUMBER": ["4/14"], "DISCNUMBER": ["1"]}`). No file is sent.

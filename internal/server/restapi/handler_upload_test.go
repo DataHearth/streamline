@@ -86,10 +86,16 @@ var _ = Describe("Handler: uploads", Label("unit", "server"), func() {
 				},
 				{Path: "b.flac", Size: 2},
 			}, true).
-			Return(&music.ReleaseFilesView{Verdict: &music.UploadVerdict{
-				Outcome: music.UploadReview,
-				Reasons: []schema.HoldReason{{File: "b.flac", Check: "track"}},
-			}}, nil).
+			Return(&music.ReleaseFilesView{
+				Files: []music.ReleaseFileView{
+					{Path: "a.flac", TrackID: 3},
+					{Path: "b.flac", SuggestedTrackID: 4},
+				},
+				Verdict: &music.UploadVerdict{
+					Outcome: music.UploadReview,
+					Reasons: []schema.HoldReason{{File: "b.flac", Check: "track"}},
+				},
+			}, nil).
 			Once()
 
 		resp := app.do(app.req(
@@ -107,6 +113,8 @@ var _ = Describe("Handler: uploads", Label("unit", "server"), func() {
 		Expect(got.Verdict.Outcome).To(BeEquivalentTo("review"))
 		Expect(got.Verdict.Reasons).To(HaveLen(1))
 		Expect(got.Verdict.Reasons[0].File).To(Equal("b.flac"))
+		Expect(got.Files[0].SuggestedTrackId).To(BeNil())
+		Expect(got.Files[1].SuggestedTrackId).To(HaveValue(Equal(uint32(4))))
 	})
 
 	It("answers a busy album from the preview with 409 upload_conflict", func() {

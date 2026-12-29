@@ -276,11 +276,11 @@
 	const openManualArtist = () => openManual("artist");
 	let deletingTrack = $state<Track | null>(null);
 	let tagsRelease = $state<Release | null>(null);
-	type UploadTarget = { target: "album" | "track" | "artist"; id: number; hasFiles: boolean; initial?: UploadEntry[] };
+	type UploadTarget = { target: "album" | "track" | "artist"; id: number; subject: string; hasFiles: boolean; initial?: UploadEntry[] };
 	let uploading = $state<UploadTarget | null>(null);
-	const uploadRelease = (r: Release) => (uploading = { target: "album", id: r.id, hasFiles: r.tracks_have > 0 });
+	const uploadRelease = (r: Release) => (uploading = { target: "album", id: r.id, subject: [artist?.name, r.title].filter(Boolean).join(" · "), hasFiles: r.tracks_have > 0 });
 	const uploadTrack = (t: Track, file?: File) =>
-		(uploading = { target: "track", id: t.id, hasFiles: t.has_file && !t.missing_from_disk, initial: file ? [{ file, path: file.name }] : [] });
+		(uploading = { target: "track", id: t.id, subject: [artist?.name, t.title].filter(Boolean).join(" · "), hasFiles: t.has_file && !t.missing_from_disk, initial: file ? [{ file, path: file.name }] : [] });
 	const delTrack = createAction<Track>(() => ({
 		run: (t) => api(`/music/tracks/${t.id}/file`, { method: "DELETE" }),
 		refresh: MUSIC,
@@ -495,7 +495,7 @@
 						{/if}
 						<button
 							type="button"
-							onclick={() => (uploading = { target: "artist", id: artist.id, hasFiles: artist.size > 0 })}
+							onclick={() => (uploading = { target: "artist", id: artist.id, subject: artist.name, hasFiles: artist.size > 0 })}
 							aria-label={i18n.upload_button()}
 							title={i18n.upload_button()}
 							class={twMerge(

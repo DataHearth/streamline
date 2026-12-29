@@ -2161,15 +2161,19 @@ paths:
          `.cue` files are kept, other non-media parts discarded unread, and a media file of
          another kind refuses the whole upload. The files are staged and filed as an importing
          record that the importer places like a finished download (always by copy).
-         `replace_existing` has the grab's meaning. An album with a download in flight answers
-         409 `upload_conflict`; a path that climbs out of the upload, wrong-kind media or no
-         media answers 422 `upload_rejected`; too little free space answers 422 `no_space`.
+         `replace_existing` has the grab's meaning. `track_assignments` files each audio file on
+         the track it names: the import then matches nothing by tags and holds the upload only
+         for the audio quality or because every import waits for approval. An album with a
+         download in flight answers 409 `upload_conflict`; a path that climbs out of the upload,
+         wrong-kind media, no media, or an assignment that leaves out a sent audio file, names
+         one that was not sent, a track of another album or one track twice answers 422
+         `upload_rejected`; too little free space answers 422 `no_space`.
       tags: [music]
       parameters:
         - $ref: "#/components/parameters/UploadReplaceExisting"
         - $ref: "#/components/parameters/UploadTitle"
       requestBody:
-        $ref: "#/components/requestBodies/UploadFiles"
+        $ref: "#/components/requestBodies/UploadAlbumFiles"
       responses:
         "202":
           $ref: "#/components/responses/UploadAccepted"
@@ -8392,6 +8396,27 @@ components:
                   type: string
                   format: binary
 
+    UploadAlbumFiles:
+      required: true
+      content:
+        multipart/form-data:
+          schema:
+            type: object
+            properties:
+              track_assignments:
+                type: array
+                description: |
+                  Optional JSON field, `file` being the name of the file's own part. It takes
+                  every audio file of the upload, each on a track of its own.
+                items:
+                  $ref: "#/components/schemas/TrackAssignment"
+              file:
+                type: array
+                description: One part per file; its filename is the path relative to the picked folder.
+                items:
+                  type: string
+                  format: binary
+
     GrabAlbumRelease:
       required: true
       content:
@@ -13782,6 +13807,13 @@ components:
           type: integer
           x-go-type: uint32
           description: The track the file's name points at; absent for none.
+        suggested_track_id:
+          type: integer
+          x-go-type: uint32
+          description: |
+            Upload preview only. The track to offer for a file the verdict's `reasons` name:
+            the one its title or number points at, else the closest title among the tracks no
+            file fills. Absent for a file in no doubt, and when there is none to offer.
 
     ReleaseTrack:
       type: object

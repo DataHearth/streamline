@@ -71,6 +71,9 @@ type CreateDownloadRecordParams struct {
 	// TrackID files a single-track upload under its track; AlbumID is set too.
 	TrackID  uint32
 	Uploaded bool
+	// TrackAssignments is the track chosen for each file of an album upload,
+	// by its full path; nil leaves the import to match them.
+	TrackAssignments map[string]uint32
 	// ArtistID files a discography pack under its artist; AlbumIDs are the
 	// albums it is expected to cover. A record has an album or an artist.
 	ArtistID           uint32
@@ -152,6 +155,9 @@ func createDownloadRecord(
 	}
 	if p.Uploaded {
 		b = b.SetUploaded(true)
+	}
+	if p.TrackAssignments != nil {
+		b = b.SetTrackAssignments(p.TrackAssignments)
 	}
 	if p.ArtistID != 0 {
 		b = b.SetArtistID(p.ArtistID)

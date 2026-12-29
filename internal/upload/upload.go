@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -51,6 +52,10 @@ const (
 	gigabyte      = 1_000_000_000
 	maxNameBytes  = 255
 	maxNamedFiles = 5
+	// tracksField is the form field carrying the tracks chosen for an album's
+	// files; the bound is the preview's own body limit.
+	tracksField    = "track_assignments"
+	maxTracksBytes = 4 << 20
 )
 
 var (
@@ -131,6 +136,9 @@ type Staged struct {
 	// Dir is absolute and becomes the record's save_path.
 	Dir   string
 	Files []File
+	// Tracks is the track id the sender chose for each file of an album, by
+	// Path; nil when they chose none. Not checked against the album or Files.
+	Tracks map[string]uint32
 
 	name string
 }
@@ -487,6 +495,7 @@ func receive(
 
 	var files []File
 	seen := map[string]struct{}{}
+	var tracks map[string]uint32
 	var written int64
 	for {
 		if err := ctx.Err(); err != nil {
@@ -507,6 +516,12 @@ func receive(
 			return fail(classifyFailure("", fmt.Errorf("read upload: %w", err)))
 		}
 		raw := partFileName(part)
+		if raw == "" && kind == KindAlbum && part.FormName() == tracksField {
+			if tracks, err = readTracks(part); err != nil {
+				return fail(classifyFailure("", err))
+			}
+			continue
+		}
 		if raw == "" {
 			if _, err := io.Copy(io.Discard, part); err != nil {
 				return fail(classifyFailure("", fmt.Errorf("read upload: %w", err)))
@@ -557,7 +572,41 @@ func receive(
 		files,
 		func(a, b File) int { return strings.Compare(a.Path, b.Path) },
 	)
-	return &Staged{Dir: final, Files: files, name: name}, nil
+	return &Staged{Dir: final, Files: files, Tracks: tracks, name: name}, nil
+}
+
+// readTracks reads the tracks field: a JSON list of {file, track_id}, each file
+// named as its own part is.
+func readTracks(r io.Reader) (map[string]uint32, error) {
+	raw, err := io.ReadAll(io.LimitReader(r, maxTracksBytes+1))
+	if err != nil {
+		return nil, fmt.Errorf("read upload: %w", err)
+	}
+	if len(raw) > maxTracksBytes {
+		return nil, rejected("%s is over %d bytes", tracksField, maxTracksBytes)
+	}
+	var list []struct {
+		File    string `json:"file"`
+		TrackID uint32 `json:"track_id"`
+	}
+	if err := json.Unmarshal(raw, &list); err != nil {
+		return nil, rejected("%s is not a list of files and track ids", tracksField)
+	}
+	if len(list) == 0 {
+		return nil, rejected("%s names no file", tracksField)
+	}
+	out := make(map[string]uint32, len(list))
+	for _, a := range list {
+		rel, err := cleanName(a.File)
+		if err != nil {
+			return nil, err
+		}
+		if _, dup := out[rel]; dup {
+			return nil, rejected("%s names %s twice", tracksField, rel)
+		}
+		out[rel] = a.TrackID
+	}
+	return out, nil
 }
 
 // checkAudio refuses files named as audio that hold none. It runs once every

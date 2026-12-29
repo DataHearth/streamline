@@ -9743,6 +9743,11 @@ type ReleaseFile struct {
 	Path string `json:"path"`
 	Size int64  `json:"size"`
 
+	// SuggestedTrackId Upload preview only. The track to offer for a file the verdict's `reasons` name:
+	// the one its title or number points at, else the closest title among the tracks no
+	// file fills. Absent for a file in no doubt, and when there is none to offer.
+	SuggestedTrackId *uint32 `json:"suggested_track_id,omitempty"`
+
 	// TrackId The track the file's name points at; absent for none.
 	TrackId *uint32 `json:"track_id,omitempty"`
 }
@@ -12760,6 +12765,10 @@ type DeleteMusicAlbumParams struct {
 type UploadMusicAlbumMultipartBody struct {
 	// File One part per file; its filename is the path relative to the picked folder.
 	File *[]openapi_types.File `json:"file,omitempty"`
+
+	// TrackAssignments Optional JSON field, `file` being the name of the file's own part. It takes
+	// every audio file of the upload, each on a track of its own.
+	TrackAssignments *[]TrackAssignment `json:"track_assignments,omitempty"`
 }
 
 // UploadMusicAlbumParams defines parameters for UploadMusicAlbum.

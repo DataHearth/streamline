@@ -133,6 +133,52 @@ var _ = Describe("Receive", Label("unit"), func() {
 		Expect(filepath.Join(staged.Dir, "cover.jpg")).NotTo(BeAnExistingFile())
 	})
 
+	Describe("the tracks chosen for an album's files", func() {
+		// withTracks sends the field ahead of one file, as the web app does.
+		withTracks := func(kind upload.Kind, tracks string) (*upload.Staged, error) {
+			GinkgoHelper()
+			buf := &bytes.Buffer{}
+			w := multipart.NewWriter(buf)
+			Expect(w.WriteField("track_assignments", tracks)).To(Succeed())
+			pw, err := w.CreateFormFile("file", "01.flac")
+			Expect(err).NotTo(HaveOccurred())
+			_, err = pw.Write([]byte(fixture("tagged.flac")))
+			Expect(err).NotTo(HaveOccurred())
+			Expect(w.Close()).To(Succeed())
+			return upload.Receive(context.Background(),
+				multipart.NewReader(buf, w.Boundary()), kind, false)
+		}
+
+		It("reads them under the names the files are staged as", func() {
+			staged, err := withTracks(
+				upload.KindAlbum, `[{"file":"./01.flac","track_id":7}]`,
+			)
+			Expect(err).NotTo(HaveOccurred())
+			DeferCleanup(staged.Discard)
+			Expect(staged.Tracks).To(Equal(map[string]uint32{"01.flac": 7}))
+		})
+
+		It("passes over the field on another kind", func() {
+			staged, err := withTracks(upload.KindTrack, "nonsense")
+			Expect(err).NotTo(HaveOccurred())
+			DeferCleanup(staged.Discard)
+			Expect(staged.Tracks).To(BeNil())
+		})
+
+		DescribeTable("refuses what it cannot read",
+			func(tracks string) {
+				_, err := withTracks(upload.KindAlbum, tracks)
+				Expect(err).To(MatchError(upload.ErrRejected))
+				Expect(entries(upload.Root())).To(BeEmpty())
+			},
+			Entry("not JSON", "nonsense"),
+			Entry("no file", "[]"),
+			Entry("an unsafe name", `[{"file":"../01.flac","track_id":7}]`),
+			Entry("one file twice",
+				`[{"file":"01.flac","track_id":7},{"file":"01.flac","track_id":8}]`),
+		)
+	})
+
 	DescribeTable("rejects unsafe names",
 		func(name string) {
 			_, err := receive(

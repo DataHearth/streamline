@@ -250,9 +250,12 @@ func (w *Worker) importAlbumFiles(
 
 	profile, haveProfile := config.ResolveMusicQualityProfile(artist.QualityProfile)
 	plan := w.planAlbumImport(ctx, rec, alb, files, profile)
+	// Someone chose the track of each file: its tags are no evidence of a wrong
+	// download, only of where the recording was first released.
+	chosen := rec.Edges.Track != nil || rec.TrackAssignments != nil
 	// A person can answer for a single album, in the resolve prompt. A pack has
 	// no per-file prompt, so it keeps asking only when most titles agree.
-	ask := !pack && !rec.VerificationBypassed && rec.Edges.Track == nil
+	ask := !pack && !rec.VerificationBypassed && !chosen
 	if plan.Nothing(ask) {
 		if plan.Has(albumimport.Covered) {
 			return nil, false, otelx.RecordSpanError(span, ErrTracksHeld)
@@ -263,9 +266,7 @@ func (w *Worker) importAlbumFiles(
 	// the library exactly as it was.
 	if !rec.VerificationBypassed {
 		var reasons []schema.HoldReason
-		// Someone chose this track for this file: its tags are no evidence of a
-		// wrong download, only of where the recording was first released.
-		if rec.Edges.Track == nil {
+		if !chosen {
 			reasons = plan.Doubts(ask)
 		}
 		if haveProfile {

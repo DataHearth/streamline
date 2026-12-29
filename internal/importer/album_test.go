@@ -242,6 +242,31 @@ var _ = Describe("Worker album import", Label("unit", "importer"), func() {
 			Expect(destOf(3, albumTracks[2].title, "flac")).To(BeAnExistingFile())
 		})
 
+		It(
+			"files an album upload on the tracks chosen for it, asking nothing",
+			func() {
+				staging := filepath.Join(dlDir, "staged")
+				Expect(os.MkdirAll(staging, 0o755)).To(Succeed())
+				// Its tags name the first track, and leave two of the three empty.
+				path := seedTrackFile(
+					staging, "x.flac", "tagged.flac", 1, albumTracks[0].title,
+				)
+				rec := uploadedRecord(nil)
+				rec.SavePath = staging
+				rec.TrackAssignments = map[string]uint32{path: albumTracks[1].id}
+				expectFind(rec)
+				storeMk.EXPECT().
+					RecordAlbumImportSuccess(mock.Anything, mock.Anything).
+					Return(nil).Once()
+
+				Expect(w.runImport(context.Background(), 1)).To(Succeed())
+
+				Expect(
+					destOf(2, albumTracks[1].title, "flac"),
+				).To(BeAnExistingFile())
+			},
+		)
+
 		It("files an untagged track upload under its track", func() {
 			staging := filepath.Join(dlDir, "staged")
 			Expect(os.MkdirAll(staging, 0o755)).To(Succeed())

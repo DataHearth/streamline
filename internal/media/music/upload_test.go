@@ -181,6 +181,77 @@ var _ = Describe("uploads", Label("unit", "integration", "music"), func() {
 			Expect(got.ReplaceMode).To(Equal(downloadrecord.ReplaceModeAll))
 		})
 
+		Describe("with the tracks chosen", func() {
+			var regret, intro uint32
+
+			// choose hands over the staged files with a track for each path.
+			choose := func(tracks map[string]uint32, names ...string) (*ent.DownloadRecord, string, error) {
+				GinkgoHelper()
+				recv, _, dir := stage(names...)
+				rec, err := e.svc.UploadAlbum(
+					e.ctx,
+					al.ID,
+					UploadOptions{},
+					func(ctx context.Context, k upload.Kind) (*upload.Staged, error) {
+						s, err := recv(ctx, k)
+						s.Tracks = tracks
+						return s, err
+					},
+				)
+				return rec, dir, err
+			}
+
+			BeforeEach(func() {
+				seedAlbum()
+				for _, t := range al.QueryTracks().AllX(e.ctx) {
+					if t.Title == "Regret" {
+						regret = t.ID
+					} else {
+						intro = t.ID
+					}
+				}
+			})
+
+			It("keeps them on the record by the staged path", func() {
+				rec, dir, err := choose(
+					map[string]uint32{"CD1/x.flac": intro, "y.flac": regret},
+					"CD1/x.flac", "y.flac", "album.cue",
+				)
+				Expect(err).NotTo(HaveOccurred())
+				Expect(e.client.DownloadRecord.GetX(e.ctx, rec.ID).TrackAssignments).
+					To(Equal(map[string]uint32{
+						filepath.Join(dir, "CD1", "x.flac"): intro,
+						filepath.Join(dir, "y.flac"):        regret,
+					}))
+			})
+
+			DescribeTable("refuses a choice that would lose or misplace a file",
+				func(tracks func() map[string]uint32, reason string) {
+					_, dir, err := choose(tracks(), "x.flac", "y.flac")
+					Expect(err).To(MatchError(upload.ErrRejected))
+					Expect(err).To(MatchError(ContainSubstring(reason)))
+					Expect(dir).NotTo(BeADirectory())
+					Expect(
+						e.client.DownloadRecord.Query().CountX(e.ctx),
+					).To(BeZero())
+				},
+				Entry("a file left out", func() map[string]uint32 {
+					return map[string]uint32{"x.flac": regret}
+				}, "no track is chosen for y.flac"),
+				Entry("one track twice", func() map[string]uint32 {
+					return map[string]uint32{"x.flac": regret, "y.flac": regret}
+				}, "two files are on Regret"),
+				Entry("another album's track", func() map[string]uint32 {
+					return map[string]uint32{"x.flac": regret, "y.flac": 9999}
+				}, "y.flac is not on this album"),
+				Entry("a file that was not sent", func() map[string]uint32 {
+					return map[string]uint32{
+						"x.flac": regret, "y.flac": intro, "z.flac": 1,
+					}
+				}, "was not sent"),
+			)
+		})
+
 		It("lets one of several simultaneous uploads through", func() {
 			seedAlbum()
 			results := make(chan error, 8)
@@ -390,7 +461,7 @@ var _ = Describe("uploads", Label("unit", "integration", "music"), func() {
 		It("reads an album's files like a release's", func() {
 			seedAlbum()
 			files := []download.ReleaseFile{
-				{Path: "01 - Intro.flac", Size: 10},
+				{Path: "02 - Intro.flac", Size: 10},
 				{Path: "cover.jpg", Size: 1},
 			}
 			release := indexer.SearchResult{Title: "x", Download: "https://i/dl"}
@@ -471,6 +542,16 @@ var _ = Describe("uploads", Label("unit", "integration", "music"), func() {
 						Expected: "Intro", Actual: "Outro",
 					}},
 				}))
+			})
+
+			It("offers a track for the files it doubts, and only those", func() {
+				v, err := e.svc.AlbumUploadPreview(e.ctx, al.ID, []PreviewFile{
+					tagged("a.flac", "Intro", 2), tagged("b.flac", "Regrett!", 0),
+				}, false)
+				Expect(err).NotTo(HaveOccurred())
+				Expect(v.Files[0].SuggestedTrackID).To(BeZero())
+				Expect(v.Files[1].TrackID).To(BeZero())
+				Expect(v.Files[1].SuggestedTrackID).To(Equal(v.Tracks[0].ID))
 			})
 
 			It("reviews files it recognises none of, for a person to place", func() {
