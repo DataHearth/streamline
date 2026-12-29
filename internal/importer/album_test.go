@@ -727,15 +727,15 @@ var _ = Describe("Worker album import", Label("unit", "importer"), func() {
 			Expect(os.ReadFile(existing)).To(Equal([]byte("old")))
 		})
 
-		It(
-			"is set aside, replaced and its row deleted when the record replaces",
-			func() {
+		DescribeTable(
+			"is set aside, replaced and its row deleted when it is replaced",
+			func(replace func(rec *ent.DownloadRecord)) {
 				alb.Edges.Tracks[0].Edges.MediaFiles = []*ent.MediaFile{
 					{ID: 77, Path: existing},
 				}
 				rec := fixtureAlbumRecord(dlDir, alb)
 				rec.VerificationBypassed = true
-				rec.ReplaceMode = downloadrecord.ReplaceModeAll
+				replace(rec)
 				expectFind(rec)
 				storeMk.EXPECT().
 					DeleteMediaFile(mock.Anything, uint32(77)).
@@ -756,6 +756,16 @@ var _ = Describe("Worker album import", Label("unit", "importer"), func() {
 				Expect(data).NotTo(Equal([]byte("old")))
 				Expect(existing + replacedSuffix).NotTo(BeAnExistingFile())
 			},
+			Entry("by the record", func(rec *ent.DownloadRecord) {
+				rec.ReplaceMode = downloadrecord.ReplaceModeAll
+			}),
+			Entry("by a person, for that track", func(rec *ent.DownloadRecord) {
+				id := alb.Edges.Tracks[0].ID
+				rec.TrackAssignments = map[string]uint32{
+					filepath.Join(dlDir, "a.mp3"): id,
+				}
+				rec.TrackReplacements = []uint32{id}
+			}),
 		)
 
 		It("does not stop a missing track being filled without replace", func() {

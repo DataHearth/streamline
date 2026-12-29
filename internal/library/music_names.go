@@ -131,15 +131,18 @@ func contractionsAlso(a, b string, match func(a, b string) bool) bool {
 // ClosestTrack is the track whose title is a small spelling difference away
 // from title (a typo, a dropped letter), nil when none is or two are equally
 // near. A guess to offer a person, never a match: titles that differ by a
-// number ("Part 1", "Part 2") are not close.
+// number ("Part 1", "Part 2") are not close, though one may spell it out
+// ("Keeper of the 7 Keys").
 func ClosestTrack(tracks []*ent.Track, title string) *ent.Track {
-	title = spellContractions(StripFeaturing(StripStoreLabel(title)))
+	title = digitWords(spellContractions(StripFeaturing(StripStoreLabel(title))))
 	var closest *ent.Track
 	best, tied := 0, false
 	for _, t := range tracks {
 		near := -1
 		for _, own := range TrackTitles(t) {
-			d, ok := titleDistance(spellContractions(StripFeaturing(own)), title)
+			d, ok := titleDistance(
+				digitWords(spellContractions(StripFeaturing(own))), title,
+			)
 			if ok && (near < 0 || d < near) {
 				near = d
 			}
@@ -184,6 +187,24 @@ func titleDistance(a, b string) (int, bool) {
 	}
 	d := row[len(rb)]
 	return d, 5*d <= max(len(ra), len(rb))
+}
+
+// numberWord is the English numbers a title spells out or writes as a digit.
+var (
+	numberWord = regexp.MustCompile(
+		`(?i)\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b`,
+	)
+	wordNumbers = map[string]string{
+		"one": "1", "two": "2", "three": "3", "four": "4", "five": "5",
+		"six": "6", "seven": "7", "eight": "8", "nine": "9", "ten": "10",
+		"eleven": "11", "twelve": "12",
+	}
+)
+
+func digitWords(s string) string {
+	return numberWord.ReplaceAllStringFunc(s, func(w string) string {
+		return wordNumbers[strings.ToLower(w)]
+	})
 }
 
 func digitsOf(s string) string {
@@ -273,6 +294,31 @@ func latinName(names []string) string {
 		}
 	}
 	return names[0]
+}
+
+// OtherScript reports a title that no title of the track can be compared with,
+// being written in another script than all of them.
+func OtherScript(t *ent.Track, title string) bool {
+	return !slices.ContainsFunc(TrackTitles(t), func(own string) bool {
+		return !scriptsDiffer(own, title)
+	})
+}
+
+// scriptsDiffer reports two titles that cannot be compared letter by letter:
+// one is written in Latin letters, the other holds none.
+func scriptsDiffer(a, b string) bool {
+	return latinScript(a) && noLatin(b) || latinScript(b) && noLatin(a)
+}
+
+func noLatin(s string) bool {
+	letters := false
+	for _, r := range s {
+		if unicode.Is(unicode.Latin, r) {
+			return false
+		}
+		letters = letters || unicode.IsLetter(r)
+	}
+	return letters
 }
 
 func isASCII(s string) bool {

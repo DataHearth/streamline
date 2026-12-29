@@ -12,6 +12,7 @@ import (
 
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
+	"golang.org/x/sync/errgroup"
 
 	"github.com/datahearth/streamline/ent"
 	"github.com/datahearth/streamline/ent/downloadrecord"
@@ -21,9 +22,9 @@ import (
 	"github.com/datahearth/streamline/internal/events"
 	"github.com/datahearth/streamline/internal/library"
 	"github.com/datahearth/streamline/internal/library/albumimport"
-	"github.com/datahearth/streamline/internal/library/audiotags"
 	"github.com/datahearth/streamline/internal/media/music"
 	"github.com/datahearth/streamline/internal/mediaserver"
+	"github.com/datahearth/streamline/internal/observability"
 	"github.com/datahearth/streamline/internal/otelx"
 	"github.com/datahearth/streamline/internal/quality"
 )
@@ -76,18 +77,22 @@ func listAudioFiles(path string, wav bool) ([]string, error) {
 	return out, err
 }
 
-// PlannedFile is one file of a held album and the track it most likely fills;
-// Track is nil when nothing points at one.
+// PlannedFile is one file of a held album, laid out for the person settling it.
 type PlannedFile struct {
-	Path  string
-	Track *ent.Track
+	albumimport.Reviewed
+	Size int64
 }
 
-// TrackPlan is what someone choosing a held album's tracks picks from.
+// TrackPlan is what someone choosing a held album's tracks picks from. Profile
+// is the artist's, its zero value when none applies.
 type TrackPlan struct {
-	Files  []PlannedFile
-	Tracks []*ent.Track
+	Files   []PlannedFile
+	Album   *ent.Album
+	Profile config.MusicQualityProfileEntry
 }
+
+// planProbes is how many files of a held album are measured at once.
+const planProbes = 4
 
 // AlbumTrackPlan lists the files importing the held record would read, each
 // with its suggested track. ErrNotSingleAlbum means no plan applies to it.
@@ -108,8 +113,7 @@ func (w *Worker) AlbumTrackPlan(
 		return TrackPlan{}, fmt.Errorf("list album files: %w", err)
 	}
 	files = w.sourceFilter(ctx, rec).Filter(files)
-	infos := make([]audiotags.Info, 0, len(files))
-	plan := make([]PlannedFile, 0, len(files))
+	read := make([]albumimport.File, 0, len(files))
 	for _, path := range files {
 		info, err := library.ReadTrackInfo(path)
 		if err != nil {
@@ -117,14 +121,52 @@ func (w *Worker) AlbumTrackPlan(
 				"file", path, "error", err)
 			info = library.TrackInfoFromName(path)
 		}
-		infos = append(infos, info)
-		plan = append(plan, PlannedFile{Path: path})
+		read = append(read, albumimport.File{Path: path, Info: info})
 	}
-	matcher := library.NewTrackMatcher(alb.Edges.Tracks, infos)
-	for i, info := range infos {
-		plan[i].Track = matcher.Suggest(info)
+	rules := albumimport.Rules{Replace: rec.ReplaceMode}
+	if alb.Edges.Artist != nil {
+		if p, ok := config.ResolveMusicQualityProfile(
+			alb.Edges.Artist.QualityProfile,
+		); ok {
+			rules.Profile = p
+		}
 	}
-	return TrackPlan{Files: plan, Tracks: alb.Edges.Tracks}, nil
+	measured := w.assessAlbumFiles(ctx, files, library.ParseMusicRelease(rec.Title))
+	rules.Assess = func(path string) albumimport.Quality { return measured[path] }
+	plan := TrackPlan{Album: alb, Profile: rules.Profile}
+	for _, r := range albumimport.Review(alb, read, rules) {
+		f := PlannedFile{Reviewed: r}
+		if st, err := os.Stat(r.Path); err == nil {
+			f.Size = st.Size()
+		}
+		plan.Files = append(plan.Files, f)
+	}
+	return plan, nil
+}
+
+// assessAlbumFiles is assessAlbumFile over a whole album, a few files at once:
+// someone is waiting for the answer, and each one is an ffprobe run.
+func (w *Worker) assessAlbumFiles(
+	ctx context.Context,
+	paths []string,
+	claim library.ParsedMusicRelease,
+) map[string]albumimport.Quality {
+	found := make([]albumimport.Quality, len(paths))
+	var g errgroup.Group
+	g.SetLimit(planProbes)
+	for i, path := range paths {
+		g.Go(func() error {
+			defer observability.RecoverPanic(ctx, "album track plan probe", nil)
+			found[i] = w.assessAlbumFile(ctx, path, claim)
+			return nil
+		})
+	}
+	_ = g.Wait()
+	out := make(map[string]albumimport.Quality, len(paths))
+	for i, path := range paths {
+		out[path] = found[i]
+	}
+	return out
 }
 
 // importAlbumRecord imports a completed album download: every audio file is
@@ -487,6 +529,7 @@ func (w *Worker) planAlbumImport(
 		rules.Track = func(path string) *ent.Track {
 			return trackByID(alb.Edges.Tracks, rec.TrackAssignments[path])
 		}
+		rules.ReplaceTracks = rec.TrackReplacements
 	}
 	plan := albumimport.New(alb, files, rules)
 	logAlbumPlan(ctx, alb, plan)

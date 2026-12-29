@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from "svelte";
-	import { isActive as routifyIsActive } from "@roxi/routify";
+	import { activeRoute, isActive as routifyIsActive } from "@roxi/routify";
 	import { auth } from "@lib/auth.svelte.js";
 	import { config } from "@lib/config.svelte.js";
 	import AppShell from "@components/layout/AppShell.svelte";
@@ -25,6 +25,17 @@
 	);
 
 	let bare = $derived(isBare(path));
+
+	// Pages that take the whole window inside the shell. The route says it, not
+	// the address bar, which Routify writes a tick after it: a page would be drawn
+	// with the shell of the one being left.
+	const isFull = (p: string) => /^\/activity\/held\/\d+$/.test(p);
+	let full = $state(isFull(window.location.pathname));
+	onMount(() =>
+		activeRoute.subscribe((r) => {
+			if (r) full = isFull((r.url ?? "").replace(/\?.*$/, ""));
+		}),
+	);
 
 	onMount(() => {
 		if (!isBare(window.location.pathname)) {
@@ -52,5 +63,5 @@
 		<!-- svelte-ignore slot_element_deprecated -->
 		<slot />
 	{/snippet}
-	<AppShell children={shellChildren} />
+	<AppShell children={shellChildren} {full} />
 {/if}

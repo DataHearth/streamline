@@ -358,7 +358,7 @@ The `cast` array on a stored movie or series (`GET /movies/{id}`, `GET /series/{
 | `POST` | `/activity/pending/{id}/identify` | Name the title behind an unidentified proposal: `kind` (`movie`, `series`, `album`, `book`) with `provider_id`, or `mbid` for an album; the title is added when the library lacks it. `409` when the proposal is already matched | 🔒 Admin |
 | `DELETE` | `/activity/pending/{id}` | Forget a proposal so its torrent can be adopted again | 🔒 Admin |
 | `POST` | `/downloads/{id}/resolve` | Release a held download (see [Resolving a held download](#resolving-a-held-download)) | 🔒 Admin |
-| `GET` | `/downloads/{id}/track-plan` · `/folder-plan` | A held album's files, each with the track it would most likely fill / a held discography pack's folders, each with the album it names. `409` for a record that is not held or not of that kind | 🔒 Admin |
+| `GET` | `/downloads/{id}/track-plan` · `/folder-plan` | A held album's files, each with its measured quality and the track it would most likely fill, and the album's tracks / a held discography pack's folders, each with the album it names, and the artist's albums. `409` for a record that is not held or not of that kind | 🔒 Admin |
 | `POST` | `/activity/history/{id}/retry` | Re-run a failed import — clears the attempt counter and re-queues the record (`409` when its release is blocked, and unless it failed and its files are still there: `retryable` on the history entry) | 🔒 Admin |
 | `GET` | `/metadata-changes` | Provider changes a refresh left for you (`media=music\|series\|movies\|books`, `kind`, `page`, `limit` 1–100); each names its item (`owner`) and what changed (`details`) | 🔒 Admin |
 | `GET` | `/metadata-changes/counts` | Pending changes by media and by kind | 🔒 Admin |
@@ -879,6 +879,22 @@ read from `GET /downloads/{id}/track-plan`); on a held discography pack,
 `GET /downloads/{id}/folder-plan`). The list is the whole plan: a file or folder
 left out is not imported. One naming anything outside the download, or one track
 or album twice, answers `422` with `code: assignment_rejected`.
+
+A track that already holds a file keeps it, unless the download was grabbed to
+replace files; `replace_tracks` lists the assigned tracks whose file the new one
+replaces:
+
+```bash
+api -X POST -d '{"action":"import",
+  "track_assignments":[{"file":"/downloads/Album/01.flac","track_id":7}],
+  "replace_tracks":[7]}' "$SL/api/v1/downloads/42/resolve"
+```
+
+In the track plan, `match` says why a file is on its track: `title`, `near` (a
+small spelling difference), `number` (it has no title) or `script` (its title is
+in another script). A file with no `track_id` is left aside, and `aside` says why
+when it names a track: `duplicate`, `unmonitored` or `version` (a live take, for
+example).
 
 `regrab` and `delete` both remove the torrent **and its files** from the download
 client; they differ only in whether the title goes back to wanted for another

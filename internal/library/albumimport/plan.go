@@ -28,6 +28,8 @@ type Quality struct {
 	// Measured, and zero for a lossy file: only a lossless one has them.
 	BitDepth     uint8
 	SampleRateHz uint32
+	// Label is what a person reads: "FLAC 24/96", "MP3 320".
+	Label string
 }
 
 // Name is what MediaFile.quality stores: the tier, or empty when it could not
@@ -81,6 +83,9 @@ type Rules struct {
 	// Track names the track of each file in place of its tags, when someone
 	// chose it.
 	Track func(path string) *ent.Track
+	// ReplaceTracks are the tracks whose file someone chose to replace, whatever
+	// Replace says.
+	ReplaceTracks []uint32
 	// Assess establishes a file's quality; nil leaves every file unknown.
 	Assess func(path string) Quality
 }
@@ -160,6 +165,9 @@ func (r Rules) decide(
 // replaces decides whether an incoming file takes the place of the files its
 // track already holds.
 func (r Rules) replaces(tr *ent.Track, q Quality) bool {
+	if slices.Contains(r.ReplaceTracks, tr.ID) {
+		return true
+	}
 	switch r.Replace {
 	case downloadrecord.ReplaceModeAll:
 		return true

@@ -14,7 +14,7 @@ import { formatRelative } from "./dates";
 import { fold } from "./text";
 import { volumeLabel } from "./music-books";
 import { NOUN_ALBUM } from "./nouns";
-import type { HistoryEntry, HoldReason, QueueEntry, Torrent } from "./types";
+import type { HistoryEntry, QueueEntry, Torrent } from "./types";
 import { m as i18n } from "./paraglide/messages.js";
 
 const episodeTokenRe = /S\d{1,2}E\d{1,2}/i;
@@ -202,13 +202,6 @@ export function holdSummary(item: QueueEntry): string {
 	const checks = holdChecks(item);
 	if (checks.length === 0) return i18n.hold_failed_verification();
 	return checks.join(", ");
-}
-
-// How many files are implicated, for the dialog's title.
-export function holdFileCount(reasons: HoldReason[] | undefined): number {
-	const files = new Set<string>();
-	for (const r of reasons ?? []) if (r.file) files.add(r.file);
-	return files.size;
 }
 
 // How long something has been still, in as few units as say it: "12 min",

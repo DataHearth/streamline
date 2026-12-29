@@ -14,7 +14,9 @@
 	import { onOpenAdd } from "@lib/add-flow";
 	import { m as i18n } from "@lib/paraglide/messages.js";
 
-	let { children }: { children: Snippet } = $props();
+	// `full` gives a page the whole window: no navigation, no top bar, and a
+	// main area that does not scroll, the page having panes of its own.
+	let { children, full = false }: { children: Snippet; full?: boolean } = $props();
 
 	let addMovieOpen = $state(false);
 	let addSeriesOpen = $state(false);
@@ -63,8 +65,10 @@
 	>
 		{i18n.a11y_skip_to_content()}
 	</a>
-	<Sidebar />
-	<SidebarRail />
+	{#if !full}
+		<Sidebar />
+		<SidebarRail />
+	{/if}
 	<!-- scrollbar-gutter keeps the content width identical whether or not a route
 	     scrolls; without it a taller tab reclaims the scrollbar's ~15px and
 	     reflows anything sitting on a wrap boundary. `relative` makes it the
@@ -82,14 +86,17 @@
 		id="main"
 		class={twMerge(
 			"relative min-w-0 flex-1 overflow-y-auto pb-[calc(5rem+env(safe-area-inset-bottom))] [scrollbar-gutter:stable] md:pb-0",
-			keyboardUp() && "pb-0",
+			(keyboardUp() || full) && "pb-0",
+			full && "overflow-hidden [scrollbar-gutter:auto]",
 		)}
 	>
-		<TopBar />
+		{#if !full}<TopBar />{/if}
 		{@render children?.()}
 	</main>
-	<BottomNav />
-	<AddButton />
+	{#if !full}
+		<BottomNav />
+		<AddButton />
+	{/if}
 </div>
 {#if !compact}
 	<CommandPalette />

@@ -18,7 +18,14 @@ import (
 	"github.com/datahearth/streamline/internal/db"
 	"github.com/datahearth/streamline/internal/download"
 	"github.com/datahearth/streamline/internal/importer"
+	"github.com/datahearth/streamline/internal/library/albumimport"
 )
+
+func plannedFile(path string) albumimport.Reviewed {
+	var r albumimport.Reviewed
+	r.Path = path
+	return r
+}
 
 var _ = Describe("Handler: Activity queue/history",
 	Label("unit", "server", "activity"), func() {
@@ -447,9 +454,10 @@ var _ = Describe("Handler: resolve held downloads",
 			app.store.EXPECT().FindDownloadRecordByID(mock.Anything, uint32(1)).
 				Return(held(1), nil).Once()
 			app.store.EXPECT().
-				ReleaseHeldDownloadRecord(mock.Anything, uint32(1), map[string]uint32(nil), map[string]uint32(nil)).
+				ReleaseHeldDownloadRecord(mock.Anything, uint32(1), db.HeldChoices{}).
 				Return(nil).Once()
 			app.importer.EXPECT().Enqueue(uint32(1)).Once()
+			app.downloads.EXPECT().ForgetQueue().Once()
 
 			Expect(post(1, "import").StatusCode).To(Equal(http.StatusNoContent))
 		})
@@ -465,6 +473,7 @@ var _ = Describe("Handler: resolve held downloads",
 				app.downloads.EXPECT().
 					RemoveTorrent(mock.Anything, "qb", "H", true).Return(nil).Once().
 					NotBefore(claim)
+				app.downloads.EXPECT().ForgetQueue().Once()
 
 				Expect(post(2, "regrab").StatusCode).To(Equal(http.StatusNoContent))
 			},
@@ -481,6 +490,7 @@ var _ = Describe("Handler: resolve held downloads",
 				app.downloads.EXPECT().
 					RemoveTorrent(mock.Anything, "qb", "H", true).Return(nil).Once().
 					NotBefore(claim)
+				app.downloads.EXPECT().ForgetQueue().Once()
 
 				Expect(post(3, "delete").StatusCode).To(Equal(http.StatusNoContent))
 			},
@@ -510,7 +520,7 @@ var _ = Describe("Handler: resolve held downloads",
 			app.store.EXPECT().FindDownloadRecordByID(mock.Anything, uint32(5)).
 				Return(held(5), nil).Once()
 			app.store.EXPECT().
-				ReleaseHeldDownloadRecord(mock.Anything, uint32(5), map[string]uint32(nil), map[string]uint32(nil)).
+				ReleaseHeldDownloadRecord(mock.Anything, uint32(5), db.HeldChoices{}).
 				Return(&ent.NotFoundError{}).Once()
 
 			// No Enqueue expectation: nothing is sent to the importer.
@@ -537,6 +547,7 @@ var _ = Describe("Handler: resolve held downloads",
 				Return(rec, nil).Once()
 			app.reverifier.EXPECT().Reverify(mock.Anything, rec).
 				Return(nil).Once()
+			app.downloads.EXPECT().ForgetQueue().Once()
 
 			Expect(post(10, "reverify").StatusCode).
 				To(Equal(http.StatusNoContent))
@@ -610,13 +621,13 @@ var _ = Describe("Handler: resolve held downloads",
 		Context("with chosen tracks", func() {
 			plan := importer.TrackPlan{
 				Files: []importer.PlannedFile{
-					{Path: "/dl/a.flac"},
-					{Path: "/dl/b.flac"},
+					{Reviewed: plannedFile("/dl/a.flac")},
+					{Reviewed: plannedFile("/dl/b.flac")},
 				},
-				Tracks: []*ent.Track{
+				Album: &ent.Album{Edges: ent.AlbumEdges{Tracks: []*ent.Track{
 					{ID: 7, Title: "Wither"},
 					{ID: 8, Title: "The Shattered Fortress"},
-				},
+				}}},
 			}
 			postChoices := func(choices string) *http.Response {
 				GinkgoHelper()
@@ -624,7 +635,7 @@ var _ = Describe("Handler: resolve held downloads",
 					app.srv.URL+"/api/v1/downloads/9/resolve",
 					"application/json",
 					strings.NewReader(
-						`{"action":"import","track_assignments":`+choices+`}`,
+						`{"action":"import","replace_tracks":[7],"track_assignments":`+choices+`}`,
 					),
 				)
 				Expect(err).NotTo(HaveOccurred())
@@ -641,10 +652,15 @@ var _ = Describe("Handler: resolve held downloads",
 
 			It("releases the record with them", func() {
 				app.store.EXPECT().ReleaseHeldDownloadRecord(
-					mock.Anything, uint32(9), map[string]uint32{"/dl/a.flac": 8, "/dl/b.flac": 7}, map[string]uint32(nil),
+					mock.Anything, uint32(9),
+					db.HeldChoices{
+						Tracks:  map[string]uint32{"/dl/a.flac": 8, "/dl/b.flac": 7},
+						Replace: []uint32{7},
+					},
 				).
 					Return(nil).Once()
 				app.importer.EXPECT().Enqueue(uint32(9)).Once()
+				app.downloads.EXPECT().ForgetQueue().Once()
 
 				resp := postChoices(
 					`[{"file":"/dl/a.flac","track_id":8},{"file":"/dl/b.flac","track_id":7}]`,
@@ -674,6 +690,11 @@ var _ = Describe("Handler: resolve held downloads",
 					"two files are assigned to Wither",
 				),
 				Entry("nothing chosen", `[]`, "at least one file"),
+				Entry(
+					"a replaced track no file is on",
+					`[{"file":"/dl/a.flac","track_id":8}]`,
+					"no file is assigned to",
+				),
 			)
 		})
 
@@ -708,10 +729,12 @@ var _ = Describe("Handler: resolve held downloads",
 
 			It("releases the record with them", func() {
 				app.store.EXPECT().ReleaseHeldDownloadRecord(
-					mock.Anything, uint32(9), map[string]uint32(nil), map[string]uint32{"/dl/b": 8},
+					mock.Anything, uint32(9),
+					db.HeldChoices{Folders: map[string]uint32{"/dl/b": 8}},
 				).
 					Return(nil).Once()
 				app.importer.EXPECT().Enqueue(uint32(9)).Once()
+				app.downloads.EXPECT().ForgetQueue().Once()
 
 				resp := postChoices(`[{"folder":"/dl/b","album_id":8}]`)
 				Expect(resp.StatusCode).To(Equal(http.StatusNoContent))

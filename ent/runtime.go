@@ -348,27 +348,27 @@ func init() {
 	// downloadrecord.DefaultVerificationBypassed holds the default value on creation for the verification_bypassed field.
 	downloadrecord.DefaultVerificationBypassed = downloadrecordDescVerificationBypassed.Default.(bool)
 	// downloadrecordDescRejected is the schema descriptor for rejected field.
-	downloadrecordDescRejected := downloadrecordFields[24].Descriptor()
+	downloadrecordDescRejected := downloadrecordFields[25].Descriptor()
 	// downloadrecord.DefaultRejected holds the default value on creation for the rejected field.
 	downloadrecord.DefaultRejected = downloadrecordDescRejected.Default.(bool)
 	// downloadrecordDescUploaded is the schema descriptor for uploaded field.
-	downloadrecordDescUploaded := downloadrecordFields[27].Descriptor()
+	downloadrecordDescUploaded := downloadrecordFields[28].Descriptor()
 	// downloadrecord.DefaultUploaded holds the default value on creation for the uploaded field.
 	downloadrecord.DefaultUploaded = downloadrecordDescUploaded.Default.(bool)
 	// downloadrecordDescProgressBytes is the schema descriptor for progress_bytes field.
-	downloadrecordDescProgressBytes := downloadrecordFields[28].Descriptor()
+	downloadrecordDescProgressBytes := downloadrecordFields[29].Descriptor()
 	// downloadrecord.DefaultProgressBytes holds the default value on creation for the progress_bytes field.
 	downloadrecord.DefaultProgressBytes = downloadrecordDescProgressBytes.Default.(int64)
 	// downloadrecordDescIdleSeconds is the schema descriptor for idle_seconds field.
-	downloadrecordDescIdleSeconds := downloadrecordFields[29].Descriptor()
+	downloadrecordDescIdleSeconds := downloadrecordFields[30].Descriptor()
 	// downloadrecord.DefaultIdleSeconds holds the default value on creation for the idle_seconds field.
 	downloadrecord.DefaultIdleSeconds = downloadrecordDescIdleSeconds.Default.(uint32)
 	// downloadrecordDescAutomatic is the schema descriptor for automatic field.
-	downloadrecordDescAutomatic := downloadrecordFields[30].Descriptor()
+	downloadrecordDescAutomatic := downloadrecordFields[31].Descriptor()
 	// downloadrecord.DefaultAutomatic holds the default value on creation for the automatic field.
 	downloadrecord.DefaultAutomatic = downloadrecordDescAutomatic.Default.(bool)
 	// downloadrecordDescReplacements is the schema descriptor for replacements field.
-	downloadrecordDescReplacements := downloadrecordFields[31].Descriptor()
+	downloadrecordDescReplacements := downloadrecordFields[32].Descriptor()
 	// downloadrecord.DefaultReplacements holds the default value on creation for the replacements field.
 	downloadrecord.DefaultReplacements = downloadrecordDescReplacements.Default.(uint8)
 	episodeMixin := schema.Episode{}.Mixin()

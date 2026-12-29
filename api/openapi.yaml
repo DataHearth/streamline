@@ -6453,7 +6453,8 @@ paths:
         today's checks and held again with fresh reasons when they do not;
         nothing is deleted or rejected. `import` may carry
         `track_assignments`, read from `GET /downloads/{id}/track-plan`; the
-        import then files exactly those files on those tracks. On a discography
+        import then files exactly those files on those tracks, `replace_tracks`
+        naming the ones whose library file gives way. On a discography
         pack it may carry `folder_assignments`, read from
         `GET /downloads/{id}/folder-plan`, the same way per folder. A list naming
         anything outside the record, or one track or album twice, is a 422 with
@@ -6510,7 +6511,7 @@ paths:
       operationId: getHeldDownloadTrackPlan
       summary: A held album's files, each with the track it would most likely fill.
       description: |
-        Reads every file's tags, so it is only for someone opening a held album.
+        Reads every file's tags and measures it, so it is only for someone opening a held album.
         409 when the record is not held, or is not a single album (a discography
         pack, a track upload, or not music).
       tags: [activity]
@@ -18246,6 +18247,11 @@ components:
           type: integer
           x-go-type: uint32
           description: Set where the row links back to the series page.
+        episode_count:
+          type: integer
+          description: |
+            How many episodes the download is for. Set on a queue entry covering
+            more than one.
 
     QueueEntry:
       type: object
@@ -18409,6 +18415,16 @@ components:
           description: With `import` on a held album, the whole plan. A file left out is not imported.
           items:
             $ref: "#/components/schemas/TrackAssignment"
+        replace_tracks:
+          type: array
+          description: |
+            With `track_assignments`, the tracks among them whose library file
+            the assigned file replaces. A track that holds a file and is not
+            listed keeps it, and the file assigned to it is not imported,
+            unless the download itself was grabbed to replace files.
+          items:
+            type: integer
+            format: uint32
         folder_assignments:
           type: array
           description: With `import` on a held discography pack, the whole plan. A folder left out is not imported.
@@ -18440,19 +18456,31 @@ components:
 
     FolderPlanFolder:
       type: object
-      required: [folder]
+      required: [folder, files]
       properties:
         folder:
           type: string
+        files:
+          type: integer
+          description: How many audio files it holds.
         album_id:
           type: integer
           format: uint32
-          description: The linked album the folder names. Absent when it names none.
+          description: The linked album the folder fills. Absent when it is left aside.
+        aside_album_id:
+          type: integer
+          format: uint32
+          description: |
+            The album a folder left aside names: a linked one that another folder
+            fills, or one the download is not for. Absent when it names none.
 
     FolderPlanAlbum:
       type: object
-      required: [id, title]
+      required: [id, title, wanted]
       properties:
+        wanted:
+          type: boolean
+          description: The download was grabbed for this album.
         id:
           type: integer
           format: uint32
@@ -18528,22 +18556,83 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/TrackPlanTrack"
+        edition_date:
+          type: string
+          description: When the edition the tracks come from was released (`YYYY`, `YYYY-MM` or `YYYY-MM-DD`). Absent when unknown.
+        profile:
+          $ref: "#/components/schemas/TrackPlanProfile"
+
+    TrackPlanProfile:
+      type: object
+      description: The artist's music quality profile. Absent when none applies.
+      required: [name, tiers]
+      properties:
+        name:
+          type: string
+        tiers:
+          type: array
+          items:
+            $ref: "#/components/schemas/MusicTier"
 
     TrackPlanFile:
       type: object
-      required: [file]
+      required: [file, size, out_of_profile, replaces]
       properties:
         file:
           type: string
+        size:
+          type: integer
+          format: int64
+        quality:
+          type: string
+          description: Display label, for example "FLAC 16/44.1" or "MP3 320".
+        out_of_profile:
+          type: boolean
+          description: The measured quality is not one the artist's profile accepts.
+        other_album:
+          type: string
+          description: The album its tags name, when it is not this one.
         track_id:
           type: integer
           format: uint32
-          description: The suggested track. Absent when nothing points at one.
+          description: |
+            The suggested track, on one file at most. Absent when the file is
+            left aside: no title of the album is its own, or see `aside`.
+        match:
+          type: string
+          enum: [title, near, number, script]
+          description: |
+            Why it is on that track. title: it states the track's title. near:
+            it states one a small spelling difference away. number: it carries
+            the track's number and no title. script: it carries the track's
+            number, and a title in another script. Present with `track_id`.
+        replaces:
+          type: boolean
+          description: |
+            The download was grabbed to replace files, and this one would take
+            the place of the file its track holds.
+        aside:
+          type: string
+          enum: [duplicate, unmonitored, version]
+          description: |
+            Why a file naming a track is not on it. duplicate: another file
+            fills the track. unmonitored: the track was cut from the album.
+            version: it is another recording of the track, a live one for example.
+        aside_track_id:
+          type: integer
+          format: uint32
+          description: The track `aside` is about. Present with it.
 
     TrackPlanTrack:
       type: object
-      required: [id, disc, position, title, has_file]
+      required: [id, disc, position, title, has_file, monitored]
       properties:
+        monitored:
+          type: boolean
+          description: False for a track cut from the album, which is not counted as missing.
+        quality:
+          type: string
+          description: Display label of the file it holds. Absent when it holds none.
         has_file:
           type: boolean
           description: The track already holds a file in the library.

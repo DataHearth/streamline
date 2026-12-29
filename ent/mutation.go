@@ -15999,6 +15999,8 @@ type DownloadRecordMutation struct {
 	appendreverified_reasons []schema.HoldReason
 	verification_bypassed    *bool
 	track_assignments        *map[string]uint32
+	track_replacements       *[]uint32
+	appendtrack_replacements []uint32
 	folder_assignments       *map[string]uint32
 	selected_files           *[]int
 	appendselected_files     []int
@@ -17108,6 +17110,71 @@ func (m *DownloadRecordMutation) TrackAssignmentsCleared() bool {
 func (m *DownloadRecordMutation) ResetTrackAssignments() {
 	m.track_assignments = nil
 	delete(m.clearedFields, downloadrecord.FieldTrackAssignments)
+}
+
+// SetTrackReplacements sets the "track_replacements" field.
+func (m *DownloadRecordMutation) SetTrackReplacements(u []uint32) {
+	m.track_replacements = &u
+	m.appendtrack_replacements = nil
+}
+
+// TrackReplacements returns the value of the "track_replacements" field in the mutation.
+func (m *DownloadRecordMutation) TrackReplacements() (r []uint32, exists bool) {
+	v := m.track_replacements
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldTrackReplacements returns the old "track_replacements" field's value of the DownloadRecord entity.
+// If the DownloadRecord object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DownloadRecordMutation) OldTrackReplacements(ctx context.Context) (v []uint32, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldTrackReplacements is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldTrackReplacements requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldTrackReplacements: %w", err)
+	}
+	return oldValue.TrackReplacements, nil
+}
+
+// AppendTrackReplacements adds u to the "track_replacements" field.
+func (m *DownloadRecordMutation) AppendTrackReplacements(u []uint32) {
+	m.appendtrack_replacements = append(m.appendtrack_replacements, u...)
+}
+
+// AppendedTrackReplacements returns the list of values that were appended to the "track_replacements" field in this mutation.
+func (m *DownloadRecordMutation) AppendedTrackReplacements() ([]uint32, bool) {
+	if len(m.appendtrack_replacements) == 0 {
+		return nil, false
+	}
+	return m.appendtrack_replacements, true
+}
+
+// ClearTrackReplacements clears the value of the "track_replacements" field.
+func (m *DownloadRecordMutation) ClearTrackReplacements() {
+	m.track_replacements = nil
+	m.appendtrack_replacements = nil
+	m.clearedFields[downloadrecord.FieldTrackReplacements] = struct{}{}
+}
+
+// TrackReplacementsCleared returns if the "track_replacements" field was cleared in this mutation.
+func (m *DownloadRecordMutation) TrackReplacementsCleared() bool {
+	_, ok := m.clearedFields[downloadrecord.FieldTrackReplacements]
+	return ok
+}
+
+// ResetTrackReplacements resets all changes to the "track_replacements" field.
+func (m *DownloadRecordMutation) ResetTrackReplacements() {
+	m.track_replacements = nil
+	m.appendtrack_replacements = nil
+	delete(m.clearedFields, downloadrecord.FieldTrackReplacements)
 }
 
 // SetFolderAssignments sets the "folder_assignments" field.
@@ -18276,7 +18343,7 @@ func (m *DownloadRecordMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *DownloadRecordMutation) Fields() []string {
-	fields := make([]string, 0, 36)
+	fields := make([]string, 0, 37)
 	if m.create_time != nil {
 		fields = append(fields, downloadrecord.FieldCreateTime)
 	}
@@ -18336,6 +18403,9 @@ func (m *DownloadRecordMutation) Fields() []string {
 	}
 	if m.track_assignments != nil {
 		fields = append(fields, downloadrecord.FieldTrackAssignments)
+	}
+	if m.track_replacements != nil {
+		fields = append(fields, downloadrecord.FieldTrackReplacements)
 	}
 	if m.folder_assignments != nil {
 		fields = append(fields, downloadrecord.FieldFolderAssignments)
@@ -18433,6 +18503,8 @@ func (m *DownloadRecordMutation) Field(name string) (ent.Value, bool) {
 		return m.VerificationBypassed()
 	case downloadrecord.FieldTrackAssignments:
 		return m.TrackAssignments()
+	case downloadrecord.FieldTrackReplacements:
+		return m.TrackReplacements()
 	case downloadrecord.FieldFolderAssignments:
 		return m.FolderAssignments()
 	case downloadrecord.FieldSelectedFiles:
@@ -18514,6 +18586,8 @@ func (m *DownloadRecordMutation) OldField(ctx context.Context, name string) (ent
 		return m.OldVerificationBypassed(ctx)
 	case downloadrecord.FieldTrackAssignments:
 		return m.OldTrackAssignments(ctx)
+	case downloadrecord.FieldTrackReplacements:
+		return m.OldTrackReplacements(ctx)
 	case downloadrecord.FieldFolderAssignments:
 		return m.OldFolderAssignments(ctx)
 	case downloadrecord.FieldSelectedFiles:
@@ -18694,6 +18768,13 @@ func (m *DownloadRecordMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetTrackAssignments(v)
+		return nil
+	case downloadrecord.FieldTrackReplacements:
+		v, ok := value.([]uint32)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetTrackReplacements(v)
 		return nil
 	case downloadrecord.FieldFolderAssignments:
 		v, ok := value.(map[string]uint32)
@@ -18951,6 +19032,9 @@ func (m *DownloadRecordMutation) ClearedFields() []string {
 	if m.FieldCleared(downloadrecord.FieldTrackAssignments) {
 		fields = append(fields, downloadrecord.FieldTrackAssignments)
 	}
+	if m.FieldCleared(downloadrecord.FieldTrackReplacements) {
+		fields = append(fields, downloadrecord.FieldTrackReplacements)
+	}
 	if m.FieldCleared(downloadrecord.FieldFolderAssignments) {
 		fields = append(fields, downloadrecord.FieldFolderAssignments)
 	}
@@ -19030,6 +19114,9 @@ func (m *DownloadRecordMutation) ClearField(name string) error {
 		return nil
 	case downloadrecord.FieldTrackAssignments:
 		m.ClearTrackAssignments()
+		return nil
+	case downloadrecord.FieldTrackReplacements:
+		m.ClearTrackReplacements()
 		return nil
 	case downloadrecord.FieldFolderAssignments:
 		m.ClearFolderAssignments()
@@ -19125,6 +19212,9 @@ func (m *DownloadRecordMutation) ResetField(name string) error {
 		return nil
 	case downloadrecord.FieldTrackAssignments:
 		m.ResetTrackAssignments()
+		return nil
+	case downloadrecord.FieldTrackReplacements:
+		m.ResetTrackReplacements()
 		return nil
 	case downloadrecord.FieldFolderAssignments:
 		m.ResetFolderAssignments()

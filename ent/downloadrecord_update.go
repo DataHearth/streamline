@@ -375,6 +375,24 @@ func (_u *DownloadRecordUpdate) ClearTrackAssignments() *DownloadRecordUpdate {
 	return _u
 }
 
+// SetTrackReplacements sets the "track_replacements" field.
+func (_u *DownloadRecordUpdate) SetTrackReplacements(v []uint32) *DownloadRecordUpdate {
+	_u.mutation.SetTrackReplacements(v)
+	return _u
+}
+
+// AppendTrackReplacements appends value to the "track_replacements" field.
+func (_u *DownloadRecordUpdate) AppendTrackReplacements(v []uint32) *DownloadRecordUpdate {
+	_u.mutation.AppendTrackReplacements(v)
+	return _u
+}
+
+// ClearTrackReplacements clears the value of the "track_replacements" field.
+func (_u *DownloadRecordUpdate) ClearTrackReplacements() *DownloadRecordUpdate {
+	_u.mutation.ClearTrackReplacements()
+	return _u
+}
+
 // SetFolderAssignments sets the "folder_assignments" field.
 func (_u *DownloadRecordUpdate) SetFolderAssignments(v map[string]uint32) *DownloadRecordUpdate {
 	_u.mutation.SetFolderAssignments(v)
@@ -1104,6 +1122,17 @@ func (_u *DownloadRecordUpdate) sqlSave(ctx context.Context) (_node int, err err
 	if _u.mutation.TrackAssignmentsCleared() {
 		_spec.ClearField(downloadrecord.FieldTrackAssignments, field.TypeJSON)
 	}
+	if value, ok := _u.mutation.TrackReplacements(); ok {
+		_spec.SetField(downloadrecord.FieldTrackReplacements, field.TypeJSON, value)
+	}
+	if value, ok := _u.mutation.AppendedTrackReplacements(); ok {
+		_spec.AddModifier(func(u *sql.UpdateBuilder) {
+			sqljson.Append(u, downloadrecord.FieldTrackReplacements, value)
+		})
+	}
+	if _u.mutation.TrackReplacementsCleared() {
+		_spec.ClearField(downloadrecord.FieldTrackReplacements, field.TypeJSON)
+	}
 	if value, ok := _u.mutation.FolderAssignments(); ok {
 		_spec.SetField(downloadrecord.FieldFolderAssignments, field.TypeJSON, value)
 	}
@@ -1817,6 +1846,24 @@ func (_u *DownloadRecordUpdateOne) SetTrackAssignments(v map[string]uint32) *Dow
 // ClearTrackAssignments clears the value of the "track_assignments" field.
 func (_u *DownloadRecordUpdateOne) ClearTrackAssignments() *DownloadRecordUpdateOne {
 	_u.mutation.ClearTrackAssignments()
+	return _u
+}
+
+// SetTrackReplacements sets the "track_replacements" field.
+func (_u *DownloadRecordUpdateOne) SetTrackReplacements(v []uint32) *DownloadRecordUpdateOne {
+	_u.mutation.SetTrackReplacements(v)
+	return _u
+}
+
+// AppendTrackReplacements appends value to the "track_replacements" field.
+func (_u *DownloadRecordUpdateOne) AppendTrackReplacements(v []uint32) *DownloadRecordUpdateOne {
+	_u.mutation.AppendTrackReplacements(v)
+	return _u
+}
+
+// ClearTrackReplacements clears the value of the "track_replacements" field.
+func (_u *DownloadRecordUpdateOne) ClearTrackReplacements() *DownloadRecordUpdateOne {
+	_u.mutation.ClearTrackReplacements()
 	return _u
 }
 
@@ -2578,6 +2625,17 @@ func (_u *DownloadRecordUpdateOne) sqlSave(ctx context.Context) (_node *Download
 	}
 	if _u.mutation.TrackAssignmentsCleared() {
 		_spec.ClearField(downloadrecord.FieldTrackAssignments, field.TypeJSON)
+	}
+	if value, ok := _u.mutation.TrackReplacements(); ok {
+		_spec.SetField(downloadrecord.FieldTrackReplacements, field.TypeJSON, value)
+	}
+	if value, ok := _u.mutation.AppendedTrackReplacements(); ok {
+		_spec.AddModifier(func(u *sql.UpdateBuilder) {
+			sqljson.Append(u, downloadrecord.FieldTrackReplacements, value)
+		})
+	}
+	if _u.mutation.TrackReplacementsCleared() {
+		_spec.ClearField(downloadrecord.FieldTrackReplacements, field.TypeJSON)
 	}
 	if value, ok := _u.mutation.FolderAssignments(); ok {
 		_spec.SetField(downloadrecord.FieldFolderAssignments, field.TypeJSON, value)

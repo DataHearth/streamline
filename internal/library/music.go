@@ -221,6 +221,53 @@ func (m TrackMatcher) Suggest(info audiotags.Info) *ent.Track {
 	return t
 }
 
+// Named is the track whose title the file states, nil when it states another
+// one or none. Unlike Match it never goes by the number alone.
+func (m TrackMatcher) Named(info audiotags.Info) *ent.Track {
+	if t := trackAt(m.tracks, info); t != nil && m.byNumber &&
+		(TrackTitleAgrees(t, info.Title) ||
+			TrackTitleAgrees(t, m.bare(info.Title))) {
+		return t
+	}
+	if t := matchTitle(m.tracks, info.Disc, info.Title); t != nil {
+		return t
+	}
+	return matchTitle(m.tracks, info.Disc, m.bare(info.Title))
+}
+
+// Numbered is the track at the file's number when its title has nothing to say
+// against it: there is none, it is only a number ("Track 03"), or it is written
+// in another script than the track's. A title naming something else is not
+// placed by its number, which another edition gives to another song.
+func (m TrackMatcher) Numbered(info audiotags.Info) *ent.Track {
+	t := trackAt(m.tracks, info)
+	if t == nil || !m.byNumber {
+		return nil
+	}
+	if !TitleComparable(info.Title) || numberedTitle.MatchString(info.Title) ||
+		OtherScript(t, info.Title) {
+		return t
+	}
+	return nil
+}
+
+// OtherVersion is the track whose title the file's becomes once the label it
+// ends with is dropped: "Run Like Hell (Live)" is another recording of "Run
+// Like Hell".
+func (m TrackMatcher) OtherVersion(info audiotags.Info) *ent.Track {
+	at := titleLabel.FindStringIndex(info.Title)
+	if at == nil || at[0] == 0 {
+		return nil
+	}
+	return matchTitle(m.tracks, info.Disc, info.Title[:at[0]])
+}
+
+// numberedTitle is what a rip made without metadata titles its files:
+// "Track 03", "Piste 3", "AudioTrack 03".
+var numberedTitle = regexp.MustCompile(
+	`(?i)^\s*(?:audio\s*)?(?:track|piste|titre|titel|pista|faixa)?\s*\d+\s*$`,
+)
+
 // fallBack is t, else the track the file's title names once a store's label
 // and the release's label are set aside.
 func (m TrackMatcher) fallBack(t *ent.Track, info audiotags.Info) *ent.Track {

@@ -117,6 +117,7 @@ var _ = Describe("music names", Label("unit", "library"), func() {
 				{ID: 2, Title: "Cardiotonic, Part 1"},
 				{ID: 3, Title: "Shade in the Shadow"},
 				{ID: 4, Title: "Shade in the Shadows!"},
+				{ID: 5, Title: "Keeper of the Seven Keys"},
 			}
 			got := ClosestTrack(tracks, title)
 			if want == 0 {
@@ -128,6 +129,8 @@ var _ = Describe("music names", Label("unit", "library"), func() {
 		Entry("a letter off", "Un élan de cœur", uint32(1)),
 		Entry("under a store's label", "Un elan de coeur [Explicit]", uint32(1)),
 		Entry("another part is another title", "Cardiotonic, Part 2", uint32(0)),
+		Entry("a number in figures", "Keeper of the 7 Keys", uint32(5)),
+		Entry("another number is another title", "Keeper of the 8 Keys", uint32(0)),
 		Entry("the nearer of two", "Shade in the Shadow", uint32(3)),
 		Entry("two equally near", "Shade in the Shadoww", uint32(0)),
 		Entry("another song", "Pleasure Drone", uint32(0)),
@@ -178,4 +181,33 @@ var _ = Describe("music names", Label("unit", "library"), func() {
 		Expect(AlbumTitleNamed("Fairytale", skazka)).To(BeTrue())
 		Expect(AlbumTitleNamed("Kiss of Death", skazka)).To(BeFalse())
 	})
+})
+
+var _ = Describe("OtherScript", Label("unit", "library"), func() {
+	track := &ent.Track{Title: "丸の内サディスティック"}
+
+	DescribeTable(
+		"says when a title cannot be compared with the track's",
+		func(t *ent.Track, title string, want bool) {
+			Expect(OtherScript(t, title)).To(Equal(want))
+		},
+		Entry("romanised", track, "Marunouchi Sadistic", true),
+		Entry("in the track's own script", track, "幸福論", false),
+		Entry(
+			"both in Latin letters",
+			&ent.Track{Title: "Wither"},
+			"Morphine",
+			false,
+		),
+		Entry("no letter to compare", track, "03", false),
+		Entry(
+			"an alias in the file's script",
+			&ent.Track{
+				Title:   "丸の内",
+				Aliases: []string{"Marunouchi"},
+			},
+			"Morphine",
+			false,
+		),
+	)
 })

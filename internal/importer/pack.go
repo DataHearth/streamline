@@ -169,17 +169,22 @@ func (w *Worker) packAlbum(
 	return alb, nil
 }
 
-// PlannedFolder is one folder of a held pack and the linked album it names;
-// Album is nil when it names none of them.
+// PlannedFolder is one folder of a held pack and the linked album it fills;
+// Album is nil when it is left aside. An aside folder that names an album has
+// it in For: a linked one an earlier folder fills, or one nobody asked for.
 type PlannedFolder struct {
 	Path  string
+	Files int
 	Album *ent.Album
+	For   *ent.Album
 }
 
-// FolderPlan is what someone choosing a held pack's albums picks from.
+// FolderPlan is what someone choosing a held pack's albums picks from: every
+// album of the artist, Wanted naming the ones the download is for.
 type FolderPlan struct {
 	Folders []PlannedFolder
 	Albums  []*ent.Album
+	Wanted  map[uint32]bool
 }
 
 // PackFolderPlan lists the folders of a held discography pack and every album
@@ -203,12 +208,23 @@ func (w *Worker) PackFolderPlan(
 	if err != nil {
 		return FolderPlan{}, fmt.Errorf("list artist albums: %w", err)
 	}
-	_, dirs := packFolders(w.sourceFilter(ctx, rec).Filter(files))
-	plan := FolderPlan{Albums: albums}
+	byDir, dirs := packFolders(w.sourceFilter(ctx, rec).Filter(files))
+	plan := FolderPlan{Albums: albums, Wanted: map[uint32]bool{}}
+	for _, a := range rec.Edges.Albums {
+		plan.Wanted[a.ID] = true
+	}
+	taken := map[uint32]bool{}
 	for _, d := range dirs {
-		plan.Folders = append(plan.Folders, PlannedFolder{
-			Path: d, Album: library.MatchPackDir(d, rec.Edges.Albums),
-		})
+		f := PlannedFolder{Path: d, Files: len(byDir[d])}
+		if alb := library.MatchPackDir(d, rec.Edges.Albums); alb == nil {
+			f.For = library.MatchPackDir(d, albums)
+		} else if taken[alb.ID] {
+			f.For = alb
+		} else {
+			taken[alb.ID] = true
+			f.Album = alb
+		}
+		plan.Folders = append(plan.Folders, f)
 	}
 	return plan, nil
 }

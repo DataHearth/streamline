@@ -3394,6 +3394,51 @@ func (e TorrentMediaKind) Valid() bool {
 	}
 }
 
+// Defines values for TrackPlanFileAside.
+const (
+	TrackPlanFileAsideDuplicate   TrackPlanFileAside = "duplicate"
+	TrackPlanFileAsideUnmonitored TrackPlanFileAside = "unmonitored"
+	TrackPlanFileAsideVersion     TrackPlanFileAside = "version"
+)
+
+// Valid indicates whether the value is a known member of the TrackPlanFileAside enum.
+func (e TrackPlanFileAside) Valid() bool {
+	switch e {
+	case TrackPlanFileAsideDuplicate:
+		return true
+	case TrackPlanFileAsideUnmonitored:
+		return true
+	case TrackPlanFileAsideVersion:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TrackPlanFileMatch.
+const (
+	TrackPlanFileMatchNear   TrackPlanFileMatch = "near"
+	TrackPlanFileMatchNumber TrackPlanFileMatch = "number"
+	TrackPlanFileMatchScript TrackPlanFileMatch = "script"
+	TrackPlanFileMatchTitle  TrackPlanFileMatch = "title"
+)
+
+// Valid indicates whether the value is a known member of the TrackPlanFileMatch enum.
+func (e TrackPlanFileMatch) Valid() bool {
+	switch e {
+	case TrackPlanFileMatchNear:
+		return true
+	case TrackPlanFileMatchNumber:
+		return true
+	case TrackPlanFileMatchScript:
+		return true
+	case TrackPlanFileMatchTitle:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for TranscodeIfContainers.
 const (
 	TranscodeIfContainersAvi  TranscodeIfContainers = "avi"
@@ -6359,6 +6404,10 @@ type Episode struct {
 type EpisodeRef struct {
 	Episode uint16 `json:"episode"`
 
+	// EpisodeCount How many episodes the download is for. Set on a queue entry covering
+	// more than one.
+	EpisodeCount *int `json:"episode_count,omitempty"`
+
 	// Scope What the download is: one episode, a season pack or a whole-series
 	// pack. Absent on a record written before the field existed, which
 	// a client titles from the release name: an `SxxExx` token reads as
@@ -6644,14 +6693,24 @@ type FolderPlan struct {
 type FolderPlanAlbum struct {
 	Id    uint32 `json:"id"`
 	Title string `json:"title"`
-	Year  *int   `json:"year,omitempty"`
+
+	// Wanted The download was grabbed for this album.
+	Wanted bool `json:"wanted"`
+	Year   *int `json:"year,omitempty"`
 }
 
 // FolderPlanFolder defines model for FolderPlanFolder.
 type FolderPlanFolder struct {
-	// AlbumId The linked album the folder names. Absent when it names none.
+	// AlbumId The linked album the folder fills. Absent when it is left aside.
 	AlbumId *uint32 `json:"album_id,omitempty"`
-	Folder  string  `json:"folder"`
+
+	// AsideAlbumId The album a folder left aside names: a linked one that another folder
+	// fills, or one the download is not for. Absent when it names none.
+	AsideAlbumId *uint32 `json:"aside_album_id,omitempty"`
+
+	// Files How many audio files it holds.
+	Files  int    `json:"files"`
+	Folder string `json:"folder"`
 }
 
 // ForgetMissingFilesRequest defines model for ForgetMissingFilesRequest.
@@ -9928,6 +9987,12 @@ type ResolveHeldRequest struct {
 	// FolderAssignments With `import` on a held discography pack, the whole plan. A folder left out is not imported.
 	FolderAssignments *[]FolderAssignment `json:"folder_assignments,omitempty"`
 
+	// ReplaceTracks With `track_assignments`, the tracks among them whose library file
+	// the assigned file replaces. A track that holds a file and is not
+	// listed keeps it, and the file assigned to it is not imported,
+	// unless the download itself was grabbed to replace files.
+	ReplaceTracks *[]uint32 `json:"replace_tracks,omitempty"`
+
 	// TrackAssignments With `import` on a held album, the whole plan. A file left out is not imported.
 	TrackAssignments *[]TrackAssignment `json:"track_assignments,omitempty"`
 }
@@ -11019,16 +11084,66 @@ type TrackAssignment struct {
 
 // TrackPlan defines model for TrackPlan.
 type TrackPlan struct {
-	Files  []TrackPlanFile  `json:"files"`
-	Tracks []TrackPlanTrack `json:"tracks"`
+	// EditionDate When the edition the tracks come from was released (`YYYY`, `YYYY-MM` or `YYYY-MM-DD`). Absent when unknown.
+	EditionDate *string         `json:"edition_date,omitempty"`
+	Files       []TrackPlanFile `json:"files"`
+
+	// Profile The artist's music quality profile. Absent when none applies.
+	Profile *TrackPlanProfile `json:"profile,omitempty"`
+	Tracks  []TrackPlanTrack  `json:"tracks"`
 }
 
 // TrackPlanFile defines model for TrackPlanFile.
 type TrackPlanFile struct {
-	File string `json:"file"`
+	// Aside Why a file naming a track is not on it. duplicate: another file
+	// fills the track. unmonitored: the track was cut from the album.
+	// version: it is another recording of the track, a live one for example.
+	Aside *TrackPlanFileAside `json:"aside,omitempty"`
 
-	// TrackId The suggested track. Absent when nothing points at one.
+	// AsideTrackId The track `aside` is about. Present with it.
+	AsideTrackId *uint32 `json:"aside_track_id,omitempty"`
+	File         string  `json:"file"`
+
+	// Match Why it is on that track. title: it states the track's title. near:
+	// it states one a small spelling difference away. number: it carries
+	// the track's number and no title. script: it carries the track's
+	// number, and a title in another script. Present with `track_id`.
+	Match *TrackPlanFileMatch `json:"match,omitempty"`
+
+	// OtherAlbum The album its tags name, when it is not this one.
+	OtherAlbum *string `json:"other_album,omitempty"`
+
+	// OutOfProfile The measured quality is not one the artist's profile accepts.
+	OutOfProfile bool `json:"out_of_profile"`
+
+	// Quality Display label, for example "FLAC 16/44.1" or "MP3 320".
+	Quality *string `json:"quality,omitempty"`
+
+	// Replaces The download was grabbed to replace files, and this one would take
+	// the place of the file its track holds.
+	Replaces bool  `json:"replaces"`
+	Size     int64 `json:"size"`
+
+	// TrackId The suggested track, on one file at most. Absent when the file is
+	// left aside: no title of the album is its own, or see `aside`.
 	TrackId *uint32 `json:"track_id,omitempty"`
+}
+
+// TrackPlanFileAside Why a file naming a track is not on it. duplicate: another file
+// fills the track. unmonitored: the track was cut from the album.
+// version: it is another recording of the track, a live one for example.
+type TrackPlanFileAside string
+
+// TrackPlanFileMatch Why it is on that track. title: it states the track's title. near:
+// it states one a small spelling difference away. number: it carries
+// the track's number and no title. script: it carries the track's
+// number, and a title in another script. Present with `track_id`.
+type TrackPlanFileMatch string
+
+// TrackPlanProfile The artist's music quality profile. Absent when none applies.
+type TrackPlanProfile struct {
+	Name  string      `json:"name"`
+	Tiers []MusicTier `json:"tiers"`
 }
 
 // TrackPlanTrack defines model for TrackPlanTrack.
@@ -11036,10 +11151,16 @@ type TrackPlanTrack struct {
 	Disc uint8 `json:"disc"`
 
 	// HasFile The track already holds a file in the library.
-	HasFile  bool   `json:"has_file"`
-	Id       uint32 `json:"id"`
-	Position uint16 `json:"position"`
-	Title    string `json:"title"`
+	HasFile bool   `json:"has_file"`
+	Id      uint32 `json:"id"`
+
+	// Monitored False for a track cut from the album, which is not counted as missing.
+	Monitored bool   `json:"monitored"`
+	Position  uint16 `json:"position"`
+
+	// Quality Display label of the file it holds. Absent when it holds none.
+	Quality *string `json:"quality,omitempty"`
+	Title   string  `json:"title"`
 }
 
 // TrackSearchHit defines model for TrackSearchHit.

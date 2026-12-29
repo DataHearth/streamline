@@ -951,6 +951,9 @@ func toQueueEntry(e download.QueueEntry) QueueEntry {
 		out.Movie = movieToAPI(e.Movie)
 	}
 	out.Episode = episodeRef(e.Episode, e.Scope)
+	if out.Episode != nil && e.EpisodeCount > 1 {
+		out.Episode.EpisodeCount = &e.EpisodeCount
+	}
 	out.Album = activityAlbumRef(e.Album)
 	out.Track = activityTrackRef(e.Track)
 	out.Artist = activityArtistRef(e.Artist, len(e.PackAlbumIDs), e.PackAlbumTitles)

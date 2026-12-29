@@ -178,6 +178,27 @@ var _ = Describe("Queue refresh", Label("unit", "downloads"), func() {
 		Expect(snap.Items[0].Progress).To(BeZero())
 	})
 
+	It("reads the records again once told that one moved", func() {
+		progress := 0.1
+		client.get = func(context.Context) (*Torrent, error) {
+			progress += 0.1
+			return &Torrent{Progress: progress, Status: StatusDownloading}, nil
+		}
+		read := func() float64 {
+			GinkgoHelper()
+			snap, err := mgr.Queue(ctx)
+			Expect(err).NotTo(HaveOccurred())
+			return snap.Items[0].Progress
+		}
+		Expect(read()).To(Equal(0.2))
+		Expect(read()).To(Equal(0.2), "the snapshot is fresh")
+
+		mgr.ForgetQueue()
+
+		Expect(read()).To(BeNumerically("~", 0.3))
+		Expect(read()).To(BeNumerically("~", 0.3), "and fresh again")
+	})
+
 	It("reads the clients for a caller that hung up", func() {
 		client.get = func(ctx context.Context) (*Torrent, error) {
 			if err := ctx.Err(); err != nil {

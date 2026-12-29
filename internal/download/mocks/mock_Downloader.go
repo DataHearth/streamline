@@ -176,6 +176,39 @@ func (_c *MockDownloader_CheckStatus_Call) RunAndReturn(run func(ctx context.Con
 	return _c
 }
 
+// ForgetQueue provides a mock function for the type MockDownloader
+func (_mock *MockDownloader) ForgetQueue() {
+	_mock.Called()
+	return
+}
+
+// MockDownloader_ForgetQueue_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ForgetQueue'
+type MockDownloader_ForgetQueue_Call struct {
+	*mock.Call
+}
+
+// ForgetQueue is a helper method to define mock.On call
+func (_e *MockDownloader_Expecter) ForgetQueue() *MockDownloader_ForgetQueue_Call {
+	return &MockDownloader_ForgetQueue_Call{Call: _e.mock.On("ForgetQueue")}
+}
+
+func (_c *MockDownloader_ForgetQueue_Call) Run(run func()) *MockDownloader_ForgetQueue_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run()
+	})
+	return _c
+}
+
+func (_c *MockDownloader_ForgetQueue_Call) Return() *MockDownloader_ForgetQueue_Call {
+	_c.Call.Return()
+	return _c
+}
+
+func (_c *MockDownloader_ForgetQueue_Call) RunAndReturn(run func()) *MockDownloader_ForgetQueue_Call {
+	_c.Run(run)
+	return _c
+}
+
 // Grab provides a mock function for the type MockDownloader
 func (_mock *MockDownloader) Grab(ctx context.Context, result indexer.SearchResult, movieID uint32) (*ent.DownloadRecord, error) {
 	ret := _mock.Called(ctx, result, movieID)

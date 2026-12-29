@@ -999,26 +999,36 @@ func (db *DB) FindHeldDownloadRecordByID(
 		Only(ctx)
 }
 
+// HeldChoices is what a person chose on a held download. Non-nil Tracks or
+// Folders replace the album's or the pack's matching; Replace is the tracks
+// among Tracks whose library file gives way to the chosen one.
+type HeldChoices struct {
+	Tracks  map[string]uint32
+	Replace []uint32
+	Folders map[string]uint32
+}
+
 // ReleaseHeldDownloadRecord flips a held record back to importing with
-// verification bypassed, so the importer's re-run imports it as-is. Non-nil
-// tracks or folders replace the album's or the pack's matching on that run.
+// verification bypassed, so the importer's re-run imports it as-is, by the
+// choices made for it.
 // Filtered on held: a record that moved on meanwhile (a re-verify by the boot
 // pass included) is a not-found error.
 func (db *DB) ReleaseHeldDownloadRecord(
 	ctx context.Context,
 	id uint32,
-	tracks, folders map[string]uint32,
+	choices HeldChoices,
 ) error {
 	update := db.client.DownloadRecord.UpdateOneID(id).
 		Where(downloadrecord.StatusEQ(downloadrecord.StatusHeld)).
 		SetStatus(downloadrecord.StatusImporting).
 		SetVerificationBypassed(true).
 		ClearHoldReasons()
-	if tracks != nil {
-		update.SetTrackAssignments(tracks)
+	if choices.Tracks != nil {
+		update.SetTrackAssignments(choices.Tracks).
+			SetTrackReplacements(choices.Replace)
 	}
-	if folders != nil {
-		update.SetFolderAssignments(folders)
+	if choices.Folders != nil {
+		update.SetFolderAssignments(choices.Folders)
 	}
 	return update.Exec(ctx)
 }
@@ -2091,6 +2101,7 @@ func (db *DB) ListActiveDownloadRecords(
 		WithAlbums(func(q *ent.AlbumQuery) {
 			q.Select(album.FieldID, album.FieldTitle)
 		}).
+		WithEpisodes(func(q *ent.EpisodeQuery) { q.Select(episode.FieldID) }).
 		All(ctx)
 }
 

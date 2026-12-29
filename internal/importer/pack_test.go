@@ -352,12 +352,14 @@ var _ = Describe("Worker pack import", Label("unit", "importer"), func() {
 		Expect(err).NotTo(HaveOccurred())
 		Expect(plan.Albums).To(Equal([]*ent.Album{nevermind, bleach}))
 		Expect(plan.Folders).To(ConsistOf(
-			PlannedFolder{Path: filepath.Join(rec.SavePath, "Mystery")},
+			PlannedFolder{Path: filepath.Join(rec.SavePath, "Mystery"), Files: 1},
 			PlannedFolder{
 				Path:  filepath.Join(rec.SavePath, "Nevermind"),
+				Files: 1,
 				Album: nevermind,
 			},
 		))
+		Expect(plan.Wanted).To(Equal(map[uint32]bool{nevermind.ID: true}))
 	})
 
 	It(

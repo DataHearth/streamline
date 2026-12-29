@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/datahearth/streamline/ent"
 	"github.com/datahearth/streamline/internal/ffmpeg"
 	"github.com/datahearth/streamline/internal/quality"
 )
@@ -55,6 +56,10 @@ func MusicFormatLabel(ext string, info *ffmpeg.AudioInfo) string {
 	}
 	f := AudioFactsFromProbe(info)
 	name := strings.ToUpper(f.Codec)
+	// Uncompressed audio is known by its container, not by "pcm_s16le".
+	if strings.HasPrefix(f.Codec, "pcm_") {
+		name = strings.ToUpper(strings.TrimPrefix(ext, "."))
+	}
 	switch {
 	case f.Lossless && f.BitDepth > 0 && f.SampleRateHz > 0:
 		khz := strconv.FormatFloat(float64(f.SampleRateHz)/1000, 'f', -1, 64)
@@ -67,4 +72,29 @@ func MusicFormatLabel(ext string, info *ffmpeg.AudioInfo) string {
 		return fmt.Sprintf("%s %d", name, f.BitrateKbps)
 	}
 	return name
+}
+
+// MusicFileLabel is MusicFormatLabel for a file the library holds, from what
+// its row recorded: "FLAC 16/44.1", "MP3 320", or its format alone when it was
+// never probed.
+func MusicFileLabel(mf *ent.MediaFile) string {
+	name := strings.ToUpper(mf.AudioCodec)
+	if name == "" {
+		name = strings.ToUpper(mf.Format)
+	}
+	switch {
+	case name == "":
+		return ""
+	case mf.BitDepth > 0 && mf.SampleRate != nil && *mf.SampleRate > 0:
+		khz := strconv.FormatFloat(float64(*mf.SampleRate)/1000, 'f', -1, 64)
+		return fmt.Sprintf("%s %d/%s", name, mf.BitDepth, khz)
+	case mf.Bitrate > 0 && mf.BitDepth == 0 && lossyFile(mf):
+		return fmt.Sprintf("%s %d", name, mf.Bitrate/1000)
+	}
+	return name
+}
+
+func lossyFile(mf *ent.MediaFile) bool {
+	t, ok := quality.ParseAudioTier(mf.Quality)
+	return ok && t <= quality.TierHigh
 }
