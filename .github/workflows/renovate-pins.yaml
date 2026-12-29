@@ -16,6 +16,8 @@ name: Renovate pins
 #      up drops its entry
 #   3. vendorHash and pnpmDeps.hash, which follow go.sum and pnpm-lock.yaml (and
 #      the pnpm that lays out the store, so after step 2)
+#   4. web/app/lib/taglib.wasm, the SPA's copy of the module go.senan.xyz/taglib
+#      embeds, which follows that module's version in go.mod
 #
 # Renovate writes the workflow copies rather than this job because a push made
 # with the Actions token may not touch .github/workflows/; renovate's app may.
@@ -230,6 +232,21 @@ jobs:
 
           derive frontend.pnpmDeps hash
           derive goModules vendorHash
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Install Task
+        uses: arduino/setup-task@c0bc642852239c2689f73f4ea6459c29405f3c52 # v3.0.0
+        with:
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+
+      # Writes the same bytes, so commits nothing, unless TagLib moved.
+      - name: Browser's TagLib
+        run: task generate:taglib
 
       - name: Commit
         id: commit

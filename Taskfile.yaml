@@ -100,11 +100,10 @@ tasks:
 
   generate:taglib:
     desc: Copy the TagLib module the server embeds to the SPA, which reads tags with it too
-    cmd: cp --no-preserve=mode "$(go list -m -f '{{"{{.Dir}}"}}' go.senan.xyz/taglib)/taglib.wasm" web/app/lib/taglib.wasm
-    sources:
-      - go.mod
-    generates:
-      - web/app/lib/taglib.wasm
+    cmds:
+      # go list prints no folder for a module that is not downloaded yet.
+      - go mod download go.senan.xyz/taglib
+      - cp --no-preserve=mode "$(go list -m -f '{{"{{.Dir}}"}}' go.senan.xyz/taglib)/taglib.wasm" web/app/lib/taglib.wasm
 
   generate:icons:
     desc: Render every app icon in web/static/images from web/icons/logo.svg
