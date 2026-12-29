@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Button from "@components/shared/Button.svelte";
 	import { tick, untrack } from "svelte";
+	import { fromAction } from "svelte/attachments";
 	import { pageTitle } from "@lib/page-title.svelte";
 	import SkeletonList from "@components/shared/SkeletonList.svelte";
 	import { slide } from "svelte/transition";
@@ -608,7 +609,7 @@
      eats the bottom of the viewport. While rows are picked the column ends above
      the floating bulk bar, which otherwise sat over the last rows of the list. -->
 <div
-	use:pullRefresh={{ onRefresh: refreshAll }}
+	{@attach fromAction(pullRefresh, () => ({ onRefresh: refreshAll }))}
 	class={twMerge(
 		"group relative flex flex-col px-4 py-6 md:max-h-[calc(100dvh-var(--top-bar-height))] md:min-h-0 md:overflow-y-auto md:px-6",
 		auth.isAdmin && selection.size > 0 && "md:pb-24",

@@ -229,7 +229,7 @@
 		{:else if def.isError}
 			<p class="text-sm text-status-failed">{errorText(def.error)}</p>
 		{:else if def.data}
-			{@const d = def.data}
+			{const d = $derived(def.data)}
 			{#snippet fields()}
 				<div class="space-y-5">
 					<div class="rounded-md border border-border bg-bg-card px-3 py-2">

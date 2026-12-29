@@ -5,6 +5,7 @@
 <script lang="ts">
 	import BottomSheet from "@components/shared/BottomSheet.svelte";
 	import type { Snippet } from "svelte";
+	import { fromAction } from "svelte/attachments";
 	import {
 		X,
 		Search,
@@ -98,11 +99,11 @@
 			     toolbar: the group keeps its height however many sorts a page has.
 			     The right edge fades, so a cut chip reads as more to scroll to. -->
 			<div
-				use:dragScroll
+				{@attach fromAction(dragScroll)}
 				class="sort-scroll -mx-5 flex items-center gap-2 overflow-x-auto px-5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
 			>
 				{#each sortOptions as opt (opt.key)}
-					{@const on = sort === opt.key}
+					{const on = $derived(sort === opt.key)}
 					<button
 						type="button"
 						aria-pressed={on}

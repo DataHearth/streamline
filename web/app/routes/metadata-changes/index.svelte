@@ -80,7 +80,7 @@
 
 	<nav class="mt-4 flex gap-2 overflow-x-auto pb-1" aria-label={i18n.changes_filter_media()}>
 		{#each ["all", ...MEDIA] as m (m)}
-			{@const n = mediaCount(m as ChangeMedia | "all")}
+			{const n = $derived(mediaCount(m as ChangeMedia | "all"))}
 			<button type="button" class={chip(media === m)} aria-pressed={media === m} onclick={() => (media = m as ChangeMedia | "all")}>
 				<span class="font-mono font-semibold tabular-nums text-fg">{n}</span>
 				{m === "all" ? i18n.common_all() : MEDIA_LABELS[m as ChangeMedia]()}
@@ -89,7 +89,7 @@
 	</nav>
 	<nav class="mt-2 flex gap-2 overflow-x-auto pb-1" aria-label={i18n.changes_filter_kind()}>
 		{#each GROUP_KEYS as g (g)}
-			{@const n = groupCount(g)}
+			{const n = $derived(groupCount(g))}
 			<button type="button" class={chip(group === g)} aria-pressed={group === g} onclick={() => (group = group === g ? "all" : g)}>
 				<span class="font-mono font-semibold tabular-nums text-fg">{n}</span>
 				{GROUP_LABELS[g]()}

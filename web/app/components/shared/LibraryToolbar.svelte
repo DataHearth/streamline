@@ -1,5 +1,6 @@
 <script lang="ts" module>
 	import type { Component } from "svelte";
+	import { fromAction } from "svelte/attachments";
 	import type { Noun } from "@lib/nouns";
 
 	export type ToolbarTab = { key: string; label: string; count?: number; dot?: string };
@@ -158,7 +159,7 @@
 	</DropdownMenu>
 
 	{#each facets as f (f.key)}
-		{@const value = f.options.find((o) => o.key === f.value) ?? f.options[0]}
+		{const value = $derived(f.options.find((o) => o.key === f.value) ?? f.options[0])}
 		<button
 			bind:this={anchors[f.key]}
 			type="button"
@@ -359,7 +360,7 @@
 	{/if}
 	<div class="flex items-center gap-2 px-4 py-2">
 		<nav
-			use:dragScroll
+			{@attach fromAction(dragScroll)}
 			aria-label={statusLabel}
 			class="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
 		>

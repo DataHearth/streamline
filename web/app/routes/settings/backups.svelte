@@ -355,7 +355,7 @@
 {/if}
 
 {#if menu}
-	{@const b = menu}
+	{const b = $derived(menu)}
 	<BottomSheet label={i18n.backups_actions_for({ date: formatDateTime(b.created_at) })} onClose={() => (menu = null)} bodyClass="pt-1 pb-[max(env(safe-area-inset-bottom),18px)]">
 		{#snippet header()}
 			<div class="min-w-0">

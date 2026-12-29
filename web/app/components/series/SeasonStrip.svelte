@@ -33,9 +33,9 @@
 		: "flex gap-2 overflow-x-auto pb-1"}
 >
 	{#each seasons as s (s.number)}
-		{@const active = selected === s.number}
-		{@const missing = missingEpisodes(s.episodes ?? [], showMonitored)}
-		{@const headline = seasonHeadline(seasonTallies(s, showMonitored), missing)}
+		{const active = $derived(selected === s.number)}
+		{const missing = $derived(missingEpisodes(s.episodes ?? [], showMonitored))}
+		{const headline = $derived(seasonHeadline(seasonTallies(s, showMonitored), missing))}
 		<button
 			type="button"
 			onclick={() => onSelect(s.number)}

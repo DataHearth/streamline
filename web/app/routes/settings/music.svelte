@@ -186,7 +186,7 @@
 			{i18n.err_load_failed_detail({ reason: errorText(cfg.error) })}
 		</p>
 	{:else if cfg.data}
-		{@const types = cfg.data.music_monitored_types ?? []}
+		{const types = $derived(cfg.data.music_monitored_types ?? [])}
 		<section class="mt-6 rounded-lg border border-border bg-bg-card p-4">
 			<h2 class="text-sm font-medium text-fg">{i18n.music_monitored_types()}</h2>
 			<p class="mt-1 text-xs text-fg-subtle">{i18n.music_monitored_types_help()}</p>
@@ -236,7 +236,7 @@
 			/>
 		</section>
 
-		{@const editions = cfg.data.music_editions}
+		{const editions = $derived(cfg.data.music_editions)}
 		<section class="mt-4 space-y-4 rounded-lg border border-border bg-bg-card p-4">
 			<div>
 				<h2 class="text-sm font-medium text-fg">{i18n.music_editions_title()}</h2>
@@ -280,7 +280,7 @@
 				</p>
 				<ul class="max-w-sm space-y-1">
 					{#each formatRows(editions.formats) as f (f)}
-						{@const rank = editions.formats.indexOf(f)}
+						{const rank = $derived(editions.formats.indexOf(f))}
 						<li class="flex min-h-8 items-center gap-2 max-lg:min-h-11">
 							<span class="w-5 text-right font-mono text-xs text-fg-subtle">
 								{rank >= 0 ? rank + 1 : ""}
@@ -364,7 +364,7 @@
 			</p>
 		</section>
 
-		{@const tags = cfg.data.music_tags}
+		{const tags = $derived(cfg.data.music_tags)}
 		<section class="mt-4 space-y-4 rounded-lg border border-border bg-bg-card p-4">
 			<div>
 				<h2 class="text-sm font-medium text-fg">{i18n.music_tags_title()}</h2>

@@ -28,7 +28,7 @@
 		</header>
 		<ul>
 			{#each rows as r, i (r.id)}
-				{@const meta = STATUS_META[r.status]}
+				{const meta = $derived(STATUS_META[r.status])}
 				<li class={i > 0 ? "border-t border-border" : ""}>
 					<a href="/requests" class="flex min-h-[52px] items-center gap-3 px-4 py-2.5 transition hover:bg-surface">
 						<span class="min-w-0 flex-1">

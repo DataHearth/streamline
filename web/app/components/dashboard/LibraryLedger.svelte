@@ -86,7 +86,7 @@
 							</button>
 						</div>
 					{:else}
-						{@const r = e.row}
+						{const r = $derived(e.row)}
 						<a
 							href={r.href}
 							aria-label="{i18n.dash_open_library({ name: r.label })} · {r.count}"

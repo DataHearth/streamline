@@ -52,9 +52,9 @@
 	<div class="grid grid-cols-7 gap-0.5">
 		{#each grid as week, w (w)}
 			{#each week as cell (cell.date.toISOString())}
-				{@const evs = eventsForDay(events, cell.date)}
-				{@const isCurrent = isSameDay(cell.date, today)}
-				{@const isSelected = isSameDay(cell.date, selected)}
+				{const evs = $derived(eventsForDay(events, cell.date))}
+				{const isCurrent = $derived(isSameDay(cell.date, today))}
+				{const isSelected = $derived(isSameDay(cell.date, selected))}
 				<button
 					type="button"
 					onclick={() => onSelect(cell.date)}

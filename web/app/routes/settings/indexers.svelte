@@ -247,7 +247,7 @@
 			</div>
 		{:else}
 			{#each items as i (i.name)}
-				{@const logo = provider(i).logo}
+				{const logo = $derived(provider(i).logo)}
 				<div
 					class="group relative flex flex-col gap-3 overflow-hidden rounded-lg border border-border bg-bg-elevated p-5 transition hover:border-border-strong"
 				>

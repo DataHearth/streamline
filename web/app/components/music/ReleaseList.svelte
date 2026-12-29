@@ -49,8 +49,8 @@
 </script>
 
 {#snippet item(r: Release)}
-	{@const sel = r.id === selectedId}
-	{@const up = r.status === "upcoming"}
+	{const sel = $derived(r.id === selectedId)}
+	{const up = $derived(r.status === "upcoming")}
 	<li>
 		<button
 			type="button"
@@ -84,8 +84,8 @@
 
 <nav aria-label={i18n.music_discography()} class="flex flex-col">
 	{#each groups as g, i (g.key)}
-		{@const open = toggled[g.key] ?? opensByDefault(g)}
-		{@const allMonitored = g.releases.every((r) => r.monitored)}
+		{const open = $derived(toggled[g.key] ?? opensByDefault(g))}
+		{const allMonitored = $derived(g.releases.every((r) => r.monitored))}
 		<div class={twMerge("flex items-center gap-1 pr-1", i > 0 && "mt-3")}>
 			<button
 				type="button"

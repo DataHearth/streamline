@@ -227,9 +227,9 @@
 {/snippet}
 
 {#snippet row(event: ActivityEvent, nested: boolean)}
-	{@const mark = markOf(event)}
-	{@const sc = scope(event)}
-	{@const rel = detail(event)}
+	{const mark = $derived(markOf(event))}
+	{const sc = $derived(scope(event))}
+	{const rel = $derived(detail(event))}
 	<li
 		class={twMerge(
 			"grid grid-cols-[28px_1fr_auto_auto] items-center gap-4 border-b border-border px-4 py-3 last:border-b-0",
@@ -326,13 +326,13 @@
 			{#if run.events.length === 1}
 				{@render row(run.first, false)}
 			{:else}
-				{@const first = run.first}
-				{@const oldest = run.oldest}
-				{@const mark = markOf(first)}
-				{@const sc = scope(first)}
-				{@const rel = detail(first)}
-				{@const expanded = isOpen(run)}
-				{@const partial = q.hasNextPage && run === runs.at(-1)}
+				{const first = $derived(run.first)}
+				{const oldest = $derived(run.oldest)}
+				{const mark = $derived(markOf(first))}
+				{const sc = $derived(scope(first))}
+				{const rel = $derived(detail(first))}
+				{const expanded = $derived(isOpen(run))}
+				{const partial = $derived(q.hasNextPage && run === runs.at(-1))}
 				<li class="border-b border-border last:border-b-0">
 					<button
 						type="button"

@@ -76,8 +76,7 @@
 					{expired ? i18n.apikey_expired() : i18n.apikey_expires()}
 				</dt>
 				<dd
-					class:text-fg-subtle={!apiKey.expires_at}
-					class:text-status-failed={expired}
+					class={{ "text-fg-subtle": !apiKey.expires_at, "text-status-failed": expired }}
 					title={apiKey.expires_at
 						? formatDateTime(apiKey.expires_at)
 						: undefined}
@@ -88,7 +87,7 @@
 			<div class="flex items-center gap-1">
 				<dt class="text-fg-subtle">{i18n.apikey_last_used()}</dt>
 				<dd
-					class:text-fg-subtle={!apiKey.last_used_at}
+					class={{ "text-fg-subtle": !apiKey.last_used_at }}
 					title={apiKey.last_used_at
 						? formatDateTime(apiKey.last_used_at)
 						: undefined}

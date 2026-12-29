@@ -64,7 +64,7 @@
 		class="inline-block object-contain"
 	/>
 {:else if fallbackIcon}
-	{@const Icon = fallbackIcon}
+	{const Icon = $derived(fallbackIcon)}
 	<Icon
 		{size}
 		class={monochrome ? "inline-block" : "inline-block text-fg-faint"}

@@ -31,13 +31,13 @@
 
 <ul class="flex flex-col gap-0.5 p-2">
 	{#each events as event (event.id)}
-		{@const mark = EVENT_MARKS[event.type] ?? {
+		{const mark = $derived(EVENT_MARKS[event.type] ?? {
 			icon: Activity,
 			bg: "bg-surface-2",
 			fg: "text-fg-muted",
 			label: event.type,
-		}}
-		{@const subject = eventSubject(event)}
+		})}
+		{const subject = $derived(eventSubject(event))}
 		<li class="flex items-center gap-1">
 			<svelte:element
 				this={subject.href ? "a" : "div"}

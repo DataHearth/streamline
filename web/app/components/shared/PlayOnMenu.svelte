@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { tick } from "svelte";
+	import { fromAction } from "svelte/attachments";
 	import { twMerge } from "tailwind-merge";
 	import BottomSheet from "@components/shared/BottomSheet.svelte";
 	import DropdownMenu from "@components/shared/DropdownMenu.svelte";
@@ -181,12 +182,12 @@
 		</li>
 	{:else}
 		{#each links as l, i (l.name)}
-			{@const rowClass = twMerge(
+			{const rowClass = $derived(twMerge(
 				"flex w-full items-center justify-between text-left focus:outline-none focus-visible:bg-bg-hover",
 				big
 					? "gap-2 px-5 py-4 text-[15px]"
 					: "min-h-11 gap-4 px-3 py-1.5 text-sm transition-colors lg:min-h-9",
-			)}
+			))}
 			<li role="none" class={big ? "border-b border-border last:border-0" : "max-w-72"}>
 				{#if l.url}
 					<a
@@ -292,7 +293,7 @@
      in this app; a popover anchored to either trigger would run off a 390px
      viewport. -->
 {#if open && sheet}
-	<div use:portal>
+	<div {@attach fromAction(portal)}>
 		<BottomSheet
 			title={i18n.action_play_on()}
 			label={i18n.action_play_on()}

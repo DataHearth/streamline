@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Button from "@components/shared/Button.svelte";
 	import { onMount } from "svelte";
+	import { fromAction } from "svelte/attachments";
 	import { fly } from "svelte/transition";
 	import { cubicOut } from "svelte/easing";
 	import {
@@ -190,7 +191,7 @@
 		</a>
 
 		{#each [{ key: "Library", label: i18n.nav_library(), icon: Library, active: libraryActive }, { key: "Activity", label: i18n.nav_activity(), icon: Activity, active: activityActive }] as group (group.key)}
-			{@const on = group.active || flyout === group.key}
+			{const on = $derived(group.active || flyout === group.key)}
 			<div class="relative flex justify-center">
 				<button
 					type="button"
@@ -205,7 +206,7 @@
 
 				{#if flyout === group.key}
 					<div
-						use:popover
+						{@attach fromAction(popover)}
 						role="menu"
 						aria-label={group.label}
 						transition:fly={{ x: -8, duration: 160, easing: cubicOut }}
@@ -223,10 +224,10 @@
 							{/if}
 						</div>
 						{#each MENUS[group.key] ?? [] as link (link.href)}
-							{@const current =
-								group.key === "Activity"
+							{const current =
+								$derived(group.key === "Activity"
 									? activityCurrent(isActiveFn, link.href)
-									: isActiveFn(link.href)}
+									: isActiveFn(link.href))}
 							<a
 								href={link.href}
 								role="menuitem"
@@ -286,7 +287,7 @@
 		{/each}
 
 		{#each opsItems as item (item.href)}
-			{@const active = isActiveFn(item.href)}
+			{const active = $derived(isActiveFn(item.href))}
 			<a
 				href={item.href}
 				aria-current={active ? "page" : undefined}
@@ -310,7 +311,7 @@
 	<div class="flex-1"></div>
 
 	{#if auth.user}
-		{@const accountActive = isActiveFn("/account")}
+		{const accountActive = $derived(isActiveFn("/account"))}
 		<div class="flex w-full flex-col items-center gap-1 border-t border-border pt-3">
 			<a
 				href="/account"

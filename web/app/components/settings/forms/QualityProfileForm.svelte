@@ -303,7 +303,7 @@
 
 	<form.Field name="allowed_codecs">
 		{#snippet children(field)}
-			{@const picked = field.state.value ?? []}
+			{const picked = $derived(field.state.value ?? [])}
 			<div>
 				<span
 					class="mb-1.5 flex items-center gap-1.5 text-sm font-medium text-fg"
@@ -313,7 +313,7 @@
 				</span>
 				<div class="flex flex-wrap gap-2">
 					{#each VIDEO_CODECS as codec (codec.value)}
-						{@const on = picked.includes(codec.value)}
+						{const on = $derived(picked.includes(codec.value))}
 						<button
 							type="button"
 							disabled={locked}
@@ -349,8 +349,8 @@
 
 	<form.Field name="formats">
 		{#snippet children(field)}
-			{@const rows = field.state.value ?? []}
-			{@const options = optionsFor(rows.map((r) => r.name))}
+			{const rows = $derived(field.state.value ?? [])}
+			{const options = $derived(optionsFor(rows.map((r) => r.name)))}
 			<div>
 				<div class="flex flex-wrap items-end justify-between gap-2">
 					<div>
@@ -529,7 +529,7 @@
 
 						<form.Field name="transcode.if.video_codecs">
 							{#snippet children(field)}
-								{@const picked = field.state.value ?? []}
+								{const picked = $derived(field.state.value ?? [])}
 								{@render chips(
 									i18n.quality_transcode_codecs(),
 									SOURCE_CODECS,
@@ -544,7 +544,7 @@
 
 						<form.Field name="transcode.if.containers">
 							{#snippet children(field)}
-								{@const picked = field.state.value ?? []}
+								{const picked = $derived(field.state.value ?? [])}
 								{@render chips(
 									i18n.quality_transcode_containers(),
 									SOURCE_CONTAINERS.map((c) => ({ value: c, label: c })),
@@ -663,7 +663,7 @@
 
 						<form.Field name="transcode.to.audio_passthrough">
 							{#snippet children(field)}
-								{@const picked = field.state.value ?? []}
+								{const picked = $derived(field.state.value ?? [])}
 								{@render chips(
 									i18n.quality_transcode_passthrough(),
 									PASSTHROUGH_CODECS.map((c) => ({ value: c, label: c })),
@@ -696,7 +696,7 @@
 		</span>
 		<div class="flex flex-wrap gap-2">
 			{#each options as opt (opt.value)}
-				{@const on = picked.includes(opt.value)}
+				{const on = $derived(picked.includes(opt.value))}
 				<button
 					type="button"
 					disabled={locked}

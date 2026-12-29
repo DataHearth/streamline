@@ -57,7 +57,7 @@
 
 <div role="status" class="contents">
 	{#if line}
-		{@const Icon = line.icon}
+		{const Icon = $derived(line.icon)}
 		<div data-search-outcome={issue?.kind} class={twMerge("flex items-start gap-2 text-[13px] leading-[18px] text-fg-muted", klass)}>
 			<Icon size={16} class={twMerge("mt-px shrink-0", line.tone)} aria-hidden="true" />
 			<p class="min-w-0 flex-1">

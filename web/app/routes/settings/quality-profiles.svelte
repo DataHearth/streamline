@@ -195,7 +195,7 @@
 			class="grid w-full grid-cols-3 gap-0.5 rounded-md border border-border bg-bg-elevated p-1 sm:inline-grid sm:w-auto"
 		>
 			{#each [{ key: "video", label: i18n.qp_media_video(), count: items.length }, { key: "music", label: i18n.music_label(), count: musicList.data?.length }, { key: "books", label: i18n.books_label(), count: bookList.data?.length }] as t (t.key)}
-				{@const active = media === t.key}
+				{const active = $derived(media === t.key)}
 				<button
 					type="button"
 					role="tab"

@@ -268,8 +268,8 @@
 						</div>
 					{/if}
 					{#if s.last_refresh}
-						{@const r = s.last_refresh}
-						{@const when = formatRelative(r.at)}
+						{const r = $derived(s.last_refresh)}
+						{const when = $derived(formatRelative(r.at))}
 						<div
 							class="flex items-center gap-2 text-xs {r.outcome === 'error'
 								? 'text-status-failed'

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { fromAction } from "svelte/attachments";
 	import { createAutoSearch } from "@lib/auto-search.svelte";
 	import Modal from "@components/modals/Modal.svelte";
 	import PhoneActionBar from "@components/shared/PhoneActionBar.svelte";
@@ -322,7 +323,7 @@
 		<nav class="sticky top-(--top-bar-height) z-10 border-b border-border bg-bg-deep/70 px-4 backdrop-blur-md saturate-150 md:px-8">
 			<div bind:this={tabTrack} class="flex w-full gap-0.5 overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
 				{#each tabs as t (t.key)}
-					{@const active = tab === t.key}
+					{const active = $derived(tab === t.key)}
 					<button
 						type="button"
 						onclick={() => (tab = t.key)}
@@ -337,12 +338,12 @@
 			</div>
 		</nav>
 
-		<div use:swipeTabs={{ keys: tabs.map((t) => t.key), current: tab, onChange: (k) => (tab = k), track: tabTrack }} class="min-h-[60dvh]">
+		<div {@attach fromAction(swipeTabs, () => ({ keys: tabs.map((t) => t.key), current: tab, onChange: (k) => (tab = k), track: tabTrack }))} class="min-h-[60dvh]">
 		{#if tab === "volumes"}
 			<ol class="grid grid-cols-4 gap-x-2.5 gap-y-4 px-4 py-5 sm:grid-cols-5 md:grid-cols-6 md:gap-x-3 md:gap-y-5 md:px-8 md:py-6 lg:grid-cols-8">
 				{#each s.volumes as v (v.number)}
-					{@const up = v.status === "upcoming"}
-					{@const missing = v.status === "wanted"}
+					{const up = $derived(v.status === "upcoming")}
+					{const missing = $derived(v.status === "wanted")}
 					<li>
 						<div class="relative">
 							<BookCover src={bookPosterUrl(v.id)} dim={up || missing} dashed={up} class="rounded-md" />

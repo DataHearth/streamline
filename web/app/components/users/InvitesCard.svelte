@@ -187,7 +187,7 @@
 	</form>
 
 	{#if lastCreated}
-		{@const invite = lastCreated}
+		{const invite = $derived(lastCreated)}
 		<div
 			class="mt-4 rounded-md border border-status-wanted/40 bg-status-wanted/5 p-3 text-xs"
 		>
@@ -248,9 +248,9 @@
 		{:else}
 			<ul class="divide-y divide-border rounded-md border border-border">
 				{#each invites.data ?? [] as inv (inv.id)}
-					{@const expired =
-						new Date(inv.expires_at).getTime() < Date.now()}
-					{@const used = inv.used_at !== null}
+					{const expired =
+						$derived(new Date(inv.expires_at).getTime() < Date.now())}
+					{const used = $derived(inv.used_at !== null)}
 					<li
 						class="flex items-start justify-between gap-3 px-4 py-2.5"
 					>

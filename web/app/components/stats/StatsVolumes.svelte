@@ -10,7 +10,7 @@
 
 <ul class="flex flex-col gap-4">
 	{#each volumes as v (v.key)}
-		{@const pct = share(v.used_bytes, v.total_bytes)}
+		{const pct = $derived(share(v.used_bytes, v.total_bytes))}
 		<li class="min-w-0">
 			<div class="flex min-w-0 items-baseline gap-3">
 				<span class="min-w-0 flex-1 truncate font-mono text-[12px] text-fg-muted" title={v.path}>{v.path}</span>
