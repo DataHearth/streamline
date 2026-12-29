@@ -346,6 +346,19 @@ func Config(
 	return out, nil
 }
 
+// Refused names the settings Config refuses, sorted: one the definition does
+// not declare, or a value it does not take.
+func Refused(def *cardigann.Definition, values map[string]string) []string {
+	var out []string
+	for name, value := range values {
+		if _, err := Config(def, map[string]string{name: value}); err != nil {
+			out = append(out, name)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
 // selectDefault reads a select's default as one of its option keys. Two
 // upstream definitions default to a key their options do not hold ("DESC"
 // beside "desc", "t" beside nt/ts/sz/i), which Prowlarr indexes as -1 and

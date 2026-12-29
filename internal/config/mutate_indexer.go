@@ -256,7 +256,7 @@ func UpdateIndexer(ctx context.Context, name string, p IndexerPatch) error {
 
 // PinCardigann pins the named built-in indexers to upstream commit's
 // version of their definition, which must be kept already
-// (definitions.Resolve).
+// (definitions.Resolve), and takes out of each what that version does not take.
 func PinCardigann(ctx context.Context, names []string, commit string) error {
 	return Update(ctx, func(c *Config) error {
 		for i, x := range c.Indexers {
@@ -266,6 +266,21 @@ func PinCardigann(ctx context.Context, names []string, commit string) error {
 			next := *x.Cardigann
 			next.Commit = commit
 			x.Cardigann = &next
+			def, err := c.CardigannDefinition(x)
+			if err != nil {
+				return fmt.Errorf("indexer %q: %w", x.Name, err)
+			}
+			var gone []string
+			if x.Cardigann, gone = next.FitTo(def); len(gone) > 0 {
+				slog.WarnContext(
+					ctx,
+					"took out what a built-in indexer's new definition does not take",
+					"indexer.name",
+					x.Name,
+					"removed",
+					strings.Join(gone, ", "),
+				)
+			}
 			if err := c.CheckCardigann(x); err != nil {
 				return fmt.Errorf("indexer %q: %w", x.Name, err)
 			}

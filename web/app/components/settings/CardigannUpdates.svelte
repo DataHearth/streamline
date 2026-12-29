@@ -13,9 +13,10 @@
 	import { m as i18n } from "@lib/paraglide/messages.js";
 
 	// Upstream changes to a configured built-in indexer's definition that
-	// would move it to other domains or change its login: held until an
-	// administrator reads the diff and decides. On a read-only instance every
-	// change is held, and approving means copying it into the config file.
+	// would move it to other domains, change its login or drop a setting it
+	// has: held until an administrator reads the diff and decides. On a
+	// read-only instance every change is held, and approving means copying it
+	// into the config file.
 	const qc = useQueryClient();
 	const updates = createQuery<CardigannUpdates>(() => ({
 		queryKey: ["cardigann", "updates"],

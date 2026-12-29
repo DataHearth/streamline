@@ -307,6 +307,59 @@ var _ = Describe("the definition update", Label("unit", "cardigann"), func() {
 		Expect(update.List()[0].Reasons).To(ConsistOf("new domains: alpha.evil"))
 	})
 
+	It("holds a version that drops a setting, and goes on with the others", func() {
+		old := strings.NewReplacer(
+			"settings:\n",
+			"settings:\n  - {name: sort, type: text, label: Sort}\n"+
+				"  - {name: order, type: select, label: Order, default: desc, "+
+				"options: {desc: Down, asc: Up}}\n",
+			"  - https://alpha.eight/\n",
+			"  - https://alpha.eight/\n  - https://www.alpha.eight/\n",
+		).Replace(definition("alpha", "https://alpha.eight/"))
+		commitOf := cardiganntest.Commit(spec(old))
+		configtest.SetupFile(map[string]any{
+			"indexers": []map[string]any{{
+				"name": "A", "protocol": "cardigann", "enabled": true,
+				"cardigann": map[string]any{
+					"definition": "alpha", "commit": commitOf,
+					"site": "https://www.alpha.eight/",
+					"settings": map[string]any{
+						"username": "u", "sort": "size", "order": "asc",
+					},
+				},
+			}, {
+				"name": "B", "protocol": "cardigann", "enabled": true,
+				"cardigann": map[string]any{"definition": "beta"},
+			}},
+		})
+		cardiganntest.Keep(config.Get().DataDir, "alpha", spec(old))
+		next := strings.NewReplacer(
+			"name: sort", "name: rank", "desc: Down, asc: Up", "desc: Down, up: Up",
+			"  - https://www.alpha.eight/\n",
+			"legacylinks:\n  - https://www.alpha.eight/\n",
+		).Replace(old)
+		res := run(commit{
+			sha: sha(8), date: "2030-01-08T00:00:00Z",
+			files: map[string]string{
+				"alpha": next, "beta": definition("beta", "https://beta.example/"),
+			},
+		})
+		Expect(res.Applied).To(ConsistOf("B"))
+		Expect(res.Held).To(ConsistOf("alpha"))
+		Expect(update.List()[0].Reasons).To(ConsistOf(
+			"drops setting sort, set on A",
+			"drops the value of setting order, set on A",
+			"drops site https://www.alpha.eight/, set on A",
+		))
+		Expect(carried()).To(Equal(spec(old)))
+
+		Expect(update.Approve(context.Background(), "alpha")).To(Succeed())
+		Expect(carried()).To(Equal(spec(next)))
+		e, _ := config.FindIndexer("A")
+		Expect(e.Cardigann.Site).To(BeEmpty())
+		Expect(e.Cardigann.Settings).To(Equal(map[string]string{"username": "u"}))
+	})
+
 	It("does not propose a version that was turned down again", func() {
 		old := definition("alpha", "https://alpha.four/")
 		configure(old, false)
