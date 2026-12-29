@@ -37,6 +37,17 @@ const spaEntry = "dist/spa.min.js"
 // so the name alone says the file never changes.
 const chunksDir = "dist/chunks/"
 
+// workersDir holds the SPA's web workers, named after their content too.
+const workersDir = "dist/workers/"
+
+// workerCSP is the policy a worker runs under in place of the app's: a worker
+// takes its policy from its own response, not from the page that starts it.
+// 'wasm-unsafe-eval' lets it compile WebAssembly, which script-src 'self'
+// refuses, and no policy can name one module by URL or by hash. The page
+// keeps the app's policy, and everything else is closed here: a worker is
+// handed what it needs by message, and can neither fetch nor import.
+const workerCSP = "default-src 'none'; script-src 'wasm-unsafe-eval'"
+
 type staticAssets struct {
 	// versions holds each embedded file's content hash, by its path below
 	// static/.
@@ -51,7 +62,7 @@ type staticAssets struct {
 // compressed formats already.
 func compressible(p string) bool {
 	switch path.Ext(p) {
-	case ".js", ".css", ".json", ".svg":
+	case ".js", ".css", ".json", ".svg", ".wasm":
 		return true
 	}
 	return false
@@ -125,8 +136,8 @@ func loadStatic() *staticAssets {
 }
 
 // staticFiles serves the embedded assets. The shells link their stylesheets
-// and scripts with `?v=` set to the file's hash, and a chunk carries its hash
-// in its name: neither URL ever changes content, so both are cached for good.
+// and scripts with `?v=` set to the file's hash, and a chunk or a worker carries
+// its hash in its name: neither URL ever changes content, so both are cached for good.
 // Any other request revalidates against the ETag, so a new release reaches
 // the browser on its next load. Scripts, stylesheets and the other text
 // assets go out gzipped to a client that takes it.
@@ -138,7 +149,11 @@ func staticFiles(files http.Handler) http.Handler {
 			files.ServeHTTP(w, r)
 			return
 		}
-		if r.URL.Query().Get("v") == v || strings.HasPrefix(p, chunksDir) {
+		worker := strings.HasPrefix(p, workersDir)
+		if worker {
+			w.Header().Set("Content-Security-Policy", workerCSP)
+		}
+		if r.URL.Query().Get("v") == v || strings.HasPrefix(p, chunksDir) || worker {
 			w.Header().
 				Set("Cache-Control", "public, max-age=31536000, immutable")
 		} else {

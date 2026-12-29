@@ -105,6 +105,29 @@ var _ = g.Describe("static assets", g.Label("unit"), func() {
 			To(Equal("public, max-age=31536000, immutable"))
 	})
 
+	g.It("runs a worker under a policy that compiles WebAssembly and closes the rest", func() {
+		workers, err := fs.Glob(webassets.Assets, "static/dist/workers/*.js")
+		Expect(err).ToNot(HaveOccurred())
+		Expect(workers).ToNot(BeEmpty(), "the SPA build emitted no worker")
+
+		rr := get("/"+workers[0], "")
+
+		Expect(rr.Code).To(Equal(http.StatusOK))
+		Expect(rr.Header().Get("Content-Security-Policy")).
+			To(Equal("default-src 'none'; script-src 'wasm-unsafe-eval'"))
+		Expect(rr.Header().Get("Cache-Control")).
+			To(Equal("public, max-age=31536000, immutable"))
+	})
+
+	g.It("leaves every other asset under the app's policy", func() {
+		chunks, err := fs.Glob(webassets.Assets, "static/dist/chunks/*.js")
+		Expect(err).ToNot(HaveOccurred())
+		for _, target := range []string{"/" + chunks[0], "/static/dist/spa.min.js"} {
+			Expect(get(target, "").Header()).
+				ToNot(HaveKey("Content-Security-Policy"), target)
+		}
+	})
+
 	// go:embed skips a file named with a leading "_" unless told otherwise,
 	// and the root layout's chunk is one: without it no page renders.
 	g.It("embeds every file the SPA build wrote", func() {

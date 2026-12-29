@@ -26,6 +26,13 @@ export default defineConfig({
 	],
 	// @lib and @components, from tsconfig.json.
 	resolve: { tsconfigPaths: true },
+	// The server gives this folder a policy of its own (workersDir in
+	// internal/server/web/static.go). One file each: that policy refuses the
+	// import of a chunk.
+	worker: {
+		format: "iife",
+		rollupOptions: { output: { entryFileNames: "workers/[name]-[hash].js" } },
+	},
 	build: {
 		outDir: "../static/dist",
 		// The folder is embedded whole, so a chunk left by an earlier build

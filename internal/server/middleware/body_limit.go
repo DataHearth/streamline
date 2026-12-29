@@ -33,6 +33,14 @@ const defaultMaxBody = 1 << 20
 // size at all, and the default cap is the honest answer for them.
 const torrentMaxBody = 24 << 20
 
+// previewMaxBody is the carve-out for the music upload previews, which take up
+// to 5000 files, each with its path, size and tags.
+const previewMaxBody = 4 << 20
+
+var musicPreviewRoute = regexp.MustCompile(
+	`^/api/v1/music/(albums|artists)/[0-9]+/upload/preview$`,
+)
+
 const addTorrentPath = "/api/v1/torrents"
 
 // uploadIdleTimeout is how far every Read of an upload body pushes the
@@ -99,8 +107,8 @@ func (b *idleBody) Read(p []byte) (int, error) {
 	return n, err
 }
 
-func isMemberUpload(r *http.Request) bool {
-	if r.Method != http.MethodPost || !uploadRoute.MatchString(routePath(r)) {
+func isMemberPost(r *http.Request, route *regexp.Regexp) bool {
+	if r.Method != http.MethodPost || !route.MatchString(routePath(r)) {
 		return false
 	}
 	claims := auth.ClaimsFromContext(r.Context())
@@ -130,7 +138,7 @@ const BodyTooLargeJSON = `{"message":"request body too large","code":"body_too_l
 // today rather than telling it the ceiling.
 func BodyLimit(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if isMemberUpload(r) {
+		if isMemberPost(r, uploadRoute) {
 			ctx := context.WithValue(r.Context(), uploadLengthKey{}, r.ContentLength)
 			r = r.WithContext(ctx)
 			if r.Body != nil {
@@ -162,6 +170,8 @@ func BodyLimit(next http.Handler) http.Handler {
 		if r.Method == http.MethodPost && routePath(r) == addTorrentPath &&
 			auth.IsAdmin(r.Context()) {
 			limit = torrentMaxBody
+		} else if isMemberPost(r, musicPreviewRoute) {
+			limit = previewMaxBody
 		}
 
 		if r.ContentLength > limit {

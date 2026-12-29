@@ -14,7 +14,6 @@ import (
 	"github.com/datahearth/streamline/ent/album"
 	"github.com/datahearth/streamline/ent/downloadrecord"
 	"github.com/datahearth/streamline/internal/db"
-	"github.com/datahearth/streamline/internal/download"
 	"github.com/datahearth/streamline/internal/library"
 	"github.com/datahearth/streamline/internal/otelx"
 	"github.com/datahearth/streamline/internal/upload"
@@ -31,12 +30,12 @@ type UploadOptions struct {
 	Title   string
 }
 
-// AlbumUploadPreview reads the names of the files about to be uploaded
-// against the album's tracks, the way AlbumReleaseFiles reads a torrent.
+// AlbumUploadPreview reads the files about to be uploaded against the album's
+// tracks, by their tags then their names, as the import will.
 func (s *Service) AlbumUploadPreview(
 	ctx context.Context,
 	albumID uint32,
-	files []download.ReleaseFile,
+	files []PreviewFile,
 ) (*ReleaseFilesView, error) {
 	ctx, span := tracer.Start(ctx, "music.album_upload_preview",
 		trace.WithAttributes(
@@ -68,13 +67,13 @@ func (s *Service) AlbumUploadPreview(
 	return view, nil
 }
 
-// ArtistUploadPreview reads the names of the files about to be uploaded
-// against every album of the artist: an upload fills any of them, monitored
+// ArtistUploadPreview reads the files about to be uploaded, as
+// AlbumUploadPreview does, against every album of the artist: an upload fills any of them, monitored
 // or not, so every one is a folder's candidate.
 func (s *Service) ArtistUploadPreview(
 	ctx context.Context,
 	artistID uint32,
-	files []download.ReleaseFile,
+	files []PreviewFile,
 ) (*DiscographyFilesView, error) {
 	ctx, span := tracer.Start(ctx, "music.artist_upload_preview",
 		trace.WithAttributes(
@@ -120,7 +119,7 @@ func (s *Service) ArtistUploadPreview(
 	return view, nil
 }
 
-func filePaths(files []download.ReleaseFile) []string {
+func filePaths(files []PreviewFile) []string {
 	out := make([]string, len(files))
 	for i, f := range files {
 		out[i] = f.Path
@@ -128,7 +127,7 @@ func filePaths(files []download.ReleaseFile) []string {
 	return out
 }
 
-func filesSize(files []download.ReleaseFile) int64 {
+func filesSize(files []PreviewFile) int64 {
 	var total int64
 	for _, f := range files {
 		total += f.Size

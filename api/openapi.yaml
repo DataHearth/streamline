@@ -2111,11 +2111,12 @@ paths:
       - $ref: "#/components/parameters/ResourceID"
     post:
       operationId: previewMusicAlbumUpload
-      summary: Read the names of files about to be uploaded against the album's tracks
+      summary: Read files about to be uploaded against the album's tracks
       description: |
-        Takes only names and sizes, no bytes. Each audio file carries the `track_id` its
-         **name** points at, and every track says whether it already holds a file and whether
-         the files seem to carry it. The import itself matches by tags, so this is a preview.
+        Takes names, sizes and, when the caller read them, tags; no bytes. Each audio file
+         carries the `track_id` it points at, and every track says whether it already holds a
+         file and whether the files seem to carry it. Files are matched as the import matches
+         them, by tags then by name; without `tags` only the name is left to go by.
          `tracks_pending` says the album's tracks are not known yet, so nothing could be matched.
          Answers what the upload itself would refuse, before anything is sent: 409
          `upload_conflict` for a download in flight on the album, 422 `no_space`, and 422
@@ -2216,11 +2217,12 @@ paths:
       - $ref: "#/components/parameters/ResourceID"
     post:
       operationId: previewMusicArtistUpload
-      summary: Read the names of files about to be uploaded against every album of the artist
+      summary: Read files about to be uploaded against every album of the artist
       description: |
         Files are grouped by album folder and each folder matched by title (and year when it
          names one) against every album of the artist, monitored or not, of any type. A folder
-         matching none has `waiting: false` and is skipped by the upload. More than 5000
+         matching none has `waiting: false` and is skipped by the upload. Files are matched to
+         tracks by tags then by name, as the album preview does. More than 5000
          entries answers 422.
       tags: [music]
       requestBody:
@@ -13603,6 +13605,19 @@ components:
         size:
           type: integer
           format: int64
+        tags:
+          $ref: "#/components/schemas/UploadPreviewTags"
+
+    UploadPreviewTags:
+      type: object
+      description: |
+        The values of each tag of an audio file, as TagLib reads and names them. TITLE, ALBUM,
+         TRACKNUMBER (`3`, `3/14`) and DISCNUMBER are used, any other is ignored. The import
+         reads the same ones, and takes a title or number that is missing from the file's name.
+         Ignored for a book.
+      additionalProperties:
+        type: array
+        items: { type: string }
 
     UploadPreviewRequest:
       type: object

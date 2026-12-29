@@ -18,12 +18,15 @@
 		pending = false,
 		error = null,
 		variant = "release",
+		namesOnly = false,
 	}: {
 		raw?: ReleaseFiles | PackFiles | DiscographyFiles;
 		kind: "tracks" | "episodes" | "discography";
 		pending?: boolean;
 		error?: unknown;
 		variant?: "release" | "upload";
+		// An upload whose tags this browser could not read.
+		namesOnly?: boolean;
 	} = $props();
 	const upload = $derived(variant === "upload");
 
@@ -235,7 +238,7 @@
 		{/if}
 		{@render fileList(data.files)}
 		<p class="mt-2 text-[11px] text-fg-subtle">
-			{upload ? i18n.upload_pack_hint() : i18n.release_files_pack_hint()}
+			{namesOnly ? i18n.upload_hint_names() : upload ? i18n.upload_pack_hint() : i18n.release_files_pack_hint()}
 		</p>
 	{:else}
 		{#if !(upload && items.length === 0)}
@@ -260,7 +263,7 @@
 			</ul>
 		{/if}
 		{@render fileList(data.files)}
-		<p class="mt-2 text-[11px] text-fg-subtle">{upload ? i18n.upload_hint() : text.hint()}</p>
+		<p class="mt-2 text-[11px] text-fg-subtle">{namesOnly ? i18n.upload_hint_names() : upload ? i18n.upload_hint() : text.hint()}</p>
 	{/if}
 </div>
 

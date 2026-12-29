@@ -69,6 +69,7 @@ tasks:
     sources:
       - web/static/js/docs.js
       - web/app/**/*.ts
+      - web/app/lib/taglib.wasm
       - web/app/**/*.svelte
       - exclude: web/app/.routify/**
       - web/app/messages/*.json

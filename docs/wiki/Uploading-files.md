@@ -13,7 +13,7 @@ Uploads go onto something **already in the library**. Add the artist or book fir
 | Artist page | A discography: one folder per album | Each folder is matched to an album of the artist (monitored or not, any type); folders matching none are skipped |
 | Book page | An ebook or an audiobook, per slot | An ebook keeps the one file your profile prefers; an audiobook keeps its folder |
 
-Choose **Upload files** on the page, then drop a folder or files on the sheet, or use the folder or file picker. Before any byte is sent, Streamline shows which file goes where, so a multi-gigabyte upload is never sent for nothing. The preview matches by file name; the import itself matches by tags, so treat it as a preview. **Replace existing files** is offered when the target already has files.
+Choose **Upload files** on the page, then drop a folder or files on the sheet, or use the folder or file picker. Before any byte is sent, Streamline shows which file goes where, so a multi-gigabyte upload is never sent for nothing. For music, your browser reads each file's tags with the same tag library the import uses, and the preview matches them the way the import does: by tags, then by file name for whatever they lack. A browser that cannot run it says so and goes by the names alone. **Replace existing files** is offered when the target already has files.
 
 Only audio (for music) or the slot's formats (for a book) are kept, along with `.cue` files, which the importer reads to refuse a CUE disc image. Anything else, such as artwork, `.nfo` files and a PDF booklet in a music folder, is discarded. A file of the wrong kind (a video on an album, an MP3 on an ebook) refuses the whole upload and names the file, and so does a file named as audio that holds none, once everything has arrived. That check reads the file's headers, so it catches a file that was never audio, not one cut short partway through. A WAV is converted to FLAC when it is imported, or refused when that conversion is unavailable: see [WAV releases](Music-and-Books#wav-releases). The web UI takes at most 5000 files at once.
 
@@ -53,4 +53,4 @@ curl -X POST -H "X-API-Key: $KEY" \
   "https://streamline.example/api/v1/music/albums/42/upload?title=Album&replace_existing=false"
 ```
 
-A key needs `scope: full`; `read` keys cannot upload. The preview endpoints take a JSON list of `{path, size}` and send nothing.
+A key needs `scope: full`; `read` keys cannot upload. The preview endpoints take a JSON list of `{path, size}`, plus, for music, an optional `tags`: the values of each tag under TagLib's names (`{"TITLE": ["Stop"], "ALBUM": ["Life"], "TRACKNUMBER": ["4/14"], "DISCNUMBER": ["1"]}`). No file is sent.

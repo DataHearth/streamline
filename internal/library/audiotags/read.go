@@ -41,16 +41,23 @@ func HoldsAudio(path string) bool {
 // no tags or they cannot be parsed: absence of tags is data, and the caller
 // falls back to filename parsing. Only a failure to open is an error.
 func Read(path string) (Info, error) {
-	info := Info{
-		Format: strings.TrimPrefix(strings.ToLower(filepath.Ext(path)), "."),
-	}
+	format := strings.TrimPrefix(strings.ToLower(filepath.Ext(path)), ".")
 	if err := openable(path); err != nil {
 		return Info{}, err
 	}
 	tags, err := taglib.ReadTags(path)
 	if err != nil {
-		return info, nil
+		return Info{Format: format}, nil
 	}
+	info := FromTags(tags)
+	info.Format = format
+	return info, nil
+}
+
+// FromTags reads the properties TagLib returns for a file, keyed by its names.
+// Format is left empty.
+func FromTags(tags map[string][]string) Info {
+	var info Info
 	info.Artist = first(tags, taglib.Artist)
 	info.AlbumArtist = first(tags, taglib.AlbumArtist)
 	info.Album = first(tags, taglib.Album)
@@ -74,7 +81,7 @@ func Read(path string) (Info, error) {
 	if y := leadingNumber(date); y > 0 && y <= math.MaxUint16 {
 		info.Year = uint16(y)
 	}
-	return info, nil
+	return info
 }
 
 // ReadTags returns every property the file carries, keyed by TagLib's

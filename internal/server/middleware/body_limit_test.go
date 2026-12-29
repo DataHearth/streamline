@@ -242,7 +242,26 @@ var _ = Describe("BodyLimit middleware", Label("unit", "server"), func() {
 			Entry("anonymous", nil),
 		)
 
-		It("keeps the cap on the preview", func() {
+		It("gives a member's music preview room for the tags", func() {
+			for path, want := range map[string]int{
+				uploadPath + "/preview":                  http.StatusOK,
+				"/api/v1/music/artists/7/upload/preview": http.StatusOK,
+				"/api/v1/books/7/upload/preview":         http.StatusRequestEntityTooLarge,
+			} {
+				rec := serveBodyAs(
+					sink, http.MethodPost, path, previewMaxBody,
+					&auth.Claims{Role: "member"},
+				)
+				Expect(rec.Code).To(Equal(want), path)
+			}
+			rec := serveBodyAs(
+				sink, http.MethodPost, uploadPath+"/preview", previewMaxBody,
+				&auth.Claims{Role: "request_only"},
+			)
+			Expect(rec.Code).To(Equal(http.StatusRequestEntityTooLarge))
+		})
+
+		It("caps the preview too", func() {
 			rec := serveBodyAs(
 				sink, http.MethodPost, uploadPath+"/preview", bigUpload,
 				&auth.Claims{Role: "member"},

@@ -221,16 +221,6 @@ func (m TrackMatcher) Suggest(info audiotags.Info) *ent.Track {
 	return t
 }
 
-// MatchByName is MatchTrackByName when the numbers are trusted, else the
-// track whose title the file name states, on its disc first.
-func (m TrackMatcher) MatchByName(p string) *ent.Track {
-	info := TrackInfoFromName(p)
-	if m.byNumber {
-		return m.fallBack(MatchTrackByName(m.tracks, p), info)
-	}
-	return m.fallBack(matchTitle(m.tracks, info.Disc, info.Title), info)
-}
-
 // fallBack is t, else the track the file's title names once a store's label
 // and the release's label are set aside.
 func (m TrackMatcher) fallBack(t *ent.Track, info audiotags.Info) *ent.Track {
@@ -418,8 +408,15 @@ func ReadTrackInfo(p string) (audiotags.Info, error) {
 	if err != nil {
 		return info, err
 	}
+	return CompleteTrackInfo(info, p), nil
+}
+
+// CompleteTrackInfo is info with the disc, track number and title it lacks
+// taken from the file's path. The import and the previews both read a file
+// through it, so a preview given the tags resolves a file as the import will.
+func CompleteTrackInfo(info audiotags.Info, p string) audiotags.Info {
 	if info.Track != 0 && info.Disc != 0 && info.Title != "" {
-		return info, nil
+		return info
 	}
 	named := TrackInfoFromName(p)
 	if info.Track == 0 {
@@ -431,24 +428,5 @@ func ReadTrackInfo(p string) (audiotags.Info, error) {
 	if info.Title == "" {
 		info.Title = named.Title
 	}
-	return info, nil
-}
-
-// MatchTrackByName is MatchTrack for a file known by its name only. The
-// number wins as MatchTrack's tagged pair does; the title, compared loosely
-// since a file name drops the characters a file system refuses, decides when
-// there is no number or it names no track.
-func MatchTrackByName(tracks []*ent.Track, p string) *ent.Track {
-	info := TrackInfoFromName(p)
-	title := info.Title
-	info.Title = ""
-	if t := MatchTrack(tracks, info); t != nil {
-		return t
-	}
-	if i := slices.IndexFunc(tracks, func(t *ent.Track) bool {
-		return TrackTitleIs(t, title)
-	}); i >= 0 {
-		return tracks[i]
-	}
-	return nil
+	return info
 }

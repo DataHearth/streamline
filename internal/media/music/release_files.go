@@ -14,14 +14,16 @@ import (
 	"github.com/datahearth/streamline/internal/download"
 	"github.com/datahearth/streamline/internal/indexer"
 	"github.com/datahearth/streamline/internal/library"
+	"github.com/datahearth/streamline/internal/library/audiotags"
 	"github.com/datahearth/streamline/internal/otelx"
 )
 
 // ReleaseFilesView is a release's torrent read against the album before any
 // grab: each file with the track its name points at, and every track with
 // whether it already holds a file and whether the release seems to carry it.
-// It reads names, where the import reads tags, so it is a preview: a file
-// named for no track can still fill one once its tags are read.
+// A torrent lists names only, where the import reads tags, so a file named for
+// no track can still fill one once it is downloaded. An upload's preview is
+// given the tags and resolves each file as the import does.
 type ReleaseFilesView struct {
 	Files  []ReleaseFileView
 	Tracks []ReleaseTrackView
@@ -30,11 +32,27 @@ type ReleaseFilesView struct {
 	TracksPending bool
 }
 
+// PreviewFile is a file to read against the library before the importer sees
+// it. Tags is what its tags state, zero for a torrent's file.
+type PreviewFile struct {
+	Path string
+	Size int64
+	Tags audiotags.Info
+}
+
+func torrentFiles(files []download.ReleaseFile) []PreviewFile {
+	out := make([]PreviewFile, 0, len(files))
+	for _, f := range files {
+		out = append(out, PreviewFile{Path: f.Path, Size: f.Size})
+	}
+	return out
+}
+
 type ReleaseFileView struct {
 	Path string
 	Size int64
-	// TrackID is the track the file's name points at; 0 for none, which is
-	// every file that is not audio.
+	// TrackID is the track the file points at; 0 for none, which is every
+	// file that is not audio.
 	TrackID uint32
 }
 
@@ -86,7 +104,7 @@ func (s *Service) AlbumReleaseFiles(
 		return nil, otelx.RecordSpanError(span, err)
 	}
 
-	view := albumFilesView(a, files, library.ConvertsWAV(s.prober))
+	view := albumFilesView(a, torrentFiles(files), library.ConvertsWAV(s.prober))
 	span.SetAttributes(
 		attribute.Int("files", len(view.Files)),
 		attribute.Int("tracks_matched", countInRelease(view.Tracks)),
@@ -104,27 +122,29 @@ func countInRelease(tracks []ReleaseTrackView) int {
 	return n
 }
 
-// albumFilesView reads a plain file list against the album's tracks.
+// albumFilesView reads a file list against the album's tracks.
 func albumFilesView(
 	a *ent.Album,
-	files []download.ReleaseFile,
+	files []PreviewFile,
 	wav bool,
 ) *ReleaseFilesView {
 	tracks := a.Edges.Tracks
-	var audio []string
+	var infos []audiotags.Info
 	for _, f := range files {
 		if library.IsReleaseAudio(f.Path, wav) {
-			audio = append(audio, f.Path)
+			infos = append(infos, library.CompleteTrackInfo(f.Tags, f.Path))
 		}
 	}
 	// The importer's own decision, made over the whole release.
-	matcher := library.NewTrackMatcherByName(tracks, audio)
+	matcher := library.NewTrackMatcher(tracks, infos)
 	in := make(map[uint32]bool, len(tracks))
 	view := &ReleaseFilesView{Files: make([]ReleaseFileView, 0, len(files))}
 	for _, f := range files {
 		fv := ReleaseFileView{Path: f.Path, Size: f.Size}
 		if library.IsReleaseAudio(f.Path, wav) {
-			if t := matcher.MatchByName(f.Path); t != nil {
+			if t := matcher.Match(
+				library.CompleteTrackInfo(f.Tags, f.Path),
+			); t != nil {
 				fv.TrackID = t.ID
 				in[t.ID] = true
 			}

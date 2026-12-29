@@ -13,6 +13,8 @@ import (
 	"github.com/stretchr/testify/mock"
 
 	"github.com/datahearth/streamline/ent"
+	"github.com/datahearth/streamline/internal/library/audiotags"
+	"github.com/datahearth/streamline/internal/media/music"
 	"github.com/datahearth/streamline/internal/upload"
 )
 
@@ -72,6 +74,28 @@ var _ = Describe("Handler: uploads", Label("unit", "server"), func() {
 		Expect(*e.Code).To(Equal("upload_conflict"))
 		Expect(*e.Reason).To(Equal("upload_held"))
 		Expect(e.Message).To(ContainSubstring("an earlier upload for this album"))
+	})
+
+	It("hands the tags the caller read to the preview", func() {
+		app.music.EXPECT().
+			AlbumUploadPreview(mock.Anything, uint32(7), []music.PreviewFile{
+				{
+					Path: "a.flac", Size: 1,
+					Tags: audiotags.Info{Title: "Stop", Track: 4, Disc: 1},
+				},
+				{Path: "b.flac", Size: 2},
+			}).
+			Return(&music.ReleaseFilesView{}, nil).
+			Once()
+
+		resp := app.do(app.req(
+			http.MethodPost, "/api/v1/music/albums/7/upload/preview", app.memberKey,
+			strings.NewReader(`{"files":[
+				{"path":"a.flac","size":1,"tags":{"TITLE":["Stop"],"TRACKNUMBER":["4/14"],"DISCNUMBER":["1"]}},
+				{"path":"b.flac","size":2}]}`),
+		))
+
+		Expect(resp.StatusCode).To(Equal(http.StatusOK))
 	})
 
 	It("answers a busy album from the preview with 409 upload_conflict", func() {

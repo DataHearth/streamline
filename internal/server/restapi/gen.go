@@ -11408,6 +11408,12 @@ type UploadPreviewFile struct {
 	// Path Path relative to the picked folder.
 	Path string `json:"path"`
 	Size int64  `json:"size"`
+
+	// Tags The values of each tag of an audio file, as TagLib reads and names them. TITLE, ALBUM,
+	//  TRACKNUMBER (`3`, `3/14`) and DISCNUMBER are used, any other is ignored. The import
+	//  reads the same ones, and takes a title or number that is missing from the file's name.
+	//  Ignored for a book.
+	Tags *UploadPreviewTags `json:"tags,omitempty"`
 }
 
 // UploadPreviewOutcome defines model for UploadPreviewOutcome.
@@ -11424,6 +11430,13 @@ type UploadPreviewOutcomeOutcome string
 type UploadPreviewRequest struct {
 	Files []UploadPreviewFile `json:"files"`
 }
+
+// UploadPreviewTags The values of each tag of an audio file, as TagLib reads and names them. TITLE, ALBUM,
+//
+//	TRACKNUMBER (`3`, `3/14`) and DISCNUMBER are used, any other is ignored. The import
+//	reads the same ones, and takes a title or number that is missing from the file's name.
+//	Ignored for a book.
+type UploadPreviewTags map[string][]string
 
 // User defines model for User.
 type User struct {
@@ -14028,7 +14041,7 @@ type ServerInterface interface {
 	// UploadMusicAlbum Upload the files of an album, EP or single
 	// (POST /music/albums/{id}/upload)
 	UploadMusicAlbum(w http.ResponseWriter, r *http.Request, id ResourceID, params UploadMusicAlbumParams)
-	// PreviewMusicAlbumUpload Read the names of files about to be uploaded against the album's tracks
+	// PreviewMusicAlbumUpload Read files about to be uploaded against the album's tracks
 	// (POST /music/albums/{id}/upload/preview)
 	PreviewMusicAlbumUpload(w http.ResponseWriter, r *http.Request, id ResourceID)
 	// ListMusicArtists List music artists
@@ -14073,7 +14086,7 @@ type ServerInterface interface {
 	// UploadMusicArtist Upload a discography, one folder per album
 	// (POST /music/artists/{id}/upload)
 	UploadMusicArtist(w http.ResponseWriter, r *http.Request, id ResourceID, params UploadMusicArtistParams)
-	// PreviewMusicArtistUpload Read the names of files about to be uploaded against every album of the artist
+	// PreviewMusicArtistUpload Read files about to be uploaded against every album of the artist
 	// (POST /music/artists/{id}/upload/preview)
 	PreviewMusicArtistUpload(w http.ResponseWriter, r *http.Request, id ResourceID)
 	// ApplyMusicMonitoredTypes Apply the monitored release types to existing artists (admin)
@@ -15483,7 +15496,7 @@ func (_ Unimplemented) UploadMusicAlbum(w http.ResponseWriter, r *http.Request, 
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
-// PreviewMusicAlbumUpload Read the names of files about to be uploaded against the album's tracks
+// PreviewMusicAlbumUpload Read files about to be uploaded against the album's tracks
 // (POST /music/albums/{id}/upload/preview)
 func (_ Unimplemented) PreviewMusicAlbumUpload(w http.ResponseWriter, r *http.Request, id ResourceID) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -15573,7 +15586,7 @@ func (_ Unimplemented) UploadMusicArtist(w http.ResponseWriter, r *http.Request,
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
-// PreviewMusicArtistUpload Read the names of files about to be uploaded against every album of the artist
+// PreviewMusicArtistUpload Read files about to be uploaded against every album of the artist
 // (POST /music/artists/{id}/upload/preview)
 func (_ Unimplemented) PreviewMusicArtistUpload(w http.ResponseWriter, r *http.Request, id ResourceID) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -48064,7 +48077,7 @@ type StrictServerInterface interface {
 	// UploadMusicAlbum Upload the files of an album, EP or single
 	// (POST /music/albums/{id}/upload)
 	UploadMusicAlbum(ctx context.Context, request UploadMusicAlbumRequestObject) (UploadMusicAlbumResponseObject, error)
-	// PreviewMusicAlbumUpload Read the names of files about to be uploaded against the album's tracks
+	// PreviewMusicAlbumUpload Read files about to be uploaded against the album's tracks
 	// (POST /music/albums/{id}/upload/preview)
 	PreviewMusicAlbumUpload(ctx context.Context, request PreviewMusicAlbumUploadRequestObject) (PreviewMusicAlbumUploadResponseObject, error)
 	// ListMusicArtists List music artists
@@ -48109,7 +48122,7 @@ type StrictServerInterface interface {
 	// UploadMusicArtist Upload a discography, one folder per album
 	// (POST /music/artists/{id}/upload)
 	UploadMusicArtist(ctx context.Context, request UploadMusicArtistRequestObject) (UploadMusicArtistResponseObject, error)
-	// PreviewMusicArtistUpload Read the names of files about to be uploaded against every album of the artist
+	// PreviewMusicArtistUpload Read files about to be uploaded against every album of the artist
 	// (POST /music/artists/{id}/upload/preview)
 	PreviewMusicArtistUpload(ctx context.Context, request PreviewMusicArtistUploadRequestObject) (PreviewMusicArtistUploadResponseObject, error)
 	// ApplyMusicMonitoredTypes Apply the monitored release types to existing artists (admin)

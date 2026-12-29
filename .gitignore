@@ -44,3 +44,4 @@ __pycache__/
 
 # WebAssembly extensions are build outputs
 *.wasm
+!/web/app/lib/taglib.wasm

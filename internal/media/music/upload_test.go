@@ -19,6 +19,7 @@ import (
 	"github.com/datahearth/streamline/internal/db"
 	"github.com/datahearth/streamline/internal/download"
 	"github.com/datahearth/streamline/internal/indexer"
+	"github.com/datahearth/streamline/internal/library/audiotags"
 	"github.com/datahearth/streamline/internal/upload"
 )
 
@@ -397,10 +398,36 @@ var _ = Describe("uploads", Label("unit", "integration", "music"), func() {
 
 			want, err := e.svc.AlbumReleaseFiles(e.ctx, al.ID, release)
 			Expect(err).NotTo(HaveOccurred())
-			got, err := e.svc.AlbumUploadPreview(e.ctx, al.ID, files)
+			got, err := e.svc.AlbumUploadPreview(e.ctx, al.ID, torrentFiles(files))
 			Expect(err).NotTo(HaveOccurred())
 			Expect(got).To(Equal(want))
 			Expect(got.Files[0].TrackID).NotTo(BeZero())
+		})
+
+		It("reads the tags before the name, as the import does", func() {
+			seedAlbum()
+			named := []PreviewFile{{Path: "rip-a.flac", Size: 1}}
+			v, err := e.svc.AlbumUploadPreview(e.ctx, al.ID, named)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(v.Files[0].TrackID).To(BeZero())
+
+			named[0].Tags = audiotags.Info{Title: "Intro", Track: 1, Disc: 1}
+			v, err = e.svc.AlbumUploadPreview(e.ctx, al.ID, named)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(v.Files[0].TrackID).NotTo(BeZero())
+			Expect(v.Tracks[0].InRelease).To(BeTrue())
+		})
+
+		It("reads the tags of a discography's files too", func() {
+			artist, _ := e.seedArtist("Avatar",
+				albumSeed{mbid: "rg-a", title: "Album A", tracks: []string{"One"}},
+			)
+			v, err := e.svc.ArtistUploadPreview(e.ctx, artist.ID, []PreviewFile{{
+				Path: "Album A/rip-a.flac", Size: 1,
+				Tags: audiotags.Info{Title: "One", Track: 1, Disc: 1},
+			}})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(v.Files[0].TrackID).NotTo(BeZero())
 		})
 
 		It("reads a discography against every album of the artist", func() {
@@ -411,7 +438,7 @@ var _ = Describe("uploads", Label("unit", "integration", "music"), func() {
 			v, err := e.svc.ArtistUploadPreview(
 				e.ctx,
 				artist.ID,
-				[]download.ReleaseFile{
+				[]PreviewFile{
 					{Path: "Album A/01 - One.flac", Size: 1},
 					{Path: "Album B/01.flac", Size: 1},
 					{Path: "Bootleg/01.flac", Size: 1},
@@ -440,7 +467,7 @@ var _ = Describe("uploads", Label("unit", "integration", "music"), func() {
 			)
 			Expect(err).NotTo(HaveOccurred())
 
-			_, err = e.svc.AlbumUploadPreview(e.ctx, al.ID, []download.ReleaseFile{
+			_, err = e.svc.AlbumUploadPreview(e.ctx, al.ID, []PreviewFile{
 				{Path: "01.flac", Size: 1},
 			})
 			Expect(err).To(MatchError(upload.ErrConflict))
@@ -448,12 +475,12 @@ var _ = Describe("uploads", Label("unit", "integration", "music"), func() {
 
 		It("refuses media of the wrong kind and passes a booklet", func() {
 			seedAlbum()
-			_, err := e.svc.AlbumUploadPreview(e.ctx, al.ID, []download.ReleaseFile{
+			_, err := e.svc.AlbumUploadPreview(e.ctx, al.ID, []PreviewFile{
 				{Path: "01.flac", Size: 1}, {Path: "Booklet.pdf", Size: 1},
 			})
 			Expect(err).NotTo(HaveOccurred())
 
-			_, err = e.svc.AlbumUploadPreview(e.ctx, al.ID, []download.ReleaseFile{
+			_, err = e.svc.AlbumUploadPreview(e.ctx, al.ID, []PreviewFile{
 				{Path: "01.flac", Size: 1}, {Path: "bonus.mkv", Size: 1},
 			})
 			Expect(err).To(MatchError(upload.ErrRejected))
@@ -463,7 +490,7 @@ var _ = Describe("uploads", Label("unit", "integration", "music"), func() {
 			seedAlbum()
 			e.client.Album.UpdateOneID(al.ID).ClearMetadataFetchedAt().ExecX(e.ctx)
 
-			v, err := e.svc.AlbumUploadPreview(e.ctx, al.ID, []download.ReleaseFile{
+			v, err := e.svc.AlbumUploadPreview(e.ctx, al.ID, []PreviewFile{
 				{Path: "01.flac", Size: 1},
 			})
 			Expect(err).NotTo(HaveOccurred())
@@ -488,7 +515,7 @@ var _ = Describe("uploads", Label("unit", "integration", "music"), func() {
 			_, err = e.svc.ArtistUploadPreview(
 				e.ctx,
 				artist.ID,
-				[]download.ReleaseFile{
+				[]PreviewFile{
 					{Path: "Album A/01.flac", Size: 1},
 				},
 			)
@@ -496,7 +523,7 @@ var _ = Describe("uploads", Label("unit", "integration", "music"), func() {
 			_, err = e.svc.ArtistUploadPreview(
 				e.ctx,
 				artist.ID,
-				[]download.ReleaseFile{
+				[]PreviewFile{
 					{Path: "Album B/01.flac", Size: 1},
 				},
 			)

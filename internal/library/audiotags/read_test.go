@@ -1,7 +1,11 @@
 package audiotags
 
 import (
+	"bytes"
 	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -51,6 +55,43 @@ var _ = Describe("Read", Label("unit", "audiotags"), func() {
 		info, err := Read("testdata/untagged.mp3")
 		Expect(err).NotTo(HaveOccurred())
 		Expect(info.Album).To(BeEmpty())
+	})
+})
+
+var _ = Describe("FromTags", Label("unit", "audiotags"), func() {
+	It("reads the numbers a tag starts with and trims the text", func() {
+		Expect(FromTags(map[string][]string{
+			"TITLE":       {" ", " Stop "},
+			"ALBUM":       {"Life"},
+			"TRACKNUMBER": {"4/14"},
+			"DISCNUMBER":  {"2/2"},
+		})).To(Equal(Info{Title: "Stop", Album: "Life", Track: 4, Disc: 2}))
+	})
+
+	It("takes no number from a vinyl side or one out of range", func() {
+		Expect(FromTags(map[string][]string{
+			"TRACKNUMBER": {"A1"}, "DISCNUMBER": {"300"},
+		})).To(BeZero())
+	})
+})
+
+// The upload sheet reads tags in the browser with a copy of this module, so
+// that a preview and the import that follows cannot read one file two ways.
+var _ = Describe("the browser's TagLib", Label("unit", "audiotags"), func() {
+	It("is the module the server reads with", func(ctx SpecContext) {
+		dir, err := exec.CommandContext(
+			ctx, "go", "list", "-m", "-f", "{{.Dir}}", "go.senan.xyz/taglib",
+		).Output()
+		Expect(err).NotTo(HaveOccurred())
+		server, err := os.ReadFile(
+			filepath.Join(strings.TrimSpace(string(dir)), "taglib.wasm"),
+		)
+		Expect(err).NotTo(HaveOccurred())
+		browser, err := os.ReadFile("../../../web/app/lib/taglib.wasm")
+		Expect(err).NotTo(HaveOccurred())
+
+		Expect(bytes.Equal(browser, server)).To(BeTrue(),
+			"web/app/lib/taglib.wasm is another version: run task generate:taglib")
 	})
 })
 

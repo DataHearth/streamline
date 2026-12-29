@@ -8,6 +8,7 @@ import (
 	"github.com/datahearth/streamline/internal/db"
 	"github.com/datahearth/streamline/internal/download"
 	"github.com/datahearth/streamline/internal/library"
+	"github.com/datahearth/streamline/internal/library/audiotags"
 	"github.com/datahearth/streamline/internal/library/roothealth"
 	"github.com/datahearth/streamline/internal/media/book"
 	"github.com/datahearth/streamline/internal/media/music"
@@ -133,6 +134,22 @@ func previewFiles(body *UploadPreviewRequest) ([]download.ReleaseFile, error) {
 	out := make([]download.ReleaseFile, len(body.Files))
 	for i, f := range body.Files {
 		out[i] = download.ReleaseFile{Path: f.Path, Size: f.Size}
+	}
+	return out, nil
+}
+
+// previewMusicFiles is previewFiles with the tags the caller read.
+func previewMusicFiles(body *UploadPreviewRequest) ([]music.PreviewFile, error) {
+	files, err := previewFiles(body)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]music.PreviewFile, len(files))
+	for i, f := range files {
+		out[i] = music.PreviewFile{Path: f.Path, Size: f.Size}
+		if t := body.Files[i].Tags; t != nil {
+			out[i].Tags = audiotags.FromTags(*t)
+		}
 	}
 	return out, nil
 }
@@ -365,7 +382,7 @@ func (s *Server) PreviewMusicAlbumUpload(
 	ctx context.Context,
 	request PreviewMusicAlbumUploadRequestObject,
 ) (PreviewMusicAlbumUploadResponseObject, error) {
-	files, err := previewFiles(request.Body)
+	files, err := previewMusicFiles(request.Body)
 	if err != nil {
 		return PreviewMusicAlbumUpload422JSONResponse{
 			UnprocessableEntityJSONResponse: tooManyFiles(),
@@ -404,7 +421,7 @@ func (s *Server) PreviewMusicArtistUpload(
 	ctx context.Context,
 	request PreviewMusicArtistUploadRequestObject,
 ) (PreviewMusicArtistUploadResponseObject, error) {
-	files, err := previewFiles(request.Body)
+	files, err := previewMusicFiles(request.Body)
 	if err != nil {
 		return PreviewMusicArtistUpload422JSONResponse{
 			UnprocessableEntityJSONResponse: tooManyFiles(),

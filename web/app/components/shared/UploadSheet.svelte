@@ -6,6 +6,7 @@
 	import Modal from "@components/modals/Modal.svelte";
 	import ReleaseFilesView from "@components/shared/ReleaseFilesView.svelte";
 	import { api, errorText } from "@lib/api";
+	import { readTags } from "@lib/audio-tags";
 	import { twMerge } from "tailwind-merge";
 	import { formatBytes } from "@lib/format";
 	import type { BookFormat, DiscographyFiles, ReleaseFiles } from "@lib/music-books";
@@ -22,7 +23,7 @@
 
 	// Files onto a library item: an album, one of its tracks, an artist's
 	// discography or a book. Picked or dropped files are read against the
-	// target first (the server matches the names, nothing is sent yet), then
+	// target first (the server matches their tags and names, no file is sent yet), then
 	// streamed in one multipart request that the importer picks up as a
 	// finished download. Mounted only while open; onDone closes it, sent or not.
 	let {
@@ -94,14 +95,30 @@
 		return `${entries.length}:${h}`;
 	});
 
+	const readsTags = $derived(target === "album" || target === "artist");
+	const tags = createQuery(() => ({
+		queryKey: ["upload-tags", selectionKey],
+		queryFn: ({ signal }) => readTags(entries, signal),
+		enabled: previewable && readsTags,
+		retry: false,
+		refetchOnWindowFocus: false,
+		staleTime: Number.POSITIVE_INFINITY,
+	}));
+	const namesOnly = $derived(readsTags && tags.data === null);
+
 	const preview = createQuery(() => ({
 		queryKey: ["upload-preview", target, id, target === "book" ? chosenSlot : "", selectionKey],
 		queryFn: () =>
 			api<AlbumPreview | DiscographyFiles | BookPreview>(
 				`${base}/upload/preview${target === "book" ? `?slot=${chosenSlot}` : ""}`,
-				{ method: "POST", body: { files: entries.map((e) => ({ path: e.path, size: e.file.size })) } },
+				{
+					method: "POST",
+					body: {
+						files: entries.map((e) => ({ path: e.path, size: e.file.size, tags: tags.data?.get(e.path) })),
+					},
+				},
 			),
-		enabled: previewable,
+		enabled: previewable && (!readsTags || tags.isSuccess),
 		retry: false,
 		refetchOnWindowFocus: false,
 		staleTime: 60_000,
@@ -265,6 +282,7 @@
 					raw={album ?? artist}
 					kind={target === "album" ? "tracks" : "discography"}
 					variant="upload"
+					{namesOnly}
 					pending={preview.isPending}
 					error={preview.error}
 				/>

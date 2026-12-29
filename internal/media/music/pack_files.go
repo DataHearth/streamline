@@ -8,9 +8,9 @@ import (
 
 	"github.com/datahearth/streamline/ent"
 	"github.com/datahearth/streamline/internal/db"
-	"github.com/datahearth/streamline/internal/download"
 	"github.com/datahearth/streamline/internal/indexer"
 	"github.com/datahearth/streamline/internal/library"
+	"github.com/datahearth/streamline/internal/library/audiotags"
 	"github.com/datahearth/streamline/internal/otelx"
 )
 
@@ -98,7 +98,12 @@ func (s *Service) ArtistPackFiles(
 		}
 	}
 
-	view := packFilesView(linked, all, files, library.ConvertsWAV(s.prober))
+	view := packFilesView(
+		linked,
+		all,
+		torrentFiles(files),
+		library.ConvertsWAV(s.prober),
+	)
 	span.SetAttributes(
 		attribute.Int("files", len(view.Files)),
 		attribute.Int("folders", len(view.Folders)),
@@ -118,11 +123,11 @@ func countNamed(albums []PackAlbumView) int {
 	return n
 }
 
-// packFilesView reads a plain file list against the albums a folder may name:
+// packFilesView reads a file list against the albums a folder may name:
 // linked are the ones an import would fill, all every album of the artist.
 func packFilesView(
 	linked, all []*ent.Album,
-	files []download.ReleaseFile,
+	files []PreviewFile,
 	wav bool,
 ) *DiscographyFilesView {
 	byID := make(map[uint32]*ent.Album, len(all))
@@ -132,11 +137,13 @@ func packFilesView(
 
 	// Each folder is one album import, which decides over its own files
 	// whether their numbers name the album's tracks.
-	byDir := map[string][]string{}
+	byDir := map[string][]audiotags.Info{}
 	for _, f := range files {
 		if library.IsReleaseAudio(f.Path, wav) {
 			dir := library.PackAlbumDir(f.Path)
-			byDir[dir] = append(byDir[dir], f.Path)
+			byDir[dir] = append(
+				byDir[dir], library.CompleteTrackInfo(f.Tags, f.Path),
+			)
 		}
 	}
 	matchers := map[string]library.TrackMatcher{}
@@ -166,13 +173,15 @@ func packFilesView(
 				fv.AlbumID = pf.AlbumID
 				m, ok := matchers[dir]
 				if !ok {
-					m = library.NewTrackMatcherByName(
+					m = library.NewTrackMatcher(
 						byID[pf.AlbumID].Edges.Tracks,
 						byDir[dir],
 					)
 					matchers[dir] = m
 				}
-				if t := m.MatchByName(f.Path); t != nil {
+				if t := m.Match(
+					library.CompleteTrackInfo(f.Tags, f.Path),
+				); t != nil {
 					fv.TrackID = t.ID
 					in[t.ID] = true
 				}

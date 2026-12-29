@@ -109,6 +109,16 @@ var _ = Describe("MatchTrack", Label("unit", "library"), func() {
 	})
 })
 
+var _ = Describe("CompleteTrackInfo", Label("unit", "library"), func() {
+	It("keeps what the tags state and takes the rest from the path", func() {
+		Expect(CompleteTrackInfo(
+			audiotags.Info{Title: "Stop"}, "CD2/04 - Other (Album Version).flac",
+		)).To(Equal(audiotags.Info{Title: "Stop", Track: 4, Disc: 2}))
+		full := audiotags.Info{Title: "Stop", Track: 7, Disc: 1}
+		Expect(CompleteTrackInfo(full, "CD2/04 - Other.flac")).To(Equal(full))
+	})
+})
+
 var _ = Describe("TrackMatcher", Label("unit", "library"), func() {
 	album := []*ent.Track{
 		{ID: 1, Disc: 1, Position: 1, Title: "Regret"},
@@ -125,7 +135,9 @@ var _ = Describe("TrackMatcher", Label("unit", "library"), func() {
 			"CD1/03 The Eagle Has Landed (Remastered).flac", "CD1/04 Track 4.flac",
 		})
 		Expect(m.ByNumber()).To(BeTrue())
-		Expect(m.MatchByName("CD1/04 Track 4.flac").ID).To(Equal(uint32(4)))
+		Expect(
+			m.Match(TrackInfoFromName("CD1/04 Track 4.flac")).ID,
+		).To(Equal(uint32(4)))
 	})
 
 	It("matches by title when the numbers name other titles", func() {
@@ -137,13 +149,21 @@ var _ = Describe("TrackMatcher", Label("unit", "library"), func() {
 		}
 		m := NewTrackMatcherByName(album, files)
 		Expect(m.ByNumber()).To(BeFalse())
-		Expect(m.MatchByName("CD1/01 An Ancient Old Tale.flac")).To(BeNil())
-		Expect(m.MatchByName("CD1/02 Regret.flac").ID).To(Equal(uint32(1)))
 		Expect(
-			m.MatchByName("CD1/04 House Of Eternal Hunt.flac").ID,
+			m.Match(TrackInfoFromName("CD1/01 An Ancient Old Tale.flac")),
+		).To(BeNil())
+		Expect(
+			m.Match(TrackInfoFromName("CD1/02 Regret.flac")).ID,
+		).To(Equal(uint32(1)))
+		Expect(
+			m.Match(TrackInfoFromName("CD1/04 House Of Eternal Hunt.flac")).ID,
 		).To(Equal(uint32(2)))
-		Expect(m.MatchByName("CD2/02 New Land.flac").ID).To(Equal(uint32(4)))
-		Expect(m.MatchByName("CD2/01 Wickedly They Play.flac")).To(BeNil())
+		Expect(
+			m.Match(TrackInfoFromName("CD2/02 New Land.flac")).ID,
+		).To(Equal(uint32(4)))
+		Expect(
+			m.Match(TrackInfoFromName("CD2/01 Wickedly They Play.flac")),
+		).To(BeNil())
 	})
 
 	It("prefers the file's disc when a title appears twice", func() {
@@ -213,9 +233,11 @@ var _ = Describe("TrackMatcher labels", Label("unit", "library"), func() {
 			"Sidilarsen - Un Élan Du Coeur.flac",
 			"Sidilarsen - Un Élan De Coeur.flac",
 		})
-		Expect(m.MatchByName("Sidilarsen - Un Élan Du Coeur.flac").ID).
+		Expect(m.Match(TrackInfoFromName("Sidilarsen - Un Élan Du Coeur.flac")).ID).
 			To(Equal(uint32(7)))
-		Expect(m.MatchByName("Sidilarsen - Un Élan De Coeur.flac")).To(BeNil())
+		Expect(
+			m.Match(TrackInfoFromName("Sidilarsen - Un Élan De Coeur.flac")),
+		).To(BeNil())
 		Expect(TrackTitleAgrees(album[1], "Un élan de cœur")).To(BeFalse())
 	})
 
@@ -259,7 +281,7 @@ var _ = Describe("TrackMatcher labels", Label("unit", "library"), func() {
 			"Dope - Jenny's Cryin' (Album Version).flac": 9,
 			"Dope - Stop (Radio Edit).flac":              15,
 		} {
-			t := m.MatchByName(name)
+			t := m.Match(TrackInfoFromName(name))
 			Expect(t).NotTo(BeNil(), name)
 			Expect(t.ID).To(Equal(id), name)
 		}
@@ -273,8 +295,8 @@ var _ = Describe("TrackMatcher labels", Label("unit", "library"), func() {
 		m := NewTrackMatcherByName(tracks, []string{
 			"Stop.flac", "Stop (Album Version).flac",
 		})
-		Expect(m.MatchByName("Stop.flac").ID).To(Equal(uint32(1)))
-		Expect(m.MatchByName("Stop (Album Version).flac").ID).
+		Expect(m.Match(TrackInfoFromName("Stop.flac")).ID).To(Equal(uint32(1)))
+		Expect(m.Match(TrackInfoFromName("Stop (Album Version).flac")).ID).
 			To(Equal(uint32(2)))
 	})
 
@@ -305,7 +327,7 @@ var _ = Describe("TrackMatcher labels", Label("unit", "library"), func() {
 		m := NewTrackMatcherByName(tracks, files)
 		got := map[uint32]bool{}
 		for _, f := range files {
-			if t := m.MatchByName(f); t != nil {
+			if t := m.Match(TrackInfoFromName(f)); t != nil {
 				got[t.ID] = true
 			}
 		}
@@ -322,8 +344,8 @@ var _ = Describe("TrackMatcher labels", Label("unit", "library"), func() {
 		m := NewTrackMatcherByName(tracks, []string{
 			"Go Fast.flac", "Spread It (Live).flac",
 		})
-		Expect(m.MatchByName("Go Fast.flac").ID).To(Equal(uint32(2)))
-		Expect(m.MatchByName("Spread It (Live).flac")).To(BeNil())
+		Expect(m.Match(TrackInfoFromName("Go Fast.flac")).ID).To(Equal(uint32(2)))
+		Expect(m.Match(TrackInfoFromName("Spread It (Live).flac"))).To(BeNil())
 	})
 
 	It("keeps a label every file carries when it names the recording", func() {
@@ -335,8 +357,12 @@ var _ = Describe("TrackMatcher labels", Label("unit", "library"), func() {
 		m := NewTrackMatcherByName(tracks, []string{
 			"Alpha Song (Instrumental).flac", "Beta Song (Instrumental).flac",
 		})
-		Expect(m.MatchByName("Alpha Song (Instrumental).flac")).To(BeNil())
-		Expect(m.MatchByName("Beta Song (Instrumental).flac")).To(BeNil())
+		Expect(
+			m.Match(TrackInfoFromName("Alpha Song (Instrumental).flac")),
+		).To(BeNil())
+		Expect(
+			m.Match(TrackInfoFromName("Beta Song (Instrumental).flac")),
+		).To(BeNil())
 	})
 
 	It("does not read another version, title or number as the track", func() {
@@ -348,9 +374,9 @@ var _ = Describe("TrackMatcher labels", Label("unit", "library"), func() {
 		m := NewTrackMatcherByName(tracks, []string{
 			"Paradise (Dub Mix).flac", "Interlude 2.flac", "Act 2 Scene 1.flac",
 		})
-		Expect(m.MatchByName("Paradise (Dub Mix).flac")).To(BeNil())
-		Expect(m.MatchByName("Interlude 2.flac")).To(BeNil())
-		Expect(m.MatchByName("Act 2 Scene 1.flac")).To(BeNil())
+		Expect(m.Match(TrackInfoFromName("Paradise (Dub Mix).flac"))).To(BeNil())
+		Expect(m.Match(TrackInfoFromName("Interlude 2.flac"))).To(BeNil())
+		Expect(m.Match(TrackInfoFromName("Act 2 Scene 1.flac"))).To(BeNil())
 	})
 })
 
@@ -409,7 +435,7 @@ var _ = Describe("StripStoreLabel", Label("unit", "library"), func() {
 	})
 })
 
-var _ = Describe("MatchTrackByName", Label("unit", "library"), func() {
+var _ = Describe("MatchTrack on a file name", Label("unit", "library"), func() {
 	tracks := []*ent.Track{
 		{ID: 1, Disc: 1, Position: 1, Title: "Open Water"},
 		{ID: 2, Disc: 1, Position: 2, Title: "Pray the Sun Away"},
@@ -417,19 +443,23 @@ var _ = Describe("MatchTrackByName", Label("unit", "library"), func() {
 	}
 
 	It("matches on disc and number", func() {
-		Expect(MatchTrackByName(tracks, "A/02 - whatever.flac").ID).
+		Expect(MatchTrack(tracks, TrackInfoFromName("A/02 - whatever.flac")).ID).
 			To(Equal(uint32(2)))
-		Expect(MatchTrackByName(tracks, "A/CD2/01 - whatever.flac").ID).
+		Expect(MatchTrack(tracks, TrackInfoFromName("A/CD2/01 - whatever.flac")).ID).
 			To(Equal(uint32(3)))
 	})
 
 	It("falls back to a loose title when there is no number", func() {
-		Expect(MatchTrackByName(tracks, "A/Fiddlers Day Part One.flac").ID).
+		Expect(
+			MatchTrack(tracks, TrackInfoFromName("A/Fiddlers Day Part One.flac")).ID,
+		).
 			To(Equal(uint32(3)))
 	})
 
 	It("matches nothing for an unknown name", func() {
-		Expect(MatchTrackByName(tracks, "A/09 - Bonus.flac")).To(BeNil())
+		Expect(
+			MatchTrack(tracks, TrackInfoFromName("A/09 - Bonus.flac")),
+		).To(BeNil())
 	})
 })
 
