@@ -430,10 +430,10 @@
 					class="space-y-2"
 				>
 					{#each results as r (r.tvdb_id)}
-						{@const localId = resolveLocalId(r.tvdb_id)}
-						{@const inLibrary = localId !== undefined || r.already_added}
-						{@const isSel = r.tvdb_id === selectedTvdbId}
-						{@const showPoster = r.poster_url && !failedPosters.has(r.tvdb_id)}
+						{const localId = $derived(resolveLocalId(r.tvdb_id))}
+						{const inLibrary = $derived(localId !== undefined || r.already_added)}
+						{const isSel = $derived(r.tvdb_id === selectedTvdbId)}
+						{const showPoster = $derived(r.poster_url && !failedPosters.has(r.tvdb_id))}
 						<li in:fade={{ duration: 140 }}>
 							<button
 								type="button"

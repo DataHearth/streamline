@@ -373,8 +373,8 @@
 					<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 					<ul bind:this={resultsList} onkeydown={onResultsKeydown} onfocusin={onResultsFocusIn} class="space-y-2">
 						{#each results as r (r.key)}
-							{@const held = isHeld(r)}
-							{@const isSel = r.key === selectedKey}
+							{const held = $derived(isHeld(r))}
+							{const isSel = $derived(r.key === selectedKey)}
 							<li in:fade={{ duration: 140 }}>
 								<button
 									type="button"
@@ -492,7 +492,7 @@
 	</div>
 
 	{#if selected}
-		{@const settling = outcome.showing(requestKey(selected, album))}
+		{const settling = $derived(outcome.showing(requestKey(selected, album)))}
 		{#if selectedHeld && !album && !settling && selectedLocalId !== undefined}
 			<Button
 				variant="secondary"
@@ -517,7 +517,7 @@
 {/snippet}
 
 {#snippet addButton(h: SearchHit)}
-	{@const key = requestKey(h, album)}
+	{const key = $derived(requestKey(h, album))}
 	<OutcomeButton
 		phase={outcome.phase(key, selectedPending)}
 		error={outcome.error(key)}

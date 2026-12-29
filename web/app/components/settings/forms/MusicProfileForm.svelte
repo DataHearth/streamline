@@ -46,7 +46,7 @@
 
 	<form.Field name="tiers">
 		{#snippet children(field)}
-			{@const picked = field.state.value ?? []}
+			{const picked = $derived(field.state.value ?? [])}
 			<div>
 				<span class="flex items-center gap-1.5 text-sm font-medium text-fg">
 					{i18n.qp_tiers()}
@@ -55,7 +55,7 @@
 				<p class="mt-0.5 text-xs leading-relaxed text-fg-muted">{i18n.qp_tiers_help()}</p>
 				<ul class="mt-2.5 divide-y divide-border overflow-hidden rounded-lg border border-border bg-bg-card">
 					{#each MUSIC_TIERS as t (t)}
-						{@const on = picked.includes(t)}
+						{const on = $derived(picked.includes(t))}
 						<li class="px-3 py-2.5">
 							<Checkbox checked={on} disabled={locked} onChange={(v) => toggle(picked, t, v, field.handleChange)}>
 								<span class="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
@@ -87,7 +87,7 @@
 
 	<form.Field name="preferred">
 		{#snippet children(field)}
-			{@const ticked = sortTiers(values.current.tiers ?? [])}
+			{const ticked = $derived(sortTiers(values.current.tiers ?? []))}
 			<div class="sm:max-w-[50%] sm:pr-1.5">
 				<Select
 					label={i18n.quality_preferred()}

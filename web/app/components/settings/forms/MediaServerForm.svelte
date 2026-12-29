@@ -154,9 +154,9 @@
 )}
 	<form.Field {name}>
 		{#snippet children(field)}
-			{@const opts = sections.filter(
+			{const opts = $derived(sections.filter(
 				(s: MediaServerSection) => s.type === plexType,
-			)}
+			))}
 			{#if opts.length > 0}
 				<Select
 					{label}

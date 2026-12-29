@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { fromAction } from "svelte/attachments";
 	import Button from "@components/shared/Button.svelte";
 	import { closeOnBack } from "@lib/close-on-back.svelte";
 	import SkeletonList from "@components/shared/SkeletonList.svelte";
@@ -139,7 +140,7 @@
 </script>
 
 {#if open && torrent}
-	<div use:portal class="fixed inset-0 z-40" role="presentation">
+	<div {@attach fromAction(portal)} class="fixed inset-0 z-40" role="presentation">
 		<!-- biome-ignore lint/a11y/noStaticElementInteractions: the scrim is the pointer's way out; Escape and the close button are the keyboard's -->
 		<div
 			class="absolute inset-0 bg-black/50 backdrop-blur-[2px]"
@@ -150,7 +151,7 @@
 		></div>
 
 		<div
-			use:sheetSwipe={{ onDismiss: onClose, disabled: !compact }}
+			{@attach fromAction(sheetSwipe, () => ({ onDismiss: onClose, disabled: !compact }))}
 			transition:fly={compact
 				? { y: 420, duration: 280, easing: cubicOut }
 				: { x: 540, duration: 240, easing: cubicOut }}
@@ -317,7 +318,7 @@
 			<!-- Tabs -->
 			<div class="flex shrink-0 items-center gap-1 border-b border-border px-3" role="tablist">
 				{#each TABS as t (t.key)}
-					{@const activeTab = tab === t.key}
+					{const activeTab = $derived(tab === t.key)}
 					<button
 						type="button"
 						role="tab"

@@ -24,8 +24,10 @@
 
 <a
 	href={arrivalHref(a)}
-	class="arrival group/card block shrink-0 snap-start rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-ring focus-visible:ring-offset-4 focus-visible:ring-offset-bg-deep"
-	class:square={a.kind === "album"}
+	class={[
+		"arrival group/card block shrink-0 snap-start rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-ring focus-visible:ring-offset-4 focus-visible:ring-offset-bg-deep",
+		{ square: a.kind === "album" },
+	]}
 	title={a.title}
 >
 	<div class="art flex items-end">

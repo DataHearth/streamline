@@ -173,7 +173,7 @@
 						</div>
 						<div class="mt-1 truncate text-xs text-fg-muted">
 							{#if "tiers" in p}
-								{@const m = musicMeta(p)}
+								{const m = $derived(musicMeta(p))}
 								{i18n.quality_preferred_short()}
 								<span class="text-fg">{m.preferred}</span> · Min
 								<span class="text-fg">{m.min}</span>

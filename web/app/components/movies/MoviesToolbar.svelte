@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { fromAction } from "svelte/attachments";
 	import Button from "@components/shared/Button.svelte";
 	import { auth } from "@lib/auth.svelte";
 	import {
@@ -226,7 +227,7 @@
 	{/if}
 	<div class="flex items-center gap-2 px-4 py-2">
 		<nav
-			use:dragScroll
+			{@attach fromAction(dragScroll)}
 			aria-label={i18n.movies_status()}
 			class="filter-tabs flex min-w-0 flex-1 items-center gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
 		>
@@ -261,7 +262,7 @@
 				</span>
 			{/if}
 			{#each tabs as t (t.key)}
-				{@const active = tab === t.key}
+				{const active = $derived(tab === t.key)}
 				<button
 					type="button"
 					onclick={() => onTabChange(t.key)}
@@ -335,7 +336,7 @@
 			</div>
 			<div class="flex flex-wrap gap-2">
 				{#each monOptions as o (o.key)}
-					{@const on = mon === o.key}
+					{const on = $derived(mon === o.key)}
 					<button
 						type="button"
 						aria-pressed={on}

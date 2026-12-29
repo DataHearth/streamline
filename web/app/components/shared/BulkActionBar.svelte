@@ -62,9 +62,8 @@
 		<div class="h-6 w-px shrink-0 bg-border" aria-hidden="true"></div>
 
 		<div
-			class="flex shrink-0 items-center gap-1.5"
+			class={["flex shrink-0 items-center gap-1.5", { "opacity-60": busy }]}
 			aria-busy={busy}
-			class:opacity-60={busy}
 		>
 			{@render children()}
 		</div>

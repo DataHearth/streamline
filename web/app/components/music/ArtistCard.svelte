@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { fromAction } from "svelte/attachments";
 	import type { CoverMark } from "@lib/metadata-changes";
 	import ChangeMark from "@components/changes/ChangeMark.svelte";
 	import { ArrowDown, Radar, UserRound } from "@lucide/svelte";
@@ -90,7 +91,7 @@
 
 <div
 	class="group relative flex min-w-0 flex-col items-center text-center"
-	use:longPress={{ onLongPress: () => onLongPress?.(), disabled: !onLongPress || selectionActive }}
+	{@attach fromAction(longPress, () => ({ onLongPress: () => onLongPress?.(), disabled: !onLongPress || selectionActive }))}
 >
 	<div class="relative w-[88%] max-w-[120px]">
 		<a

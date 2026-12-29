@@ -46,6 +46,7 @@
 <script lang="ts">
 	import Button from "@components/shared/Button.svelte";
 	import type { Snippet } from "svelte";
+	import { fromAction } from "svelte/attachments";
 	import { Magnet, Search, Trash2, X } from "@lucide/svelte";
 	import { twMerge } from "tailwind-merge";
 	import { dragScroll } from "@lib/drag-scroll";
@@ -120,12 +121,12 @@
 		class="inline-flex min-w-0 flex-1 items-center rounded-md border border-border bg-bg-elevated p-[3px] md:flex-none"
 	>
 		<fieldset
-			use:dragScroll
+			{@attach fromAction(dragScroll)}
 			class="filter-chips flex min-w-0 items-center gap-0.5 overflow-x-auto overscroll-x-contain [scrollbar-width:none] [touch-action:pan-x] [&::-webkit-scrollbar]:hidden"
 			aria-label={i18n.activity_status_filter()}
 		>
 			{#each chips as c (c.key)}
-				{@const on = statusFilter.includes(c.key)}
+				{const on = $derived(statusFilter.includes(c.key))}
 				<button
 					type="button"
 					onclick={() => toggleChip(c.key)}

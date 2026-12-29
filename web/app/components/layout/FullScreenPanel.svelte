@@ -3,6 +3,7 @@
 	import { closeOnBack } from "@lib/close-on-back.svelte";
 	import { m as i18n } from "@lib/paraglide/messages.js";
 	import type { Snippet } from "svelte";
+	import { fromAction } from "svelte/attachments";
 	import { fade } from "svelte/transition";
 	import { ChevronLeft } from "@lucide/svelte";
 	import { lockScroll, unlockScroll } from "@lib/scrollLock";
@@ -57,10 +58,10 @@
 </script>
 
 {#if open}
-	<div use:portal class="fixed inset-0 z-50" transition:fade={{ duration: 120 }}>
+	<div {@attach fromAction(portal)} class="fixed inset-0 z-50" transition:fade={{ duration: 120 }}>
 		<div
 			bind:this={panel}
-			use:trapFocus
+			{@attach fromAction(trapFocus)}
 			role="dialog"
 			aria-modal="true"
 			aria-labelledby={titleId}

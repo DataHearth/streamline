@@ -466,7 +466,7 @@
 {/snippet}
 
 {#snippet langChip(r: SearchResult)}
-	{@const k = lang(r)}
+	{const k = $derived(lang(r))}
 	<span class="group/lang relative inline-flex">
 		<button
 			type="button"
@@ -522,7 +522,7 @@
 
 {#snippet filesToggle(r: SearchResult)}
 	{#if filesPath}
-		{@const open = filesFor === r.download_url}
+		{const open = $derived(filesFor === r.download_url)}
 		<button
 			type="button"
 			onclick={() => (filesFor = open ? null : r.download_url)}
@@ -544,7 +544,7 @@
 {/snippet}
 
 {#snippet selectButton(r: SearchResult, extra = "")}
-	{@const pending = pendingId === r.download_url}
+	{const pending = $derived(pendingId === r.download_url)}
 	<Button type="button" onclick={() => onSelect(r)} disabled={pending || grab.isPending} class={["shrink-0", extra]}>
 		{#if pending}
 			<LoaderCircle size={13} class="animate-spin" aria-hidden="true" />
@@ -556,9 +556,9 @@
 {/snippet}
 
 {#snippet friendlyCard(r: SearchResult, isRec: boolean)}
-	{@const k = lang(r)}
-	{@const quality = qualityWord(r)}
-	{@const speed = speedOf(r.seeders)}
+	{const k = $derived(lang(r))}
+	{const quality = $derived(qualityWord(r))}
+	{const speed = $derived(speedOf(r.seeders))}
 	<!-- One button, two placements: beside the facts from md, at the end of the
 	     meta line below it. Grid areas move it rather than a second copy. -->
 	<li
@@ -585,8 +585,8 @@
 			{/if}
 			<div class="flex flex-wrap items-center gap-1.5">
 				{#if books}
-					{@const f = r.slot ?? releaseFormat(r.source)}
-					{@const code = releaseLanguage(r.title)}
+					{const f = $derived(r.slot ?? releaseFormat(r.source))}
+					{const code = $derived(releaseLanguage(r.title))}
 					<span class="inline-flex h-6 whitespace-nowrap items-center gap-1.5 rounded-sm bg-bg-card px-2 text-[12px] font-semibold text-fg">
 						{#if f === "audiobook"}<Headphones size={13} aria-hidden="true" />{:else}<BookOpen size={13} aria-hidden="true" />{/if}
 						{formatLabel(f)}
@@ -1081,7 +1081,7 @@
 				</thead>
 				<tbody>
 					{#each rows as r (r.download_url)}
-						{@const pending = pendingId === r.download_url}
+						{const pending = $derived(pendingId === r.download_url)}
 						<tr
 							class={twMerge(
 								"border-b border-border last:border-b-0 transition hover:bg-surface",
@@ -1294,7 +1294,7 @@
 		</div>
 	{/if}
 	{#if confirmFor}
-		{@const pickQuality = qualityWord(confirmFor)}
+		{const pickQuality = $derived(qualityWord(confirmFor))}
 		<div class="mt-2.5 flex flex-wrap items-center gap-1.5 text-[12px] text-fg-subtle">
 			<span class="mr-0.5">{canFillGaps ? i18n.replace_picked() : i18n.replace_replaced_by()}</span>
 			{#if music}

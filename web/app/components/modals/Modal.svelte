@@ -2,6 +2,7 @@
 	import Button from "@components/shared/Button.svelte";
 	import { closeOnBack } from "@lib/close-on-back.svelte";
 	import type { Snippet } from "svelte";
+	import { fromAction } from "svelte/attachments";
 	import { tick } from "svelte";
 	import { fade } from "svelte/transition";
 	import { cubicOut } from "svelte/easing";
@@ -95,7 +96,7 @@
 {#if open}
 	<!-- biome-ignore lint/a11y/noStaticElementInteractions: the scrim is the pointer's way out; Escape is the keyboard's -->
 	<div
-		use:portal
+		{@attach fromAction(portal)}
 		class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-2 backdrop-blur-sm sm:px-4"
 		transition:fade={{ duration: 180 }}
 		onmousedown={onBackdropMousedown}
@@ -103,7 +104,7 @@
 	>
 		<div
 			bind:this={modalRoot}
-			use:trapFocus
+			{@attach fromAction(trapFocus)}
 			role="dialog"
 			aria-modal="true"
 			aria-labelledby={titleId}

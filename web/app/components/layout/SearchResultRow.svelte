@@ -39,11 +39,11 @@
 	     each row has. -->
 	<span class="grid w-10 shrink-0 place-items-center">
 	{#if item.kind === "movie" || item.kind === "series" || item.kind === "episode"}
-		{@const MediaIcon = item.kind === "movie" ? Film : Tv}
-		{@const poster =
-			item.kind === "movie"
+		{const MediaIcon = $derived(item.kind === "movie" ? Film : Tv)}
+		{const poster =
+			$derived(item.kind === "movie"
 				? moviePosterUrl({ id: item.id })
-				: tvPosterUrl(item.kind === "episode" ? item.seriesId : item.id)}
+				: tvPosterUrl(item.kind === "episode" ? item.seriesId : item.id))}
 		<div
 			class="relative h-[45px] w-[30px] shrink-0 overflow-hidden rounded-md bg-surface-2 ring-1 ring-border"
 		>
@@ -96,7 +96,7 @@
 			{/if}
 		</div>
 	{:else if item.kind === "page" || item.kind === "action"}
-		{@const Icon = item.icon}
+		{const Icon = $derived(item.icon)}
 		<div
 			class="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-surface-2 text-fg-muted"
 		>

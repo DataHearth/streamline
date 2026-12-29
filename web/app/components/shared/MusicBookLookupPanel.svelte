@@ -217,7 +217,7 @@
 				{/if}
 				<ul class="grid grid-cols-3 gap-3 sm:grid-cols-4">
 					{#each releases as r (r.mbid)}
-						{@const on = albumPick ? albumPick.selected === r.mbid : markedAlbum === r.mbid}
+						{const on = $derived(albumPick ? albumPick.selected === r.mbid : markedAlbum === r.mbid)}
 						<li class="min-w-0">
 							{#if albumPick && r.mbid}
 								<button

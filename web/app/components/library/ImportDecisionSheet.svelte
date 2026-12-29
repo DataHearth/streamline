@@ -134,7 +134,7 @@
 				</div>
 				<div class="flex flex-col gap-2">
 					{#each entry.candidates as c (c.id)}
-						{@const on = entry.chosenId === c.id}
+						{const on = $derived(entry.chosenId === c.id)}
 						<button
 							type="button"
 							disabled={busy}

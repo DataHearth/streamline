@@ -163,9 +163,9 @@
 	{:else}
 		<div class="overflow-hidden rounded-xl border border-border bg-bg-elevated">
 			{#each rows as row (row.id)}
-				{@const held =
-					view === "queue" && (row as QueueEntry).status === "held"}
-				{@const swipe = swipes(row)}
+				{const held =
+					$derived(view === "queue" && (row as QueueEntry).status === "held")}
+				{const swipe = $derived(swipes(row))}
 				<TouchRow
 					status={pillStatus(row.status)}
 					progress={progressOf(row)}

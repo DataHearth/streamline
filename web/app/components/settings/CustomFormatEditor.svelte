@@ -499,8 +499,8 @@
 
 		<div class="mt-3 space-y-2">
 			{#each draft.conditions as c, i (i)}
-				{@const err = rowErrors[i]}
-				{@const passed = results?.[i]?.passed}
+				{const err = $derived(rowErrors[i])}
+				{const passed = $derived(results?.[i]?.passed)}
 				<div
 					class={twMerge(
 						"rounded-lg border bg-bg-deep/40 p-3",
@@ -518,7 +518,7 @@
 						</div>
 
 						{#if c.type === "release_group" && !c.groupRaw}
-							{@const chips = groupChips(c)}
+							{const chips = $derived(groupChips(c))}
 							<div
 								class={twMerge(
 									"flex min-w-48 flex-1 flex-wrap items-center gap-1.5 rounded-md border border-border bg-bg px-2 py-1.5 focus-within:ring-2 focus-within:ring-accent",

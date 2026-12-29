@@ -104,7 +104,7 @@
 			{i18n.err_load_failed_detail({ reason: errorText(cfg.error) })}
 		</p>
 	{:else if cfg.data}
-		{@const data = cfg.data}
+		{const data = $derived(cfg.data)}
 		{#if data.restart_required}
 			<div
 				class="mt-6 flex items-start gap-2.5 rounded-md border border-status-wanted/40 bg-status-wanted/10 p-3 text-xs text-status-wanted"

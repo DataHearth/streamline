@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { closeOnBack } from "@lib/close-on-back.svelte";
 	import type { Snippet } from "svelte";
+	import { fromAction } from "svelte/attachments";
 	import { twMerge } from "tailwind-merge";
 	import { fade } from "svelte/transition";
 	import { config } from "@lib/config.svelte";
@@ -117,13 +118,13 @@
 
 {#if fullScreen}
 	<div
-		use:portal
+		{@attach fromAction(portal)}
 		class="fixed inset-0 z-50"
 		transition:fade={{ duration: 120 }}
 	>
 		<div
 			bind:this={panel}
-			use:trapFocus
+			{@attach fromAction(trapFocus)}
 			role="dialog"
 			aria-modal="true"
 			aria-labelledby={titleId}

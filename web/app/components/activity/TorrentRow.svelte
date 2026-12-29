@@ -96,7 +96,7 @@
 					</span>
 				{/if}
 			</div>
-			{@const release = torrentRelease(torrent)}
+			{const release = $derived(torrentRelease(torrent))}
 			{#if release}
 				<div class="truncate text-[11px] text-fg-subtle" title={release}>
 					{release}
@@ -185,8 +185,10 @@
 
 	<td class={twMerge("pr-4 pl-2 text-right", pad)}>
 		<span
-			class:invisible={restoring}
-			class="inline-flex h-7 w-7 items-center justify-center rounded-md text-fg-faint transition group-hover:text-fg"
+			class={[
+				"inline-flex h-7 w-7 items-center justify-center rounded-md text-fg-faint transition group-hover:text-fg",
+				{ invisible: restoring },
+			]}
 			aria-hidden="true"
 		>
 			<ChevronRight size={15} />

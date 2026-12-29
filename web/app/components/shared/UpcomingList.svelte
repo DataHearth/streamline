@@ -97,9 +97,9 @@
 			)}
 		>
 			{#each events as ev (ev.id)}
-				{@const date = stamp(ev.date)}
-				{@const when = daysUntil(ev.date)}
-				{@const pill = statusPill(ev)}
+				{const date = $derived(stamp(ev.date))}
+				{const when = $derived(daysUntil(ev.date))}
+				{const pill = $derived(statusPill(ev))}
 				<!-- The meta line, in falling order of value: the episode number, the
 				     episode's own title, then how far off it is. A movie has only its
 				     reason for being here. `when` sits last because it is the one
@@ -108,7 +108,7 @@
 				<!-- The fallback is the movie's reason for being here, so it is the
 				     movie's alone: an episode TVDB has not titled yet has no detail
 				     either, and inheriting this one billed it as a digital release. -->
-				{@const meta = [
+				{const meta = $derived([
 					ev.subtitle,
 					ev.kind === "movie"
 						? (ev.detail ?? i18n.lc_digital_release())
@@ -116,7 +116,7 @@
 					when,
 				]
 					.filter(Boolean)
-					.join(" · ")}
+					.join(" · "))}
 				<li>
 					<a
 						href={ev.href}

@@ -74,9 +74,9 @@
 </script>
 
 {#snippet row(r: Release)}
-	{@const open = r.id === openId}
-	{@const up = r.status === "upcoming"}
-	{@const pill = releasePill(r)}
+	{const open = $derived(r.id === openId)}
+	{const up = $derived(r.status === "upcoming")}
+	{const pill = $derived(releasePill(r))}
 	<div class={twMerge("border-b border-border", open && "bg-surface")}>
 		<button
 			type="button"
@@ -197,7 +197,7 @@
 {/snippet}
 
 {#each groups as g (g.key)}
-	{@const allMonitored = g.releases.every((r) => r.monitored)}
+	{const allMonitored = $derived(g.releases.every((r) => r.monitored))}
 	<div class="flex items-center justify-between gap-2 pl-4 pr-1 pt-3">
 		<p class="min-w-0 truncate eyebrow text-[10.5px] text-fg-subtle">
 			{g.label} · {g.releases.length}

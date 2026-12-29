@@ -126,7 +126,7 @@
 		{i18n.err_load_failed_detail({ reason: errorText(info.error) })}
 	</p>
 {:else if info.data}
-	{@const d = info.data}
+	{const d = $derived(info.data)}
 	<div class="mt-6 grid grid-cols-1 gap-3 md:grid-cols-2">
 		{@render card(
 			Globe,
@@ -253,7 +253,7 @@
 {/if}
 
 {#if sys.data}
-	{@const s = sys.data}
+	{const s = $derived(sys.data)}
 	{#if s.restart_required}
 		<div
 			class="mt-6 flex items-start gap-2.5 rounded-md border border-status-wanted/40 bg-status-wanted/10 p-3 text-xs text-status-wanted"
@@ -380,8 +380,7 @@
 				{/if}
 			</div>
 			<div
-				class="mt-1.5 truncate text-sm text-fg"
-				class:font-mono={mono}
+				class={["mt-1.5 truncate text-sm text-fg", { "font-mono": mono }]}
 			>
 				{value}
 			</div>

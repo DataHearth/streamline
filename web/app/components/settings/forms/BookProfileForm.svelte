@@ -67,12 +67,12 @@
 
 			<form.Field name={slot === "ebook" ? "ebook_formats" : "audiobook_formats"}>
 				{#snippet children(field)}
-					{@const picked = pickedOf(field.state.value)}
+					{const picked = $derived(pickedOf(field.state.value))}
 					<div>
 						<span class="sr-only">{slot === "ebook" ? i18n.qp_ebook_formats() : i18n.qp_audiobook_formats()}</span>
 						<div class="flex flex-wrap gap-2">
 							{#each ALL[slot] as f (f)}
-								{@const on = picked.includes(f)}
+								{const on = $derived(picked.includes(f))}
 								<button
 									type="button"
 									disabled={locked}
@@ -95,7 +95,7 @@
 			<div class="grid gap-3 sm:grid-cols-2">
 				<form.Field name={slot === "ebook" ? "ebook_preferred" : "audiobook_preferred"}>
 					{#snippet children(field)}
-						{@const ticked = (slot === "ebook" ? values.current.ebook_formats : values.current.audiobook_formats) ?? []}
+						{const ticked = $derived((slot === "ebook" ? values.current.ebook_formats : values.current.audiobook_formats) ?? [])}
 						<Select
 							label={i18n.qp_preferred_format()}
 							value={field.state.value}

@@ -93,7 +93,7 @@
 				{#if !group.section}
 					<p class="text-xs text-fg-subtle">{i18n.plex_sections_unpicked()}</p>
 				{:else}
-					{@const sec = group.section}
+					{const sec = $derived(group.section)}
 					<div class="flex items-center gap-2">
 						<code
 							class="min-w-0 flex-1 truncate rounded-md border border-border bg-bg-base px-2.5 py-1.5 font-mono text-xs text-fg"
