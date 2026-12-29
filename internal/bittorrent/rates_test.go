@@ -300,12 +300,14 @@ var _ = Describe("shownRates", Label("unit", "bittorrent"), func() {
 		Expect([]int64{down, up, eta}).To(Equal([]int64{0, 0, 0}))
 	})
 
-	It(
-		"shows no download speed or ETA while checking, but keeps the upload",
-		func() {
-			down, up, eta := shownRates(download.StatusChecking, 500, 70, 60)
+	DescribeTable(
+		"shows no download speed or ETA, but keeps the upload",
+		func(status download.TorrentStatus) {
+			down, up, eta := shownRates(status, 500, 70, 60)
 			Expect([]int64{down, up, eta}).To(Equal([]int64{0, 70, 0}))
 		},
+		Entry("while checking", download.StatusChecking),
+		Entry("while queued", download.StatusQueued),
 	)
 
 	It("passes a downloading torrent's rates through", func() {

@@ -353,6 +353,10 @@ func downloadClientToAPI(e config.DownloadClientEntry) DownloadClient {
 		v := e.MaxTorrents
 		d.MaxTorrents = &v
 	}
+	if e.MaxActiveDownloads != 0 {
+		v := e.MaxActiveDownloads
+		d.MaxActiveDownloads = &v
+	}
 	if e.SeedRatio != 0 {
 		v := e.SeedRatio
 		d.SeedRatio = &v

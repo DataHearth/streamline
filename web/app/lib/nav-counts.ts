@@ -39,6 +39,7 @@ const IMPORT_SCAN_WINDOW = 100;
 // without a token of their own borrow one (mirrors lib/format.pillStatus).
 const QUEUE_DOTS = [
 	{ key: "downloading", label: i18n.lc_downloading(), dot: "downloading" },
+	{ key: "queued", label: i18n.lc_queued(), dot: "queued" },
 	{ key: "importing", label: i18n.lc_importing(), dot: "grabbing" },
 	// Held leads the states that are not moving on their own: it is the only one
 	// waiting on a person, and this sheet is the phone's entry point to the queue.

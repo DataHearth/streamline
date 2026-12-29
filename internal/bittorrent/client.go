@@ -378,9 +378,11 @@ func (e *Engine) PauseTorrent(ctx context.Context, hash string) error {
 	if err != nil {
 		return err
 	}
+	e.slotMu.Lock()
 	t.DisallowDataDownload()
 	t.DisallowDataUpload()
-	e.setState(hash, func(st *torrentState) { st.paused = true })
+	e.setState(hash, func(st *torrentState) { st.paused, st.queued = true, false })
+	e.slotMu.Unlock()
 	return e.store.SetTorrentSessionPaused(ctx, hash, true)
 }
 
@@ -393,7 +395,6 @@ func (e *Engine) ResumeTorrent(ctx context.Context, hash string) error {
 		return err
 	}
 	st := e.getState(hash)
-	t.AllowDataDownload()
 	if !st.seedStopped {
 		t.AllowDataUpload()
 	}
@@ -418,11 +419,14 @@ func (e *Engine) ResumeTorrent(ctx context.Context, hash string) error {
 			s.wantedFiles = nil
 		})
 		if t.Info() != nil {
-			e.prioritize(t, "all", nil)
+			e.selectFiles(t, "all", nil)
 			e.watchCompletion(t, hash)
 		}
 	}
+	e.slotMu.Lock()
 	e.setState(hash, func(st *torrentState) { st.paused = false })
+	e.enqueue(t, hash)
+	e.slotMu.Unlock()
 	// A torrent that finished while paused changes no piece on resume, so
 	// its watcher would otherwise wait for good.
 	e.wakeWatcher(hash)
@@ -505,7 +509,7 @@ func (e *Engine) SetWantedFiles(
 	st := e.getState(hash)
 	newlyWanted := newlyWantedIndexes(st.selectionMode, st.wantedFiles, wanted)
 
-	e.prioritize(t, "explicit", wanted)
+	e.selectFiles(t, "explicit", wanted)
 	if err := e.store.SetTorrentSessionSelection(
 		ctx, hash, "explicit", wanted,
 	); err != nil {
@@ -841,7 +845,7 @@ func (e *Engine) live(t *antorrent.Torrent) liveStats {
 		size:      size,
 		completed: completed,
 		halted: status == download.StatusPaused ||
-			status == download.StatusChecking ||
+			status == download.StatusChecking || st.queued ||
 			// Registered with the client, its files not yet asked for.
 			t.Info() != nil && !st.prioritized,
 		downloadSpeed:  down,
@@ -916,6 +920,9 @@ func (e *Engine) status(
 	}
 	if checkingStored(t) {
 		return download.StatusChecking
+	}
+	if st.queued {
+		return download.StatusQueued
 	}
 	// Downloading but with nothing to download from: no data can move, so
 	// surface it as stalled rather than a healthy-looking "downloading".

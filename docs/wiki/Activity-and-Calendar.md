@@ -77,7 +77,7 @@ Rows are purged by the `cleanup` job after `events.retention` (default 90 days).
 
 ## The queue
 
-**Queue & History → Queue.** A live snapshot of everything currently downloading, read from your download clients every 2 seconds while the page is open. Each row shows progress, speed, ETA, size, which download client is handling it, and what it's for. Held and errored entries waiting on you come first, then imports, then downloads furthest along first, then stalled and paused ones.
+**Queue & History → Queue.** A live snapshot of everything currently downloading, read from your download clients every 2 seconds while the page is open. Each row shows progress, speed, ETA, size, which download client is handling it, and what it's for. Held and errored entries waiting on you come first, then imports, then downloads furthest along first, then stalled ones, queued ones in the order they will start, and paused ones.
 
 A title's **Downloading** status, on its page or on an episode's row, links here with its download open. A season waiting on several opens the queue searched for them. The dashboard's live queue, a torrent's detail and each event of a title's history or of the feed open their download the same way, on the queue or in the history; an event recorded before this link existed has none.
 
@@ -87,12 +87,13 @@ To act on several at once, tick their checkboxes (or the header box for every ro
 
 On a phone, swipe a row sideways for a shortcut. Swipe right to **pause** or **resume** it (in the history, to **retry the import** of a failed entry), and swipe left to **cancel** the download (in the history, to **remove** the entry). Let go once the colour fills in; short of that, the row springs back. Cancel, retry and remove still ask first, in the same words as the row's sheet, and held entries have no swipe.
 
-A queue entry is in one of six states:
+A queue entry is in one of seven states:
 
 | Status | Meaning |
 | --- | --- |
 | **Downloading** | Normal progress |
 | **Stalled** | The download is not moving, usually because nobody shares it any more: it received nothing for ten minutes, or the built-in client has no peer for it. The entry says for how long |
+| **Queued** | The built-in client already downloads as many torrents as it may at once ([`max_active_downloads`](Configuration-Reference#download_clients)). It starts by itself when its turn comes |
 | **Importing** | Downloaded; Streamline is moving it into your library |
 | **Held** | Downloaded, but it failed import verification and is waiting on your decision |
 | **Paused** | Suspended, by you or by the client |

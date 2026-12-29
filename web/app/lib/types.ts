@@ -881,7 +881,7 @@ export type QueueEntry = {
 	// "held": the download finished and failed verification, so it is waiting on
 	// a decision rather than on the network. The only queue state whose next move
 	// belongs to a person.
-	status: "downloading" | "stalled" | "importing" | "paused" | "error" | "held";
+	status: "downloading" | "stalled" | "queued" | "importing" | "paused" | "error" | "held";
 	title: string;
 	quality?: string;
 	release_group?: string;
@@ -1598,10 +1598,11 @@ export type DownloadClient = {
 	listen_port_override?: number;
 	max_upload_kbps?: number;
 	max_download_kbps?: number;
-	// Engine limits; absent = 0 = the engine's default (15, 16 MiB, 500).
+	// Engine limits; absent = 0 = the engine's default (15, 16 MiB, 500, 20).
 	max_peers_per_torrent?: number;
 	max_unverified_mb?: number;
 	max_torrents?: number;
+	max_active_downloads?: number;
 	seed_ratio?: number;
 	seed_time?: string;
 	disable_dht?: boolean;
@@ -1625,6 +1626,8 @@ export type TorrentStatus =
 	| "fetching"
 	| "stalled"
 	| "checking"
+	// Waiting for one of the engine's max_active_downloads slots.
+	| "queued"
 	// Listed from what the engine stored while it re-adds its torrents after
 	// a start; nothing live is known about the row yet.
 	| "restoring";

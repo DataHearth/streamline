@@ -52,6 +52,7 @@
 		max_peers_per_torrent: number;
 		max_unverified_mb: number;
 		max_torrents: number;
+		max_active_downloads: number;
 		seed_ratio: number;
 		seed_time: string;
 		disable_dht: boolean;
@@ -184,6 +185,7 @@
 		max_peers_per_torrent: 0,
 		max_unverified_mb: 0,
 		max_torrents: 0,
+		max_active_downloads: 0,
 		seed_ratio: 2.0,
 		seed_time: "72h",
 		disable_dht: false,
@@ -255,6 +257,7 @@
 			max_peers_per_torrent: builtinCfg.max_peers_per_torrent ?? 0,
 			max_unverified_mb: builtinCfg.max_unverified_mb ?? 0,
 			max_torrents: builtinCfg.max_torrents ?? 0,
+			max_active_downloads: builtinCfg.max_active_downloads ?? 0,
 			seed_ratio: builtinCfg.seed_ratio ?? 0,
 			seed_time: builtinCfg.seed_time ?? "",
 			disable_dht: builtinCfg.disable_dht ?? false,

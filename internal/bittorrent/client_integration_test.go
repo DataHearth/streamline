@@ -1095,10 +1095,12 @@ func newUnboundEngineNoPortForwarding(
 		state:       map[string]*torrentState{},
 		sample:      map[string]*rateMonitor{},
 		stop:        make(chan struct{}),
+		slotKick:    make(chan struct{}, 1),
 	}
 	sessions, err := store.ListTorrentSessions(ctx)
 	Expect(err).NotTo(HaveOccurred())
 	Expect(e.restore(ctx, sessions)).To(BeTrue())
+	e.wg.Go(e.assignSlotsLoop)
 	e.wg.Go(e.enforceSeedLimits)
 	e.wg.Go(e.sampleRates)
 

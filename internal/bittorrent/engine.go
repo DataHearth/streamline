@@ -89,6 +89,14 @@ type torrentState struct {
 	// closedSeeders are the seeders dropSeedersOnce closed, kept dialable for
 	// SetWantedFiles to hand back. Never persisted: a restart re-announces.
 	closedSeeders []antorrent.PeerInfo
+	// queued is set while the torrent waits for a download slot. Never
+	// persisted: every torrent with data to fetch queues again at boot.
+	queued bool
+	// slotSince is when a started torrent took its slot, slotReceived the
+	// bytes it had received when last looked at, and slotActiveAt when that
+	// count last moved.
+	slotSince, slotActiveAt time.Time
+	slotReceived            int64
 }
 
 // Engine wraps one anacrolix torrent client. It implements download.Client
@@ -105,6 +113,13 @@ type Engine struct {
 	// maxTorrents is the resolved max_torrents; AddTorrent reads it through
 	// torrentCap, which treats 0 (an Engine not built by New) as the default.
 	maxTorrents int
+	// maxActiveDownloads is the resolved max_active_downloads, read through
+	// downloadCap.
+	maxActiveDownloads int
+	// slotMu orders every decision to hold or start a torrent's download, so a
+	// pause cannot land in the middle of assignSlots. Taken before mu.
+	slotMu   sync.Mutex
+	slotKick chan struct{}
 	// bindAddr is the resolved interface/IP the engine actually bound to
 	// (empty = all interfaces); surfaced in the download-client read view.
 	bindAddr string
@@ -238,25 +253,27 @@ func New(ctx context.Context, store db.Store) (*Engine, error) {
 		bindAddr = bindIP.String()
 	}
 	e := &Engine{
-		client:      client,
-		storageImpl: st,
-		paths:       paths,
-		removals:    newDataRemovals(store, paths),
-		store:       store,
-		downloadDir: entry.DownloadDir,
-		seedRatio:   entry.SeedRatio,
-		seedTime:    seedTime,
-		maxTorrents: resolveBounds(entry).torrents,
-		bindAddr:    bindAddr,
-		listener:    listener,
-		packetConn:  packetConn,
-		entry:       entry,
-		bindIP:      bindIP,
-		state:       map[string]*torrentState{},
-		sample:      map[string]*rateMonitor{},
-		refusals:    map[string]string{},
-		restoring:   make(chan struct{}),
-		stop:        make(chan struct{}),
+		client:             client,
+		storageImpl:        st,
+		paths:              paths,
+		removals:           newDataRemovals(store, paths),
+		store:              store,
+		downloadDir:        entry.DownloadDir,
+		seedRatio:          entry.SeedRatio,
+		seedTime:           seedTime,
+		maxTorrents:        resolveBounds(entry).torrents,
+		bindAddr:           bindAddr,
+		listener:           listener,
+		packetConn:         packetConn,
+		entry:              entry,
+		bindIP:             bindIP,
+		state:              map[string]*torrentState{},
+		sample:             map[string]*rateMonitor{},
+		refusals:           map[string]string{},
+		restoring:          make(chan struct{}),
+		stop:               make(chan struct{}),
+		slotKick:           make(chan struct{}, 1),
+		maxActiveDownloads: resolveBounds(entry).activeDownloads,
 	}
 	paths.onRefuse = e.refuseTorrent
 	if err := e.removals.load(ctx); err != nil {
@@ -267,6 +284,7 @@ func New(ctx context.Context, store db.Store) (*Engine, error) {
 	}
 	e.registerEngineGauges(ctx)
 	e.restored.begin(sessions)
+	e.wg.Go(e.assignSlotsLoop)
 	e.wg.Go(func() {
 		started := time.Now()
 		if !e.restore(ctx, sessions) {
@@ -770,7 +788,7 @@ func (e *Engine) startWhenReady(t *antorrent.Torrent, seedStopped, magnet bool) 
 		}
 		hash := t.InfoHash().HexString()
 		st := e.getState(hash)
-		e.prioritize(t, st.selectionMode, st.wantedFiles)
+		e.selectFiles(t, st.selectionMode, st.wantedFiles)
 		e.watchCompletion(t, hash)
 		if fn := e.filesKnown.Load(); st.selectionMode == "pending" && fn != nil {
 			(*fn)(hash)

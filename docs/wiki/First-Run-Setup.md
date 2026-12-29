@@ -162,6 +162,7 @@ download_clients:
     max_peers_per_torrent: 0  # 0 = default (15); ~160 KB of memory per peer
     max_unverified_mb: 0      # 0 = default (16); raise for large-piece releases
     max_torrents: 0           # 0 = default (500)
+    max_active_downloads: 0   # 0 = default (20)
     seed_ratio: 2.0
     seed_time: 48h
 ```

@@ -14,6 +14,7 @@
 			{ key: "held", label: i18n.lc_held(), dot: "held" },
 			{ key: "downloading", label: i18n.lc_downloading(), dot: "downloading" },
 			{ key: "stalled", label: i18n.lc_stalled(), dot: "stalled" },
+			{ key: "queued", label: i18n.lc_queued(), dot: "queued" },
 			{ key: "importing", label: i18n.lc_importing(), dot: "grabbing" },
 			{ key: "paused", label: i18n.lc_paused(), dot: "paused" },
 			{ key: "error", label: i18n.lc_error(), dot: "failed" },
@@ -25,6 +26,7 @@
 		torrents: [
 			{ key: "downloading", label: i18n.lc_downloading(), dot: "downloading" },
 			{ key: "stalled", label: i18n.lc_stalled(), dot: "stalled" },
+			{ key: "queued", label: i18n.lc_queued(), dot: "queued" },
 			{ key: "checking", label: i18n.lc_checking(), dot: "checking" },
 			{ key: "seeding", label: i18n.lc_seeding(), dot: "seeding" },
 			{ key: "completed", label: i18n.lc_completed(), dot: "completed" },
@@ -204,7 +206,7 @@
 	{/if}
 
 	<div
-		class="search-wrap hidden h-9 w-56 items-center gap-2 rounded-md border border-border bg-bg-elevated px-3 transition focus-within:border-accent lg:flex"
+		class="search-wrap hidden h-9 min-w-0 max-w-56 grow basis-44 items-center gap-2 rounded-md border border-border bg-bg-elevated px-3 transition focus-within:border-accent lg:flex"
 	>
 		<Search class="h-3.5 w-3.5 shrink-0 text-fg-subtle" aria-hidden="true" />
 		<input

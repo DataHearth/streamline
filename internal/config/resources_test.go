@@ -285,6 +285,7 @@ var _ = Describe("builtin download client", Label("unit", "config"), func() {
 			{MaxPeersPerTorrent: -1},
 			{MaxUnverifiedMB: -1},
 			{MaxTorrents: -1},
+			{MaxActiveDownloads: -1},
 		} {
 			e.Name, e.ClientType, e.DownloadDir = "embedded", "builtin", "/downloads"
 			Expect(config.AddDownloadClient(ctx, e)).To(HaveOccurred(), "%+v", e)

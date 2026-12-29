@@ -102,6 +102,11 @@
   The pass holds `rotateMu` with rotation, a failed removal is logged and retried next tick, and only a failed listing or lookup is returned (the job logs it and goes on to adoption).
   The limit matters at once rather than at the next grab because it bounds resident state, goroutines and boot re-adds, which an engine with no incoming grab would otherwise keep for good.
   Span `download.trim_over_limit_torrents`, counter `streamline.download.limit_removals` by client name.
+- **At most `max_active_downloads` torrents fetch data at once** (`assignSlots`, `internal/bittorrent/slots.go`, default 20).
+  The rest are held with `DisallowDataDownload`, `torrentState.queued` set, and start in the order they were added.
+  A torrent counts only while wanted data is missing and it received something within `slotIdleAfter`, so seeding and dead torrents hold no slot.
+  A queued one reports `queued` with `Halted`, which stops the idle clock; an external client's own queue still reads as `downloading` with `Halted`.
+  A selection that gives a torrent new work goes through `selectFiles`, and a resume through `enqueue`, never `AllowDataDownload` directly, and both hold `slotMu`; a file re-enabled by hand (`SetFilePriorities`) is counted from the next pass.
   - **`PurgeOldRecords` never ages out a completed record whose torrent the builtin engine still holds.**
     The sweep's permission to delete *is* that record, and `completedRecordRetention` (30 days after `imported_at`) used to drop it regardless — so a `seed_time` at or past ~30 days, or a `seed_ratio` a slow swarm takes that long to reach, lost the record first and the torrent then sat `Completed` with its files forever.
     The homelab's `seed_time: 720h` stranded eleven torrents exactly that way.
@@ -200,7 +205,7 @@
   The **shown speed** is libtorrent's payload rate, an exponential average weighing the newest second a fifth (`rateSmoothing`, `avg*4/5 + sample/5`, about five seconds).
   The **ETA** divides the wanted bytes left by the mean of the last `etaWindow` (45) readings of that speed, qBittorrent's `SpeedMonitor` (30 samples at its 1.5 s refresh), and reads as unknown (0) past qBittorrent's 100-day ceiling (`maxETA`); like qBittorrent's, it reads high for the first seconds and for up to 45 s after a stall, while the window still holds the slow readings.
   A paused torrent is not read; its monitor resets, as qBittorrent's does on stop, and the first tick back only sets the baseline.
-  What `live()` shows goes through `shownRates`: nothing for a paused torrent from the moment it is paused, before the next tick resets it, and no download speed or ETA while `checking`.
+  What `live()` shows goes through `shownRates`: nothing for a paused torrent from the moment it is paused, before the next tick resets it, and no download speed or ETA while `checking` or `queued`.
   Every other torrent is read through `t.Stats()`, which walks the peer list under the client lock (up to about 18 µs and 300 allocations at the known-peer cap).
   A seed-stopped one is read too: telling one holding every wanted byte from one a widened selection set downloading takes `wantedMissing`, which walks every file and costs more than the read it would save (about 10 µs and 16 KB per file).
   A counter that went backwards is a zero sample, and the monitor of a torrent the listing no longer holds is pruned by tick generation.
@@ -371,7 +376,7 @@ The missing searches and RSS make no automatic grab for that root (a book pass d
 - **How long a download has received nothing is measured, not asked** (`idleTracker`, `internal/download/idle.go`).
   Each monitor tick feeds it `Torrent.Done` (the bytes held; each client's own exact counter, never a rounded percentage) and `Torrent.Halted`.
   Progress is a count above the highest one ever seen, or a magnet's size becoming known; idle time is the sum of tick-to-tick steps without it, each capped at two minutes.
-  **`Halted` is set by every client's own mapping** and stops the clock: qBittorrent in any state but `downloading`, `forcedDL`, `stalledDL`, `metaDL`, `forcedMetaDL`; Transmission in any `status` but 4, or with a local error; Deluge in any state but `Downloading`; the builtin engine paused, checking, or before its files are asked for.
+  **`Halted` is set by every client's own mapping** and stops the clock: qBittorrent in any state but `downloading`, `forcedDL`, `stalledDL`, `metaDL`, `forcedMetaDL`; Transmission in any `status` but 4, or with a local error; Deluge in any state but `Downloading`; the builtin engine paused, checking, queued, or before its files are asked for.
   `Status` cannot carry it: those clients' queued and checking torrents read `downloading`.
   An unreadable client and an offline library root stop it too.
   A halted reading never moves the highest count, because the count of a torrent being checked climbs back from nothing (every partial download of the builtin engine, on every boot); once two readings after the halt agree on a lower one, or it fell by more than 64 MiB, or the size changed, the highest starts again from there with the idle time kept.

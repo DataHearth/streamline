@@ -361,6 +361,7 @@ export const builtinClientForm = v.object({
 	max_peers_per_torrent: engineLimit,
 	max_unverified_mb: engineLimit,
 	max_torrents: engineLimit,
+	max_active_downloads: engineLimit,
 	seed_ratio: v.pipe(v.number(i18n.validation_enter_ratio()), v.minValue(0, i18n.validation_zero_unlimited())),
 	seed_time: v.pipe(
 		v.string(),

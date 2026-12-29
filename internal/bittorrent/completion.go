@@ -52,6 +52,7 @@ func (e *Engine) watchCompletion(t *antorrent.Torrent, hash string) {
 		fetched := false
 		for {
 			if finished(e.status(t, hash)) {
+				e.kickSlots()
 				if fn := e.completed.Load(); fetched && fn != nil {
 					(*fn)(hash)
 				}

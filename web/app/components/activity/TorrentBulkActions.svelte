@@ -40,6 +40,7 @@
 				t.status === "seeding" ||
 				t.status === "fetching" ||
 				t.status === "stalled" ||
+				t.status === "queued" ||
 				t.status === "checking",
 		),
 	);
