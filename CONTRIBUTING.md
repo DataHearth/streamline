@@ -33,7 +33,9 @@ task                    # builds frontend assets + the binary
 
 The frontend is `//go:embed`-ed into the binary, so `task build:go` depends on
 `task build:js` and `task build:css`. Always build through Task — raw
-`go build` / `go test` / `pnpm exec` skips steps that CI does not.
+`go build` / `go test` / `pnpm exec` skips steps that CI does not. To run
+`go test` directly in a fresh checkout, run `task build:extensions` first: it
+compiles the WebAssembly extension some specs load.
 
 For development:
 
