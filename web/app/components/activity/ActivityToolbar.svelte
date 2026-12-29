@@ -118,7 +118,7 @@
 	     rather than wrapping, so the line height never changes and the switch
 	     beside it keeps its width. Clear sits outside the scroller. -->
 	<div
-		class="inline-flex min-w-0 flex-1 items-center rounded-md border border-border bg-bg-elevated p-[3px] md:flex-none"
+		class="inline-flex min-w-0 flex-1 items-center rounded-md border border-border bg-bg-elevated p-[3px] md:flex-initial"
 	>
 		<fieldset
 			{@attach fromAction(dragScroll)}
