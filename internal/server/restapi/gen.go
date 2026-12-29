@@ -5897,6 +5897,21 @@ type ClearCompletedResult struct {
 	Deleted int `json:"deleted"`
 }
 
+// ConnectedApp defines model for ConnectedApp.
+type ConnectedApp struct {
+	// ClientHost The host the app proved it speaks for.
+	ClientHost string `json:"client_host"`
+
+	// ClientName What the app calls itself, which nothing verifies. Display as text only.
+	ClientName string     `json:"client_name"`
+	CreatedAt  time.Time  `json:"created_at"`
+	Id         uint32     `json:"id"`
+	LastUsedAt *time.Time `json:"last_used_at,omitempty"`
+
+	// Scope `read` may only send GET and HEAD, whatever the owner's role; `full` acts with the owner's current role.
+	Scope ApiKeyScope `json:"scope"`
+}
+
 // CreateApiKeyRequest defines model for CreateApiKeyRequest.
 type CreateApiKeyRequest struct {
 	// ExpiresInDays Lifetime of the key from now. Omitted or null, the key never expires.
@@ -8946,6 +8961,48 @@ type MusicTrackCredits struct {
 	Writers *[]MusicPerson `json:"writers,omitempty"`
 }
 
+// OAuthConsent defines model for OAuthConsent.
+type OAuthConsent struct {
+	// ClientHost The host the app proved it speaks for.
+	ClientHost string `json:"client_host"`
+
+	// ClientName What the app calls itself, which nothing verifies. Display as text only.
+	ClientName string `json:"client_name"`
+
+	// LoopbackOnly The app only takes answers on the user's own machine, where any program can claim to be it.
+	LoopbackOnly bool `json:"loopback_only"`
+
+	// RedirectHost The host the browser is sent to with the answer.
+	RedirectHost string `json:"redirect_host"`
+
+	// RedirectTo Set when the request is one the app must be told is wrong: send the browser there. The app is then not described.
+	RedirectTo *string `json:"redirect_to,omitempty"`
+
+	// ServerWrites Whether `scope` may be `full`.
+	ServerWrites bool `json:"server_writes"`
+}
+
+// OAuthDecision defines model for OAuthDecision.
+type OAuthDecision struct {
+	// RedirectTo Where to send the browser.
+	RedirectTo string `json:"redirect_to"`
+}
+
+// OAuthDecisionRequest The parameters of the authorization request, and the user's answer.
+type OAuthDecisionRequest struct {
+	Approve             bool    `json:"approve"`
+	ClientId            string  `json:"client_id"`
+	CodeChallenge       *string `json:"code_challenge,omitempty"`
+	CodeChallengeMethod *string `json:"code_challenge_method,omitempty"`
+	RedirectUri         string  `json:"redirect_uri"`
+	Resource            *string `json:"resource,omitempty"`
+	ResponseType        *string `json:"response_type,omitempty"`
+
+	// Scope What the user allows, not what the app asked for. Required when `approve` is true.
+	Scope *ApiKeyScope `json:"scope,omitempty"`
+	State *string      `json:"state,omitempty"`
+}
+
 // OIDCProviderCreate defines model for OIDCProviderCreate.
 type OIDCProviderCreate struct {
 	ClientId     string `json:"client_id"`
@@ -11383,6 +11440,9 @@ type UpcomingMovieReleaseType string
 
 // UpdateMeRequest defines model for UpdateMeRequest.
 type UpdateMeRequest struct {
+	// AssistantWrites Whether the user's assistants may make changes, all their connected apps and API keys at `/mcp` together.
+	AssistantWrites *bool `json:"assistant_writes,omitempty"`
+
 	// DeviceEmail Empty string clears it.
 	DeviceEmail *string `json:"device_email,omitempty"`
 	DisplayName *string `json:"display_name,omitempty"`
@@ -11481,8 +11541,10 @@ type UploadVerdictOutcome string
 
 // User defines model for User.
 type User struct {
-	AuthMethod UserAuthMethod `json:"auth_method"`
-	CreatedAt  time.Time      `json:"created_at"`
+	// Assistants What assistants may do for the user at `/mcp`. Only `/auth/me` carries it.
+	Assistants *UserAssistants `json:"assistants,omitempty"`
+	AuthMethod UserAuthMethod  `json:"auth_method"`
+	CreatedAt  time.Time       `json:"created_at"`
 
 	// DeviceEmail Address of the user's e-reader; empty when unset.
 	DeviceEmail      *string             `json:"device_email,omitempty"`
@@ -11501,11 +11563,27 @@ type UserAuthMethod string
 // UserRole defines model for User.Role.
 type UserRole string
 
+// UserAssistants What assistants may do for the user at `/mcp`. Only `/auth/me` carries it.
+type UserAssistants struct {
+	// Address The URL to give an assistant. Absent when the server was not told its public URL.
+	Address *string `json:"address,omitempty"`
+
+	// Enabled Whether this server answers assistants at all.
+	Enabled bool `json:"enabled"`
+
+	// ServerWrites Whether this server lets any assistant make changes. While it is false, `writes` has no effect.
+	ServerWrites bool `json:"server_writes"`
+
+	// Writes The user's own choice, whatever the server allows.
+	Writes bool `json:"writes"`
+}
+
 // UserDetail defines model for UserDetail.
 type UserDetail struct {
-	ApiKeys  []ApiKey  `json:"api_keys"`
-	Sessions []Session `json:"sessions"`
-	User     User      `json:"user"`
+	ApiKeys       []ApiKey       `json:"api_keys"`
+	ConnectedApps []ConnectedApp `json:"connected_apps"`
+	Sessions      []Session      `json:"sessions"`
+	User          User           `json:"user"`
 }
 
 // UserExtensionCard defines model for UserExtensionCard.
@@ -11720,6 +11798,30 @@ type MusicReleaseSearchQuery = string
 
 // MusicSearchQuery defines model for MusicSearchQuery.
 type MusicSearchQuery = string
+
+// OAuthClientID defines model for OAuthClientID.
+type OAuthClientID = string
+
+// OAuthCodeChallenge defines model for OAuthCodeChallenge.
+type OAuthCodeChallenge = string
+
+// OAuthCodeChallengeMethod defines model for OAuthCodeChallengeMethod.
+type OAuthCodeChallengeMethod = string
+
+// OAuthRedirectURI defines model for OAuthRedirectURI.
+type OAuthRedirectURI = string
+
+// OAuthResource defines model for OAuthResource.
+type OAuthResource = string
+
+// OAuthResponseType defines model for OAuthResponseType.
+type OAuthResponseType = string
+
+// OAuthScope defines model for OAuthScope.
+type OAuthScope = string
+
+// OAuthState defines model for OAuthState.
+type OAuthState = string
 
 // OIDCProviderName defines model for OIDCProviderName.
 type OIDCProviderName = string
@@ -12168,6 +12270,9 @@ type CreateQualityProfile = QualityProfileCreate
 
 // CreateRequest defines model for CreateRequest.
 type CreateRequest = CreateRequestRequest
+
+// DecideOAuthConsent The parameters of the authorization request, and the user's answer.
+type DecideOAuthConsent = OAuthDecisionRequest
 
 // DeleteFile defines model for DeleteFile.
 type DeleteFile = DeleteFileRequest
@@ -12945,6 +13050,33 @@ type UploadMusicTrackParams struct {
 	Title *UploadTitle `form:"title,omitempty" json:"title,omitempty"`
 }
 
+// GetOAuthConsentParams defines parameters for GetOAuthConsent.
+type GetOAuthConsentParams struct {
+	// ClientId The https URL of the app's metadata document.
+	ClientId *OAuthClientID `form:"client_id,omitempty" json:"client_id,omitempty"`
+
+	// RedirectUri Where the app wants its answer; one its document lists.
+	RedirectUri *OAuthRedirectURI `form:"redirect_uri,omitempty" json:"redirect_uri,omitempty"`
+
+	// ResponseType Always `code`.
+	ResponseType *OAuthResponseType `form:"response_type,omitempty" json:"response_type,omitempty"`
+
+	// State Handed back to the app unchanged.
+	State *OAuthState `form:"state,omitempty" json:"state,omitempty"`
+
+	// CodeChallenge PKCE challenge.
+	CodeChallenge *OAuthCodeChallenge `form:"code_challenge,omitempty" json:"code_challenge,omitempty"`
+
+	// CodeChallengeMethod Always `S256`.
+	CodeChallengeMethod *OAuthCodeChallengeMethod `form:"code_challenge_method,omitempty" json:"code_challenge_method,omitempty"`
+
+	// Resource This server's `/mcp` URL, or absent.
+	Resource *OAuthResource `form:"resource,omitempty" json:"resource,omitempty"`
+
+	// Scope What the app asks for. It decides nothing, since the user chooses.
+	Scope *OAuthScope `form:"scope,omitempty" json:"scope,omitempty"`
+}
+
 // ListPeopleParams defines parameters for ListPeople.
 type ListPeopleParams struct {
 	// Query Substring filter over the credited name, accent- and case-folded.
@@ -13359,6 +13491,9 @@ type PatchMusicTrackJSONRequestBody = PatchMusicTrackRequest
 // UploadMusicTrackMultipartRequestBody defines body for UploadMusicTrack for multipart/form-data ContentType.
 type UploadMusicTrackMultipartRequestBody UploadMusicTrackMultipartBody
 
+// DecideOAuthConsentJSONRequestBody defines body for DecideOAuthConsent for application/json ContentType.
+type DecideOAuthConsentJSONRequestBody = OAuthDecisionRequest
+
 // CreateQualityProfileJSONRequestBody defines body for CreateQualityProfile for application/json ContentType.
 type CreateQualityProfileJSONRequestBody = QualityProfileCreate
 
@@ -13521,6 +13656,12 @@ func (t *RequestMetadata) UnmarshalJSON(b []byte) error {
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
+	// ListMyConnectedApps List the assistants connected to the current user's account
+	// (GET /account/connected-apps)
+	ListMyConnectedApps(w http.ResponseWriter, r *http.Request)
+	// RevokeMyConnectedApp Disconnect an app, ending its access at once
+	// (DELETE /account/connected-apps/{id})
+	RevokeMyConnectedApp(w http.ResponseWriter, r *http.Request, id ResourceID)
 	// ListAccountExtensions The account cards running extensions declare
 	// (GET /account/extensions)
 	ListAccountExtensions(w http.ResponseWriter, r *http.Request)
@@ -14187,6 +14328,12 @@ type ServerInterface interface {
 	// UploadMusicTrack Upload the one file of a track
 	// (POST /music/tracks/{id}/upload)
 	UploadMusicTrack(w http.ResponseWriter, r *http.Request, id ResourceID, params UploadMusicTrackParams)
+	// GetOAuthConsent What the user must know before connecting an app
+	// (GET /oauth/consent)
+	GetOAuthConsent(w http.ResponseWriter, r *http.Request, params GetOAuthConsentParams)
+	// DecideOAuthConsent Connect an app to the current user's account, or refuse it
+	// (POST /oauth/consent)
+	DecideOAuthConsent(w http.ResponseWriter, r *http.Request)
 	// ListPeople List cast members in the library
 	// (GET /people)
 	ListPeople(w http.ResponseWriter, r *http.Request, params ListPeopleParams)
@@ -14397,6 +14544,9 @@ type ServerInterface interface {
 	// RevokeUserApiKey Revoke user's API key (admin)
 	// (DELETE /users/{uid}/api-keys/{kid})
 	RevokeUserApiKey(w http.ResponseWriter, r *http.Request, uid UserID, kid ApiKeyID)
+	// RevokeUserConnectedApp Disconnect an app from a user's account (admin)
+	// (DELETE /users/{uid}/connected-apps/{id})
+	RevokeUserConnectedApp(w http.ResponseWriter, r *http.Request, uid UserID, id ResourceID)
 	// ListUserExtensions A user's settings cards from running extensions (admin)
 	// (GET /users/{uid}/extensions)
 	ListUserExtensions(w http.ResponseWriter, r *http.Request, uid UserID)
@@ -14416,6 +14566,18 @@ type ServerInterface interface {
 
 // Unimplemented server implementation that returns http.StatusNotImplemented for each endpoint.
 type Unimplemented struct{}
+
+// ListMyConnectedApps List the assistants connected to the current user's account
+// (GET /account/connected-apps)
+func (_ Unimplemented) ListMyConnectedApps(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// RevokeMyConnectedApp Disconnect an app, ending its access at once
+// (DELETE /account/connected-apps/{id})
+func (_ Unimplemented) RevokeMyConnectedApp(w http.ResponseWriter, r *http.Request, id ResourceID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
 
 // ListAccountExtensions The account cards running extensions declare
 // (GET /account/extensions)
@@ -15735,6 +15897,18 @@ func (_ Unimplemented) UploadMusicTrack(w http.ResponseWriter, r *http.Request, 
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// GetOAuthConsent What the user must know before connecting an app
+// (GET /oauth/consent)
+func (_ Unimplemented) GetOAuthConsent(w http.ResponseWriter, r *http.Request, params GetOAuthConsentParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// DecideOAuthConsent Connect an app to the current user's account, or refuse it
+// (POST /oauth/consent)
+func (_ Unimplemented) DecideOAuthConsent(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // ListPeople List cast members in the library
 // (GET /people)
 func (_ Unimplemented) ListPeople(w http.ResponseWriter, r *http.Request, params ListPeopleParams) {
@@ -16155,6 +16329,12 @@ func (_ Unimplemented) RevokeUserApiKey(w http.ResponseWriter, r *http.Request, 
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// RevokeUserConnectedApp Disconnect an app from a user's account (admin)
+// (DELETE /users/{uid}/connected-apps/{id})
+func (_ Unimplemented) RevokeUserConnectedApp(w http.ResponseWriter, r *http.Request, uid UserID, id ResourceID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // ListUserExtensions A user's settings cards from running extensions (admin)
 // (GET /users/{uid}/extensions)
 func (_ Unimplemented) ListUserExtensions(w http.ResponseWriter, r *http.Request, uid UserID) {
@@ -16193,6 +16373,46 @@ type ServerInterfaceWrapper struct {
 }
 
 type MiddlewareFunc func(http.Handler) http.Handler
+
+// ListMyConnectedApps operation middleware
+func (siw *ServerInterfaceWrapper) ListMyConnectedApps(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListMyConnectedApps(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RevokeMyConnectedApp operation middleware
+func (siw *ServerInterfaceWrapper) RevokeMyConnectedApp(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id ResourceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RevokeMyConnectedApp(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
 
 // ListAccountExtensions operation middleware
 func (siw *ServerInterfaceWrapper) ListAccountExtensions(w http.ResponseWriter, r *http.Request) {
@@ -22984,6 +23204,144 @@ func (siw *ServerInterfaceWrapper) UploadMusicTrack(w http.ResponseWriter, r *ht
 	handler.ServeHTTP(w, r)
 }
 
+// GetOAuthConsent operation middleware
+func (siw *ServerInterfaceWrapper) GetOAuthConsent(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetOAuthConsentParams
+
+	// ------------- Optional query parameter "client_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "client_id", r.URL.Query(), &params.ClientId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "client_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "client_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "redirect_uri" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "redirect_uri", r.URL.Query(), &params.RedirectUri, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "redirect_uri"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "redirect_uri", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "response_type" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "response_type", r.URL.Query(), &params.ResponseType, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "response_type"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "response_type", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "state" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "state", r.URL.Query(), &params.State, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "state"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "state", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "code_challenge" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "code_challenge", r.URL.Query(), &params.CodeChallenge, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "code_challenge"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "code_challenge", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "code_challenge_method" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "code_challenge_method", r.URL.Query(), &params.CodeChallengeMethod, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "code_challenge_method"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "code_challenge_method", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "resource" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "resource", r.URL.Query(), &params.Resource, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "resource"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "resource", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "scope" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "scope", r.URL.Query(), &params.Scope, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "scope"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "scope", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetOAuthConsent(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DecideOAuthConsent operation middleware
+func (siw *ServerInterfaceWrapper) DecideOAuthConsent(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DecideOAuthConsent(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListPeople operation middleware
 func (siw *ServerInterfaceWrapper) ListPeople(w http.ResponseWriter, r *http.Request) {
 
@@ -25188,6 +25546,41 @@ func (siw *ServerInterfaceWrapper) RevokeUserApiKey(w http.ResponseWriter, r *ht
 	handler.ServeHTTP(w, r)
 }
 
+// RevokeUserConnectedApp operation middleware
+func (siw *ServerInterfaceWrapper) RevokeUserConnectedApp(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "uid" -------------
+	var uid UserID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "uid", chi.URLParam(r, "uid"), &uid, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "uid", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "id" -------------
+	var id ResourceID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RevokeUserConnectedApp(w, r, uid, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListUserExtensions operation middleware
 func (siw *ServerInterfaceWrapper) ListUserExtensions(w http.ResponseWriter, r *http.Request) {
 
@@ -26000,6 +26393,18 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Delete(options.BaseURL+"/auth/me/api-keys/{id}", wrapper.DeleteMyApiKey)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/account/connected-apps", wrapper.ListMyConnectedApps)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/account/connected-apps/{id}", wrapper.RevokeMyConnectedApp)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/oauth/consent", wrapper.GetOAuthConsent)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/oauth/consent", wrapper.DecideOAuthConsent)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/account/extensions", wrapper.ListAccountExtensions)
 	})
 	r.Group(func(r chi.Router) {
@@ -26115,6 +26520,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Delete(options.BaseURL+"/users/{uid}/api-keys/{kid}", wrapper.RevokeUserApiKey)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/users/{uid}/connected-apps/{id}", wrapper.RevokeUserConnectedApp)
 	})
 	r.Group(func(r chi.Router) {
 		r.Delete(options.BaseURL+"/users/{uid}/sessions/{sid}", wrapper.RevokeUserSession)
@@ -26704,6 +27112,9 @@ type UploadAcceptedJSONResponse UploadAccepted
 type UserApiKeyRevokedResponse struct {
 }
 
+type UserConnectedAppRevokedResponse struct {
+}
+
 type UserCreatedJSONResponse User
 
 type UserDeletedResponse struct {
@@ -26720,6 +27131,99 @@ type UserUnlockedResponse struct {
 type UserUpdatedJSONResponse User
 
 type UsersListJSONResponse UserList
+
+type ListMyConnectedAppsRequestObject struct {
+}
+
+type ListMyConnectedAppsResponseObject interface {
+	VisitListMyConnectedAppsResponse(w http.ResponseWriter) error
+}
+
+type ListMyConnectedApps200JSONResponse []ConnectedApp
+
+func (response ListMyConnectedApps200JSONResponse) VisitListMyConnectedAppsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMyConnectedApps401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response ListMyConnectedApps401JSONResponse) VisitListMyConnectedAppsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeMyConnectedAppRequestObject struct {
+	Id ResourceID `json:"id"`
+}
+
+type RevokeMyConnectedAppResponseObject interface {
+	VisitRevokeMyConnectedAppResponse(w http.ResponseWriter) error
+}
+
+type RevokeMyConnectedApp204Response struct {
+}
+
+func (response RevokeMyConnectedApp204Response) VisitRevokeMyConnectedAppResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type RevokeMyConnectedApp401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response RevokeMyConnectedApp401JSONResponse) VisitRevokeMyConnectedAppResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeMyConnectedApp403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response RevokeMyConnectedApp403JSONResponse) VisitRevokeMyConnectedAppResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeMyConnectedApp404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response RevokeMyConnectedApp404JSONResponse) VisitRevokeMyConnectedAppResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
 
 type ListAccountExtensionsRequestObject struct {
 }
@@ -42575,6 +43079,166 @@ func (response UploadMusicTrack500JSONResponse) VisitUploadMusicTrackResponse(w 
 	return err
 }
 
+type GetOAuthConsentRequestObject struct {
+	Params GetOAuthConsentParams
+}
+
+type GetOAuthConsentResponseObject interface {
+	VisitGetOAuthConsentResponse(w http.ResponseWriter) error
+}
+
+type GetOAuthConsent200JSONResponse OAuthConsent
+
+func (response GetOAuthConsent200JSONResponse) VisitGetOAuthConsentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOAuthConsent401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response GetOAuthConsent401JSONResponse) VisitGetOAuthConsentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOAuthConsent404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response GetOAuthConsent404JSONResponse) VisitGetOAuthConsentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOAuthConsent422JSONResponse struct {
+	UnprocessableEntityJSONResponse
+}
+
+func (response GetOAuthConsent422JSONResponse) VisitGetOAuthConsentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnprocessableEntityJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideOAuthConsentRequestObject struct {
+	Body *DecideOAuthConsentJSONRequestBody
+}
+
+type DecideOAuthConsentResponseObject interface {
+	VisitDecideOAuthConsentResponse(w http.ResponseWriter) error
+}
+
+type DecideOAuthConsent200JSONResponse OAuthDecision
+
+func (response DecideOAuthConsent200JSONResponse) VisitDecideOAuthConsentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideOAuthConsent401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response DecideOAuthConsent401JSONResponse) VisitDecideOAuthConsentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideOAuthConsent403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response DecideOAuthConsent403JSONResponse) VisitDecideOAuthConsentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideOAuthConsent404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response DecideOAuthConsent404JSONResponse) VisitDecideOAuthConsentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideOAuthConsent413JSONResponse struct{ PayloadTooLargeJSONResponse }
+
+func (response DecideOAuthConsent413JSONResponse) VisitDecideOAuthConsentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.PayloadTooLargeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideOAuthConsent422JSONResponse struct {
+	UnprocessableEntityJSONResponse
+}
+
+func (response DecideOAuthConsent422JSONResponse) VisitDecideOAuthConsentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnprocessableEntityJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListPeopleRequestObject struct {
 	Params ListPeopleParams
 }
@@ -47301,6 +47965,50 @@ func (response RevokeUserApiKey404JSONResponse) VisitRevokeUserApiKeyResponse(w 
 	return err
 }
 
+type RevokeUserConnectedAppRequestObject struct {
+	Uid UserID     `json:"uid"`
+	Id  ResourceID `json:"id"`
+}
+
+type RevokeUserConnectedAppResponseObject interface {
+	VisitRevokeUserConnectedAppResponse(w http.ResponseWriter) error
+}
+
+type RevokeUserConnectedApp204Response = UserConnectedAppRevokedResponse
+
+func (response RevokeUserConnectedApp204Response) VisitRevokeUserConnectedAppResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type RevokeUserConnectedApp403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response RevokeUserConnectedApp403JSONResponse) VisitRevokeUserConnectedAppResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeUserConnectedApp404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response RevokeUserConnectedApp404JSONResponse) VisitRevokeUserConnectedAppResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListUserExtensionsRequestObject struct {
 	Uid UserID `json:"uid"`
 }
@@ -47591,6 +48299,12 @@ func (response UnlockUser404JSONResponse) VisitUnlockUserResponse(w http.Respons
 
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
+	// ListMyConnectedApps List the assistants connected to the current user's account
+	// (GET /account/connected-apps)
+	ListMyConnectedApps(ctx context.Context, request ListMyConnectedAppsRequestObject) (ListMyConnectedAppsResponseObject, error)
+	// RevokeMyConnectedApp Disconnect an app, ending its access at once
+	// (DELETE /account/connected-apps/{id})
+	RevokeMyConnectedApp(ctx context.Context, request RevokeMyConnectedAppRequestObject) (RevokeMyConnectedAppResponseObject, error)
 	// ListAccountExtensions The account cards running extensions declare
 	// (GET /account/extensions)
 	ListAccountExtensions(ctx context.Context, request ListAccountExtensionsRequestObject) (ListAccountExtensionsResponseObject, error)
@@ -48257,6 +48971,12 @@ type StrictServerInterface interface {
 	// UploadMusicTrack Upload the one file of a track
 	// (POST /music/tracks/{id}/upload)
 	UploadMusicTrack(ctx context.Context, request UploadMusicTrackRequestObject) (UploadMusicTrackResponseObject, error)
+	// GetOAuthConsent What the user must know before connecting an app
+	// (GET /oauth/consent)
+	GetOAuthConsent(ctx context.Context, request GetOAuthConsentRequestObject) (GetOAuthConsentResponseObject, error)
+	// DecideOAuthConsent Connect an app to the current user's account, or refuse it
+	// (POST /oauth/consent)
+	DecideOAuthConsent(ctx context.Context, request DecideOAuthConsentRequestObject) (DecideOAuthConsentResponseObject, error)
 	// ListPeople List cast members in the library
 	// (GET /people)
 	ListPeople(ctx context.Context, request ListPeopleRequestObject) (ListPeopleResponseObject, error)
@@ -48467,6 +49187,9 @@ type StrictServerInterface interface {
 	// RevokeUserApiKey Revoke user's API key (admin)
 	// (DELETE /users/{uid}/api-keys/{kid})
 	RevokeUserApiKey(ctx context.Context, request RevokeUserApiKeyRequestObject) (RevokeUserApiKeyResponseObject, error)
+	// RevokeUserConnectedApp Disconnect an app from a user's account (admin)
+	// (DELETE /users/{uid}/connected-apps/{id})
+	RevokeUserConnectedApp(ctx context.Context, request RevokeUserConnectedAppRequestObject) (RevokeUserConnectedAppResponseObject, error)
 	// ListUserExtensions A user's settings cards from running extensions (admin)
 	// (GET /users/{uid}/extensions)
 	ListUserExtensions(ctx context.Context, request ListUserExtensionsRequestObject) (ListUserExtensionsResponseObject, error)
@@ -48524,6 +49247,56 @@ type strictHandler struct {
 	ssi         StrictServerInterface
 	middlewares []StrictMiddlewareFunc
 	options     StrictHTTPServerOptions
+}
+
+// ListMyConnectedApps operation middleware
+func (sh *strictHandler) ListMyConnectedApps(w http.ResponseWriter, r *http.Request) {
+	var request ListMyConnectedAppsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListMyConnectedApps(ctx, request.(ListMyConnectedAppsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListMyConnectedApps")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListMyConnectedAppsResponseObject); ok {
+		if err := validResponse.VisitListMyConnectedAppsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RevokeMyConnectedApp operation middleware
+func (sh *strictHandler) RevokeMyConnectedApp(w http.ResponseWriter, r *http.Request, id ResourceID) {
+	var request RevokeMyConnectedAppRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RevokeMyConnectedApp(ctx, request.(RevokeMyConnectedAppRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RevokeMyConnectedApp")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RevokeMyConnectedAppResponseObject); ok {
+		if err := validResponse.VisitRevokeMyConnectedAppResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
 }
 
 // ListAccountExtensions operation middleware
@@ -54748,6 +55521,63 @@ func (sh *strictHandler) UploadMusicTrack(w http.ResponseWriter, r *http.Request
 	}
 }
 
+// GetOAuthConsent operation middleware
+func (sh *strictHandler) GetOAuthConsent(w http.ResponseWriter, r *http.Request, params GetOAuthConsentParams) {
+	var request GetOAuthConsentRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetOAuthConsent(ctx, request.(GetOAuthConsentRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetOAuthConsent")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetOAuthConsentResponseObject); ok {
+		if err := validResponse.VisitGetOAuthConsentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DecideOAuthConsent operation middleware
+func (sh *strictHandler) DecideOAuthConsent(w http.ResponseWriter, r *http.Request) {
+	var request DecideOAuthConsentRequestObject
+
+	var body DecideOAuthConsentJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DecideOAuthConsent(ctx, request.(DecideOAuthConsentRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DecideOAuthConsent")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DecideOAuthConsentResponseObject); ok {
+		if err := validResponse.VisitDecideOAuthConsentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListPeople operation middleware
 func (sh *strictHandler) ListPeople(w http.ResponseWriter, r *http.Request, params ListPeopleParams) {
 	var request ListPeopleRequestObject
@@ -56706,6 +57536,33 @@ func (sh *strictHandler) RevokeUserApiKey(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RevokeUserApiKeyResponseObject); ok {
 		if err := validResponse.VisitRevokeUserApiKeyResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RevokeUserConnectedApp operation middleware
+func (sh *strictHandler) RevokeUserConnectedApp(w http.ResponseWriter, r *http.Request, uid UserID, id ResourceID) {
+	var request RevokeUserConnectedAppRequestObject
+
+	request.Uid = uid
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RevokeUserConnectedApp(ctx, request.(RevokeUserConnectedAppRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RevokeUserConnectedApp")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RevokeUserConnectedAppResponseObject); ok {
+		if err := validResponse.VisitRevokeUserConnectedAppResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

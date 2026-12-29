@@ -8,7 +8,7 @@
 
 	// Auth + error pages are full-bleed: no sidebar, no nav, no user hydration.
 	// Anything else gets the shell.
-	const BARE = ["/login", "/register", "/forbidden"];
+	const BARE = ["/login", "/register", "/forbidden", "/oauth/authorize"];
 	const isBare = (p: string) =>
 		BARE.some((b) => p === b || p.startsWith(`${b}/`));
 

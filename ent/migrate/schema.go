@@ -1518,6 +1518,71 @@ var (
 			},
 		},
 	}
+	// OauthGrantsColumns holds the columns for the "oauth_grants" table.
+	OauthGrantsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeUint32, Increment: true},
+		{Name: "create_time", Type: field.TypeTime},
+		{Name: "update_time", Type: field.TypeTime},
+		{Name: "client_id", Type: field.TypeString},
+		{Name: "client_name", Type: field.TypeString},
+		{Name: "client_host", Type: field.TypeString},
+		{Name: "scope", Type: field.TypeEnum, Enums: []string{"read", "full"}},
+		{Name: "access_token_hash", Type: field.TypeString},
+		{Name: "access_expires_at", Type: field.TypeTime},
+		{Name: "refresh_token_hash", Type: field.TypeString},
+		{Name: "refresh_family_hash", Type: field.TypeString},
+		{Name: "previous_refresh_hash", Type: field.TypeString, Nullable: true},
+		{Name: "rotated_at", Type: field.TypeTime, Nullable: true},
+		{Name: "refresh_expires_at", Type: field.TypeTime},
+		{Name: "last_used_at", Type: field.TypeTime, Nullable: true},
+		{Name: "user_oauth_grants", Type: field.TypeUint32},
+	}
+	// OauthGrantsTable holds the schema information for the "oauth_grants" table.
+	OauthGrantsTable = &schema.Table{
+		Name:       "oauth_grants",
+		Columns:    OauthGrantsColumns,
+		PrimaryKey: []*schema.Column{OauthGrantsColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "oauth_grants_users_oauth_grants",
+				Columns:    []*schema.Column{OauthGrantsColumns[15]},
+				RefColumns: []*schema.Column{UsersColumns[0]},
+				OnDelete:   schema.Cascade,
+			},
+		},
+		Indexes: []*schema.Index{
+			{
+				Name:    "oauthgrant_access_token_hash",
+				Unique:  true,
+				Columns: []*schema.Column{OauthGrantsColumns[7]},
+			},
+			{
+				Name:    "oauthgrant_refresh_token_hash",
+				Unique:  true,
+				Columns: []*schema.Column{OauthGrantsColumns[9]},
+			},
+			{
+				Name:    "oauthgrant_refresh_family_hash",
+				Unique:  true,
+				Columns: []*schema.Column{OauthGrantsColumns[10]},
+			},
+			{
+				Name:    "oauthgrant_client_id_user_oauth_grants",
+				Unique:  true,
+				Columns: []*schema.Column{OauthGrantsColumns[3], OauthGrantsColumns[15]},
+			},
+			{
+				Name:    "oauthgrant_user_oauth_grants",
+				Unique:  false,
+				Columns: []*schema.Column{OauthGrantsColumns[15]},
+			},
+			{
+				Name:    "oauthgrant_refresh_expires_at",
+				Unique:  false,
+				Columns: []*schema.Column{OauthGrantsColumns[13]},
+			},
+		},
+	}
 	// OidcIdentitiesColumns holds the columns for the "oidc_identities" table.
 	OidcIdentitiesColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeUint32, Increment: true},
@@ -1940,6 +2005,7 @@ var (
 		{Name: "failed_login_count", Type: field.TypeUint8, Default: 0},
 		{Name: "last_failed_login_at", Type: field.TypeTime, Nullable: true},
 		{Name: "locked_until", Type: field.TypeTime, Nullable: true},
+		{Name: "assistant_writes", Type: field.TypeBool, Default: true},
 	}
 	// UsersTable holds the schema information for the "users" table.
 	UsersTable = &schema.Table{
@@ -2049,6 +2115,7 @@ var (
 		MetadataChangesTable,
 		MoviesTable,
 		MusicCreditsTable,
+		OauthGrantsTable,
 		OidcIdentitiesTable,
 		PersonsTable,
 		RequestsTable,
@@ -2114,6 +2181,7 @@ func init() {
 	MetadataChangesTable.ForeignKeys[4].RefTable = TvShowsTable
 	MusicCreditsTable.ForeignKeys[0].RefTable = AlbumsTable
 	MusicCreditsTable.ForeignKeys[1].RefTable = TracksTable
+	OauthGrantsTable.ForeignKeys[0].RefTable = UsersTable
 	OidcIdentitiesTable.ForeignKeys[0].RefTable = UsersTable
 	RequestsTable.ForeignKeys[0].RefTable = UsersTable
 	RequestsTable.ForeignKeys[1].RefTable = UsersTable

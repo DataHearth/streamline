@@ -46,6 +46,7 @@
 		cleanup: i18n.schedule_purge_downloads(),
 		"purge-sessions": i18n.schedule_purge_sessions(),
 		"purge-api-keys": i18n.schedule_purge_api_keys(),
+		"purge-oauth-grants": i18n.schedule_purge_oauth_grants(),
 		"purge-uploads": i18n.schedule_purge_uploads(),
 		"title-removals": i18n.schedule_title_removals(),
 		"extension-cache-sweep": i18n.schedule_extension_cache_sweep(),

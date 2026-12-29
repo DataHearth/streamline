@@ -14,6 +14,7 @@
 	import UserDangerActions from "@components/users/UserDangerActions.svelte";
 	import UserSessionsCard from "@components/users/UserSessionsCard.svelte";
 	import UserAPIKeysCard from "@components/users/UserAPIKeysCard.svelte";
+	import UserConnectedAppsCard from "@components/users/UserConnectedAppsCard.svelte";
 	import UserExtensionCard from "@components/users/UserExtensionCard.svelte";
 	import { m as i18n } from "@lib/paraglide/messages.js";
 
@@ -114,10 +115,16 @@
 				userId={target.id}
 				apiKeys={detail.data.api_keys}
 			/>
-			<UserSessionsCard
+			<UserConnectedAppsCard
 				userId={target.id}
-				sessions={detail.data.sessions}
+				apps={detail.data.connected_apps}
 			/>
+			<div class="md:col-span-2">
+				<UserSessionsCard
+					userId={target.id}
+					sessions={detail.data.sessions}
+				/>
+			</div>
 		</div>
 
 		{@render section(

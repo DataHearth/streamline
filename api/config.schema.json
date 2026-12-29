@@ -960,6 +960,23 @@
         }
       }
     },
+    "mcp": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The /mcp endpoint AI assistants connect to. File-only: restart required, never reachable through the config API.",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "default": false,
+          "description": "Serve /mcp. Refused with auth.mode disabled, where every caller is an admin with no account to act as."
+        },
+        "writes": {
+          "type": "boolean",
+          "default": false,
+          "description": "Let assistants make changes. Off, every one of them only reads, whatever its user allowed; on, each user and each connection still decides."
+        }
+      }
+    },
     "smtp": {
       "type": "object",
       "additionalProperties": false,

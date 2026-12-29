@@ -1,5 +1,6 @@
 <script lang="ts">
 	import {
+		Bot,
 		ChevronRight,
 		User,
 		LockKeyhole,
@@ -15,13 +16,14 @@
 	import { ACCOUNT_EXTENSIONS_KEY, ACCOUNT_EXTENSIONS_PATH, type ExtensionAccountCard } from "@lib/extensions";
 	import { auth } from "@lib/auth.svelte";
 	import { twMerge } from "tailwind-merge";
-	import type { ApiKey, Session } from "@lib/types";
+	import type { ApiKey, ConnectedApp, Session } from "@lib/types";
 	import { getLocale, type locales } from "@lib/paraglide/runtime.js";
 	import FullScreenPanel from "@components/layout/FullScreenPanel.svelte";
 	import ProfileCard from "./ProfileCard.svelte";
 	import PasswordCard from "./PasswordCard.svelte";
 	import LanguageCard from "./LanguageCard.svelte";
 	import APIKeysCard from "./APIKeysCard.svelte";
+	import AssistantsCard from "./AssistantsCard.svelte";
 	import SessionsCard from "./SessionsCard.svelte";
 	import JWTRotateCard from "./JWTRotateCard.svelte";
 	import AppAccessCard from "./AppAccessCard.svelte";
@@ -46,6 +48,12 @@
 		queryKey: ["auth", "me", "sessions"],
 		queryFn: () => api<Session[]>("/auth/me/sessions"),
 	}));
+	let assistants = $derived(auth.user?.assistants?.enabled ? auth.user.assistants : null);
+	const apps = createQuery<ConnectedApp[]>(() => ({
+		queryKey: ["auth", "me", "connected-apps"],
+		queryFn: () => api<ConnectedApp[]>("/account/connected-apps"),
+		enabled: assistants !== null,
+	}));
 	// The sign-in cards running extensions declare, each a row of its own
 	// carrying On / Off. Same keys as the cards, so opening one reads from this
 	// cache.
@@ -67,6 +75,7 @@
 		| "password"
 		| "language"
 		| "keys"
+		| "assistants"
 		| "sessions"
 		| `ext:${string}`
 		| "device"
@@ -83,6 +92,7 @@
 		password: i18n.common_password(),
 		language: i18n.account_language(),
 		keys: i18n.account_api_keys(),
+		assistants: i18n.assistants_title(),
 		sessions: i18n.account_active_sessions(),
 		device: i18n.account_device_title(),
 		jwt: i18n.account_rotate_key_long(),
@@ -133,6 +143,20 @@
 						? i18n.account_n_keys({ n: keys.data.length })
 						: "",
 				},
+				...(assistants
+					? [
+							{
+								key: "assistants" as RowKey,
+								Icon: Bot,
+								label: i18n.assistants_title(),
+								value: apps.data
+									? (apps.data.length === 1
+											? i18n.assistants_n_apps_one
+											: i18n.assistants_n_apps_other)({ count: apps.data.length })
+									: "",
+							},
+						]
+					: []),
 				{
 					key: "sessions" as RowKey,
 					Icon: Monitor,
@@ -252,6 +276,8 @@
 		<LanguageCard />
 	{:else if openRow === "keys"}
 		<APIKeysCard />
+	{:else if openRow === "assistants" && assistants}
+		<AssistantsCard {assistants} />
 	{:else if openRow === "sessions"}
 		<SessionsCard />
 	{:else if openCard}

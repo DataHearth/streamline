@@ -426,6 +426,9 @@ var _ = Describe("Admin service unit", Label("unit", "auth"), func() {
 				storeMock.DeleteAPIKeysByUser(mock.AnythingOfType(ctxType), uint32(1)).
 					Return(1, nil).
 					Once()
+				storeMock.DeleteOAuthGrantsByUser(mock.AnythingOfType(ctxType), uint32(1)).
+					Return(0, nil).
+					Once()
 				Expect(
 					svc.AdminResetPassword(ctx, 1, "newpassword123"),
 				).To(Succeed())
@@ -454,6 +457,9 @@ var _ = Describe("Admin service unit", Label("unit", "auth"), func() {
 			storeMock.DeleteAPIKeysByUser(mock.AnythingOfType(ctxType), uint32(1)).
 				Return(0, nil).
 				Once()
+			storeMock.DeleteOAuthGrantsByUser(mock.AnythingOfType(ctxType), uint32(1)).
+				Return(0, nil).
+				Once()
 			Expect(svc.AdminResetPassword(ctx, 1, "newpassword123")).To(Succeed())
 		})
 
@@ -467,6 +473,27 @@ var _ = Describe("Admin service unit", Label("unit", "auth"), func() {
 				Return(nil).
 				Once()
 			storeMock.DeleteAPIKeysByUser(mock.AnythingOfType(ctxType), uint32(1)).
+				Return(0, errors.New("del fail")).
+				Once()
+			storeMock.DeleteOAuthGrantsByUser(mock.AnythingOfType(ctxType), uint32(1)).
+				Return(0, nil).
+				Once()
+			Expect(svc.AdminResetPassword(ctx, 1, "newpassword123")).To(Succeed())
+		})
+
+		It("succeeds when the oauth grant delete fails (best-effort)", func() {
+			storeMock.FindUserByID(mock.AnythingOfType(ctxType), uint32(1)).
+				Return(&ent.User{ID: 1}, nil).Once()
+			storeMock.UpdateUserPassword(mock.AnythingOfType(ctxType), uint32(1), mock.AnythingOfType("string")).
+				Return(nil).
+				Once()
+			storeMock.RevokeAllUserSessions(mock.AnythingOfType(ctxType), uint32(1), mock.AnythingOfType("time.Time")).
+				Return(nil).
+				Once()
+			storeMock.DeleteAPIKeysByUser(mock.AnythingOfType(ctxType), uint32(1)).
+				Return(0, nil).
+				Once()
+			storeMock.DeleteOAuthGrantsByUser(mock.AnythingOfType(ctxType), uint32(1)).
 				Return(0, errors.New("del fail")).
 				Once()
 			Expect(svc.AdminResetPassword(ctx, 1, "newpassword123")).To(Succeed())

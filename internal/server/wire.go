@@ -43,6 +43,7 @@ import (
 	"github.com/datahearth/streamline/internal/media/tvshow"
 	"github.com/datahearth/streamline/internal/mediaserver"
 	"github.com/datahearth/streamline/internal/metadata"
+	"github.com/datahearth/streamline/internal/oauth"
 	"github.com/datahearth/streamline/internal/observability"
 	"github.com/datahearth/streamline/internal/posters"
 	"github.com/datahearth/streamline/internal/request"
@@ -75,10 +76,13 @@ type App struct {
 
 // httpAccessSkip filters which requests bypass the HTTP access log.
 // Health probes and static assets/Scalar docs would otherwise drown out
-// the signal in real traffic.
+// the signal in real traffic. A request /mcp made of itself is part of one
+// already logged.
 func httpAccessSkip(r *http.Request) bool {
 	p := r.URL.Path
 	switch {
+	case middleware.IsDelegated(r.Context()):
+		return true
 	case p == "/health":
 		return true
 	case strings.HasPrefix(p, "/static/"):
@@ -367,9 +371,10 @@ func NewFromConfig(ctx context.Context) (*App, error) {
 		libraryScanner{client: dbClient, jobs: sched},
 		musicRequests{client: dbClient, music: musicSvc, requests: reqSvc},
 	)
+	apiLimiter := apiFailureLimiter()
 	authMW := middleware.NewAuth(
 		authSvc,
-		apiFailureLimiter(),
+		apiLimiter,
 		authExcludePaths,
 		extMgr.SelfAuthenticated,
 	)
@@ -591,6 +596,24 @@ func NewFromConfig(ctx context.Context) (*App, error) {
 		jobs.PurgeAPIKeys(authSvc),
 		scheduler.WithSystem(),
 	)
+	// Purged even while OAuth is off: the rows outlive the setting.
+	oauthSvc := oauth.NewService(
+		store, oauth.NewClientResolver(oauth.GuardedHTTPClient()),
+	)
+	sched.Register(
+		"purge-oauth-grants",
+		time.Hour,
+		jobs.PurgeOAuthGrants(oauthSvc),
+		scheduler.WithSystem(),
+	)
+	if _, on := oauth.Issuer(); !on {
+		oauthSvc = nil
+		if cfg.MCP.Enabled {
+			slog.InfoContext(ctx, "assistants can only connect to /mcp with an "+
+				"API key: signing in needs an https public URL without a path",
+				"public_url", config.PublicURL())
+		}
+	}
 	sched.Register(
 		"extension-cache-sweep",
 		time.Hour,
@@ -693,6 +716,8 @@ func NewFromConfig(ctx context.Context) (*App, error) {
 		Reverifier:      imp,
 		Prober:          prober,
 		Transcoder:      transcoder,
+		OAuth:           oauthSvc,
+		APILimiter:      apiLimiter,
 		Music:           musicSvc,
 		Books:           bookSvc,
 		MetadataBook:    bookMeta,
@@ -816,4 +841,9 @@ var authExcludePaths = []string{
 	"/auth/config",
 	"/auth/invite/",
 	"/auth/oidc/",
+	// These three check their own credentials, and answer what a client
+	// expects of them where the login redirect would stop it.
+	"/mcp",
+	"/oauth/token",
+	"/.well-known/",
 }

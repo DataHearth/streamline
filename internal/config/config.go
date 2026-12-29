@@ -55,6 +55,7 @@ type Config struct {
 	Download    DownloadConfig    `koanf:"download"`
 	Transcoding TranscodingConfig `koanf:"transcoding"`
 	SMTP        SMTPConfig        `koanf:"smtp"`
+	MCP         MCPConfig         `koanf:"mcp"`
 	Backup      BackupConfig      `koanf:"backup"`
 	Cardigann   CardigannConfig   `koanf:"cardigann"`
 	// TorrentListenPort overrides the builtin download client's own
@@ -669,6 +670,16 @@ func (c SMTPConfig) MaxMessageBytes() int64 {
 	return int64(c.MaxMessageSizeMB) << 20
 }
 
+// MCPConfig is the endpoint AI assistants connect to. File-only: whether an
+// assistant may reach the server, and change anything on it, is the operator's
+// decision and never the API's.
+type MCPConfig struct {
+	Enabled bool `koanf:"enabled"`
+	// Writes lets assistants make changes at all. Off, every caller of /mcp is
+	// held to reads, admins included.
+	Writes bool `koanf:"writes"`
+}
+
 // TranscodingConfig is the global switch and budget for the post-import
 // transcode worker. The binaries come from FFmpegConfig — one ffmpeg surface.
 // All keys are runtime-editable through config.Update.
@@ -1165,6 +1176,12 @@ func (c *Config) checkInvariants() error {
 			c.SMTP.Host,
 		))
 	}
+	if c.MCP.Enabled && c.Auth.Mode == "disabled" {
+		errs = append(errs, errors.New(
+			"mcp.enabled needs accounts to act as, and auth.mode disabled has "+
+				"none: set auth.mode to full or trusted-network",
+		))
+	}
 	if from := c.SMTP.From; from != "" {
 		if a, err := mail.ParseAddress(from); err != nil || a.Address != from {
 			errs = append(errs, fmt.Errorf(
@@ -1431,6 +1448,8 @@ func defaults() map[string]any {
 		"smtp.password_file":                  "",
 		"smtp.from":                           "",
 		"smtp.max_message_size_mb":            25,
+		"mcp.enabled":                         false,
+		"mcp.writes":                          false,
 		"log.app.enabled":                     true,
 		"log.app.level":                       "info",
 		"log.app.format":                      "text",

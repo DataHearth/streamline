@@ -6,6 +6,7 @@ import (
 
 	"github.com/datahearth/streamline/internal/auth"
 	"github.com/datahearth/streamline/internal/db"
+	"github.com/datahearth/streamline/internal/oauth"
 	"github.com/datahearth/streamline/internal/utils/numeric"
 )
 
@@ -108,7 +109,8 @@ func (s *Server) CreateUser(
 	}, nil
 }
 
-// GetUser returns the user's detail block (user + api keys + sessions).
+// GetUser returns the user's detail block (user + api keys + connected apps +
+// sessions).
 // Admin-only. A session is flagged is_current when its JTI matches the
 // caller's own — true only when an admin opens their own detail page, false
 // for every session of every other user.
@@ -139,10 +141,15 @@ func (s *Server) GetUser(
 	for _, sess := range sessions {
 		apiSessions = append(apiSessions, toAPISession(sess, claims.JTI))
 	}
+	apps, err := s.connectedApps(ctx, req.Uid)
+	if err != nil {
+		return nil, err
+	}
 	return GetUser200JSONResponse{
-		User:     toAPIUser(u),
-		ApiKeys:  apiKeys,
-		Sessions: apiSessions,
+		User:          toAPIUser(u),
+		ApiKeys:       apiKeys,
+		ConnectedApps: apps,
+		Sessions:      apiSessions,
 	}, nil
 }
 
@@ -294,6 +301,33 @@ func (s *Server) RevokeUserApiKey(
 		return nil, err
 	}
 	return RevokeUserApiKey204Response{}, nil
+}
+
+// RevokeUserConnectedApp disconnects an app from the target user's account.
+// Admin-only. Returns 404 when the app does not exist or is not that user's.
+func (s *Server) RevokeUserConnectedApp(
+	ctx context.Context,
+	req RevokeUserConnectedAppRequestObject,
+) (RevokeUserConnectedAppResponseObject, error) {
+	if err := requireAdmin(ctx); err != nil {
+		return RevokeUserConnectedApp403JSONResponse{
+			ForbiddenJSONResponse: notAdminResp,
+		}, nil
+	}
+	if s.oauth == nil {
+		return RevokeUserConnectedApp404JSONResponse{
+			NotFoundJSONResponse: errOAuthDisabled(),
+		}, nil
+	}
+	if err := s.oauth.Revoke(ctx, req.Uid, req.Id); err != nil {
+		if errors.Is(err, oauth.ErrGrantNotFound) {
+			return RevokeUserConnectedApp404JSONResponse{
+				NotFoundJSONResponse: notFoundResp("connected app not found"),
+			}, nil
+		}
+		return nil, err
+	}
+	return RevokeUserConnectedApp204Response{}, nil
 }
 
 // RevokeUserSession revokes a specific session belonging to the target user,

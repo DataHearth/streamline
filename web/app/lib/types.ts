@@ -984,9 +984,20 @@ export type User = {
 	device_email?: string;
 	// Only /auth/me fills this; admin user lists leave it out.
 	send?: { configured: boolean; from: string };
+	// Only /auth/me fills this.
+	assistants?: UserAssistants;
 	created_at: string;
 	failed_login_count?: number;
 	locked_until?: string | null;
+};
+
+export type UserAssistants = {
+	enabled: boolean;
+	// While the server allows no changes, the user's own `writes` has no effect.
+	server_writes: boolean;
+	writes: boolean;
+	// Absent when the server was not told its public URL.
+	address?: string;
 };
 
 // read: GET and HEAD only, whatever the owner's role. full: the owner's role.
@@ -1003,6 +1014,26 @@ export type ApiKey = {
 	last_used_at: string | null;
 };
 
+export type ConnectedApp = {
+	id: number;
+	// What the app calls itself; only client_host was checked.
+	client_name: string;
+	client_host: string;
+	scope: ApiKeyScope;
+	created_at: string;
+	last_used_at?: string;
+};
+
+export type OAuthConsent = {
+	client_name: string;
+	client_host: string;
+	redirect_host: string;
+	loopback_only: boolean;
+	server_writes: boolean;
+	// Set instead of the rest when the app must be told its request is wrong.
+	redirect_to?: string;
+};
+
 export type Session = {
 	id: number;
 	ip?: string;
@@ -1017,6 +1048,7 @@ export type UserDetail = {
 	user: User;
 	api_keys: ApiKey[];
 	sessions: Session[];
+	connected_apps: ConnectedApp[];
 };
 
 export type UserList = {

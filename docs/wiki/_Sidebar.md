@@ -12,6 +12,7 @@
 - [Uploading files](Uploading-files)
 - [Extensions](Extensions)
 - [Send to Kindle](Send-to-Kindle)
+- [Assistants (MCP)](MCP)
 - [NixOS and Nix](NixOS)
 - [Proxmox VE (LXC)](Proxmox)
 - [Troubleshooting](Troubleshooting)

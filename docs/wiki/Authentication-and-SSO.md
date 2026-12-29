@@ -9,6 +9,7 @@ Streamline authenticates every request by default, supports OIDC single sign-on 
 - [Roles and RBAC](#roles-and-rbac)
 - [Sessions](#sessions)
 - [API keys](#api-keys)
+- [Connected apps](#connected-apps)
 - [Registration and invites](#registration-and-invites)
 - [Rate limiting and lockout](#rate-limiting-and-lockout)
 - [OIDC](#oidc)
@@ -85,6 +86,8 @@ These bypass auth entirely:
 | `/auth/login`, `/auth/register` | The POST endpoints behind them |
 | `/auth/config`, `/auth/invite/` | What the login page needs before anyone is signed in: the registration mode and SSO buttons, and an invite's bound email |
 | `/auth/oidc/` | Prefix match — the whole OIDC start/callback flow |
+| `/mcp` | Where [assistants](MCP) call. It checks the API key or access token itself, and answers `404` while `mcp.enabled` is off |
+| `/oauth/token`, `/.well-known/` | How a connected app gets and renews its access, and finds where to sign in. `404` while apps cannot sign in |
 | A mount of an [extension](Extensions) declared `self` | Passed through while the extension is running; the extension checks credentials itself (the OPDS extension, by HTTP Basic with your email and its token) |
 
 The OPDS token works nowhere else, and no session cookie, Bearer token or API key works on `/extensions/opds`. An extension never sees your session cookie, and sees your Bearer token or API key only on a `self` mount.
@@ -173,9 +176,22 @@ The expiry is 30, 90 or 365 days from creation, or never. Past it the key is ref
 Keys created before scopes existed are full-access keys with no expiry, exactly what they could already do.
 
 > [!WARNING]
-> Keys are **read-only on the identity surface**. Any request but `GET` and `HEAD` under `/api/v1/auth/me`, `/auth/password`, `/auth/invites`, `/auth/jwt`, `/account`, `/users`, `/config/auth`, `/config/oidc` or `/extensions` (except an extension's own `/extensions/<name>/api`) returns `403` when authenticated with a key, whatever the key's scope — creating or revoking keys, changing passwords, managing sessions, administering users, rotating the JWT secret, changing the registration mode, editing OIDC providers and adding or approving extensions all require a logged-in session (Bearer JWT or the browser cookie). A leaked key therefore can't mint replacement credentials or reshape accounts; it grabs and browses, nothing more. Media endpoints and the other settings sections are unaffected. No key reaches `/api/v1/backups` at all: a [database backup](GitOps-and-Kubernetes#backups) holds every account.
+> Keys are **read-only on the identity surface**. Any request but `GET` and `HEAD` under `/api/v1/auth/me`, `/auth/password`, `/auth/invites`, `/auth/jwt`, `/account`, `/oauth`, `/users`, `/config/auth`, `/config/oidc` or `/extensions` (except an extension's own `/extensions/<name>/api`) returns `403` when authenticated with a key, whatever the key's scope — creating or revoking keys, changing passwords, managing sessions, administering users, rotating the JWT secret, changing the registration mode, editing OIDC providers and adding or approving extensions all require a logged-in session (Bearer JWT or the browser cookie). A leaked key therefore can't mint replacement credentials or reshape accounts; it grabs and browses, nothing more. Media endpoints and the other settings sections are unaffected. No key reaches `/api/v1/backups` at all: a [database backup](GitOps-and-Kubernetes#backups) holds every account.
 
-Admins can revoke any user's keys from Settings → Users. Changing your password deletes every key you hold and signs out your other sessions; an admin resetting a user's password deletes that user's keys and ends all of their sessions.
+Admins can revoke any user's keys from Settings → Users. Changing your password deletes every key you hold, disconnects your [connected apps](#connected-apps) and signs out your other sessions; an admin resetting a user's password deletes that user's keys, disconnects their apps and ends all of their sessions.
+
+---
+
+## Connected apps
+
+With `mcp.enabled` and an `https://` `STREAMLINE_PUBLIC_URL`, an [assistant](MCP) such as Claude signs in through Streamline rather than with an API key. Streamline is then an OAuth 2.1 authorization server for one thing, its own `/mcp`:
+
+- The app opens `/oauth/authorize` in your browser. You need a real account there: a browser let in by `trusted-network` is sent to the login page.
+- It gets an access token (1 hour) and a refresh token (30 days, renewed each time it is used). They work at `/mcp` and nowhere else: `/api/v1` refuses them. Streamline stores only their hashes.
+- Apps identify themselves by an https page of their own (a *client ID metadata document*). There is no registration endpoint and no client secret, and PKCE (S256) is required.
+- An app acts with your *current* role, at most, and each connection is *Read only* or *Full access*, as for an API key.
+
+Connected apps are listed, and disconnected, on your account page; an admin does it from a user's page. Changing your password disconnects them all, and changing it, or ending the session you approved from, also cancels an approval the app has not completed yet.
 
 ---
 

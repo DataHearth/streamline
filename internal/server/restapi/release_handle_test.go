@@ -25,7 +25,7 @@ var _ = Describe("release handles", Label("unit", "server"), func() {
 	It("hides the link and opens back to it", func() {
 		handle := sealReleaseLink(link)
 
-		Expect(handle).To(HavePrefix(releaseHandlePrefix))
+		Expect(handle).To(HavePrefix(ReleaseHandlePrefix))
 		Expect(handle).NotTo(ContainSubstring("SECRETKEY"))
 		Expect(handle).NotTo(ContainSubstring("10.0.0.4"))
 		Expect(openReleaseLink(handle)).To(Equal(link))

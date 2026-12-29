@@ -333,6 +333,10 @@ var _ = Describe("person credits backfill", Label("integration", "db"), func() {
 // — and the DROP is what makes this spec necessary.
 const dropCastJSONVersion = 20260910104500
 
+// mcpVersion rebuilds users, which owns sessions, API keys, requests and
+// invites, to add its assistant switch.
+const mcpVersion = 20261228230824
+
 var _ = Describe("runMigrations against a table rebuild",
 	Label("integration", "db"), func() {
 		var sqlDB *sql.DB
@@ -449,6 +453,63 @@ var _ = Describe("runMigrations against a table rebuild",
 		      VALUES (3, datetime('now'), datetime('now'), '/m/c.mkv', 1, 999)`)
 			Expect(err).To(HaveOccurred())
 		})
+
+		It(
+			"keeps everything an account owns when the MCP migration rebuilds users",
+			func() {
+				src, err := iofs.New(migrationsFS, "migrations")
+				Expect(err).NotTo(HaveOccurred())
+				previous, err := src.Prev(mcpVersion)
+				Expect(err).NotTo(HaveOccurred())
+				drv, err := sqlite.WithInstance(sqlDB, &sqlite.Config{})
+				Expect(err).NotTo(HaveOccurred())
+				m, err := migrate.NewWithInstance("iofs", src, "sqlite", drv)
+				Expect(err).NotTo(HaveOccurred())
+				// Getting there replays older rebuilds, which need enforcement off as
+				// the runner has it. It is back on for the run under test.
+				_, err = sqlDB.Exec("PRAGMA foreign_keys = off")
+				Expect(err).NotTo(HaveOccurred())
+				Expect(m.Migrate(previous)).To(Succeed())
+				_, err = sqlDB.Exec("PRAGMA foreign_keys = on")
+				Expect(err).NotTo(HaveOccurred())
+
+				for _, insert := range []string{
+					`INSERT INTO users (id, create_time, update_time, email, password_hash, role)
+				 VALUES (7, datetime('now'), datetime('now'), 'a@example.com', 'h', 'admin')`,
+					`INSERT INTO sessions (create_time, update_time, jti, expires_at, user_sessions)
+				 VALUES (datetime('now'), datetime('now'), 'j', datetime('now'), 7)`,
+					`INSERT INTO api_keys (create_time, update_time, name, key_hash, user_api_keys)
+				 VALUES (datetime('now'), datetime('now'), 'k', 'h', 7)`,
+					`INSERT INTO requests (create_time, update_time, media_type, title, user_requests, request_approved_by)
+				 VALUES (datetime('now'), datetime('now'), 'movie', 'Alpha', 7, 7)`,
+					`INSERT INTO invites (create_time, update_time, token_hash, expires_at, invite_created_by)
+				 VALUES (datetime('now'), datetime('now'), 't', datetime('now'), 7)`,
+				} {
+					_, err := sqlDB.Exec(insert)
+					Expect(err).NotTo(HaveOccurred(), insert)
+				}
+
+				Expect(runMigrations(context.Background(), sqlDB, nil)).To(Succeed())
+
+				var (
+					role, password string
+					writes         bool
+					owned          int
+				)
+				Expect(sqlDB.QueryRow(`SELECT role, password_hash, assistant_writes,
+				(SELECT count(*) FROM sessions WHERE user_sessions = u.id) +
+				(SELECT count(*) FROM api_keys WHERE user_api_keys = u.id) +
+				(SELECT count(*) FROM requests
+				 WHERE user_requests = u.id AND request_approved_by = u.id) +
+				(SELECT count(*) FROM invites WHERE invite_created_by = u.id)
+				FROM users u WHERE id = 7`).
+					Scan(&role, &password, &writes, &owned)).To(Succeed())
+				Expect(role).To(Equal("admin"))
+				Expect(password).To(Equal("h"))
+				Expect(writes).To(BeTrue())
+				Expect(owned).To(Equal(4))
+			},
+		)
 	})
 
 // downloadRecordEpisodesVersion links every download record to the episodes it

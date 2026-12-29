@@ -267,7 +267,7 @@ config:
 
 **OIDC redirect URIs are derived per-request from the host you connect on**, so multi-domain SSO needs no configuration — just register each domain's `/auth/oidc/<id>/callback` at your IdP.
 
-`STREAMLINE_PUBLIC_URL` sets the canonical base for **invite links**; without it they fall back to `http://<host>:<port>`. It also marks the session cookie `Secure` when it is `https://` (the fallback for a proxy that forwards no scheme), and its host is trusted for the same-origin and trusted-network checks. It does not change the OIDC redirect URI, which is built from each request:
+`STREAMLINE_PUBLIC_URL` sets the canonical base for **invite links**; without it they fall back to `http://<host>:<port>`. It also marks the session cookie `Secure` when it is `https://` (the fallback for a proxy that forwards no scheme), its host is trusted for the same-origin and trusted-network checks, and [assistants](MCP) can sign in only when it is `https://`. It does not change the OIDC redirect URI, which is built from each request:
 
 ```yaml
 extraEnv:

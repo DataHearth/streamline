@@ -11,6 +11,7 @@ import (
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"entgo.io/ent/schema/field"
 	"github.com/datahearth/streamline/ent/apikey"
+	"github.com/datahearth/streamline/ent/oauthgrant"
 	"github.com/datahearth/streamline/ent/oidcidentity"
 	"github.com/datahearth/streamline/ent/request"
 	"github.com/datahearth/streamline/ent/session"
@@ -170,6 +171,20 @@ func (_c *UserCreate) SetNillableLockedUntil(v *time.Time) *UserCreate {
 	return _c
 }
 
+// SetAssistantWrites sets the "assistant_writes" field.
+func (_c *UserCreate) SetAssistantWrites(v bool) *UserCreate {
+	_c.mutation.SetAssistantWrites(v)
+	return _c
+}
+
+// SetNillableAssistantWrites sets the "assistant_writes" field if the given value is not nil.
+func (_c *UserCreate) SetNillableAssistantWrites(v *bool) *UserCreate {
+	if v != nil {
+		_c.SetAssistantWrites(*v)
+	}
+	return _c
+}
+
 // SetID sets the "id" field.
 func (_c *UserCreate) SetID(v uint32) *UserCreate {
 	_c.mutation.SetID(v)
@@ -189,6 +204,21 @@ func (_c *UserCreate) AddAPIKeys(v ...*ApiKey) *UserCreate {
 		ids[i] = v[i].ID
 	}
 	return _c.AddAPIKeyIDs(ids...)
+}
+
+// AddOauthGrantIDs adds the "oauth_grants" edge to the OAuthGrant entity by IDs.
+func (_c *UserCreate) AddOauthGrantIDs(ids ...uint32) *UserCreate {
+	_c.mutation.AddOauthGrantIDs(ids...)
+	return _c
+}
+
+// AddOauthGrants adds the "oauth_grants" edges to the OAuthGrant entity.
+func (_c *UserCreate) AddOauthGrants(v ...*OAuthGrant) *UserCreate {
+	ids := make([]uint32, len(v))
+	for i := range v {
+		ids[i] = v[i].ID
+	}
+	return _c.AddOauthGrantIDs(ids...)
 }
 
 // AddOidcIdentityIDs adds the "oidc_identities" edge to the OIDCIdentity entity by IDs.
@@ -291,6 +321,10 @@ func (_c *UserCreate) defaults() {
 		v := user.DefaultFailedLoginCount
 		_c.mutation.SetFailedLoginCount(v)
 	}
+	if _, ok := _c.mutation.AssistantWrites(); !ok {
+		v := user.DefaultAssistantWrites
+		_c.mutation.SetAssistantWrites(v)
+	}
 }
 
 // check runs all checks and user-defined validators on the builder.
@@ -327,6 +361,9 @@ func (_c *UserCreate) check() error {
 	}
 	if _, ok := _c.mutation.FailedLoginCount(); !ok {
 		return &ValidationError{Name: "failed_login_count", err: errors.New(`ent: missing required field "User.failed_login_count"`)}
+	}
+	if _, ok := _c.mutation.AssistantWrites(); !ok {
+		return &ValidationError{Name: "assistant_writes", err: errors.New(`ent: missing required field "User.assistant_writes"`)}
 	}
 	return nil
 }
@@ -404,6 +441,10 @@ func (_c *UserCreate) createSpec() (*User, *sqlgraph.CreateSpec) {
 		_spec.SetField(user.FieldLockedUntil, field.TypeTime, value)
 		_node.LockedUntil = &value
 	}
+	if value, ok := _c.mutation.AssistantWrites(); ok {
+		_spec.SetField(user.FieldAssistantWrites, field.TypeBool, value)
+		_node.AssistantWrites = value
+	}
 	if nodes := _c.mutation.APIKeysIDs(); len(nodes) > 0 {
 		edge := &sqlgraph.EdgeSpec{
 			Rel:     sqlgraph.O2M,
@@ -413,6 +454,22 @@ func (_c *UserCreate) createSpec() (*User, *sqlgraph.CreateSpec) {
 			Bidi:    false,
 			Target: &sqlgraph.EdgeTarget{
 				IDSpec: sqlgraph.NewFieldSpec(apikey.FieldID, field.TypeUint32),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_spec.Edges = append(_spec.Edges, edge)
+	}
+	if nodes := _c.mutation.OauthGrantsIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.O2M,
+			Inverse: false,
+			Table:   user.OauthGrantsTable,
+			Columns: []string{user.OauthGrantsColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(oauthgrant.FieldID, field.TypeUint32),
 			},
 		}
 		for _, k := range nodes {

@@ -4,6 +4,7 @@
 	import ProfileCard from "@components/account/ProfileCard.svelte";
 	import PasswordCard from "@components/account/PasswordCard.svelte";
 	import APIKeysCard from "@components/account/APIKeysCard.svelte";
+	import AssistantsCard from "@components/account/AssistantsCard.svelte";
 	import SessionsCard from "@components/account/SessionsCard.svelte";
 	import JWTRotateCard from "@components/account/JWTRotateCard.svelte";
 	import LanguageCard from "@components/account/LanguageCard.svelte";
@@ -112,6 +113,9 @@
 {#snippet devicesSection()}
 	<div class="grid items-start gap-4">
 		<APIKeysCard />
+		{#if auth.user?.assistants?.enabled}
+			<AssistantsCard assistants={auth.user.assistants} />
+		{/if}
 		<SessionsCard />
 	</div>
 {/snippet}

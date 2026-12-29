@@ -245,9 +245,20 @@ func providerPersonURL(tmdbID, tvdbID uint32) string {
 	}
 }
 
-func toAPIUserWithSend(u *ent.User) User {
+// toAPIMe is the caller's own account, with what the server offers them.
+func toAPIMe(u *ent.User) User {
 	out := toAPIUser(u)
-	smtp := config.Get().SMTP
+	cfg := config.Get()
+	out.Assistants = &UserAssistants{
+		Enabled:      cfg.MCP.Enabled,
+		ServerWrites: cfg.MCP.Writes,
+		Writes:       u.AssistantWrites,
+	}
+	if base := config.ConfiguredPublicURL(); base != "" {
+		address := strings.TrimSuffix(base, "/") + "/mcp"
+		out.Assistants.Address = &address
+	}
+	smtp := cfg.SMTP
 	send := UserSend{Configured: smtp.Enabled()}
 	if send.Configured {
 		send.From = smtp.From
@@ -271,6 +282,17 @@ func toAPIUser(u *ent.User) User {
 		DisplayName: dn,
 		DeviceEmail: &u.DeviceEmail,
 		CreatedAt:   u.CreateTime,
+	}
+}
+
+func toAPIConnectedApp(g *ent.OAuthGrant) ConnectedApp {
+	return ConnectedApp{
+		Id:         g.ID,
+		ClientName: g.ClientName,
+		ClientHost: g.ClientHost,
+		Scope:      ApiKeyScope(g.Scope),
+		CreatedAt:  g.CreateTime,
+		LastUsedAt: g.LastUsedAt,
 	}
 }
 

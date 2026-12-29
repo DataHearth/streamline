@@ -10,6 +10,7 @@ import (
 	. "github.com/onsi/gomega"
 
 	"github.com/datahearth/streamline/ent"
+	"github.com/datahearth/streamline/ent/oauthgrant"
 	entuser "github.com/datahearth/streamline/ent/user"
 	"github.com/datahearth/streamline/internal/db"
 	"github.com/datahearth/streamline/internal/testutil/configtest"
@@ -197,6 +198,62 @@ var _ = Describe("Admin end-to-end", Label("integration", "auth"), func() {
 		keys, err := svc.ListAPIKeys(ctx, u.ID)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(keys).To(BeEmpty())
+	})
+
+	DescribeTable("a password rotation cuts the account's connected apps",
+		func(rotate func(u *ent.User) error) {
+			u := seedUser("rotated@x.com", entuser.RoleMember)
+			other := seedUser("bystander@x.com", entuser.RoleMember)
+			store := db.New(dbClient)
+			for _, owner := range []*ent.User{u, other} {
+				_, err := store.UpsertOAuthGrant(ctx, db.UpsertOAuthGrantParams{
+					OwnerID:           owner.ID,
+					OwnerPasswordHash: owner.PasswordHash,
+					ClientID:          "https://claude.ai/oauth/client",
+					ClientName:        "Claude",
+					ClientHost:        "claude.ai",
+					Scope:             oauthgrant.ScopeFull,
+					AccessTokenHash:   "access-" + owner.Email,
+					AccessExpiresAt:   time.Now().Add(time.Hour),
+					RefreshTokenHash:  "refresh-" + owner.Email,
+					RefreshFamilyHash: "family-" + owner.Email,
+					RefreshExpiresAt:  time.Now().Add(time.Hour),
+				})
+				Expect(err).NotTo(HaveOccurred())
+			}
+
+			Expect(rotate(u)).To(Succeed())
+
+			mine, err := store.ListOAuthGrantsByUser(ctx, u.ID)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(mine).To(BeEmpty())
+			theirs, err := store.ListOAuthGrantsByUser(ctx, other.ID)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(theirs).To(HaveLen(1))
+		},
+		Entry("by the user", func(u *ent.User) error {
+			return svc.ChangePassword(
+				ctx, u.ID, "password123", "newpassword456", "",
+			)
+		}),
+		Entry("by an admin", func(u *ent.User) error {
+			return svc.AdminResetPassword(ctx, u.ID, "newpassword456")
+		}),
+	)
+
+	It("UpdateProfile stores the assistant switch, on for a new user", func() {
+		u := seedUser("switch@x.com", entuser.RoleMember)
+		Expect(u.AssistantWrites).To(BeTrue())
+
+		_, err := svc.UpdateProfile(
+			ctx, u.ID, ProfilePatch{AssistantWrites: new(false)},
+		)
+		Expect(err).NotTo(HaveOccurred())
+		got, err := svc.UpdateProfile(
+			ctx, u.ID, ProfilePatch{DisplayName: new("Ann")},
+		)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(got.AssistantWrites).To(BeFalse())
 	})
 
 	It("UpdateUser role change revokes existing sessions end-to-end", func() {

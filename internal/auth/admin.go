@@ -279,8 +279,8 @@ func (s *auth) UpdateUser(
 // DeleteUser permanently removes the user. The caller-provided requesterID
 // is the admin performing the action; self-delete is rejected with
 // ErrSelfDeleteForbidden. The last admin cannot be deleted (ErrLastAdmin).
-// All rows owned by the user (api keys, oidc identities, sessions, requests,
-// invites they created) cascade at the schema level for GDPR compliance.
+// All rows owned by the user (api keys, connected apps, oidc identities,
+// sessions, requests, invites they created) cascade at the schema level for GDPR compliance.
 func (s *auth) DeleteUser(
 	ctx context.Context,
 	id, requesterID uint32,
@@ -323,7 +323,7 @@ func (s *auth) DeleteUser(
 
 // AdminResetPassword rotates the target user's password without verifying the
 // old one, revokes every active session they hold, and deletes every API key
-// they own. Returns ErrPasswordWeak when the new password fails policy,
+// and connected app they own. Returns ErrPasswordWeak when the new password fails policy,
 // ErrUserNotFound when the id does not resolve.
 func (s *auth) AdminResetPassword(
 	ctx context.Context,
@@ -365,8 +365,14 @@ func (s *auth) AdminResetPassword(
 		slog.ErrorContext(ctx, "failed to revoke api keys",
 			"target.user.id", id, "error", err)
 	}
+	disconnected, err := s.db.DeleteOAuthGrantsByUser(ctx, id)
+	if err != nil {
+		slog.ErrorContext(ctx, "failed to disconnect the user's apps",
+			"target.user.id", id, "error", err)
+	}
 	slog.InfoContext(ctx, "admin_password_reset",
-		"target.user.id", id, "api_keys_revoked", revoked)
+		"target.user.id", id, "api_keys_revoked", revoked,
+		"apps_disconnected", disconnected)
 	return nil
 }
 

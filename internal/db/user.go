@@ -77,6 +77,7 @@ type UpdateUserParams struct {
 	ClearLastFailedLoginAt bool
 	LockedUntil            *time.Time
 	ClearLockedUntil       bool
+	AssistantWrites        *bool
 }
 
 func (db *DB) FindUserByEmail(ctx context.Context, email string) (*ent.User, error) {
@@ -289,12 +290,15 @@ func applyUserUpdate(
 	} else if p.ClearLockedUntil {
 		upd = upd.ClearLockedUntil()
 	}
+	if p.AssistantWrites != nil {
+		upd = upd.SetAssistantWrites(*p.AssistantWrites)
+	}
 	return upd
 }
 
 // DeleteUser permanently removes the user and all dependent data (api keys,
-// oidc identities, requests, sessions, invites they created) via ON DELETE
-// CASCADE at the schema level. Requests the user approved for others are
+// oauth grants, oidc identities, requests, sessions, invites they created) via
+// ON DELETE CASCADE at the schema level. Requests the user approved for others are
 // preserved with approved_by set to NULL, as are invites they consumed
 // (ON DELETE SET NULL), so the history of other users is not corrupted.
 //

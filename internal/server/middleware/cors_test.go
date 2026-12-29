@@ -48,6 +48,9 @@ var _ = Describe("CORS middleware", Label("unit", "server"), func() {
 			Expect(w.Header().Get("Access-Control-Allow-Origin")).To(Equal(origin))
 			Expect(w.Header().Get("Access-Control-Allow-Headers")).
 				To(ContainSubstring("X-API-Key"))
+			// What a browser-based MCP client sends with every call.
+			Expect(w.Header().Get("Access-Control-Allow-Headers")).
+				To(ContainSubstring("Mcp-Protocol-Version, Mcp-Method, Mcp-Name"))
 			Expect(w.Header().Get("Access-Control-Allow-Credentials")).To(BeEmpty())
 		})
 
@@ -57,6 +60,9 @@ var _ = Describe("CORS middleware", Label("unit", "server"), func() {
 			Expect(w.Code).To(Equal(http.StatusUnauthorized))
 			Expect(w.Header().Get("Access-Control-Allow-Origin")).To(Equal(origin))
 			Expect(w.Header().Get("Vary")).To(Equal("Origin"))
+			// Without it a page cannot find where to sign in to /mcp.
+			Expect(w.Header().Get("Access-Control-Expose-Headers")).
+				To(ContainSubstring("WWW-Authenticate"))
 		})
 
 		It("gives another origin nothing", func() {

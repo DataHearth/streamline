@@ -105,6 +105,32 @@ func errCardigannPin(err error) UnprocessableEntityJSONResponse {
 // just typed; the fix is revoking a key.
 const codeAPIKeyQuota = "api_key_quota" //nolint:gosec // an error code, not a credential
 
+// What a consent to connect an app is refused for. The SPA words each: the
+// request came from another site, so a generic 422 would blame the user for
+// values they never typed.
+const (
+	codeLoginRequired      = "login_required"
+	codeOAuthDisabled      = "oauth_disabled"
+	codeInvalidClient      = "invalid_client"
+	codeInvalidRedirect    = "invalid_redirect"
+	codeConnectedAppQuota  = "connected_app_quota"
+	codeAssistantWritesOff = "assistant_writes_off"
+)
+
+func errLoginRequired() UnauthorizedJSONResponse {
+	code := codeLoginRequired
+	return UnauthorizedJSONResponse{
+		Message: "sign in with an account to connect an app", Code: &code,
+	}
+}
+
+func errOAuthDisabled() NotFoundJSONResponse {
+	code := codeOAuthDisabled
+	return NotFoundJSONResponse{
+		Message: "this server does not let apps connect", Code: &code,
+	}
+}
+
 // codeSecretRequired marks a 422 raised because an edit moved a media server,
 // download client, indexer or OIDC provider to another address without its
 // secret. The form keeps a blank secret field as "unchanged", so the generic

@@ -100,6 +100,11 @@ func LockedUntil(v time.Time) predicate.User {
 	return predicate.User(sql.FieldEQ(FieldLockedUntil, v))
 }
 
+// AssistantWrites applies equality check predicate on the "assistant_writes" field. It's identical to AssistantWritesEQ.
+func AssistantWrites(v bool) predicate.User {
+	return predicate.User(sql.FieldEQ(FieldAssistantWrites, v))
+}
+
 // CreateTimeEQ applies the EQ predicate on the "create_time" field.
 func CreateTimeEQ(v time.Time) predicate.User {
 	return predicate.User(sql.FieldEQ(FieldCreateTime, v))
@@ -650,6 +655,16 @@ func LockedUntilNotNil() predicate.User {
 	return predicate.User(sql.FieldNotNull(FieldLockedUntil))
 }
 
+// AssistantWritesEQ applies the EQ predicate on the "assistant_writes" field.
+func AssistantWritesEQ(v bool) predicate.User {
+	return predicate.User(sql.FieldEQ(FieldAssistantWrites, v))
+}
+
+// AssistantWritesNEQ applies the NEQ predicate on the "assistant_writes" field.
+func AssistantWritesNEQ(v bool) predicate.User {
+	return predicate.User(sql.FieldNEQ(FieldAssistantWrites, v))
+}
+
 // HasAPIKeys applies the HasEdge predicate on the "api_keys" edge.
 func HasAPIKeys() predicate.User {
 	return predicate.User(func(s *sql.Selector) {
@@ -665,6 +680,29 @@ func HasAPIKeys() predicate.User {
 func HasAPIKeysWith(preds ...predicate.ApiKey) predicate.User {
 	return predicate.User(func(s *sql.Selector) {
 		step := newAPIKeysStep()
+		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
+			for _, p := range preds {
+				p(s)
+			}
+		})
+	})
+}
+
+// HasOauthGrants applies the HasEdge predicate on the "oauth_grants" edge.
+func HasOauthGrants() predicate.User {
+	return predicate.User(func(s *sql.Selector) {
+		step := sqlgraph.NewStep(
+			sqlgraph.From(Table, FieldID),
+			sqlgraph.Edge(sqlgraph.O2M, false, OauthGrantsTable, OauthGrantsColumn),
+		)
+		sqlgraph.HasNeighbors(s, step)
+	})
+}
+
+// HasOauthGrantsWith applies the HasEdge predicate on the "oauth_grants" edge with a given conditions (other predicates).
+func HasOauthGrantsWith(preds ...predicate.OAuthGrant) predicate.User {
+	return predicate.User(func(s *sql.Selector) {
+		step := newOauthGrantsStep()
 		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
 			for _, p := range preds {
 				p(s)

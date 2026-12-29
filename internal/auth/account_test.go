@@ -87,6 +87,33 @@ var _ = Describe("Account service unit", Label("unit", "auth"), func() {
 			Expect(err).NotTo(HaveOccurred())
 		})
 
+		It("patches assistant_writes, and leaves it alone when not given", func() {
+			storeMock.UpdateUser(mock.AnythingOfType(ctxType), uint32(1), mock.MatchedBy(func(p db.UpdateUserParams) bool {
+				return p.AssistantWrites != nil && !*p.AssistantWrites &&
+					p.DisplayName == nil && p.DeviceEmail == nil
+			})).
+				Return(&ent.User{ID: 1}, nil).
+				Once()
+			_, err := svc.UpdateProfile(
+				ctx,
+				1,
+				ProfilePatch{AssistantWrites: new(false)},
+			)
+			Expect(err).NotTo(HaveOccurred())
+
+			storeMock.UpdateUser(mock.AnythingOfType(ctxType), uint32(1), mock.MatchedBy(func(p db.UpdateUserParams) bool {
+				return p.AssistantWrites == nil
+			})).
+				Return(&ent.User{ID: 1}, nil).
+				Once()
+			_, err = svc.UpdateProfile(
+				ctx,
+				1,
+				ProfilePatch{DisplayName: new("Ann")},
+			)
+			Expect(err).NotTo(HaveOccurred())
+		})
+
 		It("clears device_email on empty string", func() {
 			row := &ent.User{ID: 1}
 			storeMock.UpdateUser(mock.AnythingOfType(ctxType), uint32(1), mock.MatchedBy(func(p db.UpdateUserParams) bool {
@@ -138,6 +165,9 @@ var _ = Describe("Account service unit", Label("unit", "auth"), func() {
 				storeMock.DeleteAPIKeysByUser(mock.AnythingOfType(ctxType), uint32(1)).
 					Return(2, nil).
 					Once()
+				storeMock.DeleteOAuthGrantsByUser(mock.AnythingOfType(ctxType), uint32(1)).
+					Return(0, nil).
+					Once()
 
 				Expect(
 					svc.ChangePassword(
@@ -162,6 +192,31 @@ var _ = Describe("Account service unit", Label("unit", "auth"), func() {
 				Return(nil).
 				Once()
 			storeMock.DeleteAPIKeysByUser(mock.AnythingOfType(ctxType), uint32(1)).
+				Return(0, errors.New("del fail")).
+				Once()
+			storeMock.DeleteOAuthGrantsByUser(mock.AnythingOfType(ctxType), uint32(1)).
+				Return(0, nil).
+				Once()
+
+			Expect(
+				svc.ChangePassword(ctx, 1, "oldpassword", "newpassw0rd!", "keep"),
+			).
+				To(Succeed())
+		})
+
+		It("succeeds when the oauth grant delete fails (best-effort)", func() {
+			storeMock.FindUserByID(mock.AnythingOfType(ctxType), uint32(1)).
+				Return(&ent.User{ID: 1, PasswordHash: string(hash)}, nil).Once()
+			storeMock.UpdateUserPassword(mock.AnythingOfType(ctxType), uint32(1), mock.AnythingOfType("string")).
+				Return(nil).
+				Once()
+			storeMock.RevokeOtherUserSessions(mock.AnythingOfType(ctxType), uint32(1), "keep", mock.AnythingOfType("time.Time")).
+				Return(nil).
+				Once()
+			storeMock.DeleteAPIKeysByUser(mock.AnythingOfType(ctxType), uint32(1)).
+				Return(0, nil).
+				Once()
+			storeMock.DeleteOAuthGrantsByUser(mock.AnythingOfType(ctxType), uint32(1)).
 				Return(0, errors.New("del fail")).
 				Once()
 
@@ -303,6 +358,9 @@ var _ = Describe("Account service unit", Label("unit", "auth"), func() {
 				Return(errors.New("rev fail")).
 				Once()
 			storeMock.DeleteAPIKeysByUser(mock.AnythingOfType(ctxType), uint32(1)).
+				Return(0, nil).
+				Once()
+			storeMock.DeleteOAuthGrantsByUser(mock.AnythingOfType(ctxType), uint32(1)).
 				Return(0, nil).
 				Once()
 

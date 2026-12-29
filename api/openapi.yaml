@@ -14,7 +14,7 @@ tags:
   - name: auth
     description: Authentication and user management
   - name: account
-    description: Per-user credentials for third-party reading and listening apps
+    description: Per-user credentials for third-party reading and listening apps, and connected assistants
   - name: movies
     description: Movie library management and TMDB search
   - name: quality-profiles
@@ -4667,6 +4667,122 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
+  /account/connected-apps:
+    get:
+      operationId: listMyConnectedApps
+      summary: List the assistants connected to the current user's account
+      description: >-
+        The apps the caller let act for them at `/mcp`, newest first. Empty
+        while this server signs no app in.
+      tags: [account]
+      security:
+        - BearerAuth: []
+        - ApiKeyAuth: []
+      responses:
+        "200":
+          description: Connected apps
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/ConnectedApp" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /account/connected-apps/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ResourceID"
+    delete:
+      operationId: revokeMyConnectedApp
+      summary: Disconnect an app, ending its access at once
+      tags: [account]
+      security:
+        - BearerAuth: []
+      responses:
+        "204":
+          description: Disconnected
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  # ── OAuth consent ───────────────────────────────────────
+  /oauth/consent:
+    get:
+      operationId: getOAuthConsent
+      summary: What the user must know before connecting an app
+      description: |
+        Takes the parameters the app sent the browser to `/oauth/authorize`
+        with, and says who is asking. Only `client_host` is verified;
+        `client_name` is what the app calls itself.
+
+        An app that identified itself but got its request wrong is told so by
+        its own redirect: the answer is then a `200` whose `redirect_to` is
+        where to send the browser, with nothing to ask the user.
+
+        Needs a signed-in session: an API key, or the trusted-network access
+        that has no account behind it, gets `401` with `code: login_required`.
+        `404` with `code: oauth_disabled` while this server signs no app in
+        (`mcp.enabled` is off, or the public URL is not an https one).
+      tags: [account]
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/OAuthClientID"
+        - $ref: "#/components/parameters/OAuthRedirectURI"
+        - $ref: "#/components/parameters/OAuthResponseType"
+        - $ref: "#/components/parameters/OAuthState"
+        - $ref: "#/components/parameters/OAuthCodeChallenge"
+        - $ref: "#/components/parameters/OAuthCodeChallengeMethod"
+        - $ref: "#/components/parameters/OAuthResource"
+        - $ref: "#/components/parameters/OAuthScope"
+      responses:
+        "200":
+          description: Who is asking, or where to send the browser
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OAuthConsent" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          # `code: invalid_client` or `invalid_redirect`. Both are for the user
+          # to read: there is no address the browser may safely be sent to.
+          $ref: "#/components/responses/UnprocessableEntity"
+    post:
+      operationId: decideOAuthConsent
+      summary: Connect an app to the current user's account, or refuse it
+      description: |
+        Answers where to send the browser, whichever way the user decided.
+        Needs a signed-in session, like the `GET`.
+      tags: [account]
+      security:
+        - BearerAuth: []
+      requestBody:
+        $ref: "#/components/requestBodies/DecideOAuthConsent"
+      responses:
+        "200":
+          description: Decision recorded
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OAuthDecision" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "422":
+          # `code: invalid_client` or `invalid_redirect` as on the GET,
+          # `connected_app_quota` past 20 connected apps, `assistant_writes_off`
+          # for `scope: full` while `mcp.writes` is off. No code for a `scope`
+          # that is neither read nor full.
+          $ref: "#/components/responses/UnprocessableEntity"
+
   /account/extensions:
     get:
       operationId: listAccountExtensions
@@ -5316,7 +5432,8 @@ paths:
       operationId: getUser
       summary: Get user detail (admin)
       description: |
-        Returns the target user along with their API keys and active sessions.
+        Returns the target user along with their API keys, connected apps and
+        active sessions.
         Admin only.
       tags: [users, admin]
       security:
@@ -5503,6 +5620,28 @@ paths:
       responses:
         "204":
           $ref: "#/components/responses/UserApiKeyRevoked"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /users/{uid}/connected-apps/{id}:
+    parameters:
+      - $ref: "#/components/parameters/UserID"
+      - $ref: "#/components/parameters/ResourceID"
+    delete:
+      operationId: revokeUserConnectedApp
+      summary: Disconnect an app from a user's account (admin)
+      description: |
+        Ends the access of the specified app to the target user's account.
+        Admin only. Returns 404 if the app does not exist or is not connected
+        to that user.
+      tags: [users, admin]
+      security:
+        - BearerAuth: []
+      responses:
+        "204":
+          $ref: "#/components/responses/UserConnectedAppRevoked"
         "403":
           $ref: "#/components/responses/Forbidden"
         "404":
@@ -7424,9 +7563,9 @@ components:
 
         API keys may read the identity endpoints but never mutate them: any
         non-GET request under `/auth/me`, `/auth/password`, `/auth/invites`,
-        `/auth/jwt`, `/account`, `/users`, `/config/auth` or `/config/oidc` is
-        refused with `403` — those actions require session authentication (JWT
-        or cookie). Media and configuration endpoints are unaffected.
+        `/auth/jwt`, `/account`, `/oauth`, `/users`, `/config/auth` or
+        `/config/oidc` is refused with `403` — those actions require session
+        authentication (JWT or cookie). Media and configuration endpoints are unaffected.
 
         A key carries a `scope` chosen at creation. A `read` key may only send
         `GET` and `HEAD`; any other method is refused with `403` before the
@@ -7847,6 +7986,54 @@ components:
       in: path
       required: true
       description: The id of a card an extension declares.
+      schema:
+        type: string
+    OAuthClientID:
+      name: client_id
+      in: query
+      description: The https URL of the app's metadata document.
+      schema:
+        type: string
+    OAuthRedirectURI:
+      name: redirect_uri
+      in: query
+      description: Where the app wants its answer; one its document lists.
+      schema:
+        type: string
+    OAuthResponseType:
+      name: response_type
+      in: query
+      description: Always `code`.
+      schema:
+        type: string
+    OAuthState:
+      name: state
+      in: query
+      description: Handed back to the app unchanged.
+      schema:
+        type: string
+    OAuthCodeChallenge:
+      name: code_challenge
+      in: query
+      description: PKCE challenge.
+      schema:
+        type: string
+    OAuthCodeChallengeMethod:
+      name: code_challenge_method
+      in: query
+      description: Always `S256`.
+      schema:
+        type: string
+    OAuthResource:
+      name: resource
+      in: query
+      description: This server's `/mcp` URL, or absent.
+      schema:
+        type: string
+    OAuthScope:
+      name: scope
+      in: query
+      description: What the app asks for. It decides nothing, since the user chooses.
       schema:
         type: string
     ApiKeyID:
@@ -8525,6 +8712,13 @@ components:
           schema:
             $ref: "#/components/schemas/ChangePasswordRequest"
 
+    DecideOAuthConsent:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/OAuthDecisionRequest"
+
     CreateApiKey:
       required: true
       content:
@@ -8816,7 +9010,7 @@ components:
             $ref: "#/components/schemas/User"
 
     UserDetail:
-      description: User detail including API keys and sessions.
+      description: User detail including API keys, connected apps and sessions.
       content:
         application/json:
           schema:
@@ -8837,6 +9031,9 @@ components:
 
     UserApiKeyRevoked:
       description: API key revoked.
+
+    UserConnectedAppRevoked:
+      description: App disconnected.
 
     UserSessionRevoked:
       description: Session revoked.
@@ -15163,6 +15360,8 @@ components:
           description: Address of the user's e-reader; empty when unset.
         send:
           $ref: "#/components/schemas/UserSend"
+        assistants:
+          $ref: "#/components/schemas/UserAssistants"
         created_at:
           type: string
           format: date-time
@@ -15183,6 +15382,30 @@ components:
         from:
           type: string
           description: Sender address to approve on the device; empty when SMTP is not configured.
+
+    UserAssistants:
+      type: object
+      description: >-
+        What assistants may do for the user at `/mcp`. Only `/auth/me` carries
+        it.
+      required: [enabled, server_writes, writes]
+      properties:
+        enabled:
+          type: boolean
+          description: Whether this server answers assistants at all.
+        server_writes:
+          type: boolean
+          description: >-
+            Whether this server lets any assistant make changes. While it is
+            false, `writes` has no effect.
+        writes:
+          type: boolean
+          description: The user's own choice, whatever the server allows.
+        address:
+          type: string
+          description: >-
+            The URL to give an assistant. Absent when the server was not told
+            its public URL.
 
     JWTRotated:
       type: object
@@ -15291,6 +15514,95 @@ components:
           type: string
           format: date-time
 
+    ConnectedApp:
+      type: object
+      required: [id, client_name, client_host, scope, created_at]
+      properties:
+        id:
+          type: integer
+          x-go-type: uint32
+        client_name:
+          type: string
+          description: >-
+            What the app calls itself, which nothing verifies. Display as text
+            only.
+        client_host:
+          type: string
+          description: The host the app proved it speaks for.
+        scope:
+          $ref: "#/components/schemas/ApiKeyScope"
+        created_at:
+          type: string
+          format: date-time
+        last_used_at:
+          type: string
+          format: date-time
+
+    OAuthConsent:
+      type: object
+      required: [client_name, client_host, redirect_host, loopback_only, server_writes]
+      properties:
+        client_name:
+          type: string
+          description: >-
+            What the app calls itself, which nothing verifies. Display as text
+            only.
+        client_host:
+          type: string
+          description: The host the app proved it speaks for.
+        redirect_host:
+          type: string
+          description: The host the browser is sent to with the answer.
+        loopback_only:
+          type: boolean
+          description: >-
+            The app only takes answers on the user's own machine, where any
+            program can claim to be it.
+        server_writes:
+          type: boolean
+          description: Whether `scope` may be `full`.
+        redirect_to:
+          type: string
+          description: >-
+            Set when the request is one the app must be told is wrong: send the
+            browser there. The app is then not described.
+
+    OAuthDecisionRequest:
+      type: object
+      description: The parameters of the authorization request, and the user's answer.
+      required: [client_id, redirect_uri, approve]
+      properties:
+        client_id:
+          type: string
+        redirect_uri:
+          type: string
+        response_type:
+          type: string
+        state:
+          type: string
+        code_challenge:
+          type: string
+        code_challenge_method:
+          type: string
+        resource:
+          type: string
+        approve:
+          type: boolean
+        scope:
+          allOf:
+            - $ref: "#/components/schemas/ApiKeyScope"
+          description: >-
+            What the user allows, not what the app asked for. Required when
+            `approve` is true.
+
+    OAuthDecision:
+      type: object
+      required: [redirect_to]
+      properties:
+        redirect_to:
+          type: string
+          description: Where to send the browser.
+
     ApiKeyScope:
       type: string
       enum: [read, full]
@@ -15380,6 +15692,11 @@ components:
         device_email:
           type: string
           description: Empty string clears it.
+        assistant_writes:
+          type: boolean
+          description: >-
+            Whether the user's assistants may make changes, all their connected
+            apps and API keys at `/mcp` together.
 
     ChangePasswordRequest:
       type: object
@@ -15427,7 +15744,7 @@ components:
 
     UserDetail:
       type: object
-      required: [user, api_keys, sessions]
+      required: [user, api_keys, connected_apps, sessions]
       properties:
         user:
           $ref: "#/components/schemas/User"
@@ -15435,6 +15752,10 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ApiKey"
+        connected_apps:
+          type: array
+          items:
+            $ref: "#/components/schemas/ConnectedApp"
         sessions:
           type: array
           items:

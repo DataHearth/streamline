@@ -30,6 +30,7 @@ import (
 	"github.com/datahearth/streamline/ent/metadatachange"
 	"github.com/datahearth/streamline/ent/movie"
 	"github.com/datahearth/streamline/ent/musiccredit"
+	"github.com/datahearth/streamline/ent/oauthgrant"
 	"github.com/datahearth/streamline/ent/oidcidentity"
 	"github.com/datahearth/streamline/ent/person"
 	"github.com/datahearth/streamline/ent/request"
@@ -709,6 +710,41 @@ func init() {
 	musiccreditDescGuest := musiccreditFields[5].Descriptor()
 	// musiccredit.DefaultGuest holds the default value on creation for the guest field.
 	musiccredit.DefaultGuest = musiccreditDescGuest.Default.(bool)
+	oauthgrantMixin := schema.OAuthGrant{}.Mixin()
+	oauthgrantMixinFields1 := oauthgrantMixin[1].Fields()
+	_ = oauthgrantMixinFields1
+	oauthgrantFields := schema.OAuthGrant{}.Fields()
+	_ = oauthgrantFields
+	// oauthgrantDescCreateTime is the schema descriptor for create_time field.
+	oauthgrantDescCreateTime := oauthgrantMixinFields1[0].Descriptor()
+	// oauthgrant.DefaultCreateTime holds the default value on creation for the create_time field.
+	oauthgrant.DefaultCreateTime = oauthgrantDescCreateTime.Default.(func() time.Time)
+	// oauthgrantDescUpdateTime is the schema descriptor for update_time field.
+	oauthgrantDescUpdateTime := oauthgrantMixinFields1[1].Descriptor()
+	// oauthgrant.DefaultUpdateTime holds the default value on creation for the update_time field.
+	oauthgrant.DefaultUpdateTime = oauthgrantDescUpdateTime.Default.(func() time.Time)
+	// oauthgrant.UpdateDefaultUpdateTime holds the default value on update for the update_time field.
+	oauthgrant.UpdateDefaultUpdateTime = oauthgrantDescUpdateTime.UpdateDefault.(func() time.Time)
+	// oauthgrantDescClientID is the schema descriptor for client_id field.
+	oauthgrantDescClientID := oauthgrantFields[0].Descriptor()
+	// oauthgrant.ClientIDValidator is a validator for the "client_id" field. It is called by the builders before save.
+	oauthgrant.ClientIDValidator = oauthgrantDescClientID.Validators[0].(func(string) error)
+	// oauthgrantDescClientHost is the schema descriptor for client_host field.
+	oauthgrantDescClientHost := oauthgrantFields[2].Descriptor()
+	// oauthgrant.ClientHostValidator is a validator for the "client_host" field. It is called by the builders before save.
+	oauthgrant.ClientHostValidator = oauthgrantDescClientHost.Validators[0].(func(string) error)
+	// oauthgrantDescAccessTokenHash is the schema descriptor for access_token_hash field.
+	oauthgrantDescAccessTokenHash := oauthgrantFields[4].Descriptor()
+	// oauthgrant.AccessTokenHashValidator is a validator for the "access_token_hash" field. It is called by the builders before save.
+	oauthgrant.AccessTokenHashValidator = oauthgrantDescAccessTokenHash.Validators[0].(func(string) error)
+	// oauthgrantDescRefreshTokenHash is the schema descriptor for refresh_token_hash field.
+	oauthgrantDescRefreshTokenHash := oauthgrantFields[6].Descriptor()
+	// oauthgrant.RefreshTokenHashValidator is a validator for the "refresh_token_hash" field. It is called by the builders before save.
+	oauthgrant.RefreshTokenHashValidator = oauthgrantDescRefreshTokenHash.Validators[0].(func(string) error)
+	// oauthgrantDescRefreshFamilyHash is the schema descriptor for refresh_family_hash field.
+	oauthgrantDescRefreshFamilyHash := oauthgrantFields[7].Descriptor()
+	// oauthgrant.RefreshFamilyHashValidator is a validator for the "refresh_family_hash" field. It is called by the builders before save.
+	oauthgrant.RefreshFamilyHashValidator = oauthgrantDescRefreshFamilyHash.Validators[0].(func(string) error)
 	oidcidentityMixin := schema.OIDCIdentity{}.Mixin()
 	oidcidentityMixinFields1 := oidcidentityMixin[1].Fields()
 	_ = oidcidentityMixinFields1
@@ -1049,4 +1085,8 @@ func init() {
 	userDescFailedLoginCount := userFields[6].Descriptor()
 	// user.DefaultFailedLoginCount holds the default value on creation for the failed_login_count field.
 	user.DefaultFailedLoginCount = userDescFailedLoginCount.Default.(uint8)
+	// userDescAssistantWrites is the schema descriptor for assistant_writes field.
+	userDescAssistantWrites := userFields[9].Descriptor()
+	// user.DefaultAssistantWrites holds the default value on creation for the assistant_writes field.
+	user.DefaultAssistantWrites = userDescAssistantWrites.Default.(bool)
 }

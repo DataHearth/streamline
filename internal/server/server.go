@@ -24,12 +24,14 @@ import (
 	"github.com/datahearth/streamline/internal/library/bulkimport"
 	"github.com/datahearth/streamline/internal/library/hygiene"
 	"github.com/datahearth/streamline/internal/library/pathmigrate"
+	"github.com/datahearth/streamline/internal/mcpserver"
 	"github.com/datahearth/streamline/internal/media/book"
 	"github.com/datahearth/streamline/internal/media/movie"
 	"github.com/datahearth/streamline/internal/media/music"
 	"github.com/datahearth/streamline/internal/media/tvshow"
 	"github.com/datahearth/streamline/internal/mediaserver"
 	"github.com/datahearth/streamline/internal/metadata"
+	"github.com/datahearth/streamline/internal/oauth"
 	"github.com/datahearth/streamline/internal/posters"
 	"github.com/datahearth/streamline/internal/request"
 	"github.com/datahearth/streamline/internal/rss"
@@ -107,6 +109,11 @@ type Config struct {
 	Transcoder      *transcoding.Worker
 	AuthMiddleware  func(http.Handler) http.Handler
 	HTTPLog         func(http.Handler) http.Handler
+	// APILimiter meters invalid API keys at /mcp; nil meters nothing. It is the
+	// one AuthMiddleware uses, so that an address has a single budget.
+	APILimiter auth.Limiter
+	// OAuth is the authorization server; nil while OAuth is off.
+	OAuth *oauth.Service
 	// Extensions dispatches the paths extensions mount; nil mounts none.
 	Extensions func(http.Handler) http.Handler
 }
@@ -159,6 +166,7 @@ func New(cfg Config) *Server {
 		PublicURL:       config.PublicURL(),
 		Prober:          cfg.Prober,
 		Transcoder:      cfg.Transcoder,
+		OAuth:           cfg.OAuth,
 	})
 
 	s := &Server{
@@ -222,6 +230,7 @@ func New(cfg Config) *Server {
 
 	restapi.Mount(s.router, s.api)
 	web.Mount(s.router, s.web)
+	s.mountMCP(cfg)
 
 	s.router.Get(
 		"/posters/{kind}/{id}/poster.jpg",
@@ -257,6 +266,24 @@ func New(cfg Config) *Server {
 	s.router.NotFound(s.web.SPAShell)
 
 	return s
+}
+
+// mountMCP serves /mcp and what signs an app in to it. The paths are mounted
+// while they are off too: past them is the SPA's page, and an MCP client given
+// that, or a login redirect, stops where a 404 would have it try something else.
+func (s *Server) mountMCP(cfg Config) {
+	endpoint, signIn := http.NotFoundHandler(), http.NotFoundHandler()
+	if config.Get().MCP.Enabled {
+		endpoint = mcpserver.NewHandler(
+			s.router, cfg.Auth, cfg.OAuth, cfg.APILimiter,
+		)
+	}
+	if cfg.OAuth != nil {
+		signIn = cfg.OAuth.Routes()
+	}
+	s.router.Handle("/mcp", endpoint)
+	s.router.Handle("/oauth/token", signIn)
+	s.router.Handle("/.well-known/*", signIn)
 }
 
 // artistPosterSource falls an artist with no photo back on the cover of its

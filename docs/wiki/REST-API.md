@@ -48,7 +48,7 @@ Cookies are ignored on `/api/v1` **except** for same-origin browser requests (`S
 Failures return `401` with a plain-text body, and `429` with `Retry-After` once one address has failed 20 times in 15 minutes. No redirects on the API surface.
 
 > [!WARNING]
-> API keys are **read-only on the identity surface**: any non-GET request under `/auth/me`, `/auth/password`, `/auth/invites`, `/auth/jwt`, `/account`, `/users`, `/config/auth`, `/config/oidc` or `/extensions` (an extension's own `/extensions/{name}/api/...` excepted) returns `403` with a key — those actions need a session (Bearer JWT or the SPA cookie). `/account/extensions` needs one for its reads too, answering `401` to a key. The two credentials are otherwise equal on media and settings endpoints. That's why the key-creation example below authenticates with a JWT, not a key. `/backups` is closed to them entirely, reads included.
+> API keys are **read-only on the identity surface**: any non-GET request under `/auth/me`, `/auth/password`, `/auth/invites`, `/auth/jwt`, `/account`, `/oauth`, `/users`, `/config/auth`, `/config/oidc` or `/extensions` (an extension's own `/extensions/{name}/api/...` excepted) returns `403` with a key — those actions need a session (Bearer JWT or the SPA cookie). `/account/extensions` needs one for its reads too, answering `401` to a key. The two credentials are otherwise equal on media and settings endpoints. That's why the key-creation example below authenticates with a JWT, not a key. `/backups` is closed to them entirely, reads included.
 
 ### Getting an API key
 
@@ -454,8 +454,8 @@ An import scan's `kind` takes `movie`, `series`, `music` or `book`. `music` and 
 
 | Method | Path | What it does | Auth |
 | --- | --- | --- | --- |
-| `GET` `PATCH` | `/auth/me` | Fetch / update your profile (`display_name`, and `device_email`, the e-reader address [Send to Kindle](Send-to-Kindle) mails to; an empty string clears it) | Any |
-| `POST` | `/auth/password` | Change your password; revokes your other sessions **and every API key you hold**. A wrong current password is a `401` with `code: current_password_invalid`, and the session stays valid | Any |
+| `GET` `PATCH` | `/auth/me` | Fetch / update your profile (`display_name`, and `device_email`, the e-reader address [Send to Kindle](Send-to-Kindle) mails to; an empty string clears it; and `assistant_writes`, whether your [assistants](MCP) may make changes). `assistants` says what they may do here: `enabled`, `server_writes` (`mcp.writes`), `writes` (your own choice) and the `address` to give them | Any |
+| `POST` | `/auth/password` | Change your password; revokes your other sessions, **every API key you hold and every connected app**. A wrong current password is a `401` with `code: current_password_invalid`, and the session stays valid | Any |
 | `GET` `POST` | `/auth/me/api-keys` | List / create your API keys | Any |
 | `GET` | `/auth/me/sessions` | List your sessions | Any |
 | `DELETE` | `/auth/me/api-keys/{id}` · `/auth/me/sessions/{id}` | Revoke your own key or session | Any |
@@ -466,6 +466,10 @@ An import scan's `kind` takes `movie`, `series`, `music` or `book`. `music` and 
 | `GET` `PATCH` `DELETE` | `/users/{uid}` | Fetch / update / delete a user; a `PATCH` may send any subset of `email`, `role`, `display_name` and `auth_method`. `auth_method` (`local` \| `oidc` \| `both`) decides which [sign-in method](Authentication-and-SSO#sign-in-method) the account accepts. `409` with `code: email_exists` for a taken address, `last_admin` for demoting or deleting the last admin, `self_delete_forbidden` for deleting yourself | 🔒 Admin |
 | `POST` | `/users/{uid}/password-reset` · `/unlock` | Reset a password or clear a lockout | 🔒 Admin |
 | `DELETE` | `/users/{uid}/api-keys/{kid}` · `/sessions/{sid}` | Revoke another user's key or session | 🔒 Admin |
+| `GET` | `/account/connected-apps` | The [apps connected](Authentication-and-SSO#connected-apps) to your account, newest first; an empty list while apps cannot sign in | Any |
+| `DELETE` | `/account/connected-apps/{id}` | Disconnect one of yours | 🔑 Session |
+| `DELETE` | `/users/{uid}/connected-apps/{id}` | Disconnect another user's (`connected_apps` on `GET /users/{uid}` lists them) | 🔒 Admin |
+| `GET` `POST` | `/oauth/consent` | What the approval page shows and answers. `404 oauth_disabled` while apps cannot sign in; `401 login_required` without an account; `422` with `code: invalid_client`, `invalid_redirect`, `connected_app_quota` (past 20) or `assistant_writes_off` | 🔑 Session |
 
 ### Extensions
 
@@ -517,6 +521,9 @@ An extension serves its own routes beside these: `/api/v1/extensions/{name}/card
 | `POST` | `/auth/logout` | Revoke the session and clear its cookie, `204` | Session |
 | `GET` | `/auth/config` · `/auth/invite/{token}` | Pre-auth SPA bootstrap | None |
 | `GET` | `/auth/oidc/{id}/start` · `/callback` | The OIDC flow | None |
+| `POST` | `/mcp` | The [MCP server](MCP) assistants call. `404` while `mcp.enabled` is off | API key or access token |
+| `POST` | `/oauth/token` | OAuth token endpoint of `/mcp` | None |
+| `GET` | `/.well-known/oauth-protected-resource` · `/.well-known/oauth-protected-resource/mcp` · `/.well-known/oauth-authorization-server` | Where an app finds how to sign in | None |
 | `GET` | `/posters/{kind}/{id}/poster.jpg` | Poster proxy; `kind` is `movies`, `tvshows`, `artists`, `albums`, `books`, `authors` or `people` | Session |
 | `GET` | `/posters/lookup/{kind}/{key}/poster.jpg` | Art for a title that is not in the library yet: `kind` is `artists` or `albums` (a MusicBrainz id, a release-group id for albums) or `books` (a Hardcover book id). The server fetches it from a source it remembered while serving the lookup, so a tile listed before a restart answers `404` until its search runs again | Session |
 | `POST` | `/settings/media-servers/plex/pin` | Start a Plex sign-in: `flow_id`, `auth_url` to open and `client_id` | 🔒 Admin session |
