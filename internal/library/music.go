@@ -311,13 +311,14 @@ func StripTitleLabel(title, label string) string {
 	return title
 }
 
-// storeLabel is the content advisory a download store appends to a title:
-// "[Explicit]", "(Clean Version)". It names no other recording.
+// storeLabel is a label a download store appends to a title: the content
+// advisory "[Explicit]" or "(Clean Version)", and "(Album Version)". On an
+// album's file none of them names another recording.
 var storeLabel = regexp.MustCompile(
-	`(?i)\s*[\[(]\s*(?:explicit|clean)(?:\s+(?:version|edit|lyrics))?\s*[\])]\s*$`,
+	`(?i)\s*[\[(]\s*(?:(?:explicit|clean)(?:\s+(?:version|edit|lyrics))?|album\s+version)\s*[\])]\s*$`,
 )
 
-// StripStoreLabel is title without the content label a download store
+// StripStoreLabel is title without the storeLabel a download store
 // appends to it, else title as it is.
 func StripStoreLabel(title string) string {
 	if bare := storeLabel.ReplaceAllString(

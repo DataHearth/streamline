@@ -237,6 +237,47 @@ var _ = Describe("TrackMatcher labels", Label("unit", "library"), func() {
 			To(Equal(uint32(1)))
 	})
 
+	It("sets aside a store's album version label", func() {
+		tracks := []*ent.Track{
+			{ID: 3, Disc: 1, Position: 3, Title: "Nothing (Why)"},
+			{ID: 4, Disc: 1, Position: 4, Title: "Stop"},
+			{ID: 7, Disc: 1, Position: 7, Title: "What About…"},
+			{ID: 9, Disc: 1, Position: 9, Title: "Jenny’s Cryin’"},
+			{ID: 15, Disc: 1, Position: 15, Title: "Stop (radio edit)"},
+		}
+		m := NewTrackMatcherByName(tracks, []string{
+			"Dope - Nothing (Why) (Album Version).flac",
+			"Dope - Stop (Album Version).flac",
+			"Dope - What About... (Album Version).flac",
+			"Dope - Jenny's Cryin' (Album Version).flac",
+			"Dope - Stop (Radio Edit).flac",
+		})
+		for name, id := range map[string]uint32{
+			"Dope - Nothing (Why) (Album Version).flac":  3,
+			"Dope - Stop (Album Version).flac":           4,
+			"Dope - What About... (Album Version).flac":  7,
+			"Dope - Jenny's Cryin' (Album Version).flac": 9,
+			"Dope - Stop (Radio Edit).flac":              15,
+		} {
+			t := m.MatchByName(name)
+			Expect(t).NotTo(BeNil(), name)
+			Expect(t.ID).To(Equal(id), name)
+		}
+	})
+
+	It("prefers a track titled as the album version over the bare one", func() {
+		tracks := []*ent.Track{
+			{ID: 1, Disc: 1, Position: 1, Title: "Stop"},
+			{ID: 2, Disc: 1, Position: 2, Title: "Stop (album version)"},
+		}
+		m := NewTrackMatcherByName(tracks, []string{
+			"Stop.flac", "Stop (Album Version).flac",
+		})
+		Expect(m.MatchByName("Stop.flac").ID).To(Equal(uint32(1)))
+		Expect(m.MatchByName("Stop (Album Version).flac").ID).
+			To(Equal(uint32(2)))
+	})
+
 	It("sets aside the label every file of a live album carries", func() {
 		// In Bikini Dura Sidi: MusicBrainz titles the live tracks bare, and
 		// spells "Des milliards" as "Des Millards", which stays unmatched.
@@ -356,10 +397,13 @@ var _ = Describe("ReleaseTitleLabel", Label("unit", "library"), func() {
 })
 
 var _ = Describe("StripStoreLabel", Label("unit", "library"), func() {
-	It("drops a store's content label and nothing else", func() {
+	It("drops a store's label and nothing else", func() {
 		Expect(StripStoreLabel("Dancefloor Bastards [Explicit]")).
 			To(Equal("Dancefloor Bastards"))
 		Expect(StripStoreLabel("Go Fast (Clean Version)")).To(Equal("Go Fast"))
+		Expect(StripStoreLabel("Stop (Album Version)")).To(Equal("Stop"))
+		Expect(StripStoreLabel("Stop (Single Version)")).
+			To(Equal("Stop (Single Version)"))
 		Expect(StripStoreLabel("Go Fast (Live)")).To(Equal("Go Fast (Live)"))
 		Expect(StripStoreLabel("[Explicit]")).To(Equal("[Explicit]"))
 	})
