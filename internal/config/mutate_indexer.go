@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
+	"net/url"
 	"slices"
 	"strings"
 
@@ -38,11 +39,12 @@ type IndexerPatch struct {
 // replaces the settings — but a secret one sent empty or left out keeps its
 // stored value, since the API never returns one to send back — unless the
 // definition changes, which starts the settings over, or the edit moves
-// where the secrets are sent: another of the definition's links, or a
-// proxy they will now pass through. Then every stored secret must be sent
-// again (ErrSecretRequired), as a moved host asks for a Torznab key. Proxy
-// "" clears it. Commit pins the definition's version, which the API takes
-// from the catalog when the definition changes.
+// where the secrets are sent: another of the definition's links, another API
+// host its searches go to (an "apiurl" setting), or a proxy they will now
+// pass through. Then every stored secret must be sent again
+// (ErrSecretRequired), as a moved host asks for a Torznab key. Proxy ""
+// clears it. Commit pins the definition's version, which the API takes from
+// the catalog when the definition changes.
 type CardigannPatch struct {
 	Definition *string
 	Commit     *string
@@ -91,21 +93,6 @@ func (p CardigannPatch) apply(
 	if err != nil {
 		return nil, err
 	}
-	moved := false
-	if old != nil && next.Definition == old.Definition {
-		to, err := engine.Site(def, next.Site)
-		if err != nil {
-			return nil, err
-		}
-		// A stored definition that no longer reads cannot say where the
-		// secrets went before, so they are asked for again.
-		moved = true
-		if prev, err := c.CardigannDefinition(ix); err == nil {
-			if from, err := engine.Site(prev, old.Site); err == nil {
-				moved = from.String() != to.String() || next.Proxy != old.Proxy
-			}
-		}
-	}
 	// Non-secret settings come from the patch when it carries any, else
 	// stay; a secret only ever comes from the patch or the store, and a
 	// setting read from a file only from the file.
@@ -113,14 +100,13 @@ func (p CardigannPatch) apply(
 	if p.Settings != nil {
 		merged = maps.Clone(p.Settings)
 	}
+	var keptStored, keptFile bool
 	for _, s := range def.Settings {
 		if file, ok := next.SettingFile(s.Name); ok {
-			switch {
-			case p.Settings[s.Name] != "":
+			if p.Settings[s.Name] != "" {
 				return nil, ErrSecretFileManaged
-			case moved && s.Secret:
-				return nil, ErrSecretFileDestination
 			}
+			keptFile = keptFile || s.Secret
 			delete(merged, s.Name)
 			merged[s.Name+SettingFileSuffix] = file
 			continue
@@ -132,17 +118,50 @@ func (p CardigannPatch) apply(
 			merged[s.Name] = p.Settings[s.Name]
 			continue
 		}
-		stored := next.Settings[s.Name]
-		switch {
-		case stored == "":
-			delete(merged, s.Name)
-		case moved:
-			return nil, ErrSecretRequired
-		default:
+		if stored := next.Settings[s.Name]; stored != "" {
 			merged[s.Name] = stored
+			keptStored = true
+		} else {
+			delete(merged, s.Name)
 		}
 	}
 	next.Settings = merged
+	if old == nil || next.Definition != old.Definition {
+		return next, nil
+	}
+	// Settings the definition refuses name no host to compare: CheckCardigann
+	// answers them with their own error.
+	if _, err := engine.Config(def, next.Resolved()); err != nil {
+		return next, nil
+	}
+	// The hosts are read under the settings as they will be stored: an API
+	// host comes from one of them.
+	to, err := engine.Endpoints(def, next.Site, next.Resolved())
+	if err != nil {
+		return nil, err
+	}
+	// A stored definition that no longer reads cannot say where the secrets
+	// went before, so they are asked for again.
+	moved := true
+	if prev, err := c.CardigannDefinition(ix); err == nil {
+		if from, err := engine.Endpoints(
+			prev, old.Site, old.Resolved(),
+		); err == nil {
+			moved = next.Proxy != old.Proxy || !slices.EqualFunc(
+				from, to, func(a, b *url.URL) bool {
+					return a.String() == b.String()
+				},
+			)
+		}
+	}
+	switch {
+	case !moved:
+		return next, nil
+	case keptFile:
+		return nil, ErrSecretFileDestination
+	case keptStored:
+		return nil, ErrSecretRequired
+	}
 	return next, nil
 }
 

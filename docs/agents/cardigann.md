@@ -471,8 +471,10 @@ ebook, 3030 for an audiobook), or page past the first response.
   names the secret ones holding a value, `proxy` comes back without userinfo. On `PUT`,
   `config.CardigannPatch` keeps a secret sent empty or left out — unless the definition
   changes, which starts the settings (and site) over, **or the edit moves where the secrets
-  go**: a `site` resolving to another of the definition's links, or a `proxy` that changes
-  (set, cleared or replaced). Then every stored secret must be sent again
+  go**: a `site` resolving to another of the definition's links, a setting (`apiurl`) that
+  changes the hosts `engine.Endpoints` lists, read under the settings as they will be
+  stored, or a `proxy` that changes (set, cleared or replaced). Then every stored secret
+  must be sent again
   (`ErrSecretRequired`, `422 secret_required`), the cardigann form of the moved-host guard
   on a Torznab key — an admin could otherwise point `proxy` at a host of their own and read
   the password off the next login. `proxy` absent keeps, `""` clears, and
@@ -629,7 +631,7 @@ upstream does at `8c74dfa`) rather than leave the config guessing. A `_file` key
 **file-only**: `AddIndexer` and `CardigannPatch.apply` answer `ErrSettingFileOnly` (422)
 to one, since a path the API could write is a file the server would read and send to a
 tracker; a patch sending a value for a file-held setting is `ErrSecretFileManaged`, and a
-`site`/`proxy` move while a file holds a secret, or a definition change while any setting
+`site`/`apiurl`/`proxy` move while a file holds a secret, or a definition change while any setting
 is file-held (it would drop the reference), is `ErrSecretFileDestination` (both 403
 `secret_file_managed`); every other edit carries the `_file` keys through, and the draft
 test (`POST /indexers/test`) refuses `_file` keys before probing. The SPA's edit form
