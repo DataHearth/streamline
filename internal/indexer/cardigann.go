@@ -538,6 +538,19 @@ func cardigannSite(ix config.IndexerEntry) (*url.URL, error) {
 	return engine.Site(def, ix.Cardigann.Site)
 }
 
+// CardigannEndpoints lists the hosts a cardigann entry's download links may
+// point at: its tracker's site, then the API hosts its searches go to.
+func CardigannEndpoints(ix config.IndexerEntry) ([]*url.URL, error) {
+	if ix.Cardigann == nil {
+		return nil, fmt.Errorf("indexer %q has no cardigann block", ix.Name)
+	}
+	def, err := config.Get().CardigannDefinition(ix)
+	if err != nil {
+		return nil, fmt.Errorf("indexer %q: %w", ix.Name, err)
+	}
+	return engine.Endpoints(def, ix.Cardigann.Site, ix.Cardigann.Resolved())
+}
+
 // DownloadTarget is what a release link came to: the .torrent the tracker
 // served, or the magnet it resolved or redirected to.
 type DownloadTarget struct {
@@ -564,8 +577,10 @@ func ResolveDownload(
 		if ix.Protocol != "cardigann" {
 			continue
 		}
-		site, err := cardigannSite(ix)
-		if err != nil || !strings.EqualFold(site.Host, u.Host) {
+		hosts, err := CardigannEndpoints(ix)
+		if err != nil || !slices.ContainsFunc(hosts, func(h *url.URL) bool {
+			return strings.EqualFold(h.Host, u.Host)
+		}) {
 			continue
 		}
 		c, err := newCardigann(ctx, ix, store)

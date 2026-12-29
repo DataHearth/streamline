@@ -141,6 +141,20 @@ var _ = Describe("a cardigann indexer", Label("unit", "indexers"), func() {
 		Expect(err).NotTo(HaveOccurred())
 		Expect(ok).To(BeFalse())
 	})
+
+	It("fetches a link on the API host its searches go to itself", func() {
+		urls := routeAll(func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = w.Write([]byte("d8:announce0:e"))
+		})
+		target, ok, err := ResolveDownload(context.Background(), nil,
+			"https://movies-api.accel.li/download/AAA")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(ok).To(BeTrue())
+		Expect(string(target.Bytes)).To(Equal("d8:announce0:e"))
+		Expect(urls()).To(HaveLen(1))
+		Expect(urls()[0].Host).To(Equal("movies-api.accel.li"))
+		Expect(urls()[0].Path).To(Equal("/download/AAA"))
+	})
 })
 
 var _ = Describe(

@@ -215,6 +215,55 @@ func Site(def *cardigann.Definition, override string) (*url.URL, error) {
 	return u, nil
 }
 
+// Endpoints lists the hosts a definition's searches go to, by scheme and
+// host: its site first, then the host of each search path that names another
+// under these settings. A tracker that serves its API from a host of its own
+// (an "apiurl" setting) hands out download links on that host. A path that
+// does not read is left out, and under settings that do not read the site is
+// listed alone.
+func Endpoints(
+	def *cardigann.Definition,
+	override string,
+	settings map[string]string,
+) ([]*url.URL, error) {
+	site, err := Site(def, override)
+	if err != nil {
+		return nil, err
+	}
+	out := []*url.URL{site}
+	config, err := Config(def, settings)
+	if err != nil {
+		return out, nil
+	}
+	config["sitelink"] = site.String()
+	v := &vars{
+		config:   config,
+		query:    map[string]string{},
+		result:   map[string]string{},
+		keywords: "1",
+	}
+	for _, p := range def.Search.Paths {
+		rendered, err := render(p.Path, v, urlEncoded)
+		if err != nil {
+			continue
+		}
+		ref, err := url.Parse(
+			strings.TrimSpace(strings.ReplaceAll(rendered, "+", "%20")),
+		)
+		if err != nil {
+			continue
+		}
+		u := site.ResolveReference(ref)
+		if u.Host == "" || slices.ContainsFunc(out, func(o *url.URL) bool {
+			return o.Scheme == u.Scheme && strings.EqualFold(o.Host, u.Host)
+		}) {
+			continue
+		}
+		out = append(out, &url.URL{Scheme: u.Scheme, Host: u.Host})
+	}
+	return out, nil
+}
+
 // Config resolves the operator's settings against the definition's, the way
 // Prowlarr's GetBaseTemplateVariables does: a checkbox reads ".True" when
 // ticked and "" when not, a select its option key, text and password as
