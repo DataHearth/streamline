@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Checkbox from "@components/forms/Checkbox.svelte";
 	import Dialog from "@components/modals/Dialog.svelte";
 	import { m as i18n } from "@lib/paraglide/messages.js";
 
@@ -58,16 +59,14 @@
 >
 	<p class="text-sm leading-relaxed text-fg-muted">{body}</p>
 	{#if canDeleteFiles}
-		<label
-			class="mt-3.5 flex cursor-pointer items-start gap-2.5 rounded-lg border p-3 transition {withFiles
+		<Checkbox
+			checked={withFiles}
+			onChange={(v) => (withFiles = v)}
+			tone="danger"
+			class="mt-3.5 rounded-lg border p-3 transition {withFiles
 				? 'border-status-failed/50 bg-status-failed/10'
 				: 'border-border bg-bg-card/50 hover:border-border-strong'}"
 		>
-			<input
-				type="checkbox"
-				bind:checked={withFiles}
-				class="mt-0.5 h-4 w-4 shrink-0 cursor-pointer rounded accent-[var(--status-failed)]"
-			/>
 			<span class="min-w-0">
 				<span class="block text-sm font-medium text-fg">{filesLabel}</span>
 				{#if filesNote}
@@ -81,6 +80,6 @@
 					</span>
 				{/if}
 			</span>
-		</label>
+		</Checkbox>
 	{/if}
 </Dialog>

@@ -334,59 +334,6 @@ body {
 }
 
 /* ------------------------------------------------------------------ */
-/* Custom checkbox — applied to every checkbox app-wide unless the     */
-/* element carries `.native` (escape hatch for date pickers etc) or    */
-/* `.sr-only` (visually-hidden form input driving a custom surrogate). */
-/* ------------------------------------------------------------------ */
-input[type="checkbox"]:not(.native):not(.sr-only) {
-	appearance: none !important;
-	-webkit-appearance: none !important;
-	width: 16px !important;
-	height: 16px !important;
-	min-width: 16px;
-	border: 1.5px solid rgb(255 255 255 / 0.25);
-	border-radius: 4px;
-	background: var(--bg-card);
-	cursor: pointer;
-	position: relative;
-	margin: 0;
-	padding: 0;
-	box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.2);
-	transition:
-		background var(--dur-fast) var(--ease),
-		border-color var(--dur-fast) var(--ease);
-	vertical-align: middle;
-	flex-shrink: 0;
-}
-input[type="checkbox"]:not(.native):hover {
-	border-color: var(--accent);
-}
-input[type="checkbox"]:not(.native):checked {
-	background: var(--accent);
-	border-color: var(--accent);
-	box-shadow: none;
-}
-input[type="checkbox"]:not(.native):checked::after {
-	content: "";
-	position: absolute;
-	left: 4px;
-	top: 0;
-	width: 4px;
-	height: 9px;
-	border: solid var(--fg-on-accent);
-	border-width: 0 2.4px 2.4px 0;
-	transform: rotate(45deg);
-}
-input[type="checkbox"]:not(.native):focus-visible {
-	outline: 2px solid var(--accent-ring);
-	outline-offset: 2px;
-}
-input[type="checkbox"]:not(.native):disabled {
-	opacity: 0.4;
-	cursor: not-allowed;
-}
-
-/* ------------------------------------------------------------------ */
 /* Dialog reset (Tailwind Preflight wipes UA margin: auto)             */
 /* ------------------------------------------------------------------ */
 @layer base {

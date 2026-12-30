@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Checkbox from "@components/forms/Checkbox.svelte";
 	import Button from "@components/shared/Button.svelte";
 	import { untrack } from "svelte";
 	import { createQuery, useQueryClient } from "@tanstack/svelte-query";
@@ -402,10 +403,12 @@
 		{/if}
 
 		{#if holdsFiles}
-			<label class="flex cursor-pointer items-center gap-2.5 text-[13px] text-fg">
-				<input type="checkbox" bind:checked={replace} disabled={sending} class="h-4 w-4 cursor-pointer rounded accent-[var(--accent)]" />
-				{target === "track" ? i18n.upload_replace_track() : i18n.upload_replace()}
-			</label>
+			<Checkbox
+				checked={replace}
+				onChange={(v) => (replace = v)}
+				disabled={sending}
+				label={target === "track" ? i18n.upload_replace_track() : i18n.upload_replace()}
+			/>
 		{/if}
 
 		{#if sending}

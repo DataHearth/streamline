@@ -41,7 +41,7 @@
 		onclick={(e) => e.stopPropagation()}
 		onchange={change}
 		class={twMerge(
-			"native col-start-1 row-start-1 m-0 cursor-pointer appearance-none border transition focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-ring",
+			"col-start-1 row-start-1 m-0 cursor-pointer appearance-none border transition focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-ring",
 			variant === "card"
 				? "h-10 w-10 rounded-md backdrop-blur-sm lg:h-6 lg:w-6"
 				: "h-[18px] w-[18px] rounded",
