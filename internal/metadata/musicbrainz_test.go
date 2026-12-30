@@ -1812,6 +1812,7 @@ var _ = Describe("MusicBrainz provider", Label("unit", "metadata"), func() {
 				Expect(releaseVariant("unedited version", "uncensored")).To(Equal(0))
 				Expect(releaseVariant("explicit lyrics", "uncensored")).To(Equal(0))
 				Expect(releaseVariant("clean, edited", "uncensored")).To(Equal(1))
+				Expect(releaseVariant("cleaned", "uncensored")).To(Equal(1))
 				Expect(releaseVariant("Edited Tracks", "uncensored")).To(Equal(1))
 				Expect(releaseVariant("2023 Abbey Road remaster", "uncensored")).
 					To(Equal(0))

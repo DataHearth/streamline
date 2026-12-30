@@ -1046,10 +1046,11 @@ func canonicalRelease(
 }
 
 // Words of a release's MusicBrainz disambiguation, matched whole and case
-// aside: censoredRe for a censored release ("clean", "edited tracks"; never
-// "uncensored" or "unedited"), voicelessRe for one without its vocals.
+// aside: censoredRe for a censored release ("clean", "cleaned", "edited
+// tracks"; never "uncensored" or "unedited"), voicelessRe for one without its
+// vocals.
 var (
-	censoredRe  = regexp.MustCompile(`(?i)\b(clean|edited|censored)\b`)
+	censoredRe  = regexp.MustCompile(`(?i)\b(clean(?:ed)?|edited|censored)\b`)
 	voicelessRe = regexp.MustCompile(`(?i)\b(instrumentals?|karaoke|a ?cappella)\b`)
 )
 
