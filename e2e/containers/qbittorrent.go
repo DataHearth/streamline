@@ -19,6 +19,8 @@ import (
 	. "github.com/onsi/gomega"
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/wait"
+
+	"github.com/datahearth/streamline/internal/testutil/imagetest"
 )
 
 const (
@@ -199,6 +201,10 @@ func startQB(downloadDir string) (*QBittorrent, error) {
 	// to run as whoever created downloadDir — the test process itself.
 	uid := strconv.Itoa(os.Getuid())
 	gid := strconv.Itoa(os.Getgid())
+
+	if err := imagetest.Pull(ctx, qbImage); err != nil {
+		return nil, err
+	}
 
 	qbt, err := testcontainers.Run(ctx, qbImage,
 		testcontainers.WithEnv(map[string]string{

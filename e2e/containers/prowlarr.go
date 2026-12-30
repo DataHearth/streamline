@@ -16,6 +16,8 @@ import (
 	. "github.com/onsi/gomega"
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/wait"
+
+	"github.com/datahearth/streamline/internal/testutil/imagetest"
 )
 
 const (
@@ -191,6 +193,10 @@ func startProwlarr(hostPort int) (*Prowlarr, error) {
 		lastStatus int
 		lastBody   string
 	)
+	if err := imagetest.Pull(ctx, prowlarrImage); err != nil {
+		return nil, err
+	}
+
 	pw, err := testcontainers.Run(ctx, prowlarrImage,
 		testcontainers.WithEnv(map[string]string{
 			"TZ": "UTC",
