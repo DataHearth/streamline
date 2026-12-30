@@ -14,6 +14,7 @@ import (
 
 	"github.com/datahearth/streamline/internal/config"
 	"github.com/datahearth/streamline/internal/db"
+	"github.com/datahearth/streamline/internal/testutil"
 	"github.com/datahearth/streamline/internal/testutil/configtest"
 )
 
@@ -72,8 +73,7 @@ var _ = Describe("music requests service", Label("integration"), func() {
 
 	start := func(wasm string, services ...string) {
 		GinkgoHelper()
-		src, err := filepath.Abs(filepath.Join("testdata/echo", wasm))
-		Expect(err).NotTo(HaveOccurred())
+		src := testutil.EchoModule(wasm)
 		cfg.Extensions = []config.ExtensionEntry{{
 			Name: "echo", Source: src, Enabled: true,
 			Grants: config.ExtensionGrants{

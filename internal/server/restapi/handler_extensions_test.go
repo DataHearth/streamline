@@ -16,6 +16,7 @@ import (
 
 	"github.com/datahearth/streamline/internal/config"
 	"github.com/datahearth/streamline/internal/db"
+	"github.com/datahearth/streamline/internal/testutil"
 	"github.com/datahearth/streamline/internal/testutil/configtest"
 )
 
@@ -74,8 +75,7 @@ var _ = Describe(
 				Expect(app.extensions.Close(context.Background())).To(Succeed())
 			})
 
-			echo, err = filepath.Abs("../../extension/testdata/echo/echo.wasm")
-			Expect(err).NotTo(HaveOccurred())
+			echo = testutil.EchoModule("echo.wasm")
 		})
 
 		It("lists nothing as an empty items array", func() {
@@ -159,8 +159,7 @@ var _ = Describe(
 		})
 
 		It("approves the folders the manifest asks for", func() {
-			full, err := filepath.Abs("../../extension/testdata/echo/echo-full.wasm")
-			Expect(err).NotTo(HaveOccurred())
+			full := testutil.EchoModule("echo-full.wasm")
 			resp, raw := send(http.MethodPost, "/extensions", fmt.Sprintf(
 				`{"name":"echo","source":%q,"enabled":true}`, full,
 			))

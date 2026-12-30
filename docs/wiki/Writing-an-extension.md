@@ -10,7 +10,7 @@ A guest is a Go program compiled to WebAssembly with the standard toolchain, usi
 GOOS=wasip1 GOARCH=wasm go build -buildmode=c-shared -o myext.wasm .
 ```
 
-In the Streamline repository, `task build:extensions` does this for the module its tests run (`internal/extension/testdata/echo`). Keep `main` empty; the host calls two exports.
+In the Streamline repository, the tests do this for the module they run (`internal/extension/testdata/echo`). Keep `main` empty; the host calls two exports.
 
 ```go
 package main

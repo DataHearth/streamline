@@ -11,6 +11,7 @@ import (
 
 	"github.com/datahearth/streamline/internal/config"
 	"github.com/datahearth/streamline/internal/db"
+	"github.com/datahearth/streamline/internal/testutil"
 	"github.com/datahearth/streamline/internal/testutil/configtest"
 )
 
@@ -24,8 +25,7 @@ var _ = Describe("settings from the config file", Label("integration"), func() {
 
 	entry := func(wasm string) config.ExtensionEntry {
 		GinkgoHelper()
-		src, err := filepath.Abs(filepath.Join("testdata/echo", wasm))
-		Expect(err).NotTo(HaveOccurred())
+		src := testutil.EchoModule(wasm)
 		return config.ExtensionEntry{
 			Name: "echo", Source: src, Enabled: true,
 			Hosts: []string{"engine.lan:8097"},

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"path/filepath"
 	"strings"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -16,6 +15,7 @@ import (
 	"github.com/datahearth/streamline/ent"
 	"github.com/datahearth/streamline/internal/auth"
 	"github.com/datahearth/streamline/internal/db"
+	"github.com/datahearth/streamline/internal/testutil"
 	"github.com/datahearth/streamline/internal/testutil/configtest"
 )
 
@@ -63,8 +63,7 @@ var _ = Describe(
 				Expect(app.extensions.Close(context.Background())).To(Succeed())
 			})
 
-			echo, err := filepath.Abs("../../extension/testdata/echo/echo.wasm")
-			Expect(err).NotTo(HaveOccurred())
+			echo := testutil.EchoModule("echo.wasm")
 			resp, raw := send(app.adminKey, http.MethodPost, "/extensions",
 				fmt.Sprintf(`{"name":"echo","source":%q,"enabled":true}`, echo))
 			Expect(resp.StatusCode).To(Equal(http.StatusCreated), string(raw))
