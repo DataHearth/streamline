@@ -118,6 +118,29 @@ func musicAddHost(ctx context.Context, p *extism.CurrentPlugin, stack []uint64) 
 	})
 }
 
+func musicStateHost(ctx context.Context, p *extism.CurrentPlugin, stack []uint64) {
+	stack[0] = musicReply(ctx, p, stack[0], func(r *Running, raw []byte) any {
+		res, err := func() (MusicStateResult, error) {
+			m, err := r.musicRequests(ctx)
+			if err != nil {
+				return MusicStateResult{}, err
+			}
+			var call MusicStateCall
+			if err := json.Unmarshal(raw, &call); err != nil {
+				return MusicStateResult{}, &MusicError{
+					Code: MusicCodeInvalid, Message: err.Error(),
+				}
+			}
+			return m.State(ctx, call)
+		}()
+		if err != nil {
+			code, msg := musicCode(err)
+			return MusicStateResult{Error: msg, Code: code}
+		}
+		return res
+	})
+}
+
 func musicCode(err error) (code, message string) {
 	if me, ok := errors.AsType[*MusicError](err); ok {
 		return me.Code, me.Message

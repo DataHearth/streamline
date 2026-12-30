@@ -21,9 +21,11 @@ import (
 type fakeMusic struct {
 	result  MusicSearchResult
 	added   MusicAddResult
+	state   MusicStateResult
 	err     error
 	queries []string
 	adds    []MusicAddCall
+	states  []MusicStateCall
 	mu      sync.Mutex
 
 	// hold, when set, keeps every Search waiting until it is closed.
@@ -52,6 +54,16 @@ func (f *fakeMusic) Add(_ context.Context, c MusicAddCall) (MusicAddResult, erro
 	f.adds = append(f.adds, c)
 	f.mu.Unlock()
 	return f.added, f.err
+}
+
+func (f *fakeMusic) State(
+	_ context.Context,
+	c MusicStateCall,
+) (MusicStateResult, error) {
+	f.mu.Lock()
+	f.states = append(f.states, c)
+	f.mu.Unlock()
+	return f.state, f.err
 }
 
 var _ = Describe("music requests service", Label("integration"), func() {
@@ -185,6 +197,40 @@ var _ = Describe("music requests service", Label("integration"), func() {
 			Expect(music.adds).To(Equal([]MusicAddCall{in}))
 		})
 
+		It("hands the ids and their states through", func() {
+			music.state = MusicStateResult{
+				Artist: MusicStateLibrary, Album: MusicStateNone,
+			}
+			in := MusicStateCall{UserID: 7, ArtistMBID: "a-1", AlbumMBID: "rg-1"}
+
+			resp := call("/music/state", in)
+
+			Expect(resp.Status).To(Equal(200), string(resp.Body))
+			Expect(resp.Body).To(MatchJSON(`{"artist":"library","album":"none"}`))
+			Expect(music.states).To(Equal([]MusicStateCall{in}))
+		})
+
+		It("leaves out the state of an id not asked about", func() {
+			music.state = MusicStateResult{Album: MusicStateRequested}
+
+			resp := call(
+				"/music/state",
+				MusicStateCall{UserID: 7, AlbumMBID: "rg-1"},
+			)
+
+			Expect(resp.Status).To(Equal(200), string(resp.Body))
+			Expect(resp.Body).To(MatchJSON(`{"album":"requested"}`))
+		})
+
+		It("carries a music_state refusal onto the answer", func() {
+			music.err = &MusicError{Code: MusicCodeInvalid, Message: "no id"}
+
+			resp := call("/music/state", MusicStateCall{UserID: 7})
+
+			Expect(resp.Status).To(Equal(422))
+			Expect(string(resp.Body)).To(Equal("invalid: no id"))
+		})
+
 		It("runs two searches at once and tells a third the host is busy", func() {
 			music.hold = make(chan struct{})
 			var wg sync.WaitGroup
@@ -225,6 +271,17 @@ var _ = Describe("music requests service", Label("integration"), func() {
 			Expect(resp.Status).To(Equal(422))
 			Expect(string(resp.Body)).To(HavePrefix("denied: "))
 			Expect(music.adds).To(BeEmpty())
+		})
+
+		It("refuses music_state and reads nothing", func() {
+			resp := call(
+				"/music/state",
+				MusicStateCall{UserID: 7, ArtistMBID: "a-1"},
+			)
+			Expect(resp.Status).To(Equal(422))
+			Expect(string(resp.Body)).
+				To(Equal("denied: music_requests is not granted to this extension"))
+			Expect(music.states).To(BeEmpty())
 		})
 	})
 

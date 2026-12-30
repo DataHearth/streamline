@@ -545,3 +545,38 @@ func (m musicRequests) addedOrRequested(
 	}
 	return extension.MusicAddResult{Outcome: extension.MusicOutcomeAdded}, nil
 }
+
+// State answers for the ids given, in the states a search gives its hits.
+func (m musicRequests) State(
+	ctx context.Context,
+	c extension.MusicStateCall,
+) (extension.MusicStateResult, error) {
+	var res extension.MusicStateResult
+	if _, err := m.user(ctx, c.UserID); err != nil {
+		return res, err
+	}
+	if c.ArtistMBID == "" && c.AlbumMBID == "" {
+		return res, musicInvalid("an artist or an album id is required")
+	}
+	for _, id := range []*string{&c.ArtistMBID, &c.AlbumMBID} {
+		*id = strings.ToLower(*id)
+		if *id != "" && !musicMBIDRe.MatchString(*id) {
+			return res, musicInvalid("%q is not a MusicBrainz id", *id)
+		}
+	}
+	if c.ArtistMBID != "" {
+		got, err := m.artistStates(ctx, []string{c.ArtistMBID})
+		if err != nil {
+			return res, err
+		}
+		res.Artist = got[c.ArtistMBID]
+	}
+	if c.AlbumMBID != "" {
+		got, err := m.albumStates(ctx, []string{c.AlbumMBID})
+		if err != nil {
+			return res, err
+		}
+		res.Album = got[c.AlbumMBID]
+	}
+	return res, nil
+}

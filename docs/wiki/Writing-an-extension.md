@@ -203,6 +203,16 @@ out, err := sdk.MusicAdd(sdk.MusicAddCall{
 
 Every hit has a `State`: `none`, `requested` or `library`; only `none` can be asked for. "Various Artists" is never offered. An admin's or a member's ask is added at once, a request-only account's waits for an admin; something already asked for answers what it is now rather than an error. A refusal is an `*sdk.MusicError` whose `Code` says why (`errors.As`): `denied`, `unavailable`, `invalid`, `unknown_user`, `locked`, `failed`, and `busy` when two of your searches are already running, in which case try again shortly. A search can take several seconds: MusicBrainz is asked one request a second.
 
+When you already hold the MusicBrainz id of an artist or an album (a release group), ask for its state directly:
+
+```go
+st, err := sdk.MusicState(sdk.MusicStateCall{
+	UserID: userID, ArtistMBID: artist, AlbumMBID: releaseGroup, // either one, or both
+})                                                           // st.Artist, st.Album
+```
+
+`MusicState` answers the states a search gives, `none` for an id Streamline does not know, and leaves the state of an id you did not give empty. It reads Streamline's database and never asks MusicBrainz, so it answers at once. No id at all, or one that is not a MusicBrainz id, is `invalid`. A module that calls it does not load on a Streamline released before it existed, so say in your documentation which version you need.
+
 For a cover, answer `sdk.Response{ServeLookupArt: &sdk.ServeLookupArt{Kind: "albums", MBID: releaseGroup}}` (`"artists"` with an artist id); Streamline serves the picture once you have returned, or a bare 404 when it has none. An artist's picture is known only after a search listed that artist.
 
 ## Library changes
