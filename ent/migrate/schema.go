@@ -495,6 +495,14 @@ var (
 				Unique:  false,
 				Columns: []*schema.Column{CreditsColumns[7]},
 			},
+			{
+				Name:    "credit_person_credits_movie_credits_tv_show_credits",
+				Unique:  false,
+				Columns: []*schema.Column{CreditsColumns[9], CreditsColumns[8], CreditsColumns[10]},
+				Annotation: &entsql.IndexAnnotation{
+					Where: "episode_credits IS NULL",
+				},
+			},
 		},
 	}
 	// DownloadRecordsColumns holds the columns for the "download_records" table.
@@ -1589,6 +1597,11 @@ var (
 				Name:    "person_tvdb_id",
 				Unique:  false,
 				Columns: []*schema.Column{PersonsColumns[4]},
+			},
+			{
+				Name:    "person_name",
+				Unique:  false,
+				Columns: []*schema.Column{PersonsColumns[5]},
 			},
 		},
 	}

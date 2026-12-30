@@ -46,7 +46,12 @@ func errBadRequest(msg string) BadRequestJSONResponse {
 }
 
 func errInternal(ctx context.Context, err error) InternalErrorJSONResponse {
-	slog.ErrorContext(ctx, "api request failed", "error", err)
+	// The client hung up and took its query with it: no failure to report.
+	if errors.Is(err, context.Canceled) && ctx.Err() != nil {
+		slog.DebugContext(ctx, "api request abandoned", "error", err)
+	} else {
+		slog.ErrorContext(ctx, "api request failed", "error", err)
+	}
 	return InternalErrorJSONResponse{Message: internalErrorMessage}
 }
 

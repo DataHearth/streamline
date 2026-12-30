@@ -13,6 +13,7 @@ import (
 	"github.com/datahearth/streamline/internal/config"
 	"github.com/datahearth/streamline/internal/db"
 	"github.com/datahearth/streamline/internal/extension"
+	"github.com/datahearth/streamline/internal/testutil"
 	"github.com/datahearth/streamline/internal/testutil/configtest"
 )
 
@@ -20,8 +21,7 @@ var _ = Describe("startExtensions", Label("integration"), func() {
 	It("delivers a title added while the extensions start", func() {
 		ctx := context.Background()
 		cfg := configtest.Setup()
-		src, err := filepath.Abs("../extension/testdata/echo/echo-full.wasm")
-		Expect(err).NotTo(HaveOccurred())
+		src := testutil.EchoModule("echo-full.wasm")
 		cfg.Extensions = []config.ExtensionEntry{{
 			Name: "echo", Source: src, Enabled: true,
 			Grants: config.ExtensionGrants{

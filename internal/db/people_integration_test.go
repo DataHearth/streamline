@@ -2,12 +2,17 @@ package db
 
 import (
 	"context"
+	"database/sql"
+	"path/filepath"
 
+	"entgo.io/ent/dialect"
+	entsql "entgo.io/ent/dialect/sql"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
 	"github.com/datahearth/streamline/ent"
 	entmovie "github.com/datahearth/streamline/ent/movie"
+	"github.com/datahearth/streamline/ent/person"
 )
 
 var _ = Describe("People (cast)", Label("integration", "db"), func() {
@@ -172,6 +177,40 @@ var _ = Describe("People (cast)", Label("integration", "db"), func() {
 			Expect(page).To(HaveLen(1))
 			// Ada leads on two credits; the tail is ordered by name.
 			Expect(page[0].Name).To(Equal("Bob Stone"))
+		})
+
+		It("ranks from the indexes, never reading a person or a credit row", func() {
+			path := filepath.Join(GinkgoT().TempDir(), "plan.db")
+			file, err := Open(ctx, path)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(file.Close()).To(Succeed())
+			conn, err := sql.Open("sqlite", "file:"+path)
+			Expect(err).NotTo(HaveOccurred())
+			DeferCleanup(conn.Close)
+
+			s := entsql.Dialect(dialect.SQLite).
+				Select().
+				From(entsql.Table(person.Table))
+			rankPeople(s, ListPeopleParams{Query: "ada", Limit: 10})
+			query, args := s.Query()
+			rows, err := conn.QueryContext(ctx, "EXPLAIN QUERY PLAN "+query, args...)
+			Expect(err).NotTo(HaveOccurred())
+			defer rows.Close()
+			var plan []string
+			for rows.Next() {
+				var id, parent, unused int
+				var step string
+				Expect(rows.Scan(&id, &parent, &unused, &step)).To(Succeed())
+				plan = append(plan, step)
+			}
+			Expect(rows.Err()).NotTo(HaveOccurred())
+			Expect(plan).NotTo(ContainElement(ContainSubstring("PRIMARY KEY")))
+			Expect(plan).To(ContainElements(
+				ContainSubstring("SCAN persons USING COVERING INDEX person_name"),
+				ContainSubstring(
+					"credit_person_credits_movie_credits_tv_show_credits (person_credits=?)",
+				),
+			))
 		})
 
 		It("leaves out a person nothing credits", func() {

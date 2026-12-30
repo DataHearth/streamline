@@ -11,6 +11,7 @@ import (
 
 	"github.com/datahearth/streamline/internal/config"
 	"github.com/datahearth/streamline/internal/db"
+	"github.com/datahearth/streamline/internal/testutil"
 	"github.com/datahearth/streamline/internal/testutil/configtest"
 )
 
@@ -45,8 +46,7 @@ var _ = Describe("Manager", Label("integration"), func() {
 		mgr = NewManager(dir, corePath, nil, nil, nil)
 		DeferCleanup(func() { Expect(mgr.Close(ctx)).To(Succeed()) })
 
-		echoWas, err = filepath.Abs("testdata/echo/echo.wasm")
-		Expect(err).NotTo(HaveOccurred())
+		echoWas = testutil.EchoModule("echo.wasm")
 		echo = config.ExtensionEntry{
 			Name:    "echo",
 			Source:  echoWas,
@@ -165,8 +165,7 @@ var _ = Describe("Manager", Label("integration"), func() {
 		var full config.ExtensionEntry
 
 		BeforeEach(func() {
-			wasm, err := filepath.Abs("testdata/echo/echo-full.wasm")
-			Expect(err).NotTo(HaveOccurred())
+			wasm := testutil.EchoModule("echo-full.wasm")
 			full = echo
 			full.Source = wasm
 			full.Grants.Services = []string{

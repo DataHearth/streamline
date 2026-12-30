@@ -14,6 +14,7 @@ import (
 
 	"github.com/datahearth/streamline/internal/config"
 	"github.com/datahearth/streamline/internal/db"
+	"github.com/datahearth/streamline/internal/testutil"
 	"github.com/datahearth/streamline/internal/testutil/configtest"
 )
 
@@ -28,8 +29,7 @@ var _ = Describe("http service", Label("integration"), func() {
 
 	start := func(hosts []string, services ...string) {
 		GinkgoHelper()
-		src, err := filepath.Abs("testdata/echo/echo.wasm")
-		Expect(err).NotTo(HaveOccurred())
+		src := testutil.EchoModule("echo.wasm")
 		cfg.Extensions = []config.ExtensionEntry{{
 			Name: "echo", Source: src, Enabled: true, Hosts: hosts,
 			Grants: config.ExtensionGrants{

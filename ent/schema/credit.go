@@ -2,6 +2,7 @@ package schema
 
 import (
 	"entgo.io/ent"
+	"entgo.io/ent/dialect/entsql"
 	"entgo.io/ent/schema/edge"
 	"entgo.io/ent/schema/field"
 	"entgo.io/ent/schema/index"
@@ -48,5 +49,10 @@ func (Credit) Indexes() []ent.Index {
 		index.Edges("movie"),
 		index.Edges("tv_show"),
 		index.Edges("episode"),
+		// The people search counts each person's titles. Partial and covering, so
+		// it reads neither the credits table nor the episode guests, which are
+		// most of it.
+		index.Edges("person", "movie", "tv_show").
+			Annotations(entsql.IndexWhere("episode_credits IS NULL")),
 	}
 }
