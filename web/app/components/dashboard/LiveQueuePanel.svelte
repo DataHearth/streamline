@@ -31,6 +31,8 @@
 		importing: i18n.activity_importing(),
 		paused: i18n.status_paused(),
 		error: i18n.status_failed(),
+		held: i18n.status_held(),
+		stalled: i18n.status_stalled(),
 	};
 
 	let active = $derived(queue.filter((q) => q.status === "downloading").length);
