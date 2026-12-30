@@ -4,7 +4,7 @@
 >
 > **Covers** — every parser rule that exists because a real release broke it, title normalization and matching, the classifiers' rank-before-truncate order, commit-time re-resolution, path sanitizing and naming templates, and provider-search quirks.
 >
-> **Not here** — cross-cutting API conventions (pagination bounds, error codes) which stayed in `../../CLAUDE.md` → API conventions.
+> **Not here** — cross-cutting API conventions such as pagination bounds and error codes (`http-api.md`).
 
 - `library.Parse` takes the **last** year token and never one at offset 0, and `extractTitle` cuts at that token's recorded byte offset. Taking the first, and cutting by re-searching the year's *text*, left numeric titles (`1917`, `2001 A Space Odyssey`) with an empty title and no candidates, and ate year-like suffixes (`Blade Runner 2049`, `Fantasia 2000`).
 - **`seasonEpRe` takes a third episode digit** (`S(\d{2})E(\d{2,3})`). A season past 99 episodes is rare but real — Kaamelott's first four Livres are 100 shorts each — and pinned at two digits `S01E100` parsed as episode **10**: silently, since nothing about the name looks malformed, so the file matched the wrong episode or none at all and the real one stayed `wanted` forever. The season stays at two digits; widening it makes `S1E1` ambiguous against a regex that carries no `\b` anchor.

@@ -79,11 +79,13 @@
   **Its default is `off` and a new file says `6h`**: `defaults()` is what an existing file without the key means, `newInstallKoanf` is what `DumpDefaults` and `Seed` write.
   The NixOS module adds the `6h` to the file it copies once (`mutableSettings`); the Helm chart and NixOS's store file are rendered again on every upgrade and cannot tell a new install, so they leave it out.
   An unquoted YAML 1.1 `off` arrives as `false` and is read back by `normalizeOff`.
-- **`library.missing_file_redownload_after` is a Go duration or `off`, through `checkMissingFileWait`**, which refuses a negative value too.
+- **`library.missing_file_redownload_after` is a Go duration (default `168h`) or `off`, through `checkMissingFileWait`**, which refuses a negative value too.
   It is read with `MissingFileWait`, never parsed by hand: a value that cannot be read means never, so a hand-edited file cannot delete rows.
 - **`checkDuration` guards every Go-duration key** (`session_ttl`, `lockout.{window,duration}`, `no_match_cooldown`, `selection_grace`, `events.retention`, `metadata.musicbrainz_interval`, which also refuses a negative value).
   `Config.Validate` marks these `required`, which is only non-empty — it never parses one.
   A typo written through the API therefore lands on disk and surfaces much later, as a job silently falling back or not running at all.
+- **A duration that parses but is too short to act on is refused by `checkDurations`**, in `checkInvariants`, so the file, `config validate` and every patch share one rule.
+  `events.retention`, `auth.session_ttl` and `auth.lockout.*` take at least `1s`, a `schedules.*` at least `config.MinScheduleInterval` (10 s): a zero retention wipes the activity history, and a zero schedule panics its ticker at every boot.
 - **`/config/metadata` writes are restart-required and the handler says so.**
   `metadata.NewTMDB`/`NewTVDB`/`NewHardcover`/`NewMusicBrainz` read these keys once, when `wire.go` constructs the clients, so `UpdateConfigMetadata` calls `restart.Mark()` on a real change (comparing the whole struct — re-sending stored values raises nothing) and the view reports `restart_required` off the same process-wide flag ffmpeg and OIDC use.
   Keys are write-only: the view carries `*_set` and `*_file_managed` booleans, a blank key preserves the stored one (so there is no way to *clear* a key over the API), and setting one inline while the matching `*_file` is configured returns `ErrSecretFileManaged` — mirroring `UpdateIndexer`.
