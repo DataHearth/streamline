@@ -65,6 +65,7 @@
 	let filtersOpen = $state(false);
 	let expandedId = $state<number | null>(null);
 	let confirmCancel = $state<TranscodeJob | null>(null);
+	let scanStarted = $state(false);
 	const qc = useQueryClient();
 
 	$effect(() => {
@@ -129,7 +130,6 @@
 	// offering itself, rather than pretending to track something.
 	// It comes back after two minutes, long enough for a scan to queue what it
 	// finds, so a scan that found nothing does not take the button away for good.
-	let scanStarted = $state(false);
 	$effect(() => {
 		if (!scanStarted) return;
 		const t = setTimeout(() => (scanStarted = false), 120_000);

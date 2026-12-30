@@ -77,6 +77,13 @@ var _ = Describe("Shell navigation", Label("e2e"), func() {
 		}
 	})
 
+	// The sidebar leaves it out while transcoding is off, so the walk above
+	// never opens it.
+	It("renders the transcoding page", func() {
+		page := newSessionPage("/transcoding")
+		page.MustElementR("main", "Disabled in config")
+	})
+
 	It("opens settings from the sidebar and lands on general", func() {
 		page := newSessionPage("/")
 		page.MustElement(
