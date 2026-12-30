@@ -835,6 +835,11 @@
         "tvdb_api_key_file": { "type": "string" },
         "hardcover_api_key": { "type": "string" },
         "hardcover_api_key_file": { "type": "string" },
+        "listenbrainz_token": {
+          "type": "string",
+          "description": "ListenBrainz user token (https://listenbrainz.org/settings/). Lets an extension search music by genre; without it that search is off. Restart required."
+        },
+        "listenbrainz_token_file": { "type": "string" },
         "language": {
           "type": "string",
           "description": "BCP-47 language tag, e.g. \"en\", \"fr\"."

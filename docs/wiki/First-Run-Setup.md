@@ -89,7 +89,7 @@ metadata:
 
 Restart Streamline after adding these.
 
-Prefer keeping secrets out of the config file? Every key has a `_file` twin — `tmdb_api_key_file`, `tvdb_api_key_file`, `hardcover_api_key_file` — that reads the value from a path. See [Configuration Reference](Configuration-Reference#secrets).
+Prefer keeping secrets out of the config file? Every key has a `_file` twin — `tmdb_api_key_file`, `tvdb_api_key_file`, `hardcover_api_key_file`, `listenbrainz_token_file` — that reads the value from a path. See [Configuration Reference](Configuration-Reference#secrets).
 
 ---
 

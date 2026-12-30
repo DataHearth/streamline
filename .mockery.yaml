@@ -84,6 +84,7 @@ packages:
       BookProvider: {}
       CoverProvider: {}
       Budgeter: {}
+      GenrePopularityProvider: {}
       MusicProvider: {}
       OverviewProvider: {}
       ArtistLinkProvider: {}

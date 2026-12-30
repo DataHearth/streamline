@@ -100,7 +100,7 @@ var _ = Describe("musicRequests", Label("integration", "server", "music"), func(
 			Fetch(mock.Anything, mock.Anything, mock.Anything, mock.Anything).
 			Return(errors.New("no cover")).Maybe()
 		svc := music.NewService(
-			store, mb, covers, nil, nil, nil, nil, nil, nil, nil, nil, nil,
+			store, mb, covers, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
 		)
 		// Registered after client.Close, so it runs first: an add's
 		// background hydration stops while the database stands.

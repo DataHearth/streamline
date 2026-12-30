@@ -509,8 +509,12 @@ type MetadataConfig struct {
 	TVDBAPIKeyFile      string `koanf:"tvdb_api_key_file"      validate:"omitempty,excluded_with=TVDBAPIKey,filepath"`
 	HardcoverAPIKey     string `koanf:"hardcover_api_key"      validate:"excluded_with=HardcoverAPIKeyFile"`
 	HardcoverAPIKeyFile string `koanf:"hardcover_api_key_file" validate:"omitempty,excluded_with=HardcoverAPIKey,filepath"`
-	Language            string `koanf:"language"               validate:"omitempty,bcp47_language_tag"`
-	TMDBRegion          string `koanf:"tmdb_region"            validate:"omitempty,len=2,uppercase"`
+	// ListenBrainzToken is a ListenBrainz user token. Without one an extension
+	// cannot search music by genre; nothing else uses it.
+	ListenBrainzToken     string `koanf:"listenbrainz_token"      validate:"excluded_with=ListenBrainzTokenFile"`
+	ListenBrainzTokenFile string `koanf:"listenbrainz_token_file" validate:"omitempty,excluded_with=ListenBrainzToken,filepath"`
+	Language              string `koanf:"language"                validate:"omitempty,bcp47_language_tag"`
+	TMDBRegion            string `koanf:"tmdb_region"             validate:"omitempty,len=2,uppercase"`
 	// MusicBrainzURL is the server root, without /ws/2: a self-hosted mirror
 	// is reached at its own address instead of musicbrainz.org.
 	MusicBrainzURL string `koanf:"musicbrainz_url" validate:"required,http_url"`
@@ -1346,6 +1350,8 @@ func defaults() map[string]any {
 		"metadata.tvdb_api_key_file":       "",
 		"metadata.hardcover_api_key":       "",
 		"metadata.hardcover_api_key_file":  "",
+		"metadata.listenbrainz_token":      "",
+		"metadata.listenbrainz_token_file": "",
 		"metadata.language":                "en",
 		"metadata.tmdb_region":             "FR",
 		"metadata.musicbrainz_url":         "https://musicbrainz.org",
@@ -1960,6 +1966,7 @@ func loadSecretFiles(c *Config) (map[string]string, error) {
 	read(c.Metadata.TMDBAPIKeyFile)
 	read(c.Metadata.TVDBAPIKeyFile)
 	read(c.Metadata.HardcoverAPIKeyFile)
+	read(c.Metadata.ListenBrainzTokenFile)
 	read(c.SMTP.PasswordFile)
 	for _, o := range c.Auth.OIDC {
 		read(o.ClientSecretFile)

@@ -85,7 +85,9 @@ func NewMusicBrainz() *MusicBrainz {
 	}
 }
 
-func (m *MusicBrainz) userAgent() string {
+// userAgent names streamline to the providers that ask clients to identify
+// themselves.
+func userAgent() string {
 	version := buildinfo.Version
 	if version == "" {
 		version = "dev"
@@ -146,7 +148,7 @@ func (m *MusicBrainz) fetchHop(
 	if err != nil {
 		return otelx.RecordSpanError(span, err)
 	}
-	req.Header.Set("User-Agent", m.userAgent())
+	req.Header.Set("User-Agent", userAgent())
 
 	resp, err := m.client.Do(req)
 	if err != nil {
@@ -512,40 +514,104 @@ func (m *MusicBrainz) SearchReleaseGroupsFreeText(
 	return res, otelx.RecordSpanError(span, err)
 }
 
+// GenreAlbumsMax is how many ids StudioAlbumsOfGenre takes: every match fits
+// in the one page of 100 a MusicBrainz search answers at most.
+const GenreAlbumsMax = 100
+
+func (m *MusicBrainz) StudioAlbumsOfGenre(
+	ctx context.Context,
+	genre string,
+	mbids []string,
+) ([]ReleaseGroupSearchResult, error) {
+	if len(mbids) == 0 {
+		return nil, nil
+	}
+	ctx, span := tracer.Start(ctx, "metadata.musicbrainz.studio_albums_of_genre",
+		trace.WithAttributes(attribute.String("musicbrainz.genre", genre)))
+	defer span.End()
+
+	q := "rgid:(" + strings.Join(mbids, " OR ") + ") AND tag:" + luceneQuote(genre) +
+		" AND primarytype:album AND NOT secondarytype:(Compilation OR Live" +
+		` OR Remix OR "DJ-mix" OR "Mixtape/Street" OR Demo)`
+	hits, err := m.releaseGroupHits(ctx, q, GenreAlbumsMax)
+	if err != nil {
+		return nil, otelx.RecordSpanError(span, err)
+	}
+	var results []ReleaseGroupSearchResult
+	for _, h := range hits {
+		if isMainGenre(genre, h.Tags) {
+			results = append(results, h.toResult())
+		}
+	}
+	return results, nil
+}
+
+// isMainGenre reports whether the genre holds at least half the votes of the
+// most voted tag. MusicBrainz users write "hip hop" and "hip-hop" alike.
+func isMainGenre(genre string, tags []mbTag) bool {
+	fold := func(s string) string {
+		return strings.ReplaceAll(strings.ToLower(s), "-", " ")
+	}
+	votes, top := 0, 0
+	for _, t := range tags {
+		top = max(top, t.Count)
+		if fold(t.Name) == fold(genre) {
+			votes = max(votes, t.Count)
+		}
+	}
+	return votes > 0 && 2*votes >= top
+}
+
 func (m *MusicBrainz) searchReleaseGroups(
 	ctx context.Context,
 	q string,
 	limit int,
 ) ([]ReleaseGroupSearchResult, error) {
+	hits, err := m.releaseGroupHits(ctx, q, limit)
+	if err != nil {
+		return nil, err
+	}
+	results := make([]ReleaseGroupSearchResult, len(hits))
+	for i, h := range hits {
+		results[i] = h.toResult()
+	}
+	return results, nil
+}
+
+type mbReleaseGroupHit struct {
+	mbReleaseGroup
+	Score        uint8   `json:"score"`
+	Tags         []mbTag `json:"tags"`
+	ArtistCredit []struct {
+		Artist struct {
+			ID   string `json:"id"`
+			Name string `json:"name"`
+		} `json:"artist"`
+	} `json:"artist-credit"`
+}
+
+func (h mbReleaseGroupHit) toResult() ReleaseGroupSearchResult {
+	res := ReleaseGroupSearchResult{ReleaseGroupInfo: h.toInfo(), Score: h.Score}
+	if len(h.ArtistCredit) > 0 {
+		res.ArtistMBID = h.ArtistCredit[0].Artist.ID
+		res.ArtistName = h.ArtistCredit[0].Artist.Name
+	}
+	return res
+}
+
+func (m *MusicBrainz) releaseGroupHits(
+	ctx context.Context,
+	q string,
+	limit int,
+) ([]mbReleaseGroupHit, error) {
 	var payload struct {
-		ReleaseGroups []struct {
-			mbReleaseGroup
-			Score        uint8 `json:"score"`
-			ArtistCredit []struct {
-				Artist struct {
-					ID   string `json:"id"`
-					Name string `json:"name"`
-				} `json:"artist"`
-			} `json:"artist-credit"`
-		} `json:"release-groups"`
+		ReleaseGroups []mbReleaseGroupHit `json:"release-groups"`
 	}
 	params := url.Values{"query": {q}, "limit": {strconv.Itoa(limit)}}
 	if err := m.get(ctx, "/release-group", params, &payload); err != nil {
 		return nil, err
 	}
-	results := make([]ReleaseGroupSearchResult, 0, len(payload.ReleaseGroups))
-	for _, rg := range payload.ReleaseGroups {
-		res := ReleaseGroupSearchResult{
-			ReleaseGroupInfo: rg.toInfo(),
-			Score:            rg.Score,
-		}
-		if len(rg.ArtistCredit) > 0 {
-			res.ArtistMBID = rg.ArtistCredit[0].Artist.ID
-			res.ArtistName = rg.ArtistCredit[0].Artist.Name
-		}
-		results = append(results, res)
-	}
-	return results, nil
+	return payload.ReleaseGroups, nil
 }
 
 const recordingSearchLimit = 25

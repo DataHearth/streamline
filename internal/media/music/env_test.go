@@ -37,6 +37,7 @@ type env struct {
 	overviews *mockmeta.MockOverviewProvider
 	photos    *mockmeta.MockArtistPhotoProvider
 	links     *mockmeta.MockArtistLinkProvider
+	popular   *mockmeta.MockGenrePopularityProvider
 	posters   *mockposters.MockManager
 	idx       *mockindexer.MockManager
 	dl        *mockdownload.MockDownloader
@@ -81,6 +82,7 @@ func newEnv(withEnrichment bool) *env {
 	DeferCleanup(func() { e.client.Close() })
 	e.store = db.New(e.client)
 	e.provider = mockmeta.NewMockMusicProvider(GinkgoT())
+	e.popular = mockmeta.NewMockGenrePopularityProvider(GinkgoT())
 	e.posters = mockposters.NewMockManager(GinkgoT())
 	e.idx = mockindexer.NewMockManager(GinkgoT())
 	e.dl = mockdownload.NewMockDownloader(GinkgoT())
@@ -109,6 +111,7 @@ func newEnv(withEnrichment bool) *env {
 		ov,
 		ph,
 		lk,
+		e.popular,
 		nil,
 		nil,
 		syncRemovals{removal.New(e.store, e.dl, nil)},

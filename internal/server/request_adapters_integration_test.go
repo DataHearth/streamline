@@ -81,6 +81,7 @@ var _ = Describe(
 					nil,
 					nil,
 					nil,
+					nil,
 				)
 				// Registered after client.Close and the config, so it runs
 				// first: the add's background work stops while both stand.
@@ -158,6 +159,7 @@ var _ = Describe(
 					store,
 					metamocks.NewMockMusicProvider(GinkgoT()),
 					covers,
+					nil,
 					nil,
 					nil,
 					nil,

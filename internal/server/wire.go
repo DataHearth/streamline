@@ -160,6 +160,18 @@ func NewFromConfig(ctx context.Context) (*App, error) {
 	default:
 		bookMeta, hardcoverHealth = hc, hc
 	}
+	var genrePopularity metadata.GenrePopularityProvider
+	lb, err := metadata.NewListenBrainz()
+	switch {
+	case errors.Is(err, metadata.ErrListenBrainzTokenMissing):
+		slog.InfoContext(ctx,
+			"listenbrainz token missing, extensions cannot search music by genre")
+	case err != nil:
+		dbClient.Close()
+		return nil, fmt.Errorf("create listenbrainz provider: %w", err)
+	default:
+		genrePopularity = lb
+	}
 	postersSvc, err := posters.New(cfg.DataDir)
 	if err != nil {
 		dbClient.Close()
@@ -204,7 +216,8 @@ func NewFromConfig(ctx context.Context) (*App, error) {
 	prober := ffmpeg.NewCLI(cfg.FFmpeg.Path)
 	musicSvc := music.NewService(
 		store, mb, postersSvc, deezer, indexerSvc, dlManager,
-		metadata.NewWikipedia(), deezer, mb, dispatcher, prober, removals,
+		metadata.NewWikipedia(), deezer, mb, genrePopularity,
+		dispatcher, prober, removals,
 	)
 	var mail mailer.Sender
 	if cfg.SMTP.Enabled() {

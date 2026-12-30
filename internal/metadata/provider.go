@@ -523,6 +523,24 @@ type OverviewProvider interface {
 	) (map[string]Overview, error)
 }
 
+// PopularReleaseGroup is a release group with how many people listened to it,
+// 0 when that is unknown.
+type PopularReleaseGroup struct {
+	MBID      string
+	Listeners uint32
+}
+
+// GenrePopularityProvider finds what people listen to in a genre. Implemented
+// by *ListenBrainz.
+type GenrePopularityProvider interface {
+	// PopularReleaseGroups returns a sample of the genre's release groups,
+	// most listeners first and none twice; none for an unknown genre.
+	PopularReleaseGroups(
+		ctx context.Context,
+		genre string,
+	) ([]PopularReleaseGroup, error)
+}
+
 // MusicProvider fetches music metadata. Implemented by *MusicBrainz.
 type MusicProvider interface {
 	SearchArtists(ctx context.Context, query string) ([]ArtistResult, error)
@@ -565,6 +583,14 @@ type MusicProvider interface {
 		ctx context.Context,
 		query string,
 	) ([]RecordingSearchResult, error)
+	// StudioAlbumsOfGenre returns those of the release groups that are studio
+	// albums or soundtracks tagged with the genre, minus the ones it is only a
+	// secondary tag of, in no useful order. mbids holds at most GenreAlbumsMax.
+	StudioAlbumsOfGenre(
+		ctx context.Context,
+		genre string,
+		mbids []string,
+	) ([]ReleaseGroupSearchResult, error)
 	// RecordingReleases lists the ids of every release holding the
 	// recording, across release groups.
 	RecordingReleases(ctx context.Context, recordingMBID string) ([]string, error)

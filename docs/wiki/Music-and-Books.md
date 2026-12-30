@@ -2,7 +2,7 @@
 
 Streamline manages music and books the same way it manages movies and TV: browse and organise what you already have, then let it search, grab and import what is missing, and let other people request titles. This page covers the parts that are specific to these two libraries. Both have their own pages in the web UI — **Music** (artists, with every album on the artist's page) and **Books** (one shelf of standalone books and series) — added with the same **+** button as movies and series; everything below is also reachable through the [REST API](REST-API).
 
-Music needs no account anywhere: its metadata is MusicBrainz, its covers come from the files themselves, Deezer and the Cover Art Archive. Books need a free [Hardcover](https://hardcover.app) API key (`metadata.hardcover_api_key`, settable on Settings → Metadata); without one the Books pages say Hardcover is not configured and the rest of Streamline is unaffected.
+Music needs no account anywhere: its metadata is MusicBrainz, its covers come from the files themselves, Deezer and the Cover Art Archive. Only an extension that searches music by genre needs one, a free [ListenBrainz](https://listenbrainz.org) token (`metadata.listenbrainz_token`). Books need a free [Hardcover](https://hardcover.app) API key (`metadata.hardcover_api_key`, settable on Settings → Metadata); without one the Books pages say Hardcover is not configured and the rest of Streamline is unaffected.
 
 | | |
 | --- | --- |

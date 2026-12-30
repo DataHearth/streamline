@@ -103,6 +103,7 @@ Every secret-bearing key has a `_file` twin that reads the value from a path ins
 | `metadata.tmdb_api_key` | `metadata.tmdb_api_key_file` |
 | `metadata.tvdb_api_key` | `metadata.tvdb_api_key_file` |
 | `metadata.hardcover_api_key` | `metadata.hardcover_api_key_file` |
+| `metadata.listenbrainz_token` | `metadata.listenbrainz_token_file` |
 | `indexers[].api_key` | `indexers[].api_key_file` |
 | `indexers[].cardigann.settings.<name>` | `indexers[].cardigann.settings.<name>_file` |
 | `download_clients[].password` | `download_clients[].password_file` |
@@ -365,12 +366,13 @@ All values are Go duration strings of at least `10s`; a shorter, zero or negativ
 | `metadata.tmdb_api_key` | string | `""` | **Required for movies.** No key, no movie search |
 | `metadata.tvdb_api_key` | string | `""` | **Required for TV.** |
 | `metadata.hardcover_api_key` | string | `""` | **Required for books.** Settable in Settings → Metadata (write-only, restart required) |
+| `metadata.listenbrainz_token` | string | `""` | Optional. Your [ListenBrainz](https://listenbrainz.org/settings/) user token, which lets an extension search music by genre. Without it that search is off and nothing else changes. Config file or environment only, restart required |
 | `metadata.language` | BCP-47 | `en` | Empty lets the provider pick its own default |
 | `metadata.tmdb_region` | ISO 3166-1 α-2 | `FR` | Uppercase. Drives which country's digital release dates feed the calendar and whose age rating a movie or series shows — set it to yours |
 | `metadata.musicbrainz_url` | URL | `https://musicbrainz.org` | The MusicBrainz server root, without `/ws/2`. Point it at a [self-hosted mirror](https://musicbrainz.org/doc/MusicBrainz_Server/Setup) (e.g. `http://musicbrainz:5000`) to stop sharing musicbrainz.org's load shedding. Settable in Settings → Metadata, restart required |
 | `metadata.musicbrainz_interval` | duration | `1s` | Least time between two MusicBrainz calls; background work (filling in tracks and credits) keeps twice that. `1s` is what musicbrainz.org allows; lower it, or set `0s` for no limit, **only** against your own mirror. Settable in Settings → Metadata, restart required |
 
-All three API keys have `_file` twins.
+All three API keys and the ListenBrainz token have `_file` twins.
 
 ### ffmpeg
 
