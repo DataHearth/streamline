@@ -21,6 +21,9 @@ func hostScanStart(offset uint64) uint64
 //go:wasmimport extism:host/user http_request
 func hostHTTPRequest(offset uint64) uint64
 
+//go:wasmimport extism:host/user music_info
+func hostMusicInfo(offset uint64) uint64
+
 //go:wasmimport extism:host/user music_search
 func hostMusicSearch(offset uint64) uint64
 

@@ -22,8 +22,10 @@ type fakeMusic struct {
 	result  MusicSearchResult
 	added   MusicAddResult
 	state   MusicStateResult
+	info    MusicInfoResult
 	err     error
 	queries []string
+	genres  []string
 	adds    []MusicAddCall
 	states  []MusicStateCall
 	mu      sync.Mutex
@@ -46,6 +48,21 @@ func (f *fakeMusic) Search(
 		<-f.hold
 		f.running.Add(-1)
 	}
+	return f.result, f.err
+}
+
+func (f *fakeMusic) Info(context.Context) (MusicInfoResult, error) {
+	return f.info, f.err
+}
+
+func (f *fakeMusic) SearchGenre(
+	_ context.Context,
+	userID uint32,
+	genre string,
+) (MusicSearchResult, error) {
+	f.mu.Lock()
+	f.genres = append(f.genres, genre)
+	f.mu.Unlock()
 	return f.result, f.err
 }
 
@@ -162,6 +179,61 @@ var _ = Describe("music requests service", Label("integration"), func() {
 			Entry("201 characters", string(make([]rune, 201))),
 		)
 
+		It("hands a genre and its albums through", func() {
+			music.result = MusicSearchResult{
+				Artists: []MusicArtistHit{}, Tracks: []MusicTrackHit{},
+				Albums: []MusicAlbumHit{{
+					MBID: "rg-1", Title: "IV", Type: "album",
+					State:  MusicStateNone,
+					Artist: MusicArtistRef{MBID: "a-1", Name: "B", State: "none"},
+				}},
+			}
+
+			resp := call(
+				"/music/search", MusicSearchCall{UserID: 7, Genre: "  Hip Hop "},
+			)
+
+			Expect(resp.Status).To(Equal(200), string(resp.Body))
+			Expect(resp.Body).To(MatchJSON(`{
+				"artists": [], "tracks": [],
+				"albums": [{"mbid":"rg-1","title":"IV","type":"album","state":"none",
+					"artist":{"mbid":"a-1","name":"B","state":"none"}}]
+			}`))
+			Expect(music.genres).To(Equal([]string{"Hip Hop"}))
+			Expect(music.queries).To(BeEmpty())
+		})
+
+		It("refuses a genre of the wrong length before searching", func() {
+			for _, genre := range []string{" a ", string(make([]rune, 201))} {
+				resp := call(
+					"/music/search",
+					MusicSearchCall{UserID: 7, Genre: genre},
+				)
+				Expect(resp.Status).To(Equal(422))
+				Expect(string(resp.Body)).To(HavePrefix("invalid: the genre"))
+			}
+			Expect(music.genres).To(BeEmpty())
+		})
+
+		It("tells a genre the host is busy while two searches run", func() {
+			music.hold = make(chan struct{})
+			var wg sync.WaitGroup
+			for range MaxMusicSearches {
+				wg.Go(func() {
+					defer GinkgoRecover()
+					Expect(search("nirvana").Status).To(Equal(200))
+				})
+			}
+			Eventually(music.running.Load).Should(BeEquivalentTo(MaxMusicSearches))
+
+			resp := call("/music/search", MusicSearchCall{UserID: 7, Genre: "jazz"})
+
+			close(music.hold)
+			wg.Wait()
+			Expect(string(resp.Body)).To(HavePrefix("busy: "))
+			Expect(music.genres).To(BeEmpty())
+		})
+
 		It("carries the implementation's code onto the answer", func() {
 			music.err = &MusicError{
 				Code:    MusicCodeLocked,
@@ -222,6 +294,16 @@ var _ = Describe("music requests service", Label("integration"), func() {
 			Expect(resp.Body).To(MatchJSON(`{"album":"requested"}`))
 		})
 
+		It("tells whether genres can be searched", func() {
+			resp := call("/music/info", nil)
+			Expect(resp.Status).To(Equal(200), string(resp.Body))
+			Expect(resp.Body).To(MatchJSON(`{"genre_search":false}`))
+
+			music.info.GenreSearch = true
+			Expect(call("/music/info", nil).Body).
+				To(MatchJSON(`{"genre_search":true}`))
+		})
+
 		It("carries a music_state refusal onto the answer", func() {
 			music.err = &MusicError{Code: MusicCodeInvalid, Message: "no id"}
 
@@ -266,6 +348,12 @@ var _ = Describe("music requests service", Label("integration"), func() {
 			Expect(music.queries).To(BeEmpty())
 		})
 
+		It("refuses music_info", func() {
+			resp := call("/music/info", nil)
+			Expect(resp.Status).To(Equal(422))
+			Expect(string(resp.Body)).To(HavePrefix("denied: "))
+		})
+
 		It("refuses music_add and asks for nothing", func() {
 			resp := call("/music/add", MusicAddCall{UserID: 7, Kind: "artist"})
 			Expect(resp.Status).To(Equal(422))
@@ -301,3 +389,22 @@ var _ = Describe("music requests service", Label("integration"), func() {
 		})
 	})
 })
+
+var _ = DescribeTable("a music_search with not exactly one of query and genre",
+	Label("unit"),
+	func(raw string) {
+		music := &fakeMusic{}
+		r := &Running{musicSlots: make(chan struct{}, MaxMusicSearches)}
+
+		_, err := r.musicSearch(context.Background(), music, []byte(raw))
+
+		Expect(err).To(HaveOccurred())
+		code, _ := musicCode(err)
+		Expect(code).To(Equal(MusicCodeInvalid))
+		Expect(music.queries).To(BeEmpty())
+		Expect(music.genres).To(BeEmpty())
+	},
+	Entry("both", `{"user_id":7,"query":"nirvana","genre":"jazz"}`),
+	Entry("neither", `{"user_id":7}`),
+	Entry("two blanks", `{"user_id":7,"query":"  ","genre":"  "}`),
+)

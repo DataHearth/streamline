@@ -257,12 +257,21 @@ type MusicRequests interface {
 		userID uint32,
 		query string,
 	) (MusicSearchResult, error)
+	// Info asks no provider and names no account.
+	Info(ctx context.Context) (MusicInfoResult, error)
+	// SearchGenre lists albums of the genre the library does not hold, most
+	// listened first.
+	SearchGenre(
+		ctx context.Context,
+		userID uint32,
+		genre string,
+	) (MusicSearchResult, error)
 	Add(ctx context.Context, call MusicAddCall) (MusicAddResult, error)
 	// State reads the database and nothing else.
 	State(ctx context.Context, call MusicStateCall) (MusicStateResult, error)
 }
 
-// The codes a music_search, music_add or music_state answer carries.
+// The codes a music_info, music_search, music_add or music_state answer carries.
 const (
 	MusicCodeDenied      = "denied"
 	MusicCodeUnavailable = "unavailable"
@@ -294,9 +303,11 @@ type MusicError struct {
 
 func (e *MusicError) Error() string { return e.Message }
 
+// MusicSearchCall holds either a Query or a Genre, never both.
 type MusicSearchCall struct {
 	UserID uint32 `json:"user_id"`
 	Query  string `json:"query"`
+	Genre  string `json:"genre,omitempty"`
 }
 
 type MusicArtistRef struct {
@@ -375,6 +386,14 @@ type MusicStateCall struct {
 	UserID     uint32 `json:"user_id"`
 	ArtistMBID string `json:"artist_mbid,omitempty"`
 	AlbumMBID  string `json:"album_mbid,omitempty"`
+}
+
+// MusicInfoResult answers music_info: what this server's music calls can do.
+type MusicInfoResult struct {
+	// GenreSearch tells whether a MusicSearchCall may hold a Genre.
+	GenreSearch bool   `json:"genre_search"`
+	Error       string `json:"error,omitempty"`
+	Code        string `json:"code,omitempty"`
 }
 
 // MusicStateResult answers music_state: a state for each id asked about, the

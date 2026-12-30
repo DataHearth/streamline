@@ -436,7 +436,7 @@ Upgrading from before 2.0.0? See
 | Indexers         | Torznab, Prowlarr, built-in tracker definitions (Prowlarr/Jackett's)      |
 | Download clients | qBittorrent, Transmission, Deluge, built-in BitTorrent engine             |
 | Media servers    | Plex, Jellyfin, Emby (books: Jellyfin and Emby — Plex has no book library) |
-| Metadata         | TMDB (movies, TV), TVDB (TV), MusicBrainz (music), Hardcover (books) — TMDB, TVDB and Hardcover take an API key of your own; Deezer, Cover Art Archive and Wikipedia for artwork and artist overviews, keyless |
+| Metadata         | TMDB (movies, TV), TVDB (TV), MusicBrainz (music), ListenBrainz (listener counts per genre, for extensions), Hardcover (books) — TMDB, TVDB, Hardcover and ListenBrainz take an API key of your own; Deezer, Cover Art Archive and Wikipedia for artwork and artist overviews, keyless |
 | Clients          | Streamline Player apps (with the player extension), Subsonic and OpenSubsonic apps (`/extensions/subsonic`, with the Subsonic extension), OPDS 1.2 readers (`/extensions/opds`, with the OPDS extension), e-readers by email (EPUB, PDF) |
 
 ## Verifying images

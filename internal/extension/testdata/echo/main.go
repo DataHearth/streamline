@@ -205,7 +205,22 @@ func handle() int32 {
 			if err := json.Unmarshal(r.Body, &call); err != nil {
 				return sdk.Response{Status: 400, Body: []byte(err.Error())}
 			}
-			res, err := sdk.MusicSearch(call.UserID, call.Query)
+			var (
+				res sdk.MusicSearchResult
+				err error
+			)
+			if call.Genre != "" {
+				res, err = sdk.MusicSearchGenre(call.UserID, call.Genre)
+			} else {
+				res, err = sdk.MusicSearch(call.UserID, call.Query)
+			}
+			if err != nil {
+				return musicFailure(err)
+			}
+			b, _ := json.Marshal(res)
+			return sdk.Response{Status: 200, Body: b}
+		case "/music/info":
+			res, err := sdk.MusicInfo()
 			if err != nil {
 				return musicFailure(err)
 			}

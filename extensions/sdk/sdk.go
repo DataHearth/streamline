@@ -441,15 +441,16 @@ func Fetch(req FetchRequest) (FetchResponse, error) {
 const (
 	// MusicCodeDenied: the extension does not hold the music_requests service.
 	MusicCodeDenied = "denied"
-	// MusicCodeUnavailable: the host has no music service.
+	// MusicCodeUnavailable: the host has no music service, or a genre search on
+	// a server whose MusicInfo says it has none.
 	MusicCodeUnavailable = "unavailable"
-	// MusicCodeInvalid: a bad query length, kind, MBID or field, or "Various
-	// Artists".
+	// MusicCodeInvalid: a bad query or genre length, kind, MBID or field, or
+	// "Various Artists".
 	MusicCodeInvalid     = "invalid"
 	MusicCodeUnknownUser = "unknown_user"
 	MusicCodeLocked      = "locked"
-	// MusicCodeBusy: MusicSearch only, two searches of this extension are
-	// already running.
+	// MusicCodeBusy: MusicSearch and MusicSearchGenre only, two searches of
+	// this extension are already running.
 	MusicCodeBusy = "busy"
 	// MusicCodeFailed: every search failed, or the request could not be made.
 	MusicCodeFailed = "failed"
@@ -477,9 +478,11 @@ type MusicError struct {
 
 func (e *MusicError) Error() string { return e.Message }
 
+// MusicSearchCall holds either a Query or a Genre, never both.
 type MusicSearchCall struct {
 	UserID uint32 `json:"user_id"`
 	Query  string `json:"query"`
+	Genre  string `json:"genre,omitempty"`
 }
 
 type MusicArtistRef struct {
@@ -550,15 +553,52 @@ type MusicAddResult struct {
 	Code    string `json:"code,omitempty"`
 }
 
+// MusicInfoResult answers MusicInfo, or holds Error and Code.
+type MusicInfoResult struct {
+	// GenreSearch tells whether MusicSearchGenre can answer: the server's
+	// admin gave Streamline a ListenBrainz token.
+	GenreSearch bool   `json:"genre_search"`
+	Error       string `json:"error,omitempty"`
+	Code        string `json:"code,omitempty"`
+}
+
+// MusicInfo tells what the music calls can do on this server. It asks nobody
+// else and names no account, so it can run before anyone signs in. It needs
+// the music_requests service.
+func MusicInfo() (MusicInfoResult, error) {
+	var res MusicInfoResult
+	if err := musicCall(hostMusicInfo, struct{}{}, &res); err != nil {
+		return MusicInfoResult{}, err
+	}
+	if res.Code != "" {
+		return MusicInfoResult{}, &MusicError{Code: res.Code, Message: res.Error}
+	}
+	return res, nil
+}
+
 // MusicSearch searches MusicBrainz for artists, albums and tracks in the name
 // of userID, each with its state for the library. The host runs at most two
 // at once per extension: a third is a MusicError with MusicCodeBusy. It
 // needs the music_requests service.
 func MusicSearch(userID uint32, query string) (MusicSearchResult, error) {
+	return musicSearch(MusicSearchCall{UserID: userID, Query: query})
+}
+
+// MusicSearchGenre lists at most 30 studio albums and soundtracks of a genre
+// ("Hip Hop") that the library does not hold, two per artist; Artists and
+// Tracks are empty. They come from a random sample of the genre's more
+// listened recordings on ListenBrainz, the albums with the most listeners
+// first: a very popular album can be missing, and the list changes from day to
+// day. It shares MusicSearch's limit of two at once and needs the same service.
+// On a server where MusicInfo's GenreSearch is false it is a MusicError with
+// MusicCodeUnavailable.
+func MusicSearchGenre(userID uint32, genre string) (MusicSearchResult, error) {
+	return musicSearch(MusicSearchCall{UserID: userID, Genre: genre})
+}
+
+func musicSearch(c MusicSearchCall) (MusicSearchResult, error) {
 	var res MusicSearchResult
-	if err := musicCall(
-		hostMusicSearch, MusicSearchCall{UserID: userID, Query: query}, &res,
-	); err != nil {
+	if err := musicCall(hostMusicSearch, c, &res); err != nil {
 		return MusicSearchResult{}, err
 	}
 	if res.Code != "" {

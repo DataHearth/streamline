@@ -237,6 +237,7 @@ func hostFunctions() []extism.HostFunction {
 		extism.NewHostFunctionWithStack("scan_status", scanStatusHost, i64, i64),
 		extism.NewHostFunctionWithStack("scan_start", scanStartHost, i64, i64),
 		extism.NewHostFunctionWithStack("http_request", fetchHost, i64, i64),
+		extism.NewHostFunctionWithStack("music_info", musicInfoHost, i64, i64),
 		extism.NewHostFunctionWithStack("music_search", musicSearchHost, i64, i64),
 		extism.NewHostFunctionWithStack("music_add", musicAddHost, i64, i64),
 		extism.NewHostFunctionWithStack("music_state", musicStateHost, i64, i64),
