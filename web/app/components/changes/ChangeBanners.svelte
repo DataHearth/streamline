@@ -1,11 +1,12 @@
 <script lang="ts">
 	import { twMerge } from "tailwind-merge";
-	import { changesFor, pendingChangesQuery } from "@lib/metadata-changes";
+	import { changesFor, isEditionKind, pendingChangesQuery } from "@lib/metadata-changes";
 	import type { MetadataChangeOwnerType } from "@lib/types";
 	import ChangeCard from "./ChangeCard.svelte";
 
 	// The pending provider changes of one item, as banners on its own page.
-	// Admins only: the list is not fetched for anyone else.
+	// Admins only: the list is not fetched for anyone else. An album's edition
+	// changes are asked on its card (EditionQuestion), not here.
 	let {
 		type,
 		id,
@@ -19,7 +20,9 @@
 	} = $props();
 
 	const changes = pendingChangesQuery();
-	const mine = $derived(changesFor(changes.data?.items, type, id));
+	const mine = $derived(
+		changesFor(changes.data?.items, type, id).filter((c) => type !== "album" || !isEditionKind(c.kind)),
+	);
 </script>
 
 {#if mine.length > 0}

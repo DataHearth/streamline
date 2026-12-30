@@ -185,7 +185,7 @@ func New(d Deps) (*Service, error) {
 
 func validKey(kind Kind, key string) bool {
 	switch kind {
-	case KindArtists, KindAlbums:
+	case KindArtists, KindAlbums, KindEditions:
 		return mbidKey.MatchString(key)
 	case KindBooks:
 		return numberKey.MatchString(key)
@@ -404,7 +404,8 @@ func (s *Service) fetch(ctx context.Context, kind Kind, key string) error {
 }
 
 // imageURL resolves the image URL of (kind, key) from what the lookup
-// services remembered; albums need no memory, the key is the release-group id.
+// services remembered; albums and editions need no memory, the key is the
+// release-group's or the release's id.
 func (s *Service) imageURL(
 	ctx context.Context,
 	kind Kind,
@@ -413,6 +414,8 @@ func (s *Service) imageURL(
 	switch kind {
 	case KindAlbums:
 		return metadata.CoverArtURL(key), nil
+	case KindEditions:
+		return metadata.ReleaseCoverArtURL(key), nil
 	case KindBooks:
 		src, ok := s.sources.Lookup(kind, key)
 		if !ok || src.URL == "" {

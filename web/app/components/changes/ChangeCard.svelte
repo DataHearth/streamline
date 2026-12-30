@@ -14,13 +14,12 @@
 	import DeleteTitleDialog from "@components/shared/DeleteTitleDialog.svelte";
 	import Poster from "@components/shared/Poster.svelte";
 	import ReidentifyDialog from "@components/shared/ReidentifyDialog.svelte";
-	import AlbumEditionPicker from "@components/music/AlbumEditionPicker.svelte";
 	import { m as i18n } from "@lib/paraglide/messages.js";
 
 	// One provider change waiting on an admin, as a row of the Metadata
 	// changes list or as the banner on its item's own page. Follow and keep
 	// are answered here; finding a removed title again and removing it run
-	// here too, the editions through the album's own picker, or the page's.
+	// here too, the editions on the item's own page.
 	// An album MusicBrainz removed or merged away can be removed as well: a
 	// merge into an album the library already uses has no other way out.
 	let {
@@ -213,7 +212,6 @@
 
 	let deleteOpen = $state(false);
 	let reidentifyOpen = $state(false);
-	let pickOpen = $state(false);
 	const remove = createAction<boolean>(() => ({
 		run: (withFiles) => api(`${removeBase}?delete_files=${withFiles}`, { method: "DELETE" }),
 		refresh: [["metadata-changes"], ...refreshKeys],
@@ -231,7 +229,6 @@
 
 	function pickEdition() {
 		if (onPickEdition) onPickEdition();
-		else if (c.owner.type === "album" && variant === "banner") pickOpen = !pickOpen;
 		else {
 			const { path, params } = ownerRoute(c);
 			navigate(path, params);
@@ -317,7 +314,7 @@
 			<span class="md:hidden">{i18n.change_keep_short()}</span>
 		</Button>
 		{#if editionKind}
-			<Button size="sm" variant="ghost" aria-expanded={pickOpen} onclick={pickEdition}>
+			<Button size="sm" variant="ghost" onclick={pickEdition}>
 				<span class="max-md:hidden">{i18n.change_pick_edition()}</span>
 				<span class="md:hidden">{i18n.change_pick_short()}</span>
 			</Button>
@@ -326,11 +323,6 @@
 			<Button size="sm" variant="ghost" onclick={() => (deleteOpen = true)}>{i18n.change_remove()}</Button>
 		{/if}
 	</div>
-	{#if pickOpen && c.owner.type === "album"}
-		<div class="mt-3">
-			<AlbumEditionPicker albumId={c.owner.id} />
-		</div>
-	{/if}
 {/snippet}
 
 {#if variant === "banner"}

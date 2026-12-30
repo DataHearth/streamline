@@ -164,6 +164,16 @@ func toMusicAlbum(a music.AlbumView, artistID uint32) MusicAlbum {
 	if media := splitMedia(row.Media); len(media) > 0 {
 		out.Media = &media
 	}
+	if e := a.Edition; e != nil {
+		out.Edition = &MusicFollowedEdition{
+			Mbid:           e.MBID,
+			Disambiguation: optString(e.Disambiguation),
+			Date:           e.Date,
+			Country:        e.Country,
+			Formats:        append([]string{}, e.Formats...),
+			Pick:           MusicFollowedEditionPick(e.Pick),
+		}
+	}
 	if a.Quality != "" {
 		q := MusicTier(a.Quality)
 		out.Quality = &q

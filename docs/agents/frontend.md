@@ -271,6 +271,11 @@
   The rules of what is sure, in doubt or left aside are the server's (`docs/agents/downloads-and-imports.md`); this side only words them.
   Settling goes through `resolveHold`, and a refused import stays on the page as a banner beside untouched choices.
   The page takes 404 and 409 on its plan as "settled elsewhere".
+- **An album's edition is shown and changed in one place** (`components/music/ReleaseEdition.svelte`, in the album panel and, `compact`, in the phone's accordion): the edition and why it is followed, the held import that waits on it, and what MusicBrainz asks about it.
+  `EditionCompare` is the one dialog that changes it, shared with both hold surfaces, a modal from `md` and a sheet below.
+  It opens at once on what the album already stores of its edition, since the other ones cost a MusicBrainz request, and keeps that row when the request fails or the edition is gone.
+  What an edition changes (`lib/album-editions.ts`) compares songs by the server's `track_id`, by folded title only for a song the album has no row for.
+  A held import's reason was written against the edition of its day: `importReason` says to check again when the album's list no longer matches it.
 - **A page may take the whole window**: `AppShell`'s `full` drops the sidebar, the top bar and the bottom navigation, and `#main` stops scrolling, for a page with panes of its own.
   `routes/_module.svelte` decides it from `activeRoute`, not `window.location`, which Routify writes a tick later.
   Its layers' Back still closes them.

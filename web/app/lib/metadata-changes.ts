@@ -23,6 +23,11 @@ const ITEM_REMOVED: ReadonlySet<MetadataChangeKind> = new Set([
 
 export const isItemRemoved = (k: MetadataChangeKind) => ITEM_REMOVED.has(k);
 
+// The kinds about the edition an album follows, which its own card asks about
+// (EditionQuestion) instead of a banner.
+export const isEditionKind = (k: MetadataChangeKind) =>
+	k === "edition_preferred" || k === "edition_merged" || k === "edition_removed";
+
 export const mediaOf = (t: MetadataChangeOwnerType): ChangeMedia =>
 	t === "tv_show" ? "series" : t === "movie" ? "movies" : t === "book" ? "books" : "music";
 
@@ -85,6 +90,15 @@ export function changesFor(
 ): MetadataChange[] {
 	return (all ?? []).filter((c) => c.owner.type === type && c.owner.id === id);
 }
+
+// The tracks an album keeps for their files though its edition does not list
+// them, as an admin's pending changes tell.
+export const unlistedTracks = (all: MetadataChange[] | undefined, albumId: number): ReadonlySet<number> =>
+	new Set(
+		changesFor(all, "album", albumId)
+			.filter((c) => c.kind === "tracks_unlisted")
+			.flatMap((c) => (c.details.items ?? []).map((i) => i.id)),
+	);
 
 export type CoverMark = "changed" | "removed";
 

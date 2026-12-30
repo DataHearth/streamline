@@ -27,6 +27,8 @@ const (
 	KindArtists Kind = "artists"
 	KindAlbums  Kind = "albums"
 	KindBooks   Kind = "books"
+	// KindEditions is one release of an album, by its MusicBrainz id.
+	KindEditions Kind = "editions"
 )
 
 // Source is what a lookup service remembered about where a title's art lives.

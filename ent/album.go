@@ -41,6 +41,12 @@ type Album struct {
 	OriginalDate string `json:"original_date,omitempty"`
 	// EditionDate holds the value of the "edition_date" field.
 	EditionDate string `json:"edition_date,omitempty"`
+	// EditionFormats holds the value of the "edition_formats" field.
+	EditionFormats *string `json:"edition_formats,omitempty"`
+	// EditionCountry holds the value of the "edition_country" field.
+	EditionCountry string `json:"edition_country,omitempty"`
+	// EditionDisambiguation holds the value of the "edition_disambiguation" field.
+	EditionDisambiguation string `json:"edition_disambiguation,omitempty"`
 	// Genres holds the value of the "genres" field.
 	Genres []string `json:"genres,omitempty"`
 	// Aliases holds the value of the "aliases" field.
@@ -196,7 +202,7 @@ func (*Album) scanValues(columns []string) ([]any, error) {
 			values[i] = new(sql.NullBool)
 		case album.FieldID, album.FieldGrabFailures, album.FieldCreditsVersion:
 			values[i] = new(sql.NullInt64)
-		case album.FieldMbid, album.FieldReleaseMbid, album.FieldEditionMbid, album.FieldBarcode, album.FieldTitle, album.FieldType, album.FieldOriginalDate, album.FieldEditionDate, album.FieldArtSidecarHash, album.FieldStatus, album.FieldFailureReason, album.FieldLabel, album.FieldCatalogNumber, album.FieldCountry, album.FieldMedia, album.FieldStudio:
+		case album.FieldMbid, album.FieldReleaseMbid, album.FieldEditionMbid, album.FieldBarcode, album.FieldTitle, album.FieldType, album.FieldOriginalDate, album.FieldEditionDate, album.FieldEditionFormats, album.FieldEditionCountry, album.FieldEditionDisambiguation, album.FieldArtSidecarHash, album.FieldStatus, album.FieldFailureReason, album.FieldLabel, album.FieldCatalogNumber, album.FieldCountry, album.FieldMedia, album.FieldStudio:
 			values[i] = new(sql.NullString)
 		case album.FieldCreateTime, album.FieldUpdateTime, album.FieldReleaseDate, album.FieldLastSearchAt, album.FieldMetadataFetchedAt, album.FieldCreditsFetchedAt:
 			values[i] = new(sql.NullTime)
@@ -289,6 +295,25 @@ func (_m *Album) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field edition_date", values[i])
 			} else if value.Valid {
 				_m.EditionDate = value.String
+			}
+		case album.FieldEditionFormats:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field edition_formats", values[i])
+			} else if value.Valid {
+				_m.EditionFormats = new(string)
+				*_m.EditionFormats = value.String
+			}
+		case album.FieldEditionCountry:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field edition_country", values[i])
+			} else if value.Valid {
+				_m.EditionCountry = value.String
+			}
+		case album.FieldEditionDisambiguation:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field edition_disambiguation", values[i])
+			} else if value.Valid {
+				_m.EditionDisambiguation = value.String
 			}
 		case album.FieldGenres:
 			if value, ok := values[i].(*[]byte); !ok {
@@ -536,6 +561,17 @@ func (_m *Album) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("edition_date=")
 	builder.WriteString(_m.EditionDate)
+	builder.WriteString(", ")
+	if v := _m.EditionFormats; v != nil {
+		builder.WriteString("edition_formats=")
+		builder.WriteString(*v)
+	}
+	builder.WriteString(", ")
+	builder.WriteString("edition_country=")
+	builder.WriteString(_m.EditionCountry)
+	builder.WriteString(", ")
+	builder.WriteString("edition_disambiguation=")
+	builder.WriteString(_m.EditionDisambiguation)
 	builder.WriteString(", ")
 	builder.WriteString("genres=")
 	builder.WriteString(fmt.Sprintf("%v", _m.Genres))

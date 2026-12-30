@@ -23,6 +23,9 @@ var (
 		{Name: "release_date", Type: field.TypeTime, Nullable: true},
 		{Name: "original_date", Type: field.TypeString, Nullable: true},
 		{Name: "edition_date", Type: field.TypeString, Nullable: true},
+		{Name: "edition_formats", Type: field.TypeString, Nullable: true},
+		{Name: "edition_country", Type: field.TypeString, Nullable: true},
+		{Name: "edition_disambiguation", Type: field.TypeString, Nullable: true},
 		{Name: "genres", Type: field.TypeJSON, Nullable: true},
 		{Name: "aliases", Type: field.TypeJSON, Nullable: true},
 		{Name: "monitored", Type: field.TypeBool, Default: true},
@@ -53,7 +56,7 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "albums_artists_albums",
-				Columns:    []*schema.Column{AlbumsColumns[32]},
+				Columns:    []*schema.Column{AlbumsColumns[35]},
 				RefColumns: []*schema.Column{ArtistsColumns[0]},
 				OnDelete:   schema.Cascade,
 			},
@@ -62,17 +65,17 @@ var (
 			{
 				Name:    "album_artist_albums",
 				Unique:  false,
-				Columns: []*schema.Column{AlbumsColumns[32]},
+				Columns: []*schema.Column{AlbumsColumns[35]},
 			},
 			{
 				Name:    "album_status_monitored_release_date",
 				Unique:  false,
-				Columns: []*schema.Column{AlbumsColumns[22], AlbumsColumns[14], AlbumsColumns[9]},
+				Columns: []*schema.Column{AlbumsColumns[25], AlbumsColumns[17], AlbumsColumns[9]},
 			},
 			{
 				Name:    "album_metadata_fetched_at",
 				Unique:  false,
-				Columns: []*schema.Column{AlbumsColumns[29]},
+				Columns: []*schema.Column{AlbumsColumns[32]},
 			},
 		},
 	}

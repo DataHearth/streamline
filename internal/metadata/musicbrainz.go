@@ -930,6 +930,9 @@ type mbRelease struct {
 	Media     []mbMedium      `json:"media"`
 	Relations []mbRel         `json:"relations"`
 	RG        *mbReleaseGroup `json:"release-group"`
+	Art       struct {
+		Front bool `json:"front"`
+	} `json:"cover-art-archive"`
 }
 
 type mbLabelInfo struct {
@@ -1093,18 +1096,60 @@ func preferenceRank(order []string, v string) int {
 // releaseFamily is the format family every audio medium of a release is of,
 // empty when they differ or one is of none: a CD + vinyl box is neither.
 func releaseFamily(media []mbMedium) string {
-	family := ""
+	var formats []string
 	for _, md := range media {
-		if isVideoMedium(md) {
-			continue
+		if !isVideoMedium(md) {
+			formats = append(formats, md.Format)
 		}
-		f := mediumFamily(md.Format)
+	}
+	return formatsFamily(formats)
+}
+
+func formatsFamily(formats []string) string {
+	family := ""
+	for _, format := range formats {
+		f := mediumFamily(format)
 		if f == "" || family != "" && f != family {
 			return ""
 		}
 		family = f
 	}
 	return family
+}
+
+// EditionPick is why an album follows the release it does.
+type EditionPick string
+
+const (
+	// EditionChosen is a release pinned on the album.
+	EditionChosen EditionPick = "chosen"
+	// EditionFirstFormat is one of the format the settings put first,
+	// EditionFormat one of another format they list.
+	EditionFirstFormat EditionPick = "first_format"
+	EditionFormat      EditionPick = "format"
+	EditionCountry     EditionPick = "country"
+	// EditionEarliest is one no preference names: its date decided.
+	EditionEarliest EditionPick = "earliest"
+)
+
+// AutomaticPick is the preference that speaks for a release followed by the
+// automatic pick, read in canonicalRelease's order. formats are its audio
+// mediums', country its own as MusicBrainz has it.
+func AutomaticPick(
+	formats []string,
+	country string,
+	prefs config.MusicEditionsConfig,
+) EditionPick {
+	family := formatsFamily(formats)
+	switch {
+	case family != "" && len(prefs.Formats) > 0 && prefs.Formats[0] == family:
+		return EditionFirstFormat
+	case family != "" && slices.Contains(prefs.Formats, family):
+		return EditionFormat
+	case country != "" && slices.Contains(prefs.Countries, country):
+		return EditionCountry
+	}
+	return EditionEarliest
 }
 
 // mediumFamily folds a MusicBrainz medium format into its family
@@ -1292,8 +1337,15 @@ func (m *MusicBrainz) browseReleases(
 	}
 }
 
+// editionsInc is what a person compares editions by: their track lists, their
+// labels and whether they have a cover.
+const editionsInc = "recordings+labels+media"
+
 // ReleaseGroupEditions lists every release of the group with audio, oldest
-// first, in one call, more for a group past mbLookupReleaseCap.
+// first, each with its track list. One call answers for a group of ordinary
+// size; MusicBrainz cuts a page short past about 500 tracks. A failure that is
+// neither a rate limit nor an unknown group is ErrUnavailable: nothing here is
+// the caller's to fix.
 func (m *MusicBrainz) ReleaseGroupEditions(
 	ctx context.Context,
 	mbid string,
@@ -1302,18 +1354,43 @@ func (m *MusicBrainz) ReleaseGroupEditions(
 		trace.WithAttributes(attribute.String("musicbrainz.mbid", mbid)))
 	defer span.End()
 
-	rg, err := m.fetchReleaseGroup(ctx, mbid)
+	releases, err := m.browseReleases(ctx, mbid, editionsInc)
 	if err != nil {
+		if !errors.Is(err, ErrNotFound) && !errors.Is(err, ErrRateLimited) &&
+			!errors.Is(err, ErrUnavailable) && !errors.Is(err, context.Canceled) {
+			err = fmt.Errorf("%w: %w", ErrUnavailable, err)
+		}
 		return nil, otelx.RecordSpanError(span, err)
 	}
-	slices.SortStableFunc(rg.Releases, func(a, b mbRelease) int {
+	slices.SortStableFunc(releases, func(a, b mbRelease) int {
 		return strings.Compare(releaseSortDate(a.Date), releaseSortDate(b.Date))
 	})
-	out := make([]ReleaseEdition, 0, len(rg.Releases))
-	for _, r := range rg.Releases {
-		if e := toEdition(r); e.Tracks > 0 {
-			out = append(out, e)
+	out := make([]ReleaseEdition, 0, len(releases))
+	for _, r := range releases {
+		e := toEdition(r)
+		if e.Tracks == 0 {
+			continue
 		}
+		e.FrontCover = r.Art.Front
+		if len(r.LabelInfo) > 0 && r.LabelInfo[0].Label != nil {
+			e.Label = r.LabelInfo[0].Label.Name
+		}
+		for _, md := range r.Media {
+			if isVideoMedium(md) {
+				continue
+			}
+			for _, t := range md.Tracks {
+				e.TrackList = append(e.TrackList, EditionTrack{
+					MBID:             t.Recording.ID,
+					ReleaseTrackMBID: t.ID,
+					Title:            t.Title,
+					Disc:             max(md.Position, 1),
+					Position:         t.Position,
+					Duration:         t.duration(),
+				})
+			}
+		}
+		out = append(out, e)
 	}
 	return out, nil
 }
@@ -1441,6 +1518,7 @@ func toEdition(r mbRelease) ReleaseEdition {
 		Formats:        formats,
 		Tracks:         tracks,
 		Discs:          discs,
+		Censored:       censoredRe.MatchString(r.Disambig),
 	}
 }
 

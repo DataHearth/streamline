@@ -1208,12 +1208,24 @@ func (s *Server) ListMusicAlbumEditions(
 			Formats:  e.Formats,
 			Tracks:   e.Tracks,
 			Discs:    e.Discs,
+
+			Censored:       e.Censored,
+			Cover:          e.FrontCover,
+			Disambiguation: optString(e.Disambiguation),
+			Label:          optString(e.Label),
+			Tracklist:      make([]MusicEditionTrack, len(e.TrackList)),
 		}
 		if row.Formats == nil {
 			row.Formats = []string{}
 		}
-		if e.Disambiguation != "" {
-			row.Disambiguation = &e.Disambiguation
+		for i, t := range e.TrackList {
+			row.Tracklist[i] = MusicEditionTrack{
+				Title:    t.Title,
+				Disc:     t.Disc,
+				Number:   t.Position,
+				Duration: t.Duration,
+				TrackId:  optU32(e.TrackIDs[i]),
+			}
 		}
 		out.Editions = append(out.Editions, row)
 	}

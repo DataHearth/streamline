@@ -17,7 +17,8 @@
 		mark,
 		compact = false,
 	}: {
-		src: string;
+		// Absent for a release known to have no cover.
+		src?: string;
 		alt?: string;
 		dim?: boolean;
 		dashed?: boolean;
@@ -32,7 +33,9 @@
 	<div class="absolute inset-0 grid place-items-center bg-bg-card text-fg-faint">
 		<Music class="group-has-[>img]/cover:hidden h-1/4 w-1/4" aria-hidden="true" />
 	</div>
-	<Poster {src} {alt} class={twMerge("relative h-full w-full object-cover", dim && "opacity-35 grayscale")} />
+	{#if src}
+		<Poster {src} {alt} class={twMerge("relative h-full w-full object-cover", dim && "opacity-35 grayscale")} />
+	{/if}
 	<ChangeMark {mark} {compact} />
 	{#if dashed}
 		<div class={twMerge("pointer-events-none absolute inset-0 border border-dashed border-white/40", klass)}></div>

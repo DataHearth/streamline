@@ -6,7 +6,7 @@
 	import { ArrowLeft, CircleAlert, CircleCheck, Folder, Layers, RotateCw } from "@lucide/svelte";
 	import AsideList from "@components/activity/hold/AsideList.svelte";
 	import Banner from "@components/activity/hold/Banner.svelte";
-	import EditionDialog from "@components/activity/hold/EditionDialog.svelte";
+	import EditionCompare from "@components/music/EditionCompare.svelte";
 	import HoldLayer from "@components/activity/hold/HoldLayer.svelte";
 	import RefuseDialog from "@components/activity/hold/RefuseDialog.svelte";
 	import SlotList from "@components/activity/hold/SlotList.svelte";
@@ -417,10 +417,11 @@
 	<SlotSheet {review} file={review.picked} />
 {/if}
 {#if item?.album && tracks}
-	<EditionDialog
+	<EditionCompare
 		open={dialog === "edition"}
 		albumId={item.album.id}
 		files={tracks.files.length}
+		note={i18n.hold_edition_sub()}
 		onChanged={() => {
 			dialog = null;
 			plan.refetch();

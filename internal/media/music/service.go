@@ -91,7 +91,7 @@ type Manager interface {
 	AlbumEditions(
 		ctx context.Context,
 		id uint32,
-	) (*ent.Album, []metadata.ReleaseEdition, error)
+	) (*ent.Album, []AlbumEdition, error)
 	SetAlbumEdition(ctx context.Context, id uint32, releaseMBID string) error
 	Delete(ctx context.Context, id uint32, deleteFiles bool) error
 	// DeleteAlbum removes an album MusicBrainz no longer has under its

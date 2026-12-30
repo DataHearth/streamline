@@ -12,7 +12,7 @@
 	import { m as i18n } from "@lib/paraglide/messages.js";
 	import AlbumFindings from "./AlbumFindings.svelte";
 	import Banner from "./Banner.svelte";
-	import EditionDialog from "./EditionDialog.svelte";
+	import EditionCompare from "@components/music/EditionCompare.svelte";
 	import Finding from "./Finding.svelte";
 	import HoldLayer from "./HoldLayer.svelte";
 	import RefuseDialog from "./RefuseDialog.svelte";
@@ -185,10 +185,11 @@
 	</HoldLayer>
 
 	{#if album && plan.data && shown.album}
-		<EditionDialog
+		<EditionCompare
 			open={!!item && step === "edition"}
 			albumId={shown.album.id}
 			files={plan.data.files.length}
+			note={i18n.hold_edition_sub()}
 			onChanged={() => {
 				step = "review";
 				plan.refetch();

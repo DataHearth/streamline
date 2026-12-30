@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { markIndex, pendingChangesQuery } from "@lib/metadata-changes";
+	import { markIndex, pendingChangesQuery, unlistedTracks } from "@lib/metadata-changes";
 	import type { SearchState } from "@lib/auto-search.svelte";
 	import SearchButtons from "@components/shared/SearchButtons.svelte";
 	import SearchOutcome from "@components/shared/SearchOutcome.svelte";
@@ -15,8 +15,10 @@
 	import ReleaseMark from "./ReleaseMark.svelte";
 	import Tracklist from "./Tracklist.svelte";
 	import ReleaseCredits from "./ReleaseCredits.svelte";
+	import ReleaseEdition from "./ReleaseEdition.svelte";
 	import { peopleList, qualityNote, releaseFacts, releaseGroups, releaseLine, releasePill, releaseTypeLabel, sharedWith, type Release, type Track } from "@lib/music-books";
 	import { albumPosterUrl } from "@lib/posters";
+	import { heldImportQuery } from "@lib/release-queue";
 	import { m as i18n } from "@lib/paraglide/messages.js";
 
 	// Phone shape of the discography, the way SeasonAccordion is for seasons:
@@ -70,6 +72,8 @@
 
 	let groups = $derived(releaseGroups(releases));
 	const changes = pendingChangesQuery();
+	// Of the one open release.
+	const heldImport = heldImportQuery(() => releases.find((r) => r.id === openId), () => artistId);
 	const markFor = $derived(markIndex(changes.data?.items));
 </script>
 
@@ -109,14 +113,18 @@
 			<ChevronRight size={16} class={twMerge("shrink-0 text-fg-subtle transition", open && "rotate-90")} aria-hidden="true" />
 		</button>
 		{#if open}
+			{const held = $derived(open ? heldImport() : undefined)}
+			{const unlisted = $derived(unlistedTracks(changes.data?.items, r.id))}
 			<div class="px-4 pb-4" transition:slide={{ duration: 200, easing: cubicOut }}>
 				<div class="flex flex-wrap items-center gap-2">
-					{#if pill}
+					{#if pill && !held && r.status !== "available" && !(r.status === "wanted" && r.tracks_have > 0)}
 						<DownloadLink status={r.status} match={(q) => downloadsRelease(q, artistId, r)}>
 							<LabelPill token={pill.token} label={pill.label} variant="translucent" live={pill.live} />
 						</DownloadLink>
 					{/if}
-					<span class="font-mono text-[11px] text-fg-muted">{releaseFacts(r).join(" · ")}</span>
+					<span class="text-[13px] text-fg-muted">
+						{#each releaseFacts(r, unlisted.size) as f, i (i)}{#if i > 0}{" · "}{/if}<span class={i === 0 ? "font-medium text-fg" : undefined}>{f}</span>{/each}
+					</span>
 				</div>
 				{#if r.status === "failed"}
 					<div class="mt-2 text-[12.5px] leading-snug">
@@ -126,6 +134,9 @@
 						<p class="mt-1 text-fg-muted">{i18n.music_import_failed()}</p>
 					</div>
 				{/if}
+				<div class="mt-3 overflow-hidden rounded-lg border border-border bg-bg-elevated empty:hidden">
+					<ReleaseEdition release={r} {canEdit} {held} {unlisted} compact />
+				</div>
 				{#if canEdit}
 					<div class="mt-3 flex gap-2">
 						{#if !up}
@@ -170,7 +181,8 @@
 							{artistId}
 							qualityNote={qualityNote(r)}
 							compact
-							markMissing={r.status === "wanted" && r.tracks_have > 0}
+							markMissing={(r.status === "wanted" || !!held) && r.tracks_have > 0}
+							{unlisted}
 							{canEdit}
 							onManualSearch={onManualSearchTrack ? () => onManualSearchTrack(r) : undefined}
 							onDeleteFile={onDeleteTrack}

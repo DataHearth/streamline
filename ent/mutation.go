@@ -119,6 +119,9 @@ type AlbumMutation struct {
 	release_date            *time.Time
 	original_date           *string
 	edition_date            *string
+	edition_formats         *string
+	edition_country         *string
+	edition_disambiguation  *string
 	genres                  *[]string
 	appendgenres            []string
 	aliases                 *[]string
@@ -748,6 +751,153 @@ func (m *AlbumMutation) EditionDateCleared() bool {
 func (m *AlbumMutation) ResetEditionDate() {
 	m.edition_date = nil
 	delete(m.clearedFields, album.FieldEditionDate)
+}
+
+// SetEditionFormats sets the "edition_formats" field.
+func (m *AlbumMutation) SetEditionFormats(s string) {
+	m.edition_formats = &s
+}
+
+// EditionFormats returns the value of the "edition_formats" field in the mutation.
+func (m *AlbumMutation) EditionFormats() (r string, exists bool) {
+	v := m.edition_formats
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldEditionFormats returns the old "edition_formats" field's value of the Album entity.
+// If the Album object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *AlbumMutation) OldEditionFormats(ctx context.Context) (v *string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldEditionFormats is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldEditionFormats requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldEditionFormats: %w", err)
+	}
+	return oldValue.EditionFormats, nil
+}
+
+// ClearEditionFormats clears the value of the "edition_formats" field.
+func (m *AlbumMutation) ClearEditionFormats() {
+	m.edition_formats = nil
+	m.clearedFields[album.FieldEditionFormats] = struct{}{}
+}
+
+// EditionFormatsCleared returns if the "edition_formats" field was cleared in this mutation.
+func (m *AlbumMutation) EditionFormatsCleared() bool {
+	_, ok := m.clearedFields[album.FieldEditionFormats]
+	return ok
+}
+
+// ResetEditionFormats resets all changes to the "edition_formats" field.
+func (m *AlbumMutation) ResetEditionFormats() {
+	m.edition_formats = nil
+	delete(m.clearedFields, album.FieldEditionFormats)
+}
+
+// SetEditionCountry sets the "edition_country" field.
+func (m *AlbumMutation) SetEditionCountry(s string) {
+	m.edition_country = &s
+}
+
+// EditionCountry returns the value of the "edition_country" field in the mutation.
+func (m *AlbumMutation) EditionCountry() (r string, exists bool) {
+	v := m.edition_country
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldEditionCountry returns the old "edition_country" field's value of the Album entity.
+// If the Album object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *AlbumMutation) OldEditionCountry(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldEditionCountry is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldEditionCountry requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldEditionCountry: %w", err)
+	}
+	return oldValue.EditionCountry, nil
+}
+
+// ClearEditionCountry clears the value of the "edition_country" field.
+func (m *AlbumMutation) ClearEditionCountry() {
+	m.edition_country = nil
+	m.clearedFields[album.FieldEditionCountry] = struct{}{}
+}
+
+// EditionCountryCleared returns if the "edition_country" field was cleared in this mutation.
+func (m *AlbumMutation) EditionCountryCleared() bool {
+	_, ok := m.clearedFields[album.FieldEditionCountry]
+	return ok
+}
+
+// ResetEditionCountry resets all changes to the "edition_country" field.
+func (m *AlbumMutation) ResetEditionCountry() {
+	m.edition_country = nil
+	delete(m.clearedFields, album.FieldEditionCountry)
+}
+
+// SetEditionDisambiguation sets the "edition_disambiguation" field.
+func (m *AlbumMutation) SetEditionDisambiguation(s string) {
+	m.edition_disambiguation = &s
+}
+
+// EditionDisambiguation returns the value of the "edition_disambiguation" field in the mutation.
+func (m *AlbumMutation) EditionDisambiguation() (r string, exists bool) {
+	v := m.edition_disambiguation
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldEditionDisambiguation returns the old "edition_disambiguation" field's value of the Album entity.
+// If the Album object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *AlbumMutation) OldEditionDisambiguation(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldEditionDisambiguation is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldEditionDisambiguation requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldEditionDisambiguation: %w", err)
+	}
+	return oldValue.EditionDisambiguation, nil
+}
+
+// ClearEditionDisambiguation clears the value of the "edition_disambiguation" field.
+func (m *AlbumMutation) ClearEditionDisambiguation() {
+	m.edition_disambiguation = nil
+	m.clearedFields[album.FieldEditionDisambiguation] = struct{}{}
+}
+
+// EditionDisambiguationCleared returns if the "edition_disambiguation" field was cleared in this mutation.
+func (m *AlbumMutation) EditionDisambiguationCleared() bool {
+	_, ok := m.clearedFields[album.FieldEditionDisambiguation]
+	return ok
+}
+
+// ResetEditionDisambiguation resets all changes to the "edition_disambiguation" field.
+func (m *AlbumMutation) ResetEditionDisambiguation() {
+	m.edition_disambiguation = nil
+	delete(m.clearedFields, album.FieldEditionDisambiguation)
 }
 
 // SetGenres sets the "genres" field.
@@ -2162,7 +2312,7 @@ func (m *AlbumMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *AlbumMutation) Fields() []string {
-	fields := make([]string, 0, 31)
+	fields := make([]string, 0, 34)
 	if m.create_time != nil {
 		fields = append(fields, album.FieldCreateTime)
 	}
@@ -2195,6 +2345,15 @@ func (m *AlbumMutation) Fields() []string {
 	}
 	if m.edition_date != nil {
 		fields = append(fields, album.FieldEditionDate)
+	}
+	if m.edition_formats != nil {
+		fields = append(fields, album.FieldEditionFormats)
+	}
+	if m.edition_country != nil {
+		fields = append(fields, album.FieldEditionCountry)
+	}
+	if m.edition_disambiguation != nil {
+		fields = append(fields, album.FieldEditionDisambiguation)
 	}
 	if m.genres != nil {
 		fields = append(fields, album.FieldGenres)
@@ -2286,6 +2445,12 @@ func (m *AlbumMutation) Field(name string) (ent.Value, bool) {
 		return m.OriginalDate()
 	case album.FieldEditionDate:
 		return m.EditionDate()
+	case album.FieldEditionFormats:
+		return m.EditionFormats()
+	case album.FieldEditionCountry:
+		return m.EditionCountry()
+	case album.FieldEditionDisambiguation:
+		return m.EditionDisambiguation()
 	case album.FieldGenres:
 		return m.Genres()
 	case album.FieldAliases:
@@ -2357,6 +2522,12 @@ func (m *AlbumMutation) OldField(ctx context.Context, name string) (ent.Value, e
 		return m.OldOriginalDate(ctx)
 	case album.FieldEditionDate:
 		return m.OldEditionDate(ctx)
+	case album.FieldEditionFormats:
+		return m.OldEditionFormats(ctx)
+	case album.FieldEditionCountry:
+		return m.OldEditionCountry(ctx)
+	case album.FieldEditionDisambiguation:
+		return m.OldEditionDisambiguation(ctx)
 	case album.FieldGenres:
 		return m.OldGenres(ctx)
 	case album.FieldAliases:
@@ -2482,6 +2653,27 @@ func (m *AlbumMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetEditionDate(v)
+		return nil
+	case album.FieldEditionFormats:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetEditionFormats(v)
+		return nil
+	case album.FieldEditionCountry:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetEditionCountry(v)
+		return nil
+	case album.FieldEditionDisambiguation:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetEditionDisambiguation(v)
 		return nil
 	case album.FieldGenres:
 		v, ok := value.([]string)
@@ -2698,6 +2890,15 @@ func (m *AlbumMutation) ClearedFields() []string {
 	if m.FieldCleared(album.FieldEditionDate) {
 		fields = append(fields, album.FieldEditionDate)
 	}
+	if m.FieldCleared(album.FieldEditionFormats) {
+		fields = append(fields, album.FieldEditionFormats)
+	}
+	if m.FieldCleared(album.FieldEditionCountry) {
+		fields = append(fields, album.FieldEditionCountry)
+	}
+	if m.FieldCleared(album.FieldEditionDisambiguation) {
+		fields = append(fields, album.FieldEditionDisambiguation)
+	}
 	if m.FieldCleared(album.FieldGenres) {
 		fields = append(fields, album.FieldGenres)
 	}
@@ -2768,6 +2969,15 @@ func (m *AlbumMutation) ClearField(name string) error {
 		return nil
 	case album.FieldEditionDate:
 		m.ClearEditionDate()
+		return nil
+	case album.FieldEditionFormats:
+		m.ClearEditionFormats()
+		return nil
+	case album.FieldEditionCountry:
+		m.ClearEditionCountry()
+		return nil
+	case album.FieldEditionDisambiguation:
+		m.ClearEditionDisambiguation()
 		return nil
 	case album.FieldGenres:
 		m.ClearGenres()
@@ -2848,6 +3058,15 @@ func (m *AlbumMutation) ResetField(name string) error {
 		return nil
 	case album.FieldEditionDate:
 		m.ResetEditionDate()
+		return nil
+	case album.FieldEditionFormats:
+		m.ResetEditionFormats()
+		return nil
+	case album.FieldEditionCountry:
+		m.ResetEditionCountry()
+		return nil
+	case album.FieldEditionDisambiguation:
+		m.ResetEditionDisambiguation()
 		return nil
 	case album.FieldGenres:
 		m.ResetGenres()

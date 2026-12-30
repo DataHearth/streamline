@@ -105,6 +105,21 @@ func EditionDate(v string) predicate.Album {
 	return predicate.Album(sql.FieldEQ(FieldEditionDate, v))
 }
 
+// EditionFormats applies equality check predicate on the "edition_formats" field. It's identical to EditionFormatsEQ.
+func EditionFormats(v string) predicate.Album {
+	return predicate.Album(sql.FieldEQ(FieldEditionFormats, v))
+}
+
+// EditionCountry applies equality check predicate on the "edition_country" field. It's identical to EditionCountryEQ.
+func EditionCountry(v string) predicate.Album {
+	return predicate.Album(sql.FieldEQ(FieldEditionCountry, v))
+}
+
+// EditionDisambiguation applies equality check predicate on the "edition_disambiguation" field. It's identical to EditionDisambiguationEQ.
+func EditionDisambiguation(v string) predicate.Album {
+	return predicate.Album(sql.FieldEQ(FieldEditionDisambiguation, v))
+}
+
 // Monitored applies equality check predicate on the "monitored" field. It's identical to MonitoredEQ.
 func Monitored(v bool) predicate.Album {
 	return predicate.Album(sql.FieldEQ(FieldMonitored, v))
@@ -833,6 +848,231 @@ func EditionDateEqualFold(v string) predicate.Album {
 // EditionDateContainsFold applies the ContainsFold predicate on the "edition_date" field.
 func EditionDateContainsFold(v string) predicate.Album {
 	return predicate.Album(sql.FieldContainsFold(FieldEditionDate, v))
+}
+
+// EditionFormatsEQ applies the EQ predicate on the "edition_formats" field.
+func EditionFormatsEQ(v string) predicate.Album {
+	return predicate.Album(sql.FieldEQ(FieldEditionFormats, v))
+}
+
+// EditionFormatsNEQ applies the NEQ predicate on the "edition_formats" field.
+func EditionFormatsNEQ(v string) predicate.Album {
+	return predicate.Album(sql.FieldNEQ(FieldEditionFormats, v))
+}
+
+// EditionFormatsIn applies the In predicate on the "edition_formats" field.
+func EditionFormatsIn(vs ...string) predicate.Album {
+	return predicate.Album(sql.FieldIn(FieldEditionFormats, vs...))
+}
+
+// EditionFormatsNotIn applies the NotIn predicate on the "edition_formats" field.
+func EditionFormatsNotIn(vs ...string) predicate.Album {
+	return predicate.Album(sql.FieldNotIn(FieldEditionFormats, vs...))
+}
+
+// EditionFormatsGT applies the GT predicate on the "edition_formats" field.
+func EditionFormatsGT(v string) predicate.Album {
+	return predicate.Album(sql.FieldGT(FieldEditionFormats, v))
+}
+
+// EditionFormatsGTE applies the GTE predicate on the "edition_formats" field.
+func EditionFormatsGTE(v string) predicate.Album {
+	return predicate.Album(sql.FieldGTE(FieldEditionFormats, v))
+}
+
+// EditionFormatsLT applies the LT predicate on the "edition_formats" field.
+func EditionFormatsLT(v string) predicate.Album {
+	return predicate.Album(sql.FieldLT(FieldEditionFormats, v))
+}
+
+// EditionFormatsLTE applies the LTE predicate on the "edition_formats" field.
+func EditionFormatsLTE(v string) predicate.Album {
+	return predicate.Album(sql.FieldLTE(FieldEditionFormats, v))
+}
+
+// EditionFormatsContains applies the Contains predicate on the "edition_formats" field.
+func EditionFormatsContains(v string) predicate.Album {
+	return predicate.Album(sql.FieldContains(FieldEditionFormats, v))
+}
+
+// EditionFormatsHasPrefix applies the HasPrefix predicate on the "edition_formats" field.
+func EditionFormatsHasPrefix(v string) predicate.Album {
+	return predicate.Album(sql.FieldHasPrefix(FieldEditionFormats, v))
+}
+
+// EditionFormatsHasSuffix applies the HasSuffix predicate on the "edition_formats" field.
+func EditionFormatsHasSuffix(v string) predicate.Album {
+	return predicate.Album(sql.FieldHasSuffix(FieldEditionFormats, v))
+}
+
+// EditionFormatsIsNil applies the IsNil predicate on the "edition_formats" field.
+func EditionFormatsIsNil() predicate.Album {
+	return predicate.Album(sql.FieldIsNull(FieldEditionFormats))
+}
+
+// EditionFormatsNotNil applies the NotNil predicate on the "edition_formats" field.
+func EditionFormatsNotNil() predicate.Album {
+	return predicate.Album(sql.FieldNotNull(FieldEditionFormats))
+}
+
+// EditionFormatsEqualFold applies the EqualFold predicate on the "edition_formats" field.
+func EditionFormatsEqualFold(v string) predicate.Album {
+	return predicate.Album(sql.FieldEqualFold(FieldEditionFormats, v))
+}
+
+// EditionFormatsContainsFold applies the ContainsFold predicate on the "edition_formats" field.
+func EditionFormatsContainsFold(v string) predicate.Album {
+	return predicate.Album(sql.FieldContainsFold(FieldEditionFormats, v))
+}
+
+// EditionCountryEQ applies the EQ predicate on the "edition_country" field.
+func EditionCountryEQ(v string) predicate.Album {
+	return predicate.Album(sql.FieldEQ(FieldEditionCountry, v))
+}
+
+// EditionCountryNEQ applies the NEQ predicate on the "edition_country" field.
+func EditionCountryNEQ(v string) predicate.Album {
+	return predicate.Album(sql.FieldNEQ(FieldEditionCountry, v))
+}
+
+// EditionCountryIn applies the In predicate on the "edition_country" field.
+func EditionCountryIn(vs ...string) predicate.Album {
+	return predicate.Album(sql.FieldIn(FieldEditionCountry, vs...))
+}
+
+// EditionCountryNotIn applies the NotIn predicate on the "edition_country" field.
+func EditionCountryNotIn(vs ...string) predicate.Album {
+	return predicate.Album(sql.FieldNotIn(FieldEditionCountry, vs...))
+}
+
+// EditionCountryGT applies the GT predicate on the "edition_country" field.
+func EditionCountryGT(v string) predicate.Album {
+	return predicate.Album(sql.FieldGT(FieldEditionCountry, v))
+}
+
+// EditionCountryGTE applies the GTE predicate on the "edition_country" field.
+func EditionCountryGTE(v string) predicate.Album {
+	return predicate.Album(sql.FieldGTE(FieldEditionCountry, v))
+}
+
+// EditionCountryLT applies the LT predicate on the "edition_country" field.
+func EditionCountryLT(v string) predicate.Album {
+	return predicate.Album(sql.FieldLT(FieldEditionCountry, v))
+}
+
+// EditionCountryLTE applies the LTE predicate on the "edition_country" field.
+func EditionCountryLTE(v string) predicate.Album {
+	return predicate.Album(sql.FieldLTE(FieldEditionCountry, v))
+}
+
+// EditionCountryContains applies the Contains predicate on the "edition_country" field.
+func EditionCountryContains(v string) predicate.Album {
+	return predicate.Album(sql.FieldContains(FieldEditionCountry, v))
+}
+
+// EditionCountryHasPrefix applies the HasPrefix predicate on the "edition_country" field.
+func EditionCountryHasPrefix(v string) predicate.Album {
+	return predicate.Album(sql.FieldHasPrefix(FieldEditionCountry, v))
+}
+
+// EditionCountryHasSuffix applies the HasSuffix predicate on the "edition_country" field.
+func EditionCountryHasSuffix(v string) predicate.Album {
+	return predicate.Album(sql.FieldHasSuffix(FieldEditionCountry, v))
+}
+
+// EditionCountryIsNil applies the IsNil predicate on the "edition_country" field.
+func EditionCountryIsNil() predicate.Album {
+	return predicate.Album(sql.FieldIsNull(FieldEditionCountry))
+}
+
+// EditionCountryNotNil applies the NotNil predicate on the "edition_country" field.
+func EditionCountryNotNil() predicate.Album {
+	return predicate.Album(sql.FieldNotNull(FieldEditionCountry))
+}
+
+// EditionCountryEqualFold applies the EqualFold predicate on the "edition_country" field.
+func EditionCountryEqualFold(v string) predicate.Album {
+	return predicate.Album(sql.FieldEqualFold(FieldEditionCountry, v))
+}
+
+// EditionCountryContainsFold applies the ContainsFold predicate on the "edition_country" field.
+func EditionCountryContainsFold(v string) predicate.Album {
+	return predicate.Album(sql.FieldContainsFold(FieldEditionCountry, v))
+}
+
+// EditionDisambiguationEQ applies the EQ predicate on the "edition_disambiguation" field.
+func EditionDisambiguationEQ(v string) predicate.Album {
+	return predicate.Album(sql.FieldEQ(FieldEditionDisambiguation, v))
+}
+
+// EditionDisambiguationNEQ applies the NEQ predicate on the "edition_disambiguation" field.
+func EditionDisambiguationNEQ(v string) predicate.Album {
+	return predicate.Album(sql.FieldNEQ(FieldEditionDisambiguation, v))
+}
+
+// EditionDisambiguationIn applies the In predicate on the "edition_disambiguation" field.
+func EditionDisambiguationIn(vs ...string) predicate.Album {
+	return predicate.Album(sql.FieldIn(FieldEditionDisambiguation, vs...))
+}
+
+// EditionDisambiguationNotIn applies the NotIn predicate on the "edition_disambiguation" field.
+func EditionDisambiguationNotIn(vs ...string) predicate.Album {
+	return predicate.Album(sql.FieldNotIn(FieldEditionDisambiguation, vs...))
+}
+
+// EditionDisambiguationGT applies the GT predicate on the "edition_disambiguation" field.
+func EditionDisambiguationGT(v string) predicate.Album {
+	return predicate.Album(sql.FieldGT(FieldEditionDisambiguation, v))
+}
+
+// EditionDisambiguationGTE applies the GTE predicate on the "edition_disambiguation" field.
+func EditionDisambiguationGTE(v string) predicate.Album {
+	return predicate.Album(sql.FieldGTE(FieldEditionDisambiguation, v))
+}
+
+// EditionDisambiguationLT applies the LT predicate on the "edition_disambiguation" field.
+func EditionDisambiguationLT(v string) predicate.Album {
+	return predicate.Album(sql.FieldLT(FieldEditionDisambiguation, v))
+}
+
+// EditionDisambiguationLTE applies the LTE predicate on the "edition_disambiguation" field.
+func EditionDisambiguationLTE(v string) predicate.Album {
+	return predicate.Album(sql.FieldLTE(FieldEditionDisambiguation, v))
+}
+
+// EditionDisambiguationContains applies the Contains predicate on the "edition_disambiguation" field.
+func EditionDisambiguationContains(v string) predicate.Album {
+	return predicate.Album(sql.FieldContains(FieldEditionDisambiguation, v))
+}
+
+// EditionDisambiguationHasPrefix applies the HasPrefix predicate on the "edition_disambiguation" field.
+func EditionDisambiguationHasPrefix(v string) predicate.Album {
+	return predicate.Album(sql.FieldHasPrefix(FieldEditionDisambiguation, v))
+}
+
+// EditionDisambiguationHasSuffix applies the HasSuffix predicate on the "edition_disambiguation" field.
+func EditionDisambiguationHasSuffix(v string) predicate.Album {
+	return predicate.Album(sql.FieldHasSuffix(FieldEditionDisambiguation, v))
+}
+
+// EditionDisambiguationIsNil applies the IsNil predicate on the "edition_disambiguation" field.
+func EditionDisambiguationIsNil() predicate.Album {
+	return predicate.Album(sql.FieldIsNull(FieldEditionDisambiguation))
+}
+
+// EditionDisambiguationNotNil applies the NotNil predicate on the "edition_disambiguation" field.
+func EditionDisambiguationNotNil() predicate.Album {
+	return predicate.Album(sql.FieldNotNull(FieldEditionDisambiguation))
+}
+
+// EditionDisambiguationEqualFold applies the EqualFold predicate on the "edition_disambiguation" field.
+func EditionDisambiguationEqualFold(v string) predicate.Album {
+	return predicate.Album(sql.FieldEqualFold(FieldEditionDisambiguation, v))
+}
+
+// EditionDisambiguationContainsFold applies the ContainsFold predicate on the "edition_disambiguation" field.
+func EditionDisambiguationContainsFold(v string) predicate.Album {
+	return predicate.Album(sql.FieldContainsFold(FieldEditionDisambiguation, v))
 }
 
 // GenresIsNil applies the IsNil predicate on the "genres" field.

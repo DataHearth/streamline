@@ -68,6 +68,27 @@ var _ = Describe(
 			},
 		)
 
+		It(
+			"names the edition an album follows, and nothing before it has one",
+			func() {
+				alb := &ent.Album{ID: 3, Title: "Nevermind"}
+				Expect(
+					toMusicAlbum(music.AlbumView{Album: alb}, 1).Edition,
+				).To(BeNil())
+
+				got := toMusicAlbum(music.AlbumView{
+					Album: alb,
+					Edition: &music.EditionView{
+						MBID: "rel-1", Date: "2018", Country: "XW", Pick: "chosen",
+					},
+				}, 1).Edition
+				Expect(got).To(HaveValue(Equal(MusicFollowedEdition{
+					Mbid: "rel-1", Date: "2018", Country: "XW",
+					Formats: []string{}, Pick: "chosen",
+				})))
+			},
+		)
+
 		It("carries an album's artists, owner first", func() {
 			v := music.AlbumView{
 				Album: &ent.Album{ID: 3, Title: "Self Esteem / Down"},

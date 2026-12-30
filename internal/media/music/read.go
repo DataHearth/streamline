@@ -373,6 +373,7 @@ func fullAlbum(
 		TrackCount:    numeric.SaturateU32(len(a.Edges.Tracks)),
 		TracksPending: a.MetadataFetchedAt == nil,
 		Artists:       albumArtists(a),
+		Edition:       editionView(a),
 	}
 	if a.Status == album.StatusDownloading {
 		if pct, ok := progress[a.ID]; ok {

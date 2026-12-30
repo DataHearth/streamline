@@ -2,6 +2,7 @@ package metadata
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"time"
 )
@@ -122,6 +123,11 @@ func CoverArtURL(releaseGroupMBID string) string {
 		return ""
 	}
 	return "https://coverartarchive.org/release-group/" + releaseGroupMBID + "/front-500"
+}
+
+// ReleaseCoverArtURL is CoverArtURL for one release.
+func ReleaseCoverArtURL(releaseMBID string) string {
+	return "https://coverartarchive.org/release/" + releaseMBID + "/front-500"
 }
 
 // TVResult is a single TVDB search hit.
@@ -343,7 +349,6 @@ type PerformerInfo struct {
 	Recordings int
 }
 
-// ReleaseGroupDetails carries the canonical release pick and its track list.
 // ReleaseEdition is one release of a release group, for a person choosing
 // which one an album follows.
 type ReleaseEdition struct {
@@ -356,8 +361,27 @@ type ReleaseEdition struct {
 	Formats        []string
 	Tracks         int
 	Discs          int
+	// Censored is a release whose disambiguation says so (censoredRe).
+	Censored bool
+	// Label, FrontCover and TrackList come from ReleaseGroupEditions only.
+	Label string
+	// FrontCover is a release the Cover Art Archive holds a front cover of.
+	FrontCover bool
+	TrackList  []EditionTrack
 }
 
+// EditionTrack is one audio track of a ReleaseEdition.
+type EditionTrack struct {
+	// MBID is the recording, ReleaseTrackMBID the track on this release.
+	MBID             string
+	ReleaseTrackMBID string
+	Title            string
+	Disc             uint8
+	Position         uint16
+	Duration         uint32
+}
+
+// ReleaseGroupDetails carries the canonical release pick and its track list.
 type ReleaseGroupDetails struct {
 	ReleaseGroupInfo
 	// ArtistMBID and ArtistName are the first credited artist, the one an
@@ -400,6 +424,18 @@ type ReleaseGroupDetails struct {
 	// CreditsComplete is false when the heavy call failed and the light one
 	// supplied the tracks: the album is hydrated but its credits are not.
 	CreditsComplete bool
+}
+
+// Followed is the release the details were read from, as the group lists it,
+// false when it does not.
+func (d *ReleaseGroupDetails) Followed() (ReleaseEdition, bool) {
+	i := slices.IndexFunc(d.Editions, func(e ReleaseEdition) bool {
+		return e.MBID == d.ReleaseMBID
+	})
+	if d.ReleaseMBID == "" || i < 0 {
+		return ReleaseEdition{}, false
+	}
+	return d.Editions[i], true
 }
 
 // ArtistMemberInfo is one member of a group.

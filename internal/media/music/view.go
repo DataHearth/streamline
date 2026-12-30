@@ -10,6 +10,8 @@ import (
 	"github.com/datahearth/streamline/ent"
 	"github.com/datahearth/streamline/ent/album"
 	"github.com/datahearth/streamline/ent/musiccredit"
+	"github.com/datahearth/streamline/internal/config"
+	"github.com/datahearth/streamline/internal/metadata"
 	"github.com/datahearth/streamline/internal/quality"
 )
 
@@ -84,10 +86,46 @@ type AlbumView struct {
 	Format  string
 	// Artists is every library artist a shared album is listed under, owner
 	// first; nil for an album only its owner is credited on.
-	Artists   []PersonView
+	Artists []PersonView
+	// Edition is the release the tracks came from, nil until the album is
+	// hydrated from one.
+	Edition   *EditionView
 	Tracks    []TrackView
 	Credits   []CreditView
 	Personnel []PerformerView
+}
+
+// EditionView names the release an album follows and says why.
+type EditionView struct {
+	MBID           string
+	Disambiguation string
+	// Date is the release's own, as MusicBrainz writes it.
+	Date    string
+	Country string
+	Formats []string
+	Pick    metadata.EditionPick
+}
+
+func editionView(a *ent.Album) *EditionView {
+	if a.ReleaseMbid == "" {
+		return nil
+	}
+	v := &EditionView{
+		MBID:           a.ReleaseMbid,
+		Disambiguation: a.EditionDisambiguation,
+		Date:           a.EditionDate,
+		Country:        cmpOr(a.EditionCountry, a.Country),
+		Pick:           metadata.EditionChosen,
+	}
+	if a.EditionFormats != nil {
+		v.Formats = splitList(*a.EditionFormats)
+	}
+	if a.EditionMbid == "" {
+		v.Pick = metadata.AutomaticPick(
+			v.Formats, v.Country, config.Get().Library.MusicEditions,
+		)
+	}
+	return v
 }
 
 // ArtistView is an artist with its rollups. Members is filled by the detail
