@@ -66,5 +66,8 @@ func (Person) Indexes() []ent.Index {
 	return []ent.Index{
 		index.Fields("tmdb_id"),
 		index.Fields("tvdb_id"),
+		// The people search scans every name; here it does so without reading
+		// the biographies stored beside them.
+		index.Fields("name"),
 	}
 }

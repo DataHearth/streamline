@@ -372,9 +372,13 @@ export function createSearchModel(
 	function titleSearch<T>(path: string, extra = "") {
 		return createQuery(() => ({
 			queryKey: [path.slice(1), "search", typed, extra],
-			queryFn: () =>
+			// The signal cancels the search for a word still being typed. Left
+			// running, each keystroke's would hold one of the server's few
+			// database readers.
+			queryFn: ({ signal }) =>
 				api<{ items: T[] }>(
 					`${path}?query=${encodeURIComponent(typed)}&limit=${TITLE_LIMIT}${extra}`,
+					{ signal },
 				),
 			staleTime: 30_000,
 			// Keeps the last hits on screen while the next ones load, so the

@@ -1,8 +1,13 @@
 package restapi
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
+	"fmt"
+	"log/slog"
 	"net/http"
+	"net/http/httptest"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -52,6 +57,31 @@ var _ = Describe(
 				var body Error
 				Expect(json.NewDecoder(resp.Body).Decode(&body)).To(Succeed())
 				Expect(body.Message).To(Equal("limit must be between 1 and 100"))
+			})
+
+			It("reports a search its client cancelled as no failure", func() {
+				var logs bytes.Buffer
+				before := slog.Default()
+				slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+				DeferCleanup(func() { slog.SetDefault(before) })
+				ctx, cancel := context.WithCancel(context.Background())
+				defer cancel()
+				app.store.EXPECT().ListPeople(mock.Anything, mock.Anything).
+					RunAndReturn(func(
+						ctx context.Context, _ db.ListPeopleParams,
+					) ([]db.Person, error) {
+						cancel()
+						return nil, fmt.Errorf("list people: %w", ctx.Err())
+					}).
+					Once()
+
+				rec := httptest.NewRecorder()
+				app.srv.Config.Handler.ServeHTTP(rec, app.req(
+					http.MethodGet, "/api/v1/people?query=al", app.adminKey, nil,
+				).WithContext(ctx))
+
+				Expect(rec.Code).To(Equal(statusClientClosedRequest))
+				Expect(logs.String()).NotTo(ContainSubstring("level=ERROR"))
 			})
 
 			It("passes the folded query, limit and offset through", func() {
