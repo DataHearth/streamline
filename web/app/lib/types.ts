@@ -825,7 +825,8 @@ export type MusicFollowedEdition = {
 	date: string;
 	country: string;
 	formats: string[];
-	pick: "chosen" | "first_format" | "format" | "country" | "earliest";
+	// Absent until the formats the automatic pick reads are fetched.
+	pick?: "chosen" | "first_format" | "format" | "country" | "earliest";
 };
 export type MusicAlbumEditions = {
 	current: string;

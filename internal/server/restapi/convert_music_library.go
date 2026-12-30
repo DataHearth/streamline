@@ -171,7 +171,10 @@ func toMusicAlbum(a music.AlbumView, artistID uint32) MusicAlbum {
 			Date:           e.Date,
 			Country:        e.Country,
 			Formats:        append([]string{}, e.Formats...),
-			Pick:           MusicFollowedEditionPick(e.Pick),
+		}
+		if e.Pick != "" {
+			pick := MusicFollowedEditionPick(e.Pick)
+			out.Edition.Pick = &pick
 		}
 	}
 	if a.Quality != "" {

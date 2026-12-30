@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { ChevronRight, CircleAlert, Disc3 } from "@lucide/svelte";
 	import Button from "@components/shared/Button.svelte";
-	import { editionNote, editionPlace, editionTracks, followed, followedName, importReason, pickReason } from "@lib/album-editions";
+	import { editionNote, editionPlace, editionTracks, followedName, importReason, pickReason } from "@lib/album-editions";
 	import { holdHref } from "@lib/hold-resolve";
 	import { changesFor, isEditionKind, pendingChangesQuery } from "@lib/metadata-changes";
 	import type { Release } from "@lib/music-books";
@@ -29,7 +29,7 @@
 
 	const changes = pendingChangesQuery();
 	const asks = $derived(changesFor(changes.data?.items, "album", r.id).filter((c) => isEditionKind(c.kind)));
-	const edition = $derived(r.tracks_pending ? undefined : followed(r));
+	const edition = $derived(r.tracks_pending ? undefined : r.edition);
 	const about = $derived(
 		edition
 			? [editionPlace(edition.country), compact ? "" : r.label, editionNote(edition.disambiguation)].filter(Boolean)
@@ -84,7 +84,7 @@
 					{followedName(edition)}
 					{#if about.length}<span class="font-normal text-fg-muted">· {about.join(" · ")}</span>{/if}
 				</p>
-				<p class="text-[13px] text-fg-subtle">{tracks}. {line}</p>
+				<p class="text-[13px] text-fg-subtle">{line ? `${tracks}. ${line}` : tracks}</p>
 			</div>
 			{#if canChange}
 				<Button variant="secondary" onclick={() => compare()}>{i18n.music_edition_change()}</Button>

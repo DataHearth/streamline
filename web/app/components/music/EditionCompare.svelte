@@ -12,7 +12,6 @@
 		editionPlace,
 		editionTracks,
 		extraLine,
-		followed,
 		groupEditions,
 		keptLine,
 		storedComparison,
@@ -86,7 +85,7 @@
 	// The current edition from the album itself: all there is while MusicBrainz
 	// is asked, and the only trace of one it dropped.
 	const standing = $derived.by((): MusicAlbumEdition | undefined => {
-		const e = album && followed(album);
+		const e = album?.edition;
 		if (!e || all.some((x) => x.current)) return undefined;
 		return {
 			...e,

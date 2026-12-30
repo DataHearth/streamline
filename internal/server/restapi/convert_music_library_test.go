@@ -83,8 +83,11 @@ var _ = Describe(
 					},
 				}, 1).Edition
 				Expect(got).To(HaveValue(Equal(MusicFollowedEdition{
-					Mbid: "rel-1", Date: "2018", Country: "XW",
-					Formats: []string{}, Pick: "chosen",
+					Mbid:    "rel-1",
+					Date:    "2018",
+					Country: "XW",
+					Formats: []string{},
+					Pick:    new(MusicFollowedEditionPick("chosen")),
 				})))
 			},
 		)

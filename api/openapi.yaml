@@ -11714,7 +11714,7 @@ components:
       description: |
         The release the album's tracks come from; its label is the album's
         `label`. Omitted until the album is hydrated from one.
-      required: [mbid, date, country, formats, pick]
+      required: [mbid, date, country, formats]
       properties:
         mbid:
           type: string
@@ -11742,7 +11742,8 @@ components:
             held files. The others are the automatic pick, by what those
             settings say of the release: first_format (its format is listed
             first), format (listed further down), country (its country is
-            listed), earliest (none of them, so its date decided).
+            listed), earliest (none of them, so its date decided). Omitted
+            until a refresh reads the formats of an edition nobody pinned.
           enum: [chosen, first_format, format, country, earliest]
 
     MusicTrack:

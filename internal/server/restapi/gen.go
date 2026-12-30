@@ -8812,8 +8812,9 @@ type MusicFollowedEdition struct {
 	// held files. The others are the automatic pick, by what those
 	// settings say of the release: first_format (its format is listed
 	// first), format (listed further down), country (its country is
-	// listed), earliest (none of them, so its date decided).
-	Pick MusicFollowedEditionPick `json:"pick"`
+	// listed), earliest (none of them, so its date decided). Omitted
+	// until a refresh reads the formats of an edition nobody pinned.
+	Pick *MusicFollowedEditionPick `json:"pick,omitempty"`
 }
 
 // MusicFollowedEditionPick Why the album follows it. chosen: it is pinned on the album, by a
@@ -8821,7 +8822,8 @@ type MusicFollowedEdition struct {
 // held files. The others are the automatic pick, by what those
 // settings say of the release: first_format (its format is listed
 // first), format (listed further down), country (its country is
-// listed), earliest (none of them, so its date decided).
+// listed), earliest (none of them, so its date decided). Omitted
+// until a refresh reads the formats of an edition nobody pinned.
 type MusicFollowedEditionPick string
 
 // MusicGenreCount defines model for MusicGenreCount.

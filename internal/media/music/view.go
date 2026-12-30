@@ -103,7 +103,9 @@ type EditionView struct {
 	Date    string
 	Country string
 	Formats []string
-	Pick    metadata.EditionPick
+	// Pick is empty while the release's formats are not fetched, since the
+	// automatic pick reads them.
+	Pick metadata.EditionPick
 }
 
 func editionView(a *ent.Album) *EditionView {
@@ -115,12 +117,14 @@ func editionView(a *ent.Album) *EditionView {
 		Disambiguation: a.EditionDisambiguation,
 		Date:           a.EditionDate,
 		Country:        cmpOr(a.EditionCountry, a.Country),
-		Pick:           metadata.EditionChosen,
 	}
 	if a.EditionFormats != nil {
 		v.Formats = splitList(*a.EditionFormats)
 	}
-	if a.EditionMbid == "" {
+	switch {
+	case a.EditionMbid != "":
+		v.Pick = metadata.EditionChosen
+	case a.EditionFormats != nil:
 		v.Pick = metadata.AutomaticPick(
 			v.Formats, v.Country, config.Get().Library.MusicEditions,
 		)

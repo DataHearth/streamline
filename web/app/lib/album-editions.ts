@@ -1,7 +1,7 @@
 // The editions of an album: how one is named, and what following another would
 // change to the tracks and files the album has.
 
-import type { Release, Track } from "./music-books";
+import type { Track } from "./music-books";
 import { trackTime } from "./music-books";
 import { m as i18n } from "./paraglide/messages.js";
 import { getLocale } from "./paraglide/runtime.js";
@@ -54,11 +54,6 @@ export function editionNote(disambiguation?: string): string {
 	return note.charAt(0).toUpperCase() + note.slice(1);
 }
 
-// An album fetched before its edition's formats were stored has its own, which
-// name the same family.
-export const followed = (r: Release): MusicFollowedEdition | undefined =>
-	r.edition && { ...r.edition, formats: r.edition.formats.length ? r.edition.formats : (r.media ?? []) };
-
 export function pickReason(e: MusicFollowedEdition): string {
 	switch (e.pick) {
 		case "chosen":
@@ -74,6 +69,8 @@ export function pickReason(e: MusicFollowedEdition): string {
 			return i18n.edition_auto_country();
 		case "earliest":
 			return i18n.edition_auto_earliest();
+		default:
+			return "";
 	}
 }
 
