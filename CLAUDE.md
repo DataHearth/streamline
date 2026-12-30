@@ -226,7 +226,7 @@ A grab by hand is not held to it.
 **Every grab checks free space first** (`download.space_check`, default on, `space_reserve_gb` 10): the release plus what the client's torrents still have to write plus the reserve must fit in the free space the **client** reports, else `ErrNoSpace` — `grab_rejected` by hand, no `grab_failures` strike automatically.
 A check that cannot be made lets the grab through.
 
-**Uploads** (`POST …/upload` on an album, track, artist or book, previewed by `…/upload/preview`) are client-less `uploaded` download records imported by `copy` from `<download_path>/.uploads`, whatever `library.import_mode` says; a target with a live record is refused `409 upload_conflict`.
+**Uploads** (`POST …/upload` on an album, track, artist or book, previewed by `…/upload/preview`) are client-less `uploaded` download records imported by `copy` from `<download_path>/.uploads`, whatever `library.import_mode` says; an album's can carry the track of each file (`track_assignments`), and the import then asks nothing but the audio quality; a target with a live record is refused `409 upload_conflict`.
 
 **Engine internals, port rebinding, hold/resolve semantics, the free-space check, uploaded records and their staging sweep, the adoption proposal lifecycle, the retry contract and Plex section discovery: [`docs/agents/downloads-and-imports.md`](docs/agents/downloads-and-imports.md) — read it before touching `internal/bittorrent/`, `internal/importer/`, `adopt.go`, or `internal/mediaserver/`.**
 ## Selective file download

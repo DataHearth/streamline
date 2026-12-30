@@ -3,7 +3,7 @@ import type { RawTags, TagRequest } from "./taglib.worker";
 import TagWorker from "./taglib.worker?worker";
 import type { UploadEntry } from "./upload";
 
-const AUDIO = /\.(flac|mp3|m4a|ogg|opus|wav)$/i;
+export const AUDIO = /\.(flac|mp3|m4a|ogg|opus|wav)$/i;
 
 // The tags the import places a file by, under TagLib's own names.
 const KEYS = ["TITLE", "ALBUM", "TRACKNUMBER", "DISCNUMBER"];

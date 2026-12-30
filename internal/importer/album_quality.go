@@ -21,6 +21,7 @@ func (w *Worker) assessAlbumFile(
 	path string,
 	claim library.ParsedMusicRelease,
 ) albumimport.Quality {
+	ext := filepath.Ext(path)
 	if config.Get().FFmpeg.Enabled && w.probe != nil && w.probe.Available() {
 		info, err := w.probe.ProbeAudio(ctx, path)
 		if err == nil {
@@ -29,17 +30,18 @@ func (w *Worker) assessAlbumFile(
 			return albumimport.Quality{
 				Tier: t, Known: ok, Probed: true,
 				BitDepth: facts.BitDepth, SampleRateHz: facts.SampleRateHz,
+				Label: library.MusicFormatLabel(ext, info),
 			}
 		}
 		slog.WarnContext(ctx, "album import: probe failed, tier not verified",
 			"file", filepath.Base(path), "error", err)
 	}
-	switch strings.ToLower(filepath.Ext(path)) {
-	case ".flac":
-		return albumimport.Quality{Tier: quality.TierLossless, Known: true}
+	q := albumimport.Quality{Label: library.MusicFormatLabel(ext, nil)}
+	switch {
+	case strings.EqualFold(ext, ".flac"):
+		q.Tier, q.Known = quality.TierLossless, true
+	case claim.TierKnown && !claim.Facts.Lossless:
+		q.Tier, q.Known = claim.Tier, true
 	}
-	if claim.TierKnown && !claim.Facts.Lossless {
-		return albumimport.Quality{Tier: claim.Tier, Known: true}
-	}
-	return albumimport.Quality{}
+	return q
 }

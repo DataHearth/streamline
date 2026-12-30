@@ -18,13 +18,17 @@
 	type Props = {
 		open: boolean;
 		title: string;
+		// What the dialog is about, one muted line under its title.
+		subtitle?: string;
 		size?: "md" | "lg" | "xl" | "2xl" | "3xl" | "4xl";
 		onClose: () => void;
 		children: Snippet;
 		footer?: Snippet;
+		// Below sm the dialog takes the whole screen.
+		fullOnPhone?: boolean;
 	};
 
-	let { open, title, size = "lg", onClose, children, footer }: Props = $props();
+	let { open, title, subtitle, size = "lg", onClose, children, footer, fullOnPhone = false }: Props = $props();
 
 	closeOnBack(() => open, () => onClose());
 
@@ -97,7 +101,10 @@
 	<!-- biome-ignore lint/a11y/noStaticElementInteractions: the scrim is the pointer's way out; Escape is the keyboard's -->
 	<div
 		{@attach fromAction(portal)}
-		class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-2 backdrop-blur-sm sm:px-4"
+		class={[
+			"fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-2 backdrop-blur-sm sm:px-4",
+			fullOnPhone && "max-sm:px-0",
+		]}
 		transition:fade={{ duration: 180 }}
 		onmousedown={onBackdropMousedown}
 		role="presentation"
@@ -111,22 +118,35 @@
 			onkeydown={onRootKeydown}
 			tabindex="-1"
 			transition:modalIn|global
-			class="w-full {sizeClass} overflow-hidden rounded-xl border border-border bg-bg-elevated text-fg shadow-3"
+			class={[
+				"w-full overflow-hidden rounded-xl border border-border bg-bg-elevated text-fg shadow-3",
+				sizeClass,
+				fullOnPhone && "max-sm:h-full max-sm:rounded-none max-sm:border-0",
+			]}
 		>
-			<div class="flex max-h-[85vh] flex-col">
+			<div class={["flex max-h-[85vh] flex-col", fullOnPhone && "max-sm:h-full max-sm:max-h-none"]}>
 				<header
-					class="flex items-center justify-between border-b border-border px-5 py-3.5"
+					class={[
+						"flex items-center justify-between gap-4 border-b border-border px-5 py-3.5",
+						fullOnPhone && "max-sm:pt-[calc(0.875rem+env(safe-area-inset-top))]",
+					]}
 				>
-					<h2
-						id={titleId}
-						class="text-base font-semibold tracking-tight text-fg"
-					>
-						{title}
-					</h2>
+					<div class="min-w-0">
+						<h2
+							id={titleId}
+							class="text-base font-semibold tracking-tight text-fg"
+						>
+							{title}
+						</h2>
+						{#if subtitle}
+							<p class="truncate text-[13px] text-fg-subtle">{subtitle}</p>
+						{/if}
+					</div>
 					<Button
 						variant="ghost"
 						size="icon"
 						type="button"
+						class="shrink-0"
 						onclick={onClose}
 						aria-label={i18n.common_close()}
 					>
@@ -138,7 +158,10 @@
 				</div>
 				{#if footer}
 					<footer
-						class="flex flex-wrap items-center justify-end gap-2 border-t border-border px-5 py-3.5 [&_button]:flex-1 [&_button]:justify-center [&_button]:whitespace-nowrap sm:[&_button]:flex-none"
+						class={[
+							"flex flex-wrap items-center justify-end gap-2 border-t border-border px-5 py-3.5 [&_button]:flex-1 [&_button]:justify-center [&_button]:whitespace-nowrap sm:[&_button]:flex-none",
+							fullOnPhone && "max-sm:pb-[max(env(safe-area-inset-bottom),0.875rem)]",
+						]}
 					>
 						{@render footer()}
 					</footer>

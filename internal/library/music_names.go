@@ -47,12 +47,14 @@ func TrackTitleIs(t *ent.Track, title string) bool {
 }
 
 // TrackTitleAgrees is TitlePrefixMatches against any of the track's titles,
-// a guest credit in either set aside as TrackTitlesMatch does.
+// a guest credit in either set aside and contractions spelled out as
+// TrackTitlesMatch does.
 func TrackTitleAgrees(t *ent.Track, title string) bool {
-	bare := StripFeaturing(title)
 	return slices.ContainsFunc(TrackTitles(t), func(own string) bool {
-		return TitlePrefixMatches(own, title) ||
-			TitlePrefixMatches(StripFeaturing(own), bare)
+		return contractionsAlso(own, title, func(own, title string) bool {
+			return TitlePrefixMatches(own, title) ||
+				TitlePrefixMatches(StripFeaturing(own), StripFeaturing(title))
+		})
 	})
 }
 
@@ -61,13 +63,157 @@ func TrackTitleAgrees(t *ent.Track, title string) bool {
 // moves a guest between a track's title and its artist credit, and a store or
 // a tagger writes it into the title ("One Step Closer (feat. Jonathan Davis)
 // (Live Projekt Revolution 2004)" against "One Step Closer (live Projekt
-// Revolution 2004)").
+// Revolution 2004)"). An English contraction equals the words it stands for
+// ("You're Fighting" and "You Are Fighting").
 func TrackTitlesMatch(a, b string) bool {
-	if TitleMatchesStrict(a, b) {
+	return contractionsAlso(a, b, func(a, b string) bool {
+		if TitleMatchesStrict(a, b) {
+			return true
+		}
+		fa, fb := StripFeaturing(a), StripFeaturing(b)
+		return (fa != a || fb != b) && TitleMatchesStrict(fa, fb)
+	})
+}
+
+// contractions spells out the English contractions that have one reading. "'d"
+// (had, would) and a noun's "'s" (a possessive) have two, so they stay.
+var contractions = []struct {
+	short *regexp.Regexp
+	long  string
+}{
+	{regexp.MustCompile(`(?i)\bwon['’‘]t\b`), "will not"},
+	{regexp.MustCompile(`(?i)\bshan['’‘]t\b`), "shall not"},
+	{regexp.MustCompile(`(?i)\bcan['’‘]t\b`), "can not"},
+	{
+		regexp.MustCompile(
+			`(?i)\b(are|could|did|do|does|had|has|have|is|might|must|need|should|was|were|would)n['’‘]t\b`,
+		),
+		"$1 not",
+	},
+	{regexp.MustCompile(`(?i)\b(i)['’‘]m\b`), "$1 am"},
+	{regexp.MustCompile(`(?i)\b(you|we|they)['’‘]re\b`), "$1 are"},
+	{
+		regexp.MustCompile(
+			`(?i)\b(i|you|he|she|it|we|they|that|there|who)['’‘]ll\b`,
+		), "$1 will",
+	},
+	{
+		regexp.MustCompile(
+			`(?i)\b(i|you|we|they|could|should|would|might|must)['’‘]ve\b`,
+		), "$1 have",
+	},
+	{regexp.MustCompile(`(?i)\blet['’‘]s\b`), "let us"},
+	{
+		regexp.MustCompile(
+			`(?i)\b(it|he|she|that|there|here|what|where|who|how)['’‘]s\b`,
+		), "$1 is",
+	},
+}
+
+func spellContractions(s string) string {
+	for _, c := range contractions {
+		s = c.short.ReplaceAllString(s, c.long)
+	}
+	return s
+}
+
+// contractionsAlso answers match for the two titles as they are, then with
+// their contractions spelled out. The plain comparison comes first and stays:
+// it is what matches a "Dont" written without its apostrophe.
+func contractionsAlso(a, b string, match func(a, b string) bool) bool {
+	if match(a, b) {
 		return true
 	}
-	fa, fb := StripFeaturing(a), StripFeaturing(b)
-	return (fa != a || fb != b) && TitleMatchesStrict(fa, fb)
+	sa, sb := spellContractions(a), spellContractions(b)
+	return (sa != a || sb != b) && match(sa, sb)
+}
+
+// ClosestTrack is the track whose title is a small spelling difference away
+// from title (a typo, a dropped letter), nil when none is or two are equally
+// near. A guess to offer a person, never a match: titles that differ by a
+// number ("Part 1", "Part 2") are not close, though one may spell it out
+// ("Keeper of the 7 Keys").
+func ClosestTrack(tracks []*ent.Track, title string) *ent.Track {
+	title = digitWords(spellContractions(StripFeaturing(StripStoreLabel(title))))
+	var closest *ent.Track
+	best, tied := 0, false
+	for _, t := range tracks {
+		near := -1
+		for _, own := range TrackTitles(t) {
+			d, ok := titleDistance(
+				digitWords(spellContractions(StripFeaturing(own))), title,
+			)
+			if ok && (near < 0 || d < near) {
+				near = d
+			}
+		}
+		switch {
+		case near < 0:
+		case closest == nil || near < best:
+			closest, best, tied = t, near, false
+		case near == best:
+			tied = true
+		}
+	}
+	if tied {
+		return nil
+	}
+	return closest
+}
+
+// titleDistance is the edit distance of two normalized titles, ok only when it
+// is at most a fifth of the longer one and both hold the same digits.
+func titleDistance(a, b string) (int, bool) {
+	na, nb := normalizePair(a, b)
+	if na == "" || nb == "" || digitsOf(na) != digitsOf(nb) {
+		return 0, false
+	}
+	ra, rb := []rune(na), []rune(nb)
+	row := make([]int, len(rb)+1)
+	for j := range row {
+		row[j] = j
+	}
+	for i, x := range ra {
+		diagonal := row[0]
+		row[0] = i + 1
+		for j, y := range rb {
+			cost := diagonal
+			if x != y {
+				cost++
+			}
+			diagonal = row[j+1]
+			row[j+1] = min(cost, row[j]+1, diagonal+1)
+		}
+	}
+	d := row[len(rb)]
+	return d, 5*d <= max(len(ra), len(rb))
+}
+
+// numberWord is the English numbers a title spells out or writes as a digit.
+var (
+	numberWord = regexp.MustCompile(
+		`(?i)\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b`,
+	)
+	wordNumbers = map[string]string{
+		"one": "1", "two": "2", "three": "3", "four": "4", "five": "5",
+		"six": "6", "seven": "7", "eight": "8", "nine": "9", "ten": "10",
+		"eleven": "11", "twelve": "12",
+	}
+)
+
+func digitWords(s string) string {
+	return numberWord.ReplaceAllStringFunc(s, func(w string) string {
+		return wordNumbers[strings.ToLower(w)]
+	})
+}
+
+func digitsOf(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsDigit(r) {
+			return r
+		}
+		return -1
+	}, s)
 }
 
 var (
@@ -148,6 +294,31 @@ func latinName(names []string) string {
 		}
 	}
 	return names[0]
+}
+
+// OtherScript reports a title that no title of the track can be compared with,
+// being written in another script than all of them.
+func OtherScript(t *ent.Track, title string) bool {
+	return !slices.ContainsFunc(TrackTitles(t), func(own string) bool {
+		return !scriptsDiffer(own, title)
+	})
+}
+
+// scriptsDiffer reports two titles that cannot be compared letter by letter:
+// one is written in Latin letters, the other holds none.
+func scriptsDiffer(a, b string) bool {
+	return latinScript(a) && noLatin(b) || latinScript(b) && noLatin(a)
+}
+
+func noLatin(s string) bool {
+	letters := false
+	for _, r := range s {
+		if unicode.Is(unicode.Latin, r) {
+			return false
+		}
+		letters = letters || unicode.IsLetter(r)
+	}
+	return letters
 }
 
 func isASCII(s string) bool {

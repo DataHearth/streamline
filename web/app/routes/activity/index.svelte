@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Button from "@components/shared/Button.svelte";
-	import { tick, untrack } from "svelte";
+	import { onMount, tick, untrack } from "svelte";
+	import { goto } from "@roxi/routify";
 	import { fromAction } from "svelte/attachments";
 	import { pageTitle } from "@lib/page-title.svelte";
 	import SkeletonList from "@components/shared/SkeletonList.svelte";
@@ -16,6 +17,7 @@
 	import { auth } from "@lib/auth.svelte";
 	import { entryHeading, entryRelease } from "@lib/activity-touch";
 	import { builtinTorrentsQuery, torrentHref } from "@lib/activity-nav";
+	import { holdNeedsPage } from "@lib/hold-resolve";
 	import { SILENT } from "@lib/query";
 	import { toast } from "@lib/toast";
 	import { pullRefresh } from "@lib/pull-refresh";
@@ -32,7 +34,6 @@
 		HistoryEntry,
 		PendingList,
 		PendingItem,
-		HoldAssignments,
 	} from "@lib/types";
 	import ActivityToolbar, { ACTIVITY_CHIPS } from "@components/activity/ActivityToolbar.svelte";
 	import { BELOW_MD, createMediaQuery } from "@lib/viewport.svelte";
@@ -45,7 +46,7 @@
 	import ActivityDetailSheet from "@components/activity/ActivityDetailSheet.svelte";
 	import ActivityFilterSheet from "@components/activity/ActivityFilterSheet.svelte";
 	import PendingSheet from "@components/activity/PendingSheet.svelte";
-	import ResolveDialog from "@components/activity/ResolveDialog.svelte";
+	import HoldWindow from "@components/activity/hold/HoldWindow.svelte";
 	import TouchStatLine from "@components/activity/TouchStatLine.svelte";
 	import LiveStrip from "@components/activity/LiveStrip.svelte";
 	import PendingRow from "@components/pending/PendingRow.svelte";
@@ -219,36 +220,13 @@
 	// list after a refetch. heldItem itself is declared below queueItems, which
 	// it reads.
 	let resolveId = $state<number | null>(null);
-
-	const resolve = createMutation<
-		unknown,
-		Error,
-		{
-			id: number;
-			action: "import" | "reverify" | "regrab" | "delete";
-			assignments?: HoldAssignments;
-		}
-	>(() => ({
-		mutationFn: ({ id, action, assignments }) =>
-			api(`/downloads/${id}/resolve`, {
-				method: "POST",
-				body: { action, ...assignments },
-			}),
-		onSuccess: (_r, { action }) => {
-			invalidate();
-			resolveId = null;
-			toast.ok(
-				action === "import"
-					? i18n.hold_imported()
-					: action === "reverify"
-						? i18n.hold_reverifying()
-						: action === "regrab"
-							? i18n.hold_searching_again()
-							: i18n.hold_deleted(),
-			);
-		},
-		onError: (e) => toast.err(errorText(e)),
-	}));
+	let navigate = $state<(path: string, params?: Record<string, string>) => void>(() => {});
+	onMount(() => goto.subscribe((fn) => (navigate = fn)));
+	// Files to sort take a page of their own, the rest a window.
+	function openHold(item: QueueEntry) {
+		if (holdNeedsPage(item)) navigate("/activity/held/[id]", { id: String(item.id) });
+		else resolveId = item.id;
+	}
 
 	const removeHistory = createMutation<unknown, Error, number>(() => ({
 		mutationFn: (id) => api(`/activity/history/${id}`, { method: "DELETE" }),
@@ -873,7 +851,7 @@
 		onBlock={(id) => block.mutate(id)}
 		onReplace={(id) => replace.mutate(id)}
 		onUnblock={(id) => unblock.mutate(id)}
-		onResolve={auth.isAdmin ? (item) => (resolveId = item.id) : undefined}
+		onResolve={auth.isAdmin ? openHold : undefined}
 		selected={auth.isAdmin ? selection.keys : undefined}
 		onToggle={(id, v) => selection.toggle(id, v)}
 		onToggleAll={(v) => (v ? selectAllRows() : selection.clear())}
@@ -892,7 +870,7 @@
 		onToggle={(id) => selection.toggle(id)}
 		onBeginSelect={auth.isAdmin ? (id) => selection.begin(id) : undefined}
 		onOpen={(item) => (detailId = item.id)}
-		onResolve={auth.isAdmin ? (item) => (resolveId = item.id) : undefined}
+		onResolve={auth.isAdmin ? openHold : undefined}
 		onPause={auth.isAdmin ? (id) => pause.mutate(id) : undefined}
 		onResume={auth.isAdmin ? (id) => resume.mutate(id) : undefined}
 		onConfirm={auth.isAdmin
@@ -934,13 +912,7 @@
 	onForget={(id) => forgetPending.mutate(id)}
 />
 
-<ResolveDialog
-	item={heldItem}
-	pending={resolve.isPending}
-	onResolve={(action, assignments) =>
-		resolveId !== null && resolve.mutate({ id: resolveId, action, assignments })}
-	onClose={() => (resolveId = null)}
-/>
+<HoldWindow item={heldItem} onClose={() => (resolveId = null)} />
 
 <DownloadConfirmDialog
 	kind={swipeConfirm?.kind ?? null}

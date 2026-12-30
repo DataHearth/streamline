@@ -3,7 +3,10 @@ package restapi
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/datahearth/streamline/ent"
@@ -12,6 +15,8 @@ import (
 	"github.com/datahearth/streamline/internal/download"
 	"github.com/datahearth/streamline/internal/failover"
 	"github.com/datahearth/streamline/internal/importer"
+	"github.com/datahearth/streamline/internal/library"
+	"github.com/datahearth/streamline/internal/library/albumimport"
 	"github.com/datahearth/streamline/internal/media/book"
 	"github.com/datahearth/streamline/internal/media/music"
 )
@@ -367,10 +372,12 @@ func (s *Server) ResolveHeldDownload(
 	}
 	if request.Body.Action == ResolveHeldRequestActionReverify &&
 		(request.Body.TrackAssignments != nil ||
+			request.Body.ReplaceTracks != nil ||
 			request.Body.FolderAssignments != nil) {
 		return ResolveHeldDownload400JSONResponse{
 			BadRequestJSONResponse: errBadRequest(
-				"track_assignments and folder_assignments go with import only",
+				"track_assignments, replace_tracks and folder_assignments go " +
+					"with import only",
 			),
 		}, nil
 	}
@@ -415,15 +422,16 @@ func (s *Server) ResolveHeldDownload(
 		if err != nil {
 			return nil, err
 		}
+		s.downloads.ForgetQueue()
 		return ResolveHeldDownload204Response{}, nil
 	}
 
 	if request.Body.Action == ResolveHeldRequestActionImport {
-		tracks, folders, resp, err := s.heldAssignments(ctx, rec.ID, request.Body)
+		choices, resp, err := s.heldAssignments(ctx, rec.ID, request.Body)
 		if resp != nil || err != nil {
 			return resp, err
 		}
-		err = s.store.ReleaseHeldDownloadRecord(ctx, rec.ID, tracks, folders)
+		err = s.store.ReleaseHeldDownloadRecord(ctx, rec.ID, choices)
 		if ent.IsNotFound(err) {
 			return notHeldAnymore(), nil
 		}
@@ -431,6 +439,7 @@ func (s *Server) ResolveHeldDownload(
 			return nil, err
 		}
 		s.importer.Enqueue(rec.ID)
+		s.downloads.ForgetQueue()
 		return ResolveHeldDownload204Response{}, nil
 	}
 
@@ -459,6 +468,7 @@ func (s *Server) ResolveHeldDownload(
 				"hash", rec.TorrentHash, "error", err)
 		}
 	}
+	s.downloads.ForgetQueue()
 	return ResolveHeldDownload204Response{}, nil
 }
 
@@ -476,9 +486,9 @@ func (s *Server) heldAssignments(
 	ctx context.Context,
 	id uint32,
 	body *ResolveHeldDownloadJSONRequestBody,
-) (tracks, folders map[string]uint32, resp ResolveHeldDownloadResponseObject, _ error) {
-	reject := func(err error) (map[string]uint32, map[string]uint32, ResolveHeldDownloadResponseObject, error) {
-		return nil, nil, ResolveHeldDownload409JSONResponse{
+) (choices db.HeldChoices, resp ResolveHeldDownloadResponseObject, _ error) {
+	reject := func(err error) (db.HeldChoices, ResolveHeldDownloadResponseObject, error) {
+		return db.HeldChoices{}, ResolveHeldDownload409JSONResponse{
 			ConflictJSONResponse: errConflict(err.Error()),
 		}, nil
 	}
@@ -489,9 +499,22 @@ func (s *Server) heldAssignments(
 			return reject(err)
 		}
 		if err != nil {
-			return nil, nil, nil, err
+			return choices, nil, err
 		}
-		tracks, problem = checkTrackAssignments(plan, *body.TrackAssignments)
+		choices.Tracks, problem = checkTrackAssignments(plan, *body.TrackAssignments)
+	}
+	if body.ReplaceTracks != nil && problem == "" {
+		choices.Replace = *body.ReplaceTracks
+		assigned := slices.Collect(maps.Values(choices.Tracks))
+		for _, id := range choices.Replace {
+			if !slices.Contains(assigned, id) {
+				problem = fmt.Sprintf(
+					"replace_tracks names track %d, which no file is assigned to",
+					id,
+				)
+				break
+			}
+		}
 	}
 	if body.FolderAssignments != nil && problem == "" {
 		plan, err := s.trackPlans.PackFolderPlan(ctx, id)
@@ -499,16 +522,19 @@ func (s *Server) heldAssignments(
 			return reject(err)
 		}
 		if err != nil {
-			return nil, nil, nil, err
+			return choices, nil, err
 		}
-		folders, problem = checkFolderAssignments(plan, *body.FolderAssignments)
+		choices.Folders, problem = checkFolderAssignments(
+			plan,
+			*body.FolderAssignments,
+		)
 	}
 	if problem != "" {
-		return nil, nil, ResolveHeldDownload422JSONResponse{
+		return choices, ResolveHeldDownload422JSONResponse{
 			UnprocessableEntityJSONResponse: errAssignmentRejected(problem),
 		}, nil
 	}
-	return tracks, folders, nil, nil
+	return choices, nil, nil
 }
 
 // checkFolderAssignments is checkTrackAssignments for a pack's folders.
@@ -560,8 +586,8 @@ func checkTrackAssignments(
 	for _, f := range plan.Files {
 		files[f.Path] = struct{}{}
 	}
-	tracks := make(map[uint32]string, len(plan.Tracks))
-	for _, t := range plan.Tracks {
+	tracks := make(map[uint32]string, len(plan.Album.Edges.Tracks))
+	for _, t := range plan.Album.Edges.Tracks {
 		tracks[t.ID] = t.Title
 	}
 	out := make(map[string]uint32, len(chosen))
@@ -618,22 +644,54 @@ func (s *Server) GetHeldDownloadTrackPlan(
 	}
 	out := GetHeldDownloadTrackPlan200JSONResponse{
 		Files:  make([]TrackPlanFile, 0, len(plan.Files)),
-		Tracks: make([]TrackPlanTrack, 0, len(plan.Tracks)),
+		Tracks: make([]TrackPlanTrack, 0, len(plan.Album.Edges.Tracks)),
+	}
+	if plan.Album.EditionDate != "" {
+		out.EditionDate = &plan.Album.EditionDate
+	}
+	if len(plan.Profile.Tiers) > 0 {
+		out.Profile = &TrackPlanProfile{Name: plan.Profile.Name}
+		for _, t := range plan.Profile.Tiers {
+			out.Profile.Tiers = append(out.Profile.Tiers, MusicTier(t))
+		}
 	}
 	for _, f := range plan.Files {
-		row := TrackPlanFile{File: f.Path}
-		if f.Track != nil {
-			row.TrackId = &f.Track.ID
-		}
-		out.Files = append(out.Files, row)
+		out.Files = append(out.Files, trackPlanFile(f))
 	}
-	for _, t := range plan.Tracks {
-		out.Tracks = append(out.Tracks, TrackPlanTrack{
+	for _, t := range plan.Album.Edges.Tracks {
+		row := TrackPlanTrack{
 			Id: t.ID, Disc: t.Disc, Position: t.Position, Title: t.Title,
-			HasFile: len(db.PresentFiles(t.Edges.MediaFiles)) > 0,
-		})
+			Monitored: !albumimport.Cut(plan.Album, t),
+		}
+		if held := db.PresentFiles(t.Edges.MediaFiles); len(held) > 0 {
+			row.HasFile = true
+			row.Quality = optString(library.MusicFileLabel(held[0]))
+		}
+		out.Tracks = append(out.Tracks, row)
 	}
 	return out, nil
+}
+
+func trackPlanFile(f importer.PlannedFile) TrackPlanFile {
+	row := TrackPlanFile{
+		File:         f.Path,
+		Size:         f.Size,
+		Quality:      optString(f.Quality.Label),
+		OtherAlbum:   optString(f.OtherAlbum),
+		OutOfProfile: f.OutOfProfile,
+		Replaces:     f.Replaces,
+	}
+	if f.Track != nil {
+		row.TrackId = &f.Track.ID
+		match := TrackPlanFileMatch(f.Match)
+		row.Match = &match
+	}
+	if f.For != nil {
+		row.AsideTrackId = &f.For.ID
+		aside := TrackPlanFileAside(f.Aside)
+		row.Aside = &aside
+	}
+	return row
 }
 
 // GetHeldDownloadFolderPlan lists a held discography pack's folders and albums.
@@ -674,14 +732,19 @@ func (s *Server) GetHeldDownloadFolderPlan(
 		Albums:  make([]FolderPlanAlbum, 0, len(plan.Albums)),
 	}
 	for _, f := range plan.Folders {
-		row := FolderPlanFolder{Folder: f.Path}
+		row := FolderPlanFolder{Folder: f.Path, Files: f.Files}
 		if f.Album != nil {
 			row.AlbumId = &f.Album.ID
+		}
+		if f.For != nil {
+			row.AsideAlbumId = &f.For.ID
 		}
 		out.Folders = append(out.Folders, row)
 	}
 	for _, a := range plan.Albums {
-		row := FolderPlanAlbum{Id: a.ID, Title: a.Title}
+		row := FolderPlanAlbum{
+			Id: a.ID, Title: a.Title, Wanted: plan.Wanted[a.ID],
+		}
 		if a.ReleaseDate != nil {
 			year := a.ReleaseDate.Year()
 			row.Year = &year

@@ -682,6 +682,9 @@ func toReleaseFiles(v *music.ReleaseFilesView) ReleaseFiles {
 		if f.TrackID != 0 {
 			rf.TrackId = &f.TrackID
 		}
+		if f.SuggestedTrackID != 0 {
+			rf.SuggestedTrackId = &f.SuggestedTrackID
+		}
 		out.Files = append(out.Files, rf)
 	}
 	out.Tracks = toReleaseTracks(v.Tracks)

@@ -89,6 +89,54 @@ var _ = Describe("music names", Label("unit", "library"), func() {
 			"Faint (Demo 2002)", "Faint", false),
 	)
 
+	DescribeTable("an English contraction and the words it stands for",
+		func(a, b string, match bool) {
+			Expect(TrackTitlesMatch(a, b)).To(Equal(match))
+			Expect(TrackTitlesMatch(b, a)).To(Equal(match))
+			Expect(TrackTitleAgrees(&ent.Track{Title: a}, b)).To(Equal(match))
+		},
+		Entry("you're", "Do You Know What You Are Fighting For",
+			"Do You Know What You're Fighting For", true),
+		Entry("a typographic apostrophe", "I Am Alive", "I’m Alive", true),
+		Entry("can't, against one word", "I Cannot Stop", "I Can't Stop", true),
+		Entry("won't", "We Will Not Fall", "We Won't Fall", true),
+		Entry("don't", "Do Not Cry", "Don't Cry", true),
+		Entry("it's", "It Is Over", "It's Over", true),
+		Entry("beside a guest credit", "You Are Mine",
+			"You're Mine (feat. Someone)", true),
+		Entry("written without its apostrophe", "Don't Cry", "Dont Cry", true),
+		Entry("the opposite", "Do Cry", "Don't Cry", false),
+		Entry("a possessive is no verb", "The King Is Horses",
+			"The King's Horses", false),
+	)
+
+	DescribeTable("the closest title to offer for a file",
+		func(title string, want uint32) {
+			tracks := []*ent.Track{
+				{ID: 1, Title: "Un élan du cœur"},
+				{ID: 2, Title: "Cardiotonic, Part 1"},
+				{ID: 3, Title: "Shade in the Shadow"},
+				{ID: 4, Title: "Shade in the Shadows!"},
+				{ID: 5, Title: "Keeper of the Seven Keys"},
+			}
+			got := ClosestTrack(tracks, title)
+			if want == 0 {
+				Expect(got).To(BeNil())
+				return
+			}
+			Expect(got).To(HaveField("ID", want))
+		},
+		Entry("a letter off", "Un élan de cœur", uint32(1)),
+		Entry("under a store's label", "Un elan de coeur [Explicit]", uint32(1)),
+		Entry("another part is another title", "Cardiotonic, Part 2", uint32(0)),
+		Entry("a number in figures", "Keeper of the 7 Keys", uint32(5)),
+		Entry("another number is another title", "Keeper of the 8 Keys", uint32(0)),
+		Entry("the nearer of two", "Shade in the Shadow", uint32(3)),
+		Entry("two equally near", "Shade in the Shadoww", uint32(0)),
+		Entry("another song", "Pleasure Drone", uint32(0)),
+		Entry("no title", "", uint32(0)),
+	)
+
 	It("reads a guest credit as the track's title when matching a file", func() {
 		closer := &ent.Track{
 			ID:       10,
@@ -133,4 +181,33 @@ var _ = Describe("music names", Label("unit", "library"), func() {
 		Expect(AlbumTitleNamed("Fairytale", skazka)).To(BeTrue())
 		Expect(AlbumTitleNamed("Kiss of Death", skazka)).To(BeFalse())
 	})
+})
+
+var _ = Describe("OtherScript", Label("unit", "library"), func() {
+	track := &ent.Track{Title: "丸の内サディスティック"}
+
+	DescribeTable(
+		"says when a title cannot be compared with the track's",
+		func(t *ent.Track, title string, want bool) {
+			Expect(OtherScript(t, title)).To(Equal(want))
+		},
+		Entry("romanised", track, "Marunouchi Sadistic", true),
+		Entry("in the track's own script", track, "幸福論", false),
+		Entry(
+			"both in Latin letters",
+			&ent.Track{Title: "Wither"},
+			"Morphine",
+			false,
+		),
+		Entry("no letter to compare", track, "03", false),
+		Entry(
+			"an alias in the file's script",
+			&ent.Track{
+				Title:   "丸の内",
+				Aliases: []string{"Marunouchi"},
+			},
+			"Morphine",
+			false,
+		),
+	)
 })

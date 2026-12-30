@@ -68,9 +68,13 @@ func (DownloadRecord) Fields() []ent.Field {
 		field.JSON("reverified_reasons", []HoldReason{}).Optional(),
 		// Set by a resolve-import so the re-run skips verification.
 		field.Bool("verification_bypassed").Default(false),
-		// The file (source path) to track id a person chose on a held album. Once
-		// set it is the whole plan: a file it leaves out is not imported.
+		// The file (source path) to track id a person chose, on a held album or
+		// with an upload. Once set it is the whole plan: a file it leaves out is
+		// not imported.
 		field.JSON("track_assignments", map[string]uint32{}).Optional(),
+		// The tracks among track_assignments whose library file the person chose
+		// to replace. Any other track that holds a file keeps it.
+		field.JSON("track_replacements", []uint32{}).Optional(),
 		// The folder to album id a person chose on a held discography pack. Once
 		// set it is the whole plan: a folder it leaves out is not imported.
 		field.JSON("folder_assignments", map[string]uint32{}).Optional(),

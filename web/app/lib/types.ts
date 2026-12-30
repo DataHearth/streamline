@@ -1,4 +1,4 @@
-import type { BookFormat, BookKind, ReleaseType } from "./music-books";
+import type { BookFormat, BookKind, MusicTier, ReleaseType } from "./music-books";
 
 export type MovieStatus =
 	| "wanted"
@@ -760,6 +760,8 @@ export type EpisodeRef = {
 	episode: number;
 	scope?: "episode" | "season" | "series";
 	series_id?: number;
+	// How many episodes a queued download is for, when more than one.
+	episode_count?: number;
 };
 
 export type HoldCheck =
@@ -810,11 +812,20 @@ export type MusicAlbumEditions = {
 
 export type FolderAssignment = { folder: string; album_id: number };
 export type FolderPlan = {
-	folders: { folder: string; album_id?: number }[];
-	albums: { id: number; title: string; year?: number }[];
+	folders: {
+		folder: string;
+		files: number;
+		album_id?: number;
+		// The album a folder left aside names all the same.
+		aside_album_id?: number;
+	}[];
+	// wanted: the download was grabbed for it.
+	albums: { id: number; title: string; year?: number; wanted: boolean }[];
 };
 export type HoldAssignments = {
 	track_assignments?: TrackAssignment[];
+	// The assigned tracks whose library file gives way.
+	replace_tracks?: number[];
 	folder_assignments?: FolderAssignment[];
 };
 
@@ -825,10 +836,28 @@ export type TrackPlanTrack = {
 	position: number;
 	title: string;
 	has_file: boolean;
+	monitored: boolean;
+	// Label of the file it holds.
+	quality?: string;
+};
+export type TrackPlanFile = {
+	file: string;
+	size: number;
+	quality?: string;
+	out_of_profile: boolean;
+	// The album its tags name, when it is not this one.
+	other_album?: string;
+	track_id?: number;
+	match?: "title" | "near" | "number" | "script";
+	replaces: boolean;
+	aside?: "duplicate" | "unmonitored" | "version";
+	aside_track_id?: number;
 };
 export type TrackPlan = {
-	files: { file: string; track_id?: number }[];
+	files: TrackPlanFile[];
 	tracks: TrackPlanTrack[];
+	edition_date?: string;
+	profile?: { name: string; tiers: MusicTier[] };
 };
 
 // The title a music or book download is for — the activity rows' heading, as

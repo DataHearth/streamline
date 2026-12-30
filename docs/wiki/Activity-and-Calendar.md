@@ -98,7 +98,7 @@ A queue entry is in one of six states:
 | **Paused** | Suspended, by you or by the client |
 | **Error** | Something failed — the entry carries a failure reason |
 
-**Held** entries are the only ones whose next move is yours. Streamline probed the finished file and it disagrees with what the release claimed — a 720p file sold as 1080p, a truncated runtime, a codec your profile doesn't allow, or a file ffprobe cannot read at all. An album is also held when its files don't line up with its tracks, and a discography pack when its folders don't line up with its albums (see [Searching and grabbing](Music-and-Books#searching-and-grabbing)). Nothing was moved into your library. Open the entry and choose: **check again**, **import anyway**, or delete it — with or without searching for a replacement. **Check again** runs the checks once more: the files are imported if they pass, and the entry is held again if they do not. It is not offered on an entry held only by **always ask**, which asks for your approval and nothing else. Streamline also checks held entries again by itself after an upgrade, so a fixed check releases what it wrongly held without you resolving each one. It leaves alone the entries held only for their location or by **always ask**, a download meant to replace a file when the title holds a file now (it may be one you added since), a movie or single-episode download that replaces nothing when its movie or episode holds a file now (checking it again could only fail it, so it stays for you to delete), and those it cannot check again: files that are gone, a check that needs ffprobe while ffprobe is off or missing, or a music or audiobook file held for its quality that ffprobe cannot read (**Check again** says so). Checking again does not add a new line to the history when the entry is held for the same reasons. Deleting it [blocks the release](#blocked-releases) for that title. A season pack is held whole, listing every file that failed.
+**Held** entries are the only ones whose next move is yours. Streamline probed the finished file and it disagrees with what the release claimed — a 720p file sold as 1080p, a truncated runtime, a codec your profile doesn't allow, or a file ffprobe cannot read at all. An album is also held when its files don't line up with its tracks, and a discography pack when its folders don't line up with its albums (see [Searching and grabbing](Music-and-Books#searching-and-grabbing)). Nothing was moved into your library. **Resolve** opens the entry (see [Reviewing a held download](#reviewing-a-held-download)): **check again**, **import**, or **refuse** it, with or without searching for a replacement. **Check again** runs the checks once more: the files are imported if they pass, and the entry is held again if they do not. It is not offered on an entry held only by **always ask**, which asks for your approval and nothing else. Streamline also checks held entries again by itself after an upgrade, so a fixed check releases what it wrongly held without you resolving each one. It leaves alone the entries held only for their location or by **always ask**, a download meant to replace a file when the title holds a file now (it may be one you added since), a movie or single-episode download that replaces nothing when its movie or episode holds a file now (checking it again could only fail it, so it stays for you to delete), and those it cannot check again: files that are gone, a check that needs ffprobe while ffprobe is off or missing, or a music or audiobook file held for its quality that ffprobe cannot read (**Check again** says so). Checking again does not add a new line to the history when the entry is held for the same reasons. Refusing it deletes its files and [blocks the release](#blocked-releases) for that title. A season pack is held whole, listing every file that failed.
 
 A download whose files are at neither of the paths Streamline looks in is held too, with the reason `location` and both paths. That one can't be imported as it is: it imports by itself once the files are at either path, so fix the client's save path or add a download path mapping.
 
@@ -108,6 +108,20 @@ See [Configuration Reference](Configuration-Reference#import-verification) for t
 > The time a download spends paused, queued in its client or being checked does not count as stalled time.
 >
 > A torrent stuck at the same percentage with no speed has no peers. **Replace** it, or let Streamline [replace it on its own](#stalled-downloads).
+
+### Reviewing a held download
+
+A film, a season pack, a book, or an album with one or two files in doubt opens in a small window: each file with what the release announced beside what Streamline measured.
+
+An album with more files to place, and a discography whose folders do not all name an album, open on a page of their own. On the left, the album track by track, each with the file that would fill it; on the right, the files left aside. On a phone they are two tabs.
+
+- **A green tick** is a file whose title is the track's. **An orange mark** is one to check: a close title, a file placed by its number, two files for one track, or a quality your profile does not accept.
+- **Place a file** by picking it on the right, then *Place here* on its track. The cross takes a file off its track. On a phone, tap a track or a file and choose from the list.
+- **Two files for one track** are listed first: *Take this one* swaps them.
+- **A track that already has a file** keeps it. *Replace* imports the new one in its place, and the old file is deleted once the new one is there.
+- **Change edition** picks another release of the album when the tracks are not the ones you downloaded, then lays the files out again.
+
+*Import* takes the files on the left and nothing else: a file left aside is not imported, and a track you leave empty stays wanted. Nothing is saved until then, so leaving the page asks first when you have moved something.
 
 ---
 

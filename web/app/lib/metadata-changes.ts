@@ -26,20 +26,31 @@ export const isItemRemoved = (k: MetadataChangeKind) => ITEM_REMOVED.has(k);
 export const mediaOf = (t: MetadataChangeOwnerType): ChangeMedia =>
 	t === "tv_show" ? "series" : t === "movie" ? "movies" : t === "book" ? "books" : "music";
 
-export function ownerHref(c: MetadataChange): string {
+// The page of the change's item, as Routify's goto takes it: a route's file path
+// and its params, since goto throws on the address of a page with an id.
+export function ownerRoute(c: MetadataChange): { path: string; params: { id: string } & Record<string, string> } {
 	const o = c.owner;
+	const id = String(o.id);
 	switch (o.type) {
 		case "album":
-			return `/music/${o.artist_id}?release=${o.id}`;
+			return { path: "/music/[id]", params: { id: String(o.artist_id), release: id } };
 		case "artist":
-			return `/music/${o.id}`;
+			return { path: "/music/[id]", params: { id } };
 		case "tv_show":
-			return `/series/${o.id}`;
+			return { path: "/series/[id]", params: { id } };
 		case "movie":
-			return `/movies/${o.id}`;
+			return { path: "/movies/[id]", params: { id } };
 		case "book":
-			return `/books/${o.id}`;
+			return { path: "/books/[id]", params: { id } };
 	}
+}
+
+// The same page, as a link's address.
+export function ownerHref(c: MetadataChange): string {
+	const { path, params } = ownerRoute(c);
+	const { id, ...query } = params;
+	const search = new URLSearchParams(query).toString();
+	return path.replace("[id]", id) + (search && `?${search}`);
 }
 
 // Counts for the nav badge and the dashboard chip, polled with the rest of the

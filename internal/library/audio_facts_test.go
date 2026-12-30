@@ -4,6 +4,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
+	"github.com/datahearth/streamline/ent"
 	"github.com/datahearth/streamline/internal/ffmpeg"
 	"github.com/datahearth/streamline/internal/quality"
 )
@@ -66,5 +67,37 @@ var _ = Describe("MusicFormatLabel", Label("unit", "library"), func() {
 			&ffmpeg.AudioInfo{Codec: "mp3", BitrateKbps: 245}, "MP3 V0"),
 		Entry("an unmeasured file", ".flac", nil, "FLAC"),
 		Entry("a probe that named no codec", ".mp3", &ffmpeg.AudioInfo{}, "MP3"),
+	)
+})
+
+var _ = Describe("MusicFileLabel", Label("unit", "library"), func() {
+	rate := func(hz uint32) *uint32 { return &hz }
+
+	DescribeTable("labels a file the library holds",
+		func(mf *ent.MediaFile, want string) {
+			Expect(MusicFileLabel(mf)).To(Equal(want))
+		},
+		Entry("a lossless one by its depth and rate", &ent.MediaFile{
+			AudioCodec: "flac",
+			BitDepth:   16,
+			SampleRate: rate(44100),
+			Quality:    "lossless",
+		}, "FLAC 16/44.1"),
+		Entry("a lossy one by its bitrate", &ent.MediaFile{
+			AudioCodec: "mp3",
+			Bitrate:    320000,
+			SampleRate: rate(44100),
+			Quality:    "high",
+		}, "MP3 320"),
+		Entry(
+			"a lossless one no probe measured",
+			&ent.MediaFile{
+				Format:  "flac",
+				Bitrate: 900000,
+				Quality: "lossless",
+			},
+			"FLAC",
+		),
+		Entry("one nothing is known of", &ent.MediaFile{}, ""),
 	)
 })

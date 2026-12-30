@@ -374,6 +374,19 @@ var _ = Describe("convert", Label("unit", "server"), func() {
 			),
 		)
 
+		It("counts the episodes of a queued pack, never of a lone one", func() {
+			ep := &ent.Episode{Number: 1}
+			ep.Edges.Season = &ent.Season{Number: 1}
+			ep.Edges.Season.Edges.TvShow = &ent.TVShow{ID: 9, Title: "Show"}
+			queued := func(n int) *int {
+				return toQueueEntry(download.QueueEntry{
+					RecordID: 5, Episode: ep, EpisodeCount: n,
+				}).Episode.EpisodeCount
+			}
+			Expect(queued(10)).To(HaveValue(Equal(10)))
+			Expect(queued(1)).To(BeNil())
+		})
+
 		It("names a discography pack's albums in id order", func() {
 			rec := &ent.DownloadRecord{ID: 6, Title: "Upload", Uploaded: true}
 			rec.Edges.Artist = &ent.Artist{ID: 1, Name: "Dr. Peacock"}

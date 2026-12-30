@@ -207,10 +207,22 @@ var _ = Describe(
 				storeMk.EXPECT().FindHeldAlbumRecord(mock.Anything, held.ID).
 					Return(held, nil).Once()
 
+				prober.EXPECT().ProbeAudio(mock.Anything, paths[1]).
+					Return(&ffmpeg.AudioInfo{Codec: "mp3", BitrateKbps: 128}, nil)
+				prober.EXPECT().ProbeAudio(mock.Anything, mock.Anything).
+					Return(&ffmpeg.AudioInfo{Codec: "flac", BitDepth: 16, SampleRateHz: 44100}, nil)
+
 				plan, err := w.AlbumTrackPlan(context.Background(), held.ID)
 
 				Expect(err).NotTo(HaveOccurred())
-				Expect(plan.Tracks).To(Equal(alb.Edges.Tracks))
+				Expect(plan.Album).To(Equal(alb))
+				Expect(
+					plan.Files,
+				).To(HaveEach(HaveField("Size", BeNumerically(">", 0))))
+				Expect(plan.Files[0].Quality.Label).To(Equal("FLAC 16/44.1"))
+				Expect(plan.Files[0].OutOfProfile).To(BeFalse())
+				Expect(plan.Files[1].Quality.Label).To(Equal("MP3 128"))
+				Expect(plan.Files[1].OutOfProfile).To(BeTrue())
 				suggested := map[string]uint32{}
 				for _, f := range plan.Files {
 					suggested[f.Path] = f.Track.ID

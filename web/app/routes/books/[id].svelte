@@ -442,6 +442,7 @@
 		<UploadSheet
 			target="book"
 			id={book.id}
+			subject={book.title}
 			hasFiles={book.formats.some((f) => !!f.file)}
 			slotsHolding={book.formats.filter((f) => f.file && !f.file.missing_from_disk).map((f) => f.format)}
 			onDone={() => (uploadOpen = false)}

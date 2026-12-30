@@ -528,6 +528,7 @@ var (
 		{Name: "reverified_reasons", Type: field.TypeJSON, Nullable: true},
 		{Name: "verification_bypassed", Type: field.TypeBool, Default: false},
 		{Name: "track_assignments", Type: field.TypeJSON, Nullable: true},
+		{Name: "track_replacements", Type: field.TypeJSON, Nullable: true},
 		{Name: "folder_assignments", Type: field.TypeJSON, Nullable: true},
 		{Name: "selected_files", Type: field.TypeJSON, Nullable: true},
 		{Name: "selected_bytes", Type: field.TypeInt64, Nullable: true},
@@ -559,37 +560,37 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "download_records_albums_download_records",
-				Columns:    []*schema.Column{DownloadRecordsColumns[37]},
+				Columns:    []*schema.Column{DownloadRecordsColumns[38]},
 				RefColumns: []*schema.Column{AlbumsColumns[0]},
 				OnDelete:   schema.SetNull,
 			},
 			{
 				Symbol:     "download_records_artists_download_records",
-				Columns:    []*schema.Column{DownloadRecordsColumns[38]},
+				Columns:    []*schema.Column{DownloadRecordsColumns[39]},
 				RefColumns: []*schema.Column{ArtistsColumns[0]},
 				OnDelete:   schema.SetNull,
 			},
 			{
 				Symbol:     "download_records_books_download_records",
-				Columns:    []*schema.Column{DownloadRecordsColumns[39]},
+				Columns:    []*schema.Column{DownloadRecordsColumns[40]},
 				RefColumns: []*schema.Column{BooksColumns[0]},
 				OnDelete:   schema.SetNull,
 			},
 			{
 				Symbol:     "download_records_episodes_anchored_download_records",
-				Columns:    []*schema.Column{DownloadRecordsColumns[40]},
+				Columns:    []*schema.Column{DownloadRecordsColumns[41]},
 				RefColumns: []*schema.Column{EpisodesColumns[0]},
 				OnDelete:   schema.SetNull,
 			},
 			{
 				Symbol:     "download_records_movies_download_records",
-				Columns:    []*schema.Column{DownloadRecordsColumns[41]},
+				Columns:    []*schema.Column{DownloadRecordsColumns[42]},
 				RefColumns: []*schema.Column{MoviesColumns[0]},
 				OnDelete:   schema.SetNull,
 			},
 			{
 				Symbol:     "download_records_tracks_download_records",
-				Columns:    []*schema.Column{DownloadRecordsColumns[42]},
+				Columns:    []*schema.Column{DownloadRecordsColumns[43]},
 				RefColumns: []*schema.Column{TracksColumns[0]},
 				OnDelete:   schema.SetNull,
 			},
@@ -598,7 +599,7 @@ var (
 			{
 				Name:    "downloadrecord_selection_state",
 				Unique:  false,
-				Columns: []*schema.Column{DownloadRecordsColumns[24]},
+				Columns: []*schema.Column{DownloadRecordsColumns[25]},
 			},
 			{
 				Name:    "downloadrecord_status",
@@ -618,32 +619,32 @@ var (
 			{
 				Name:    "downloadrecord_movie_download_records",
 				Unique:  false,
-				Columns: []*schema.Column{DownloadRecordsColumns[41]},
+				Columns: []*schema.Column{DownloadRecordsColumns[42]},
 			},
 			{
 				Name:    "downloadrecord_episode_download_records",
 				Unique:  false,
-				Columns: []*schema.Column{DownloadRecordsColumns[40]},
+				Columns: []*schema.Column{DownloadRecordsColumns[41]},
 			},
 			{
 				Name:    "downloadrecord_artist_download_records",
 				Unique:  false,
-				Columns: []*schema.Column{DownloadRecordsColumns[38]},
+				Columns: []*schema.Column{DownloadRecordsColumns[39]},
 			},
 			{
 				Name:    "downloadrecord_album_download_records",
 				Unique:  false,
-				Columns: []*schema.Column{DownloadRecordsColumns[37]},
+				Columns: []*schema.Column{DownloadRecordsColumns[38]},
 			},
 			{
 				Name:    "downloadrecord_track_download_records",
 				Unique:  false,
-				Columns: []*schema.Column{DownloadRecordsColumns[42]},
+				Columns: []*schema.Column{DownloadRecordsColumns[43]},
 			},
 			{
 				Name:    "downloadrecord_book_download_records",
 				Unique:  false,
-				Columns: []*schema.Column{DownloadRecordsColumns[39]},
+				Columns: []*schema.Column{DownloadRecordsColumns[40]},
 			},
 		},
 	}

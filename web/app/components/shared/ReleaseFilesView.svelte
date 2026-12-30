@@ -10,8 +10,9 @@
 	// A list of files read against the scope: an album's tracks, a season's or
 	// show's episodes, or an artist's albums. What the files are (a release's
 	// torrent, or what is about to be uploaded) is the caller's business: it
-	// fetches, this draws. The upload variant words the pack case for albums
-	// that are not waiting on anything and drops the torrent from the wording.
+	// fetches, this draws. The upload variant is a discography about to be sent
+	// (an album has AlbumUploadReview): it words the pack for albums that are not
+	// waiting on anything and drops the torrent from the wording.
 	let {
 		raw,
 		kind,
@@ -36,7 +37,7 @@
 	});
 	// A name that names no track proves nothing: the import reads the tags. An
 	// episode has only its name, for the import too.
-	const guess = $derived(kind === "tracks" && (!upload || namesOnly));
+	const guess = $derived(kind === "tracks");
 
 	// Every answer, folded to one of two shapes. "missing" is what a grab
 	// without replace_existing is for: a monitored track with no file, an episode still
@@ -183,13 +184,6 @@
 		return (count === 1 ? text.noneOne : text.noneOther)({ count });
 	});
 	const base = (path: string) => path.split("/").pop() || path;
-	// Two files on one track read like a title that contradicts it, but for the
-	// track the preview puts both on.
-	const crowded = $derived.by(() => {
-		const seen = new Map<number, number>();
-		if (raw && "tracks" in raw) for (const f of raw.files) if (f.track_id) seen.set(f.track_id, (seen.get(f.track_id) ?? 0) + 1);
-		return new Set(raw && "tracks" in raw ? raw.files.filter((f) => f.track_id && (seen.get(f.track_id) ?? 0) > 1).map((f) => f.path) : []);
-	});
 	function explain(r: HoldReason): string {
 		const expected = r.expected ?? "";
 		const actual = r.actual ?? "";
@@ -198,13 +192,9 @@
 				return i18n.upload_reason_album({ album: actual });
 			case "folder":
 				return i18n.upload_reason_folder({ album: expected });
-			case "missing":
-				return i18n.upload_reason_missing({ covered: actual, count: expected });
 			case "always_ask":
 				return i18n.upload_reason_always_ask();
 			default:
-				if (!expected) return i18n.upload_reason_no_track();
-				if (crowded.has(r.file)) return i18n.upload_reason_crowded({ track: expected });
 				return i18n.upload_reason_title({ title: actual, track: expected });
 		}
 	}
@@ -280,10 +270,7 @@
 			{namesOnly ? i18n.upload_hint_names() : upload ? i18n.upload_pack_hint() : i18n.release_files_pack_hint()}
 		</p>
 	{:else}
-		{#if !(upload && items.length === 0)}
-			{@render headline(verdictTone ?? tone, summary)}
-		{/if}
-		{@render decision()}
+		{@render headline(tone, summary)}
 		{#if missing.length > 0}
 			<div class="mt-2.5 eyebrow text-[9.5px] text-fg-subtle">
 				{text.heading()}
@@ -305,7 +292,7 @@
 			</ul>
 		{/if}
 		{@render fileList(data.files)}
-		<p class="mt-2 text-[11px] text-fg-subtle">{namesOnly ? i18n.upload_hint_names() : upload ? i18n.upload_hint() : text.hint()}</p>
+		<p class="mt-2 text-[11px] text-fg-subtle">{text.hint()}</p>
 	{/if}
 </div>
 
@@ -325,7 +312,7 @@
 {#snippet decision()}
 	{#if verdict?.outcome === "nothing"}
 		<p class="mt-1.5 text-status-failed">
-			{items.some((t) => t.in) || packCovered > 0 ? i18n.upload_verdict_held() : i18n.upload_verdict_nothing()}
+			{packCovered > 0 ? i18n.upload_verdict_held() : i18n.upload_verdict_nothing()}
 		</p>
 	{:else if verdict?.outcome === "review"}
 		<p class="mt-1.5 text-fg-muted">{i18n.upload_verdict_review()}</p>

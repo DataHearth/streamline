@@ -2,11 +2,12 @@
 	import Button from "@components/shared/Button.svelte";
 	import { untrack } from "svelte";
 	import { createQuery, useQueryClient } from "@tanstack/svelte-query";
-	import { FolderUp, Files, Upload, X } from "@lucide/svelte";
+	import { Files, Folder, FolderUp, LoaderCircle, Upload } from "@lucide/svelte";
 	import Modal from "@components/modals/Modal.svelte";
+	import AlbumUploadReview from "@components/music/AlbumUploadReview.svelte";
 	import ReleaseFilesView from "@components/shared/ReleaseFilesView.svelte";
 	import { api, errorText } from "@lib/api";
-	import { readTags } from "@lib/audio-tags";
+	import { AUDIO, readTags } from "@lib/audio-tags";
 	import { twMerge } from "tailwind-merge";
 	import { formatBytes } from "@lib/format";
 	import type { BookFormat, DiscographyFiles, ReleaseFiles } from "@lib/music-books";
@@ -19,6 +20,7 @@
 		withoutFolders,
 		type UploadEntry,
 	} from "@lib/upload";
+	import { reviewAlbum, trackNumber } from "@lib/upload-review";
 	import { m as i18n } from "@lib/paraglide/messages.js";
 
 	// Files onto a library item: an album, one of its tracks, an artist's
@@ -29,6 +31,7 @@
 	let {
 		target,
 		id,
+		subject,
 		slot,
 		hasFiles,
 		slotsHolding,
@@ -37,6 +40,8 @@
 	}: {
 		target: "album" | "track" | "artist" | "book";
 		id: number;
+		// What the files go onto, named under the title.
+		subject: string;
 		// A book's slot, when the caller already knows it; otherwise chosen here.
 		slot?: BookFormat;
 		hasFiles: boolean;
@@ -57,6 +62,8 @@
 	let title = $state<string | undefined>();
 	let replace = $state(false);
 	let chosenSlot = $state<BookFormat>(untrack(() => slot ?? "ebook"));
+	// The track chosen by hand for a file in doubt, 0 to leave it out.
+	let picked = $state<Record<string, number>>({});
 	let over = $state(false);
 	let sending = $state(false);
 	let sent = $state({ done: 0, total: 0 });
@@ -79,7 +86,21 @@
 		],
 	);
 	const holdsFiles = $derived(slotsHolding ? slotsHolding.includes(chosenSlot) : hasFiles);
-	const totalSize = $derived(entries.reduce((n, e) => n + e.file.size, 0));
+	// The source line counts the files that can be imported, and names their
+	// format when they share one.
+	const source = $derived.by(() => {
+		const audio = target === "book" ? [] : entries.filter((e) => AUDIO.test(e.path));
+		const counted = audio.length > 0 ? audio : entries;
+		const formats = new Set(audio.map((e) => e.path.split(".").pop()?.toUpperCase()));
+		const format = formats.size === 1 ? [...formats][0] : undefined;
+		const count = counted.length;
+		return {
+			label: format
+				? (count === 1 ? i18n.upload_files_format_one : i18n.upload_files_format_other)({ count, format })
+				: (count === 1 ? i18n.upload_files_one : i18n.upload_files_other)({ count }),
+			size: counted.reduce((n, e) => n + e.file.size, 0),
+		};
+	});
 	const tooMany = $derived(entries.length > MAX_FILES);
 	const wrongCount = $derived(target === "track" && entries.length > 1);
 	const previewable = $derived(target !== "track" && entries.length > 0 && !tooMany);
@@ -130,15 +151,19 @@
 	const album = $derived(target === "album" ? (preview.data as AlbumPreview | undefined) : undefined);
 	const artist = $derived(target === "artist" ? (preview.data as DiscographyFiles | undefined) : undefined);
 	const book = $derived(target === "book" ? (preview.data as BookPreview | undefined) : undefined);
+	// Names alone are no ground to ask on: the import reads the tags, and is left
+	// to match the files itself.
+	const review = $derived(album?.verdict && !namesOnly ? reviewAlbum(album, replacing, picked) : undefined);
 	const skippedFolders = $derived(artist?.folders.filter((f) => !f.album_id).map((f) => f.path) ?? []);
 
 	// Send waits for the preview and is off only where the import would do
-	// nothing: files in doubt are sent, and settled in the resolve dialog.
+	// nothing.
 	const wouldImport = $derived.by(() => {
 		if (entries.length === 0 || tooMany || wrongCount) return false;
 		if ((target === "track" || target === "book") && holdsFiles && !replace) return false;
 		if (target === "track") return true;
 		if (preview.isPending || preview.isPlaceholderData || preview.isError || !preview.data) return false;
+		if (review) return review.assignments.length > 0;
 		if (album) return !!album.tracks_pending || album.verdict?.outcome !== "nothing";
 		if (artist) return artist.verdict?.outcome !== "nothing";
 		// The server refuses a whole upload over one refused file, after reading it.
@@ -148,6 +173,7 @@
 	function select(next: UploadEntry[], name?: string) {
 		entries = next;
 		title = name;
+		picked = {};
 		failure = null;
 	}
 	async function onDrop(e: DragEvent) {
@@ -173,13 +199,20 @@
 		if (replace && holdsFiles) q.set("replace_existing", "true");
 		if (title) q.set("title", title);
 		if (target === "book") q.set("slot", chosenSlot);
-		const body = target === "artist" ? withoutFolders(entries, skippedFolders) : entries;
+		const tracks = review?.assignments;
+		const sends = new Set(tracks?.map((t) => t.file));
+		const body = tracks
+			? entries.filter((e) => sends.has(e.path))
+			: target === "artist"
+				? withoutFolders(entries, skippedFolders)
+				: entries;
 		try {
 			const res = await uploadFiles(
 				`${base}/upload?${q}`,
 				body,
 				(done, total) => (sent = { done, total }),
 				controller.signal,
+				tracks,
 			);
 			const left = res.skipped_folders?.length ?? 0;
 			toast.ok(left > 0 ? i18n.upload_done_skipped({ count: left }) : i18n.upload_done());
@@ -199,17 +232,48 @@
 		onDone();
 	}
 
+	const sendLabel = $derived.by(() => {
+		if (sending) return i18n.upload_sending();
+		const count = review?.assignments.length ?? 0;
+		if (!review || count === 0) return i18n.upload_send();
+		if (review.confirms) return (count === 1 ? i18n.upload_send_confirm_one : i18n.upload_send_confirm_other)({ count });
+		return (count === 1 ? i18n.upload_send_one : i18n.upload_send_other)({ count });
+	});
+	// What the album holds once these files are in.
+	const outlook = $derived.by(() => {
+		if (!review || !album || review.assignments.length === 0) return undefined;
+		const [gap] = review.empty;
+		if (!gap) return { full: true, label: i18n.upload_album_complete() };
+		return {
+			full: false,
+			label:
+				review.empty.length === 1
+					? i18n.upload_track_empty({ track: trackNumber(gap, album.tracks) })
+					: i18n.upload_tracks_empty({ count: review.empty.length }),
+		};
+	});
+
 	const OUTCOME: Record<string, { label: () => string; tone: string }> = {
 		kept: { label: i18n.upload_book_kept, tone: "text-status-available" },
 		ignored: { label: i18n.upload_book_ignored, tone: "text-fg-subtle" },
 		refused: { label: i18n.upload_book_refused, tone: "text-status-failed" },
 	};
-	const btn =
-		"inline-flex h-11 items-center gap-2 rounded-lg border border-border-strong bg-white/[0.06] px-3 text-[13px] font-medium text-fg transition hover:bg-white/[0.12] disabled:opacity-50 lg:h-9";
 </script>
 
-<Modal open title={heading} size="lg" onClose={close}>
-	<div class="flex flex-col gap-4">
+<Modal open title={heading} subtitle={subject} size="lg" onClose={close} fullOnPhone>
+	<!-- The whole sheet takes a drop, the files already chosen included. -->
+	<fieldset
+		aria-label={heading}
+		ondragover={(e) => {
+			e.preventDefault();
+			over = true;
+		}}
+		ondragleave={(e) => {
+			if (!(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget))) over = false;
+		}}
+		ondrop={onDrop}
+		class={twMerge("flex min-w-0 flex-col gap-5 rounded-lg", over && entries.length > 0 && "outline-2 outline-offset-4 outline-accent")}
+	>
 		{#if target === "book" && !slot}
 			<div role="radiogroup" aria-label={i18n.upload_slot()} class="flex items-center gap-2">
 				<span class="eyebrow text-[10.5px] text-fg-subtle">{i18n.upload_slot()}</span>
@@ -227,51 +291,45 @@
 			</div>
 		{/if}
 
-		<fieldset
-			ondragover={(e) => {
-				e.preventDefault();
-				over = true;
-			}}
-			ondragleave={() => (over = false)}
-			ondrop={onDrop}
-			class={twMerge(
-				"min-w-0 flex flex-col items-center gap-3 rounded-lg border border-dashed px-4 py-6 text-center transition",
-				over ? "border-accent bg-accent/10" : "border-border-strong",
-			)}
-		>
-			<Upload size={22} class="text-fg-subtle" aria-hidden="true" />
-			<p class="text-[13px] text-fg-muted">{target === "track" ? i18n.upload_drop_track() : i18n.upload_drop()}</p>
-			<div class="flex flex-wrap items-center justify-center gap-2">
-				{#if target !== "track"}
-					<button type="button" class={btn} disabled={sending} onclick={() => folderInput?.click()}>
-						<FolderUp size={15} aria-hidden="true" />
-						{i18n.upload_pick_folder()}
-					</button>
-				{/if}
-				<button type="button" class={btn} disabled={sending} onclick={() => filesInput?.click()}>
-					<Files size={15} aria-hidden="true" />
-					{target === "track" ? i18n.upload_pick_file() : i18n.upload_pick_files()}
-				</button>
-			</div>
-			<input bind:this={folderInput} type="file" multiple hidden onchange={onPick} {...{ webkitdirectory: true }} />
-			<input bind:this={filesInput} type="file" multiple={target !== "track"} hidden onchange={onPick} />
-		</fieldset>
+		<input bind:this={folderInput} type="file" multiple hidden onchange={onPick} {...{ webkitdirectory: true }} />
+		<input bind:this={filesInput} type="file" multiple={target !== "track"} hidden onchange={onPick} />
 
-		{#if entries.length > 0}
-			<div class="flex items-center justify-between gap-3 text-[12.5px] text-fg-muted">
-				<span class="min-w-0 truncate">
-					{target === "track" && entries.length === 1
-						? `${entries[0]?.path} · ${formatBytes(totalSize)}`
-						: i18n.upload_selected({ count: entries.length, size: formatBytes(totalSize) })}
-				</span>
+		{#if entries.length === 0}
+			<div
+				class={twMerge(
+					"flex min-w-0 flex-col items-center gap-3 rounded-lg border border-dashed px-4 py-8 text-center transition",
+					over ? "border-accent bg-accent/10" : "border-border-strong",
+				)}
+			>
+				<Upload size={22} class="text-fg-subtle" aria-hidden="true" />
+				<p class="text-sm text-fg-muted">{target === "track" ? i18n.upload_drop_track() : i18n.upload_drop()}</p>
+				<div class="flex flex-wrap items-center justify-center gap-2">
+					{#if target !== "track"}
+						<Button type="button" variant="secondary" onclick={() => folderInput?.click()}>
+							<FolderUp size={15} aria-hidden="true" />
+							{i18n.upload_pick_folder()}
+						</Button>
+					{/if}
+					<Button type="button" variant="secondary" onclick={() => filesInput?.click()}>
+						<Files size={15} aria-hidden="true" />
+						{target === "track" ? i18n.upload_pick_file() : i18n.upload_pick_files()}
+					</Button>
+				</div>
+			</div>
+		{:else}
+			<div class="flex items-center gap-3 text-sm text-fg-muted">
+				<Folder size={18} class="shrink-0 text-fg-subtle" aria-hidden="true" />
+				<p class="min-w-0 flex-1 [overflow-wrap:anywhere]">
+					{target === "track" && entries.length === 1 ? entries[0]?.path : source.label}
+					<span class="whitespace-nowrap text-fg-subtle">· {formatBytes(source.size)}</span>
+				</p>
 				<button
 					type="button"
 					disabled={sending}
 					onclick={() => select([])}
-					class="inline-flex shrink-0 items-center gap-1 text-fg-subtle transition hover:text-fg disabled:opacity-50"
+					class="-my-2.5 -mr-2 min-h-11 shrink-0 rounded-md px-2 font-medium text-accent-text transition hover:text-accent-hover focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50"
 				>
-					<X size={13} aria-hidden="true" />
-					{i18n.upload_clear()}
+					{i18n.upload_change()}
 				</button>
 			</div>
 
@@ -281,10 +339,38 @@
 				<p class="text-[12.5px] text-status-failed">{i18n.upload_track_one()}</p>
 			{:else if album?.tracks_pending}
 				<p class="rounded-md border border-border bg-bg-base px-3 py-2.5 text-[12px] text-fg-muted">{i18n.upload_tracks_pending()}</p>
-			{:else if target === "album" || target === "artist"}
+			{:else if target === "album"}
+				{#if preview.isPending}
+					<p class="flex items-center gap-2 text-[13px] text-fg-subtle">
+						<LoaderCircle size={15} class="animate-spin" aria-hidden="true" />
+						{i18n.release_files_loading()}
+					</p>
+				{:else if preview.isError}
+					<p role="alert" class="text-[13px] text-status-failed">{errorText(preview.error)}</p>
+				{:else if namesOnly}
+					<p class="text-[13px] text-fg-muted">{i18n.upload_hint_names()}</p>
+				{:else if album && review}
+					{#if album.verdict?.outcome === "nothing"}
+						<p class="text-[13px] text-status-failed">
+							{review.kept > 0 ? i18n.upload_verdict_held() : i18n.upload_verdict_nothing()}
+						</p>
+					{:else}
+						<AlbumUploadReview
+							{review}
+							tracks={album.tracks}
+							disabled={sending}
+							onPick={(path, track) => {
+								// The file that held the track is left out, not moved elsewhere.
+								for (const f of review.files) if (track && f.path !== path && f.track?.id === track) picked[f.path] = 0;
+								picked[path] = track;
+							}}
+						/>
+					{/if}
+				{/if}
+			{:else if target === "artist"}
 				<ReleaseFilesView
-					raw={album ?? artist}
-					kind={target === "album" ? "tracks" : "discography"}
+					raw={artist}
+					kind="discography"
 					variant="upload"
 					{namesOnly}
 					pending={preview.isPending}
@@ -338,17 +424,24 @@
 		{#if failure}
 			<p role="alert" class="text-[13px] text-status-failed">{errorText(failure)}</p>
 		{/if}
-	</div>
+	</fieldset>
 
 	{#snippet footer()}
-		<button type="button" onclick={close} class={btn}>{i18n.common_cancel()}</button>
+		{#if outlook && !sending}
+			<p
+				aria-live="polite"
+				class={twMerge("mr-auto text-[13px] max-sm:w-full max-sm:pb-1", outlook.full ? "text-fg-muted" : "text-status-wanted")}
+			>
+				{outlook.label}
+			</p>
+		{/if}
+		<Button type="button" variant="ghost" onclick={close} class="max-sm:flex-none!">{i18n.common_cancel()}</Button>
 		<Button
 			type="button"
 			onclick={send}
 			disabled={!wouldImport || sending}
 		>
-			<Upload size={15} aria-hidden="true" />
-			{sending ? i18n.upload_sending() : i18n.upload_send()}
+			{sendLabel}
 		</Button>
 	{/snippet}
 </Modal>

@@ -359,6 +359,10 @@ type Downloader interface {
 		torrentHash string,
 	) (TorrentStatus, error)
 	Queue(ctx context.Context) (QueueSnapshot, error)
+	// ForgetQueue has the next Queue read the records again whatever the age of
+	// the snapshot, for a caller that just moved one: its own next read must not
+	// show the download where it was.
+	ForgetQueue()
 	// SeedingTorrents is every torrent the enabled clients still list, which
 	// the music tag writer must not write through.
 	SeedingTorrents(ctx context.Context) SeedingSet
@@ -426,6 +430,8 @@ type download struct {
 	qmu   sync.Mutex
 	qSnap []QueueEntry
 	qAt   time.Time
+	// qOld is set without qmu, which a refresh holds while it waits on clients.
+	qOld atomic.Bool
 
 	// reachable holds client name → last observed reachability, written by the
 	// adoption sweep and read by the gauge in reachability.go.
@@ -512,7 +518,9 @@ type QueueEntry struct {
 	BookKind string
 	// PackAlbumIDs are the albums a discography pack is expected to cover,
 	// PackAlbumTitles their titles in the same order.
-	PackAlbumIDs    []uint32
+	PackAlbumIDs []uint32
+	// EpisodeCount is how many episodes a TV download is for.
+	EpisodeCount    int
 	PackAlbumTitles []string
 	// Episode is set for TV download records (with season + show eager-loaded);
 	// nil for movie records. With Scope it titles the row.
@@ -583,7 +591,9 @@ func (d *download) Queue(ctx context.Context) (QueueSnapshot, error) {
 	d.qmu.Lock()
 	defer d.qmu.Unlock()
 
-	if d.qAt.IsZero() || time.Since(d.qAt) >= queueRefreshTTL {
+	// Cleared before the read, so a record moved while it runs asks for another.
+	old := d.qOld.Swap(false)
+	if old || d.qAt.IsZero() || time.Since(d.qAt) >= queueRefreshTTL {
 		snap, err := d.refreshQueue(ctx, d.qSnap)
 		if err != nil {
 			if d.qAt.IsZero() {
@@ -598,6 +608,8 @@ func (d *download) Queue(ctx context.Context) (QueueSnapshot, error) {
 	}
 	return QueueSnapshot{Items: d.qSnap, RefreshedAt: d.qAt}, nil
 }
+
+func (d *download) ForgetQueue() { d.qOld.Store(true) }
 
 // refreshQueue builds the queue from the active records and one bounded read
 // of each downloading record's client. A client that is restoring, does not
@@ -803,6 +815,7 @@ func baseQueueEntry(rec *ent.DownloadRecord) QueueEntry {
 		e.PackAlbumIDs = append(e.PackAlbumIDs, a.ID)
 		e.PackAlbumTitles = append(e.PackAlbumTitles, a.Title)
 	}
+	e.EpisodeCount = len(rec.Edges.Episodes)
 	e.Indexer = rec.IndexerName
 	e.DownloadClient = rec.DownloadClientName
 	e.TorrentHash = rec.TorrentHash

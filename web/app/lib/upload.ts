@@ -1,4 +1,5 @@
 import { ApiError, type ApiErrorBody } from "./api";
+import type { TrackAssignment } from "./types";
 
 export type UploadEntry = { file: File; path: string };
 export type UploadAccepted = { record_id: number; skipped_folders?: string[] };
@@ -95,12 +96,14 @@ export function withoutFolders(entries: UploadEntry[], skipped: string[]): Uploa
 
 // XMLHttpRequest, not fetch: fetch has no upload progress. Resolves with the
 // 202 body and rejects with the same ApiError `api` throws, so errorText reads
-// it. `url` is an API path.
+// it. `url` is an API path. tracks is an album's files each on its chosen
+// track; the server reads it as one JSON field.
 export function uploadFiles(
 	url: string,
 	entries: UploadEntry[],
 	onProgress: (sent: number, total: number) => void,
 	signal?: AbortSignal,
+	tracks?: TrackAssignment[],
 ): Promise<UploadAccepted> {
 	return new Promise((resolve, reject) => {
 		const xhr = new XMLHttpRequest();
@@ -139,6 +142,7 @@ export function uploadFiles(
 		}
 		signal?.addEventListener("abort", () => xhr.abort(), { once: true });
 		const form = new FormData();
+		if (tracks) form.append("track_assignments", JSON.stringify(tracks));
 		for (const e of entries) form.append("file", e.file, e.path);
 		xhr.send(form);
 	});

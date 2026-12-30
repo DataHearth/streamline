@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
+	"path/filepath"
 	"slices"
 
 	"go.opentelemetry.io/otel/attribute"
@@ -120,7 +121,14 @@ func (s *Service) AlbumUploadPreview(
 		return nil, otelx.RecordSpanError(span, fmt.Errorf(
 			"%w: this is a %s", upload.ErrRejected, library.CueImageReason))
 	}
-	view.Verdict = uploadVerdict(plan.Nothing(true), plan.Doubts(true))
+	doubts := plan.Doubts(true)
+	view.Verdict = uploadVerdict(plan.Nothing(true), doubts)
+	suggested := plan.Suggestions(doubts)
+	for i, f := range view.Files {
+		if t := suggested[f.Path]; t != nil {
+			view.Files[i].SuggestedTrackID = t.ID
+		}
+	}
 	return view, nil
 }
 
@@ -244,7 +252,8 @@ func filesSize(files []PreviewFile) int64 {
 }
 
 // UploadAlbum receives files onto an album and files them as an uploaded
-// download record, for the importer to place.
+// download record, for the importer to place: on the tracks the sender chose
+// (upload.Staged.Tracks), else by matching.
 func (s *Service) UploadAlbum(
 	ctx context.Context,
 	albumID uint32,
@@ -258,7 +267,8 @@ func (s *Service) UploadAlbum(
 		))
 	defer span.End()
 
-	if _, err := s.db.FindAlbumByID(ctx, albumID); err != nil {
+	a, err := s.db.FindAlbumByID(ctx, albumID)
+	if err != nil {
 		return nil, otelx.RecordSpanError(span, albumNotFound(err))
 	}
 	if err := s.checkAlbumsFree(ctx, albumID); err != nil {
@@ -270,16 +280,73 @@ func (s *Service) UploadAlbum(
 	}
 	defer staged.Done()
 
+	chosen, err := chosenTracks(
+		staged,
+		a.Edges.Tracks,
+		library.ConvertsWAV(s.prober),
+	)
+	if err != nil {
+		staged.Discard()
+		return nil, otelx.RecordSpanError(span, err)
+	}
 	rec, err := s.commitUpload(ctx, staged, o, db.CreateDownloadRecordParams{
-		AlbumID: albumID,
+		AlbumID:          albumID,
+		TrackAssignments: chosen,
 	}, albumID)
 	if err != nil {
 		return nil, otelx.RecordSpanError(span, err)
 	}
 	slog.InfoContext(ctx, "album uploaded",
 		"album.id", albumID, "download_record.id", rec.ID,
-		"files", len(staged.Files))
+		"files", len(staged.Files), "tracks_chosen", len(chosen))
 	return rec, nil
+}
+
+// chosenTracks is the sender's file to track choice as the record keeps it, by
+// the staged file's full path, nil when they chose nothing. Every received
+// audio file needs a track of the album to itself: one left out would vanish
+// with the staging folder once the import is done.
+func chosenTracks(
+	staged *upload.Staged,
+	tracks []*ent.Track,
+	wav bool,
+) (map[string]uint32, error) {
+	if staged.Tracks == nil {
+		return nil, nil
+	}
+	titles := make(map[uint32]string, len(tracks))
+	for _, t := range tracks {
+		titles[t.ID] = t.Title
+	}
+	out := make(map[string]uint32, len(staged.Tracks))
+	taken := make(map[uint32]bool, len(staged.Tracks))
+	for _, f := range staged.Files {
+		if !library.IsReleaseAudio(f.Path, wav) {
+			continue
+		}
+		id, ok := staged.Tracks[f.Path]
+		if !ok {
+			return nil, fmt.Errorf(
+				"%w: no track is chosen for %s", upload.ErrRejected, f.Path)
+		}
+		title, ok := titles[id]
+		if !ok {
+			return nil, fmt.Errorf(
+				"%w: the track chosen for %s is not on this album",
+				upload.ErrRejected, f.Path)
+		}
+		if taken[id] {
+			return nil, fmt.Errorf(
+				"%w: two files are on %s", upload.ErrRejected, title)
+		}
+		taken[id] = true
+		out[filepath.Join(staged.Dir, filepath.FromSlash(f.Path))] = id
+	}
+	if len(out) != len(staged.Tracks) {
+		return nil, fmt.Errorf(
+			"%w: a track is chosen for a file that was not sent", upload.ErrRejected)
+	}
+	return out, nil
 }
 
 // UploadTrack receives exactly one audio file, pinned to the track.

@@ -1145,6 +1145,16 @@ func TrackAssignmentsNotNil() predicate.DownloadRecord {
 	return predicate.DownloadRecord(sql.FieldNotNull(FieldTrackAssignments))
 }
 
+// TrackReplacementsIsNil applies the IsNil predicate on the "track_replacements" field.
+func TrackReplacementsIsNil() predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldIsNull(FieldTrackReplacements))
+}
+
+// TrackReplacementsNotNil applies the NotNil predicate on the "track_replacements" field.
+func TrackReplacementsNotNil() predicate.DownloadRecord {
+	return predicate.DownloadRecord(sql.FieldNotNull(FieldTrackReplacements))
+}
+
 // FolderAssignmentsIsNil applies the IsNil predicate on the "folder_assignments" field.
 func FolderAssignmentsIsNil() predicate.DownloadRecord {
 	return predicate.DownloadRecord(sql.FieldIsNull(FieldFolderAssignments))

@@ -138,3 +138,67 @@ var _ = Describe("New", Label("unit", "albumimport"), func() {
 		Expect(p.Doubts(false)).To(BeEmpty())
 	})
 })
+
+var _ = Describe("Suggestions", Label("unit", "albumimport"), func() {
+	var alb *ent.Album
+
+	file := func(path, title string, track uint16) File {
+		return newFile(path, audiotags.Info{Title: title, Track: track, Disc: 1})
+	}
+	suggest := func(replace downloadrecord.ReplaceMode, files ...File) map[string]uint32 {
+		p := New(alb, files, Rules{ByHand: true, Replace: replace})
+		out := map[string]uint32{}
+		for path, t := range p.Suggestions(p.Doubts(true)) {
+			out[path] = t.ID
+		}
+		return out
+	}
+
+	BeforeEach(func() {
+		alb = &ent.Album{Title: "Legacy"}
+		for i, title := range []string{
+			"Born on Judgment Day", "Pleasure Drone", "Shade in the Shadow",
+		} {
+			n := uint8(i + 1)
+			alb.Edges.Tracks = append(alb.Edges.Tracks, &ent.Track{
+				ID: uint32(n), Disc: 1, Position: uint16(n), Title: title,
+			})
+		}
+	})
+
+	It("offers the empty track an unplaced file nearly names", func() {
+		Expect(suggest(downloadrecord.ReplaceModeNone,
+			file("a.flac", "Born on Judgment Day", 1),
+			file("b.flac", "Pleasure Drone", 2),
+			file("c.flac", "Shade in the Shadwo", 0),
+		)).To(Equal(map[string]uint32{"c.flac": 3}))
+	})
+
+	It("offers nothing for a second file of a filled track", func() {
+		Expect(suggest(downloadrecord.ReplaceModeNone,
+			file("a.flac", "Born on Judgment Day", 1),
+			file("b.flac", "Born on Judgment Day", 1),
+		)).To(BeEmpty())
+	})
+
+	It("offers the track a title names over the one its number does", func() {
+		Expect(suggest(downloadrecord.ReplaceModeNone,
+			file("a.flac", "Born on Judgment Day", 1),
+			file("b.flac", "Shade in the Shadow", 2),
+		)).To(Equal(map[string]uint32{"b.flac": 3}))
+	})
+
+	It("offers the numbered track to a title it cannot place", func() {
+		Expect(suggest(downloadrecord.ReplaceModeNone,
+			file("a.flac", "Un autre titre", 2),
+		)).To(Equal(map[string]uint32{"a.flac": 2}))
+	})
+
+	It("offers a track holding a file only when it is replaced", func() {
+		alb.Edges.Tracks[2].Edges.MediaFiles = []*ent.MediaFile{{ID: 1}}
+		lost := file("c.flac", "Shade in the Shadwo", 0)
+		Expect(suggest(downloadrecord.ReplaceModeNone, lost)).To(BeEmpty())
+		Expect(suggest(downloadrecord.ReplaceModeAll, lost)).
+			To(Equal(map[string]uint32{"c.flac": 3}))
+	})
+})

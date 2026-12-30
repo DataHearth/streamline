@@ -993,7 +993,8 @@ export const bookRequest = (x: BookProfileValues) => ({
 
 // A release's torrent read against an album before grabbing it
 // (POST /music/albums/{id}/release-files). Matched by file name, so a preview.
-export type ReleaseFile = { path: string; size: number; track_id?: number };
+// suggested_track_id is an upload preview's guess for a file it doubts.
+export type ReleaseFile = { path: string; size: number; track_id?: number; suggested_track_id?: number };
 export type ReleaseTrack = {
 	id: number;
 	disc: number;

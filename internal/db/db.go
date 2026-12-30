@@ -861,7 +861,7 @@ type Store interface {
 	ReleaseHeldDownloadRecord(
 		ctx context.Context,
 		id uint32,
-		tracks, folders map[string]uint32,
+		choices HeldChoices,
 	) error
 	// ListHeldRecordsFromOtherBuilds returns the held records another build
 	// held, or that carry no build.

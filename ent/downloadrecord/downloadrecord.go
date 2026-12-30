@@ -55,6 +55,8 @@ const (
 	FieldVerificationBypassed = "verification_bypassed"
 	// FieldTrackAssignments holds the string denoting the track_assignments field in the database.
 	FieldTrackAssignments = "track_assignments"
+	// FieldTrackReplacements holds the string denoting the track_replacements field in the database.
+	FieldTrackReplacements = "track_replacements"
 	// FieldFolderAssignments holds the string denoting the folder_assignments field in the database.
 	FieldFolderAssignments = "folder_assignments"
 	// FieldSelectedFiles holds the string denoting the selected_files field in the database.
@@ -182,6 +184,7 @@ var Columns = []string{
 	FieldReverifiedReasons,
 	FieldVerificationBypassed,
 	FieldTrackAssignments,
+	FieldTrackReplacements,
 	FieldFolderAssignments,
 	FieldSelectedFiles,
 	FieldSelectedBytes,

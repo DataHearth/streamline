@@ -9,6 +9,7 @@ import (
 
 	"github.com/datahearth/streamline/ent"
 	"github.com/datahearth/streamline/ent/downloadrecord"
+	"github.com/datahearth/streamline/ent/schema"
 	"github.com/datahearth/streamline/internal/config"
 	"github.com/datahearth/streamline/internal/db"
 	"github.com/datahearth/streamline/internal/library"
@@ -27,6 +28,8 @@ type Quality struct {
 	// Measured, and zero for a lossy file: only a lossless one has them.
 	BitDepth     uint8
 	SampleRateHz uint32
+	// Label is what a person reads: "FLAC 24/96", "MP3 320".
+	Label string
 }
 
 // Name is what MediaFile.quality stores: the tier, or empty when it could not
@@ -80,6 +83,9 @@ type Rules struct {
 	// Track names the track of each file in place of its tags, when someone
 	// chose it.
 	Track func(path string) *ent.Track
+	// ReplaceTracks are the tracks whose file someone chose to replace, whatever
+	// Replace says.
+	ReplaceTracks []uint32
 	// Assess establishes a file's quality; nil leaves every file unknown.
 	Assess func(path string) Quality
 }
@@ -91,7 +97,9 @@ type Plan struct {
 	// titles alone placed them.
 	ByTitle bool
 
-	album *ent.Album
+	album   *ent.Album
+	matcher library.TrackMatcher
+	replace downloadrecord.ReplaceMode
 }
 
 // New binds each file to the track it fills. A track already holding a file is
@@ -110,6 +118,8 @@ func New(alb *ent.Album, files []File, rules Rules) Plan {
 		Files:   make([]Decision, 0, len(files)),
 		ByTitle: rules.Track == nil && !matcher.ByNumber(),
 		album:   alb,
+		matcher: matcher,
+		replace: rules.Replace,
 	}
 	claimed := map[uint32]struct{}{}
 	for _, f := range files {
@@ -155,6 +165,9 @@ func (r Rules) decide(
 // replaces decides whether an incoming file takes the place of the files its
 // track already holds.
 func (r Rules) replaces(tr *ent.Track, q Quality) bool {
+	if slices.Contains(r.ReplaceTracks, tr.ID) {
+		return true
+	}
 	switch r.Replace {
 	case downloadrecord.ReplaceModeAll:
 		return true
@@ -219,6 +232,54 @@ func (p Plan) with(o Outcome) []Decision {
 		if d.Outcome == o {
 			out = append(out, d)
 		}
+	}
+	return out
+}
+
+// Suggestions is the track to offer a person for each file doubts names, by
+// path: the one its title or number points at, else the closest title among
+// the tracks nothing fills. A track goes to one file only, a file in no doubt
+// first, and one keeping the file it holds goes to none. A file with no
+// suggestion is absent.
+func (p Plan) Suggestions(doubts []schema.HoldReason) map[string]*ent.Track {
+	doubtful := make(map[string]bool, len(doubts))
+	for _, r := range doubts {
+		if r.File != "" {
+			doubtful[r.File] = true
+		}
+	}
+	taken := make(map[uint32]bool, len(p.album.Edges.Tracks))
+	for _, t := range p.album.Edges.Tracks {
+		taken[t.ID] = p.replace != downloadrecord.ReplaceModeAll &&
+			len(db.PresentFiles(t.Edges.MediaFiles)) > 0
+	}
+	for _, d := range p.Files {
+		if d.Outcome == Placed && !doubtful[d.Path] {
+			taken[d.Track.ID] = true
+		}
+	}
+	out := map[string]*ent.Track{}
+	offer := func(path string, t *ent.Track) {
+		if _, done := out[path]; !done && t != nil && !taken[t.ID] {
+			taken[t.ID] = true
+			out[path] = t
+		}
+	}
+	for _, d := range p.Files {
+		if doubtful[d.Path] {
+			offer(d.Path, p.matcher.Suggest(d.Info))
+			offer(d.Path, d.Track)
+		}
+	}
+	for _, d := range p.Files {
+		if _, done := out[d.Path]; done || !doubtful[d.Path] {
+			continue
+		}
+		free := slices.DeleteFunc(
+			slices.Clone(p.album.Edges.Tracks),
+			func(t *ent.Track) bool { return taken[t.ID] },
+		)
+		offer(d.Path, library.ClosestTrack(free, d.Info.Title))
 	}
 	return out
 }

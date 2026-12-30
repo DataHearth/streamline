@@ -2829,7 +2829,7 @@ var _ = Describe("Download record store", Label("integration", "db"), func() {
 			rec := createRec("h4", downloadrecord.StatusImporting)
 			Expect(store.HoldDownloadRecord(ctx, rec.ID, reasons)).To(Succeed())
 			Expect(
-				store.ReleaseHeldDownloadRecord(ctx, rec.ID, nil, nil),
+				store.ReleaseHeldDownloadRecord(ctx, rec.ID, HeldChoices{}),
 			).To(Succeed())
 
 			got, err := client.DownloadRecord.Get(ctx, rec.ID)
@@ -2841,10 +2841,25 @@ var _ = Describe("Download record store", Label("integration", "db"), func() {
 			By("refusing a record that is no longer held")
 			Expect(client.DownloadRecord.UpdateOneID(rec.ID).
 				SetStatus(downloadrecord.StatusCompleted).Exec(ctx)).To(Succeed())
-			err = store.ReleaseHeldDownloadRecord(ctx, rec.ID, nil, nil)
+			err = store.ReleaseHeldDownloadRecord(ctx, rec.ID, HeldChoices{})
 			Expect(ent.IsNotFound(err)).To(BeTrue())
 			Expect(client.DownloadRecord.GetX(ctx, rec.ID).Status).
 				To(Equal(downloadrecord.StatusCompleted))
+		})
+
+		It("keeps what a person chose on release", func() {
+			rec := createRec("h4c", downloadrecord.StatusImporting)
+			Expect(store.HoldDownloadRecord(ctx, rec.ID, reasons)).To(Succeed())
+			Expect(store.ReleaseHeldDownloadRecord(ctx, rec.ID, HeldChoices{
+				Tracks:  map[string]uint32{"/dl/a.flac": 7},
+				Replace: []uint32{7},
+			})).To(Succeed())
+
+			got := client.DownloadRecord.GetX(ctx, rec.ID)
+			Expect(
+				got.TrackAssignments,
+			).To(Equal(map[string]uint32{"/dl/a.flac": 7}))
+			Expect(got.TrackReplacements).To(Equal([]uint32{7}))
 		})
 
 		It("rejects nothing once the record moved on since it was read", func() {
