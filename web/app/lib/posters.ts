@@ -17,8 +17,9 @@ export function artistPosterUrl(id: number): string {
 }
 
 // The one proxy for art of a title that is not in the library yet: the key is
-// an artist or release-group MBID, or a Hardcover book id.
-export function lookupPosterUrl(kind: "artists" | "albums" | "books", key: string | number): string {
+// an artist, release-group or release (an album's edition) MBID, or a Hardcover
+// book id.
+export function lookupPosterUrl(kind: "artists" | "albums" | "editions" | "books", key: string | number): string {
 	return `/posters/lookup/${kind}/${key}/poster.jpg`;
 }
 

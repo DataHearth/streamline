@@ -202,6 +202,13 @@ var _ = Describe("Service", Label("unit", "artwork"), func() {
 			Expect(fetched).To(HaveLen(1))
 		})
 
+		It("fetches one edition's front under the release", func() {
+			Expect(get("editions", albumMBID).Code).To(Equal(http.StatusOK))
+			Expect(fetched).To(Equal([]string{
+				"https://coverartarchive.org/release/" + albumMBID + "/front-500",
+			}))
+		})
+
 		It("404s when the archive has no cover", func() {
 			reply = func(*http.Request) (*http.Response, error) {
 				return respond(404, "text/html", "no"), nil

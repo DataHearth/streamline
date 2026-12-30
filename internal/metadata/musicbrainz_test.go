@@ -860,9 +860,17 @@ var _ = Describe("MusicBrainz provider", Label("unit", "metadata"), func() {
 				func(*http.Request) (*http.Response, error) {
 					return jsonResponse(
 						200,
-						`{"id":"rg-1","title":"Nevermind","releases":[
-						{"id":"rel-2","title":"Nevermind","disambiguation":"deluxe","status":"Official","date":"1992",
-						 "country":"US","media":[{"format":"CD","track-count":12},{"format":"CD","track-count":3}]},
+						`{"release-count":3,"releases":[
+						{"id":"rel-2","title":"Nevermind","disambiguation":"clean","status":"Official","date":"1992",
+						 "country":"US","cover-art-archive":{"front":true},
+						 "label-info":[{"label":{"name":"DGC"}}],
+						 "media":[
+						 {"position":1,"format":"CD","track-count":1,"tracks":[
+						  {"id":"t-1","position":1,"title":"Breed","length":183400,"recording":{"id":"rec-1"}}]},
+						 {"position":2,"format":"DVD","track-count":1,"tracks":[
+						  {"id":"t-2","position":1,"title":"Breed (video)","recording":{"id":"rec-2"}}]},
+						 {"position":3,"format":"CD","track-count":1,"tracks":[
+						  {"id":"t-3","position":1,"title":"Polly","recording":{"id":"rec-3"}}]}]},
 						{"id":"rel-3","status":"Official","date":"1990","media":[{"format":"DVD","track-count":4}]},
 						{"id":"rel-1","status":"Bootleg","date":"1991-09-24",
 						 "media":[{"format":"Cassette","track-count":6}]}]}`,
@@ -884,16 +892,72 @@ var _ = Describe("MusicBrainz provider", Label("unit", "metadata"), func() {
 				{
 					MBID:           "rel-2",
 					Title:          "Nevermind",
-					Disambiguation: "deluxe",
+					Disambiguation: "clean",
 					Date:           "1992",
 					Country:        "US",
 					Official:       true,
 					Formats:        []string{"CD"},
-					Tracks:         15,
+					Tracks:         2,
 					Discs:          2,
+					Censored:       true,
+					Label:          "DGC",
+					FrontCover:     true,
+					TrackList: []EditionTrack{
+						{
+							MBID: "rec-1", ReleaseTrackMBID: "t-1", Title: "Breed",
+							Disc: 1, Position: 1, Duration: 183,
+						},
+						{
+							MBID: "rec-3", ReleaseTrackMBID: "t-3", Title: "Polly",
+							Disc: 3, Position: 1,
+						},
+					},
 				},
 			}))
 		})
+
+		It("is unavailable when MusicBrainz answers with its own failure", func() {
+			mb.client.Transport = mbRoundTripper(
+				func(*http.Request) (*http.Response, error) {
+					return jsonResponse(500, `{}`), nil
+				},
+			)
+
+			_, err := mb.ReleaseGroupEditions(ctx, "rg-1")
+
+			Expect(err).To(MatchError(ErrUnavailable))
+		})
+
+		DescribeTable(
+			"says which preference the automatic pick met",
+			func(formats []string, country string, want EditionPick) {
+				prefs := config.MusicEditionsConfig{
+					Formats:   []string{"digital", "cd"},
+					Countries: []string{"XW", "US"},
+				}
+				Expect(AutomaticPick(formats, country, prefs)).To(Equal(want))
+			},
+			Entry(
+				"the first format",
+				[]string{"Digital Media"},
+				"XW",
+				EditionFirstFormat,
+			),
+			Entry(
+				"another listed format",
+				[]string{"CD", "CD"},
+				"XW",
+				EditionFormat,
+			),
+			Entry("a listed country", []string{`12" Vinyl`}, "US", EditionCountry),
+			Entry(
+				"mixed formats",
+				[]string{"CD", `12" Vinyl`},
+				"FR",
+				EditionEarliest,
+			),
+			Entry("nothing known", nil, "", EditionEarliest),
+		)
 
 		Context("with more releases than a lookup embeds", func() {
 			releases := func(prefix string, n int, date string) string {
@@ -950,7 +1014,7 @@ var _ = Describe("MusicBrainz provider", Label("unit", "metadata"), func() {
 				Expect(editions[0].MBID).To(Equal("second-0"))
 				Expect(*browses).To(HaveLen(2))
 				Expect((*browses)[0].Get("release-group")).To(Equal("rg-1"))
-				Expect((*browses)[0].Get("inc")).To(Equal("media"))
+				Expect((*browses)[0].Get("inc")).To(Equal("recordings+labels+media"))
 				Expect((*browses)[1].Get("offset")).To(Equal("20"))
 			})
 
@@ -975,10 +1039,9 @@ var _ = Describe("MusicBrainz provider", Label("unit", "metadata"), func() {
 			It("spends no browse on a group the lookup holds whole", func() {
 				browses := serveBrowse(24)
 
-				editions, err := mb.ReleaseGroupEditions(ctx, "rg-1")
+				_, err := mb.GetReleaseGroup(ctx, "rg-1")
 
 				Expect(err).NotTo(HaveOccurred())
-				Expect(editions).To(HaveLen(24))
 				Expect(*browses).To(BeEmpty())
 			})
 
@@ -1812,6 +1875,7 @@ var _ = Describe("MusicBrainz provider", Label("unit", "metadata"), func() {
 				Expect(releaseVariant("unedited version", "uncensored")).To(Equal(0))
 				Expect(releaseVariant("explicit lyrics", "uncensored")).To(Equal(0))
 				Expect(releaseVariant("clean, edited", "uncensored")).To(Equal(1))
+				Expect(releaseVariant("cleaned", "uncensored")).To(Equal(1))
 				Expect(releaseVariant("Edited Tracks", "uncensored")).To(Equal(1))
 				Expect(releaseVariant("2023 Abbey Road remaster", "uncensored")).
 					To(Equal(0))

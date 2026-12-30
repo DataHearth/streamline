@@ -1770,10 +1770,11 @@ paths:
       operationId: listMusicAlbumEditions
       summary: The releases this album can follow
       description: |
-        Every release of the album's release group that has audio, oldest first. One MusicBrainz
-         call, a few more for a group of 25 releases or more, so only on a person's tap.
+        Every release of the album's release group that has audio, oldest first, each with its
+         track list; empty when MusicBrainz no longer knows the album. One MusicBrainz call, a few
+         more for a group of many tracks, so only on a person's tap.
          `current` is the release the tracks came from and
-         `chosen` the one a person picked, empty when Streamline picks.
+         `chosen` the one pinned on the album, empty when Streamline picks.
       tags: [music]
       responses:
         "200":
@@ -11676,6 +11677,8 @@ components:
               type: array
               items:
                 $ref: "#/components/schemas/MusicMedium"
+            edition:
+              $ref: "#/components/schemas/MusicFollowedEdition"
             studio:
               type: string
               description: Most frequent "recorded at" place; omitted when none.
@@ -11705,6 +11708,43 @@ components:
               description: Ordered by disc, then position.
               items:
                 $ref: "#/components/schemas/MusicTrack"
+
+    MusicFollowedEdition:
+      type: object
+      description: |
+        The release the album's tracks come from; its label is the album's
+        `label`. Omitted until the album is hydrated from one.
+      required: [mbid, date, country, formats]
+      properties:
+        mbid:
+          type: string
+        disambiguation:
+          type: string
+          description: What MusicBrainz tells the release apart by, for example "explicit".
+        date:
+          type: string
+          description: The release's own date as MusicBrainz writes it (`YYYY`, `YYYY-MM` or `YYYY-MM-DD`), empty when unknown.
+        country:
+          type: string
+          description: Two-letter release country, `XW` for worldwide and `XE` for Europe; empty when unknown.
+        formats:
+          type: array
+          description: |
+            MusicBrainz medium formats of its audio discs, for example `CD` or
+            `Digital Media`. Empty when unknown, or until a refresh reads them.
+          items:
+            type: string
+        pick:
+          type: string
+          description: |
+            Why the album follows it. chosen: it is pinned on the album, by a
+            person or by a change of `library.music_editions` while the album
+            held files. The others are the automatic pick, by what those
+            settings say of the release: first_format (its format is listed
+            first), format (listed further down), country (its country is
+            listed), earliest (none of them, so its date decided). Omitted
+            until a refresh reads the formats of an edition nobody pinned.
+          enum: [chosen, first_format, format, country, earliest]
 
     MusicTrack:
       type: object
@@ -16112,7 +16152,7 @@ components:
       description: |
         Which of a censored and an uncensored release the automatic pick
         prefers, read from the release's MusicBrainz disambiguation (`clean`,
-        `edited` or `censored` marks a censored one). `uncensored`, the
+        `cleaned`, `edited` or `censored` marks a censored one). `uncensored`, the
         default, ranks a censored release after every other; `censored` ranks
         it first; `any` ranks both alike. It ranks before the formats and
         countries.
@@ -18505,7 +18545,7 @@ components:
 
     MusicAlbumEdition:
       type: object
-      required: [mbid, title, date, country, official, formats, tracks, discs]
+      required: [mbid, title, date, country, official, censored, cover, formats, tracks, discs, tracklist]
       properties:
         mbid:
           type: string
@@ -18513,12 +18553,23 @@ components:
           type: string
         disambiguation:
           type: string
+        label:
+          type: string
         date:
           type: string
         country:
           type: string
+          description: Two-letter release country, `XW` for worldwide and `XE` for Europe; empty when unknown.
         official:
           type: boolean
+        censored:
+          type: boolean
+          description: Its disambiguation says it is a clean, edited or censored release.
+        cover:
+          type: boolean
+          description: |
+            The Cover Art Archive holds its front cover, served at
+            `/posters/lookup/editions/{mbid}/poster.jpg`.
         formats:
           type: array
           items:
@@ -18527,6 +18578,35 @@ components:
           type: integer
         discs:
           type: integer
+        tracklist:
+          type: array
+          description: Its audio tracks, by disc then position.
+          items:
+            $ref: "#/components/schemas/MusicEditionTrack"
+
+    MusicEditionTrack:
+      type: object
+      required: [title, disc, number, duration]
+      properties:
+        track_id:
+          type: integer
+          x-go-type: uint32
+          description: |
+            The album's own track of this song, which takes this place with the file it holds when
+            the album follows the edition. Absent for a song the album does not have.
+        title:
+          type: string
+        disc:
+          type: integer
+          x-go-type: uint8
+        number:
+          type: integer
+          x-go-type: uint16
+          description: Position on the disc.
+        duration:
+          type: integer
+          x-go-type: uint32
+          description: Length in seconds, 0 when unknown.
 
     SetMusicAlbumEditionRequest:
       type: object

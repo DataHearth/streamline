@@ -55,10 +55,19 @@ func countFiles(a *ent.Album) int {
 
 // keptDetails is what a refresh writes over an album it must leave as it is:
 // the album's own facts, its genres kept, and no tracks, which leaves the
-// stored ones alone. Writing it stamps the album fetched, so the backfill
-// does not ask for it again in the same run.
-func keptDetails(a *ent.Album) *metadata.ReleaseGroupDetails {
+// stored ones alone. What names the followed release comes from editions, the
+// group as just fetched, when it still lists it. Writing it stamps the album
+// fetched, so the backfill does not ask for it again in the same run.
+func keptDetails(
+	a *ent.Album,
+	editions []metadata.ReleaseEdition,
+) *metadata.ReleaseGroupDetails {
 	d := storedDetails(a)
+	if slices.ContainsFunc(editions, func(e metadata.ReleaseEdition) bool {
+		return e.MBID == a.ReleaseMbid
+	}) {
+		d.Editions = editions
+	}
 	if a.Genres != nil {
 		d.Genres = a.Genres
 	}
@@ -77,13 +86,17 @@ func editionSummary(e metadata.ReleaseEdition) map[string]any {
 }
 
 func storedEdition(a *ent.Album) map[string]any {
-	return map[string]any{
+	out := map[string]any{
 		"mbid":    cmpOr(a.EditionMbid, a.ReleaseMbid),
 		"title":   a.Title,
-		"country": a.Country,
+		"country": cmpOr(a.EditionCountry, a.Country),
 		"date":    a.EditionDate,
 		"tracks":  len(a.Edges.Tracks),
 	}
+	if a.EditionFormats != nil {
+		out["formats"] = splitList(*a.EditionFormats)
+	}
+	return out
 }
 
 func findEdition(editions []metadata.ReleaseEdition, mbid string) map[string]any {

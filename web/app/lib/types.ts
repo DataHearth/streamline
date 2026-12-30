@@ -800,9 +800,33 @@ export type MusicAlbumEdition = {
 	date: string;
 	country: string;
 	official: boolean;
+	// Its disambiguation says it is a clean, edited or censored release.
+	censored: boolean;
+	label?: string;
+	// The Cover Art Archive holds its front cover.
+	cover: boolean;
 	formats: string[];
 	tracks: number;
 	discs: number;
+	tracklist: MusicEditionTrack[];
+};
+export type MusicEditionTrack = {
+	// The album's own track of this song; absent for one it does not have.
+	track_id?: number;
+	title: string;
+	disc: number;
+	number: number;
+	duration: number;
+};
+// The release an album's tracks come from.
+export type MusicFollowedEdition = {
+	mbid: string;
+	disambiguation?: string;
+	date: string;
+	country: string;
+	formats: string[];
+	// Absent until the formats the automatic pick reads are fetched.
+	pick?: "chosen" | "first_format" | "format" | "country" | "earliest";
 };
 export type MusicAlbumEditions = {
 	current: string;

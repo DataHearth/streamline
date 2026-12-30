@@ -430,7 +430,7 @@ func (s *Service) hydrateAlbum(
 		var apply bool
 		apply, err = s.reviewAlbum(ctx, a, d)
 		if !apply {
-			d = keptDetails(a)
+			d = keptDetails(a, d.Editions)
 		}
 	}
 	if err != nil {
@@ -514,8 +514,52 @@ func (s *Service) releaseGroup(
 	return s.metadata.GetReleaseGroup(ctx, mbid)
 }
 
-// AlbumEditions lists the releases a person can make the album follow.
+// AlbumEdition is a release a person can make the album follow. TrackIDs
+// holds, for each track of its list, the album's track of that song, which
+// would take that place with whatever file it holds, 0 for a song the album
+// does not have.
+type AlbumEdition struct {
+	metadata.ReleaseEdition
+	TrackIDs []uint32
+}
+
+// AlbumEditions lists the releases a person can make the album follow, none
+// when MusicBrainz no longer knows the album. The tracks are paired by the
+// rule that following the release applies, so what a person compares is what
+// they get.
 func (s *Service) AlbumEditions(
+	ctx context.Context,
+	albumID uint32,
+) (*ent.Album, []AlbumEdition, error) {
+	a, editions, err := s.listEditions(ctx, albumID)
+	if err != nil {
+		return nil, nil, err
+	}
+	out := make([]AlbumEdition, len(editions))
+	for i, e := range editions {
+		seeds := make([]db.TrackSeed, len(e.TrackList))
+		for j, t := range e.TrackList {
+			seeds[j] = db.TrackSeed{
+				MBID: t.MBID, ReleaseTrackMBID: t.ReleaseTrackMBID,
+				Title: t.Title, Disc: t.Disc, Position: t.Position,
+			}
+		}
+		rows, _ := db.MatchStoredTracks(a.Edges.Tracks, seeds)
+		out[i] = AlbumEdition{ReleaseEdition: e, TrackIDs: make([]uint32, len(rows))}
+		for j, row := range rows {
+			// Following also reuses the row of an empty track for another song at
+			// its place, which is no track of the album's that a person knows.
+			if row != nil && (len(row.Edges.MediaFiles) > 0 ||
+				row.Mbid == e.TrackList[j].MBID ||
+				library.TrackTitleIs(row, e.TrackList[j].Title)) {
+				out[i].TrackIDs[j] = row.ID
+			}
+		}
+	}
+	return a, out, nil
+}
+
+func (s *Service) listEditions(
 	ctx context.Context,
 	albumID uint32,
 ) (*ent.Album, []metadata.ReleaseEdition, error) {
@@ -524,7 +568,7 @@ func (s *Service) AlbumEditions(
 		return nil, nil, err
 	}
 	editions, err := s.metadata.ReleaseGroupEditions(ctx, a.Mbid)
-	if err != nil {
+	if err != nil && !errors.Is(err, metadata.ErrNotFound) {
 		return nil, nil, err
 	}
 	return a, editions, nil
@@ -537,7 +581,7 @@ func (s *Service) SetAlbumEdition(
 	albumID uint32,
 	releaseMBID string,
 ) error {
-	a, editions, err := s.AlbumEditions(ctx, albumID)
+	a, editions, err := s.listEditions(ctx, albumID)
 	if err != nil {
 		return err
 	}
@@ -611,7 +655,9 @@ func (s *Service) FollowEditionHolding(
 // DetailsStale reports a hydrated album whose release data predates what the
 // tag writer and the title matching read: genres never fetched, aliases
 // never fetched for a monitored album, or credits stored under an older
-// layout. ListAlbumsAwaitingDetails is its query twin.
+// layout. ListAlbumsAwaitingDetails is its query twin, which also lists an
+// album missing its edition's formats: those only name the edition on screen,
+// so an import never waits for them.
 func DetailsStale(a *ent.Album) bool {
 	return a.Genres == nil || (a.Aliases == nil && a.Monitored) ||
 		(a.CreditsFetchedAt != nil && a.CreditsVersion < library.MusicCreditsVersion)
@@ -625,6 +671,14 @@ func storedDetails(a *ent.Album) *metadata.ReleaseGroupDetails {
 	if a.Media != "" {
 		media = strings.Split(a.Media, ",")
 	}
+	stored := metadata.ReleaseEdition{
+		MBID:           a.ReleaseMbid,
+		Country:        cmpOr(a.EditionCountry, a.Country),
+		Disambiguation: a.EditionDisambiguation,
+	}
+	if a.EditionFormats != nil {
+		stored.Formats = splitList(*a.EditionFormats)
+	}
 	return &metadata.ReleaseGroupDetails{
 		OriginalDate:  a.OriginalDate,
 		ReleaseMBID:   a.ReleaseMbid,
@@ -636,6 +690,7 @@ func storedDetails(a *ent.Album) *metadata.ReleaseGroupDetails {
 		Genres:        []string{},
 		Aliases:       a.Aliases,
 		Media:         media,
+		Editions:      []metadata.ReleaseEdition{stored},
 	}
 }
 
@@ -665,6 +720,11 @@ func (s *Service) hydrationParams(
 		Media:           d.Media,
 		Studio:          d.Studio,
 		CreditsComplete: d.CreditsComplete,
+	}
+	if e, ok := d.Followed(); ok {
+		p.EditionFormats = e.Formats
+		p.EditionCountry = e.Country
+		p.EditionDisambiguation = e.Disambiguation
 	}
 	for _, t := range d.Tracks {
 		p.Tracks = append(p.Tracks, db.TrackSeed{

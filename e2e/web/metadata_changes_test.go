@@ -67,6 +67,35 @@ var _ = Describe("Metadata changes", Label("e2e"), func() {
 		page.MustElementR("h1", "Gamma Ray")
 	})
 
+	It("asks about the edition on the album's card", func() {
+		app.DB.Album.UpdateOne(album).
+			SetReleaseMbid("e2e-changes-release").SetEditionDate("2018-04-06").
+			SetEditionFormats("Digital Media").SetEditionCountry("CA").
+			ExecX(ctx)
+		app.DB.Track.Create().
+			SetAlbum(album).SetDisc(1).SetPosition(1).
+			SetTitle("Rebellion in Dreamland").SaveX(ctx)
+		report(metadatachange.KindEditionMerged)
+
+		page := newSessionPage(
+			fmt.Sprintf("/music/%d?release=%d", artist.ID, album.ID),
+		)
+		page.MustElementR("p", "2018 digital edition")
+		question := visibleElement(page, "[data-edition-question]")
+		question.MustElementR("button", "Compare").MustClick()
+		// What the album already stores of its edition needs no provider.
+		dialog := page.MustElementR("div[role=dialog]", "Digital 2018")
+		dialog.MustElementR("li", "Rebellion in Dreamland")
+		dialog.MustElementR("button", "Cancel").MustClick()
+
+		question.MustElementR("button", "Keep as is").MustClick()
+		Eventually(func() metadatachange.State {
+			return app.DB.MetadataChange.Query().
+				Where(metadatachange.HasAlbumWith(entalbum.ID(album.ID))).
+				OnlyX(ctx).State
+		}).Should(Equal(metadatachange.StateKept))
+	})
+
 	It("closes a removed album's panel and stays on its artist's page", func() {
 		report(metadatachange.KindAlbumRemoved)
 

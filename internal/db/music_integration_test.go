@@ -1818,6 +1818,24 @@ var _ = Describe("Music persistence", Label("integration", "db"), func() {
 			},
 		)
 
+		It("lists a held album whose edition has no formats stored", func() {
+			Expect(store.SetAlbumHydration(ctx, rg2.ID, heavy(), now)).To(Succeed())
+			client.Album.UpdateOneID(rg2.ID).ClearEditionFormats().ExecX(ctx)
+			list := func() []*ent.Album {
+				GinkgoHelper()
+				rows, err := store.ListAlbumsAwaitingDetails(
+					ctx, now.Add(time.Minute), 10)
+				Expect(err).NotTo(HaveOccurred())
+				return rows
+			}
+			Expect(list()).To(BeEmpty(), "an album holding nothing waits its turn")
+
+			tr := client.Track.Query().Where(track.MbidEQ("r-1")).OnlyX(ctx)
+			client.MediaFile.Create().SetPath("/m/1.flac").SetSize(10).
+				SetTrackID(tr.ID).ExecX(ctx)
+			Expect(list()).To(HaveLen(1))
+		})
+
 		It("backfills a monitored album's aliases, files or not", func() {
 			Expect(store.SetAlbumHydration(ctx, rg2.ID, heavy(), now)).To(Succeed())
 			list := func() []*ent.Album {

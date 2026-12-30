@@ -26,6 +26,7 @@
 		onDeleteFile,
 		onMonitor,
 		monitorPendingId = null,
+		unlisted,
 	}: {
 		tracks: Track[];
 		release?: Release;
@@ -42,11 +43,16 @@
 		onMonitor?: (t: Track) => void;
 		// The track whose monitor write is in flight.
 		monitorPendingId?: number | null;
+		// Tracks the followed edition does not list, kept for their file: they
+		// close the list, with no number.
+		unlisted?: ReadonlySet<number>;
 	} = $props();
 
 	let detailId = $state<number | null>(null);
 	let detail = $derived(tracks.find((t) => t.id === detailId) ?? null);
-	let multiDisc = $derived(new Set(tracks.map((t) => t.disc)).size > 1);
+	let listed = $derived(unlisted?.size ? tracks.filter((t) => !unlisted.has(t.id)) : tracks);
+	let out = $derived(unlisted?.size ? tracks.filter((t) => unlisted.has(t.id)) : []);
+	let multiDisc = $derived(new Set(listed.map((t) => t.disc)).size > 1);
 	let canSearch = $derived(canEdit && !!onManualSearch);
 	let canUpload = $derived(canEdit && !!onUpload);
 	let canMonitor = $derived(canEdit && !!onMonitor);
@@ -96,7 +102,7 @@
 		</div>
 	{/if}
 	<ol>
-		{#each tracks as t (t.id)}
+		{#each listed as t (t.id)}
 			<li
 				ondragover={canUpload
 					? (e) => {
@@ -195,6 +201,26 @@
 				<div class="shrink-0 lg:hidden">
 					<KebabMenu items={items(t)} variant="row" />
 				</div>
+			</li>
+		{/each}
+		{#each out as t (t.id)}
+			<li class={twMerge("flex min-h-11 items-center border-t border-dashed border-white/20", compact ? "gap-3 pl-3 pr-0.5" : "gap-4 pl-4 pr-1 lg:pr-3", canMonitor && "lg:pl-2")}>
+				{#if canMonitor}<span class="hidden w-7 shrink-0 lg:block" aria-hidden="true"></span>{/if}
+				<span
+					class={twMerge("shrink-0 text-right font-mono text-xs text-fg-subtle", multiDisc ? (compact ? "w-8" : "w-9") : compact ? "w-5" : "w-6")}
+					aria-hidden="true">–</span
+				>
+				<div class="min-w-0 flex-1 py-1.5">
+					<button
+						type="button"
+						onclick={() => (detailId = t.id)}
+						class="block max-w-full truncate text-left text-[14px] text-fg-muted transition hover:text-accent-text"
+						title={t.title}>{t.title}</button
+					>
+					{#if compact}<p class="text-[12px] text-fg-subtle">{i18n.edition_out_kept()}</p>{/if}
+				</div>
+				{#if !compact}<span class="shrink-0 text-[13px] text-fg-subtle">{i18n.edition_out_kept()}</span>{/if}
+				<div class="shrink-0"><KebabMenu items={items(t)} variant="row" /></div>
 			</li>
 		{/each}
 	</ol>

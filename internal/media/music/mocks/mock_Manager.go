@@ -13,7 +13,6 @@ import (
 	"github.com/datahearth/streamline/internal/db"
 	"github.com/datahearth/streamline/internal/indexer"
 	"github.com/datahearth/streamline/internal/media/music"
-	"github.com/datahearth/streamline/internal/metadata"
 	mock "github.com/stretchr/testify/mock"
 )
 
@@ -190,7 +189,7 @@ func (_c *MockManager_AlbumDetail_Call) RunAndReturn(run func(ctx context.Contex
 }
 
 // AlbumEditions provides a mock function for the type MockManager
-func (_mock *MockManager) AlbumEditions(ctx context.Context, id uint32) (*ent.Album, []metadata.ReleaseEdition, error) {
+func (_mock *MockManager) AlbumEditions(ctx context.Context, id uint32) (*ent.Album, []music.AlbumEdition, error) {
 	ret := _mock.Called(ctx, id)
 
 	if len(ret) == 0 {
@@ -198,9 +197,9 @@ func (_mock *MockManager) AlbumEditions(ctx context.Context, id uint32) (*ent.Al
 	}
 
 	var r0 *ent.Album
-	var r1 []metadata.ReleaseEdition
+	var r1 []music.AlbumEdition
 	var r2 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32) (*ent.Album, []metadata.ReleaseEdition, error)); ok {
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32) (*ent.Album, []music.AlbumEdition, error)); ok {
 		return returnFunc(ctx, id)
 	}
 	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32) *ent.Album); ok {
@@ -210,11 +209,11 @@ func (_mock *MockManager) AlbumEditions(ctx context.Context, id uint32) (*ent.Al
 			r0 = ret.Get(0).(*ent.Album)
 		}
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, uint32) []metadata.ReleaseEdition); ok {
+	if returnFunc, ok := ret.Get(1).(func(context.Context, uint32) []music.AlbumEdition); ok {
 		r1 = returnFunc(ctx, id)
 	} else {
 		if ret.Get(1) != nil {
-			r1 = ret.Get(1).([]metadata.ReleaseEdition)
+			r1 = ret.Get(1).([]music.AlbumEdition)
 		}
 	}
 	if returnFunc, ok := ret.Get(2).(func(context.Context, uint32) error); ok {
@@ -255,12 +254,12 @@ func (_c *MockManager_AlbumEditions_Call) Run(run func(ctx context.Context, id u
 	return _c
 }
 
-func (_c *MockManager_AlbumEditions_Call) Return(album *ent.Album, releaseEditions []metadata.ReleaseEdition, err error) *MockManager_AlbumEditions_Call {
-	_c.Call.Return(album, releaseEditions, err)
+func (_c *MockManager_AlbumEditions_Call) Return(album *ent.Album, albumEditions []music.AlbumEdition, err error) *MockManager_AlbumEditions_Call {
+	_c.Call.Return(album, albumEditions, err)
 	return _c
 }
 
-func (_c *MockManager_AlbumEditions_Call) RunAndReturn(run func(ctx context.Context, id uint32) (*ent.Album, []metadata.ReleaseEdition, error)) *MockManager_AlbumEditions_Call {
+func (_c *MockManager_AlbumEditions_Call) RunAndReturn(run func(ctx context.Context, id uint32) (*ent.Album, []music.AlbumEdition, error)) *MockManager_AlbumEditions_Call {
 	_c.Call.Return(run)
 	return _c
 }

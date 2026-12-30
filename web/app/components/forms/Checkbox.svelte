@@ -53,8 +53,8 @@
 		onchange={(e) => onChange((e.currentTarget as HTMLInputElement).checked)}
 		class="peer sr-only"
 	/>
-	<!-- Custom box: the native accent-color glyph renders off-center at 16px,
-	     so draw the check ourselves (same visual as the toolbar filter menu). -->
+	<!-- The native accent-color glyph renders off-center at 16px, so the check
+	     is drawn here (same visual as the toolbar filter menu). -->
 	<span
 		aria-hidden="true"
 		class={twMerge(

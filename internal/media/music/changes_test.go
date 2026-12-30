@@ -89,7 +89,10 @@ var _ = Describe("Provider changes", Label("unit", "integration", "music"), func
 			c.Payload,
 		).To(HaveKeyWithValue("upstream", HaveKeyWithValue("country", "JP")))
 		Expect(c.Payload).To(HaveKeyWithValue("files", BeNumerically("==", 2)))
-		Expect(e.client.Album.GetX(e.ctx, alb.ID).ReleaseMbid).To(Equal("rel-us"))
+		got := e.client.Album.GetX(e.ctx, alb.ID)
+		Expect(got.ReleaseMbid).To(Equal("rel-us"))
+		Expect(got.EditionFormats).NotTo(BeNil(), "or the backfill asks forever")
+		Expect(got.EditionCountry).To(Equal("US"))
 	})
 
 	It("keeps the album as it is when its edition was merged away", func() {

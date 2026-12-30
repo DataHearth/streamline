@@ -175,6 +175,44 @@ var _ = Describe("Album hydration", Label("unit", "integration", "music"), func(
 		})
 	})
 
+	Describe("AlbumEditions", func() {
+		It("pairs each track with the one that would take its place", func() {
+			_, albums := e.seedArtist("Nirvana", albumSeed{
+				mbid: "rg-1", title: "Nevermind", tracks: []string{"Breed", "Polly"},
+			})
+			stored := tracksOf(e, albums[0].ID)
+			e.addFile(stored[1], "/music/polly.flac", "lossless")
+			e.provider.EXPECT().ReleaseGroupEditions(mock.Anything, "rg-1").
+				Return([]metadata.ReleaseEdition{{
+					MBID: "rel-2",
+					TrackList: []metadata.EditionTrack{
+						{MBID: "rec-Polly", Title: "Polly", Disc: 1, Position: 1},
+						{MBID: "rec-new", Title: "Stay Away", Disc: 1, Position: 2},
+						{MBID: "rg-1-tBreed", Title: "Breed", Disc: 1, Position: 3},
+					},
+				}}, nil).Once()
+
+			_, editions, err := e.svc.AlbumEditions(e.ctx, albums[0].ID)
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(editions).To(HaveLen(1))
+			Expect(editions[0].TrackIDs).
+				To(Equal([]uint32{stored[1].ID, 0, stored[0].ID}))
+		})
+
+		It("is empty for a group MusicBrainz no longer has", func() {
+			_, albums := e.seedArtist("Nirvana",
+				albumSeed{mbid: "rg-1", title: "Nevermind"})
+			e.provider.EXPECT().ReleaseGroupEditions(mock.Anything, "rg-1").
+				Return(nil, metadata.ErrNotFound).Once()
+
+			_, editions, err := e.svc.AlbumEditions(e.ctx, albums[0].ID)
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(editions).To(BeEmpty())
+		})
+	})
+
 	Describe("EditionSettingsChanged", func() {
 		digital := config.MusicEditionsConfig{Formats: []string{"digital"}}
 
@@ -376,6 +414,34 @@ var _ = Describe("Album hydration", Label("unit", "integration", "music"), func(
 			Expect(got.OriginalDate).To(Equal("1991-09"))
 			Expect(got.EditionDate).To(Equal("2011-09-26"))
 			Expect(got.Genres).To(Equal([]string{"Grunge", "Alternative Rock"}))
+		})
+
+		It("stores what names the followed release", func() {
+			_, albums := e.seedArtist("Nirvana",
+				albumSeed{mbid: "rg-1", title: "Nevermind"},
+				albumSeed{mbid: "rg-2", title: "Bleach"})
+			d := hydrated("rg-1", "Lithium")
+			d.Editions = []metadata.ReleaseEdition{
+				{MBID: "rel-other", Country: "US", Formats: []string{"Vinyl"}},
+				{
+					MBID: "rel-rg-1", Country: "XW", Disambiguation: "explicit",
+					Formats: []string{"Digital Media"},
+				},
+			}
+			e.provider.EXPECT().GetReleaseGroup(mock.Anything, "rg-1").
+				Return(d, nil).Once()
+			e.provider.EXPECT().GetReleaseGroup(mock.Anything, "rg-2").
+				Return(hydrated("rg-2", "Blew"), nil).Once()
+
+			Expect(e.svc.HydrateAlbum(e.ctx, albums[0].ID)).To(Succeed())
+			Expect(e.svc.HydrateAlbum(e.ctx, albums[1].ID)).To(Succeed())
+
+			got := e.client.Album.GetX(e.ctx, albums[0].ID)
+			Expect(got.EditionFormats).To(HaveValue(Equal("Digital Media")))
+			Expect(got.EditionCountry).To(Equal("XW"))
+			Expect(got.EditionDisambiguation).To(Equal("explicit"))
+			Expect(e.client.Album.GetX(e.ctx, albums[1].ID).EditionFormats).
+				To(HaveValue(BeEmpty()), "unknown, and not asked for again")
 		})
 
 		It("stores the album's aliases, an empty list when it has none", func() {

@@ -204,6 +204,66 @@ func (_u *AlbumUpdate) ClearEditionDate() *AlbumUpdate {
 	return _u
 }
 
+// SetEditionFormats sets the "edition_formats" field.
+func (_u *AlbumUpdate) SetEditionFormats(v string) *AlbumUpdate {
+	_u.mutation.SetEditionFormats(v)
+	return _u
+}
+
+// SetNillableEditionFormats sets the "edition_formats" field if the given value is not nil.
+func (_u *AlbumUpdate) SetNillableEditionFormats(v *string) *AlbumUpdate {
+	if v != nil {
+		_u.SetEditionFormats(*v)
+	}
+	return _u
+}
+
+// ClearEditionFormats clears the value of the "edition_formats" field.
+func (_u *AlbumUpdate) ClearEditionFormats() *AlbumUpdate {
+	_u.mutation.ClearEditionFormats()
+	return _u
+}
+
+// SetEditionCountry sets the "edition_country" field.
+func (_u *AlbumUpdate) SetEditionCountry(v string) *AlbumUpdate {
+	_u.mutation.SetEditionCountry(v)
+	return _u
+}
+
+// SetNillableEditionCountry sets the "edition_country" field if the given value is not nil.
+func (_u *AlbumUpdate) SetNillableEditionCountry(v *string) *AlbumUpdate {
+	if v != nil {
+		_u.SetEditionCountry(*v)
+	}
+	return _u
+}
+
+// ClearEditionCountry clears the value of the "edition_country" field.
+func (_u *AlbumUpdate) ClearEditionCountry() *AlbumUpdate {
+	_u.mutation.ClearEditionCountry()
+	return _u
+}
+
+// SetEditionDisambiguation sets the "edition_disambiguation" field.
+func (_u *AlbumUpdate) SetEditionDisambiguation(v string) *AlbumUpdate {
+	_u.mutation.SetEditionDisambiguation(v)
+	return _u
+}
+
+// SetNillableEditionDisambiguation sets the "edition_disambiguation" field if the given value is not nil.
+func (_u *AlbumUpdate) SetNillableEditionDisambiguation(v *string) *AlbumUpdate {
+	if v != nil {
+		_u.SetEditionDisambiguation(*v)
+	}
+	return _u
+}
+
+// ClearEditionDisambiguation clears the value of the "edition_disambiguation" field.
+func (_u *AlbumUpdate) ClearEditionDisambiguation() *AlbumUpdate {
+	_u.mutation.ClearEditionDisambiguation()
+	return _u
+}
+
 // SetGenres sets the "genres" field.
 func (_u *AlbumUpdate) SetGenres(v []string) *AlbumUpdate {
 	_u.mutation.SetGenres(v)
@@ -968,6 +1028,24 @@ func (_u *AlbumUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	if _u.mutation.EditionDateCleared() {
 		_spec.ClearField(album.FieldEditionDate, field.TypeString)
 	}
+	if value, ok := _u.mutation.EditionFormats(); ok {
+		_spec.SetField(album.FieldEditionFormats, field.TypeString, value)
+	}
+	if _u.mutation.EditionFormatsCleared() {
+		_spec.ClearField(album.FieldEditionFormats, field.TypeString)
+	}
+	if value, ok := _u.mutation.EditionCountry(); ok {
+		_spec.SetField(album.FieldEditionCountry, field.TypeString, value)
+	}
+	if _u.mutation.EditionCountryCleared() {
+		_spec.ClearField(album.FieldEditionCountry, field.TypeString)
+	}
+	if value, ok := _u.mutation.EditionDisambiguation(); ok {
+		_spec.SetField(album.FieldEditionDisambiguation, field.TypeString, value)
+	}
+	if _u.mutation.EditionDisambiguationCleared() {
+		_spec.ClearField(album.FieldEditionDisambiguation, field.TypeString)
+	}
 	if value, ok := _u.mutation.Genres(); ok {
 		_spec.SetField(album.FieldGenres, field.TypeJSON, value)
 	}
@@ -1614,6 +1692,66 @@ func (_u *AlbumUpdateOne) SetNillableEditionDate(v *string) *AlbumUpdateOne {
 // ClearEditionDate clears the value of the "edition_date" field.
 func (_u *AlbumUpdateOne) ClearEditionDate() *AlbumUpdateOne {
 	_u.mutation.ClearEditionDate()
+	return _u
+}
+
+// SetEditionFormats sets the "edition_formats" field.
+func (_u *AlbumUpdateOne) SetEditionFormats(v string) *AlbumUpdateOne {
+	_u.mutation.SetEditionFormats(v)
+	return _u
+}
+
+// SetNillableEditionFormats sets the "edition_formats" field if the given value is not nil.
+func (_u *AlbumUpdateOne) SetNillableEditionFormats(v *string) *AlbumUpdateOne {
+	if v != nil {
+		_u.SetEditionFormats(*v)
+	}
+	return _u
+}
+
+// ClearEditionFormats clears the value of the "edition_formats" field.
+func (_u *AlbumUpdateOne) ClearEditionFormats() *AlbumUpdateOne {
+	_u.mutation.ClearEditionFormats()
+	return _u
+}
+
+// SetEditionCountry sets the "edition_country" field.
+func (_u *AlbumUpdateOne) SetEditionCountry(v string) *AlbumUpdateOne {
+	_u.mutation.SetEditionCountry(v)
+	return _u
+}
+
+// SetNillableEditionCountry sets the "edition_country" field if the given value is not nil.
+func (_u *AlbumUpdateOne) SetNillableEditionCountry(v *string) *AlbumUpdateOne {
+	if v != nil {
+		_u.SetEditionCountry(*v)
+	}
+	return _u
+}
+
+// ClearEditionCountry clears the value of the "edition_country" field.
+func (_u *AlbumUpdateOne) ClearEditionCountry() *AlbumUpdateOne {
+	_u.mutation.ClearEditionCountry()
+	return _u
+}
+
+// SetEditionDisambiguation sets the "edition_disambiguation" field.
+func (_u *AlbumUpdateOne) SetEditionDisambiguation(v string) *AlbumUpdateOne {
+	_u.mutation.SetEditionDisambiguation(v)
+	return _u
+}
+
+// SetNillableEditionDisambiguation sets the "edition_disambiguation" field if the given value is not nil.
+func (_u *AlbumUpdateOne) SetNillableEditionDisambiguation(v *string) *AlbumUpdateOne {
+	if v != nil {
+		_u.SetEditionDisambiguation(*v)
+	}
+	return _u
+}
+
+// ClearEditionDisambiguation clears the value of the "edition_disambiguation" field.
+func (_u *AlbumUpdateOne) ClearEditionDisambiguation() *AlbumUpdateOne {
+	_u.mutation.ClearEditionDisambiguation()
 	return _u
 }
 
@@ -2410,6 +2548,24 @@ func (_u *AlbumUpdateOne) sqlSave(ctx context.Context) (_node *Album, err error)
 	}
 	if _u.mutation.EditionDateCleared() {
 		_spec.ClearField(album.FieldEditionDate, field.TypeString)
+	}
+	if value, ok := _u.mutation.EditionFormats(); ok {
+		_spec.SetField(album.FieldEditionFormats, field.TypeString, value)
+	}
+	if _u.mutation.EditionFormatsCleared() {
+		_spec.ClearField(album.FieldEditionFormats, field.TypeString)
+	}
+	if value, ok := _u.mutation.EditionCountry(); ok {
+		_spec.SetField(album.FieldEditionCountry, field.TypeString, value)
+	}
+	if _u.mutation.EditionCountryCleared() {
+		_spec.ClearField(album.FieldEditionCountry, field.TypeString)
+	}
+	if value, ok := _u.mutation.EditionDisambiguation(); ok {
+		_spec.SetField(album.FieldEditionDisambiguation, field.TypeString, value)
+	}
+	if _u.mutation.EditionDisambiguationCleared() {
+		_spec.ClearField(album.FieldEditionDisambiguation, field.TypeString)
 	}
 	if value, ok := _u.mutation.Genres(); ok {
 		_spec.SetField(album.FieldGenres, field.TypeJSON, value)

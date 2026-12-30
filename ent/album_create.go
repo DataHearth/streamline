@@ -164,6 +164,48 @@ func (_c *AlbumCreate) SetNillableEditionDate(v *string) *AlbumCreate {
 	return _c
 }
 
+// SetEditionFormats sets the "edition_formats" field.
+func (_c *AlbumCreate) SetEditionFormats(v string) *AlbumCreate {
+	_c.mutation.SetEditionFormats(v)
+	return _c
+}
+
+// SetNillableEditionFormats sets the "edition_formats" field if the given value is not nil.
+func (_c *AlbumCreate) SetNillableEditionFormats(v *string) *AlbumCreate {
+	if v != nil {
+		_c.SetEditionFormats(*v)
+	}
+	return _c
+}
+
+// SetEditionCountry sets the "edition_country" field.
+func (_c *AlbumCreate) SetEditionCountry(v string) *AlbumCreate {
+	_c.mutation.SetEditionCountry(v)
+	return _c
+}
+
+// SetNillableEditionCountry sets the "edition_country" field if the given value is not nil.
+func (_c *AlbumCreate) SetNillableEditionCountry(v *string) *AlbumCreate {
+	if v != nil {
+		_c.SetEditionCountry(*v)
+	}
+	return _c
+}
+
+// SetEditionDisambiguation sets the "edition_disambiguation" field.
+func (_c *AlbumCreate) SetEditionDisambiguation(v string) *AlbumCreate {
+	_c.mutation.SetEditionDisambiguation(v)
+	return _c
+}
+
+// SetNillableEditionDisambiguation sets the "edition_disambiguation" field if the given value is not nil.
+func (_c *AlbumCreate) SetNillableEditionDisambiguation(v *string) *AlbumCreate {
+	if v != nil {
+		_c.SetEditionDisambiguation(*v)
+	}
+	return _c
+}
+
 // SetGenres sets the "genres" field.
 func (_c *AlbumCreate) SetGenres(v []string) *AlbumCreate {
 	_c.mutation.SetGenres(v)
@@ -755,6 +797,18 @@ func (_c *AlbumCreate) createSpec() (*Album, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.EditionDate(); ok {
 		_spec.SetField(album.FieldEditionDate, field.TypeString, value)
 		_node.EditionDate = value
+	}
+	if value, ok := _c.mutation.EditionFormats(); ok {
+		_spec.SetField(album.FieldEditionFormats, field.TypeString, value)
+		_node.EditionFormats = &value
+	}
+	if value, ok := _c.mutation.EditionCountry(); ok {
+		_spec.SetField(album.FieldEditionCountry, field.TypeString, value)
+		_node.EditionCountry = value
+	}
+	if value, ok := _c.mutation.EditionDisambiguation(); ok {
+		_spec.SetField(album.FieldEditionDisambiguation, field.TypeString, value)
+		_node.EditionDisambiguation = value
 	}
 	if value, ok := _c.mutation.Genres(); ok {
 		_spec.SetField(album.FieldGenres, field.TypeJSON, value)

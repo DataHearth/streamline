@@ -2437,6 +2437,33 @@ func (e MusicEditionLyrics) Valid() bool {
 	}
 }
 
+// Defines values for MusicFollowedEditionPick.
+const (
+	MusicFollowedEditionPickChosen      MusicFollowedEditionPick = "chosen"
+	MusicFollowedEditionPickCountry     MusicFollowedEditionPick = "country"
+	MusicFollowedEditionPickEarliest    MusicFollowedEditionPick = "earliest"
+	MusicFollowedEditionPickFirstFormat MusicFollowedEditionPick = "first_format"
+	MusicFollowedEditionPickFormat      MusicFollowedEditionPick = "format"
+)
+
+// Valid indicates whether the value is a known member of the MusicFollowedEditionPick enum.
+func (e MusicFollowedEditionPick) Valid() bool {
+	switch e {
+	case MusicFollowedEditionPickChosen:
+		return true
+	case MusicFollowedEditionPickCountry:
+		return true
+	case MusicFollowedEditionPickEarliest:
+		return true
+	case MusicFollowedEditionPickFirstFormat:
+		return true
+	case MusicFollowedEditionPickFormat:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for MusicMedium.
 const (
 	MusicMediumCassette MusicMedium = "cassette"
@@ -8213,6 +8240,10 @@ type MusicAlbum struct {
 	// Duration Sum of the track durations in seconds; omitted at 0.
 	Duration *uint32 `json:"duration,omitempty"`
 
+	// Edition The release the album's tracks come from; its label is the album's
+	// `label`. Omitted until the album is hydrated from one.
+	Edition *MusicFollowedEdition `json:"edition,omitempty"`
+
 	// FailureReason Present while `status` is `failed`; why the import was refused.
 	FailureReason *string `json:"failure_reason,omitempty"`
 
@@ -8270,15 +8301,27 @@ type MusicAlbum struct {
 
 // MusicAlbumEdition defines model for MusicAlbumEdition.
 type MusicAlbumEdition struct {
-	Country        string   `json:"country"`
+	// Censored Its disambiguation says it is a clean, edited or censored release.
+	Censored bool `json:"censored"`
+
+	// Country Two-letter release country, `XW` for worldwide and `XE` for Europe; empty when unknown.
+	Country string `json:"country"`
+
+	// Cover The Cover Art Archive holds its front cover, served at
+	// `/posters/lookup/editions/{mbid}/poster.jpg`.
+	Cover          bool     `json:"cover"`
 	Date           string   `json:"date"`
 	Disambiguation *string  `json:"disambiguation,omitempty"`
 	Discs          int      `json:"discs"`
 	Formats        []string `json:"formats"`
+	Label          *string  `json:"label,omitempty"`
 	Mbid           string   `json:"mbid"`
 	Official       bool     `json:"official"`
 	Title          string   `json:"title"`
-	Tracks         int      `json:"tracks"`
+
+	// Tracklist Its audio tracks, by disc then position.
+	Tracklist []MusicEditionTrack `json:"tracklist"`
+	Tracks    int                 `json:"tracks"`
 }
 
 // MusicAlbumEditions defines model for MusicAlbumEditions.
@@ -8697,11 +8740,27 @@ type MusicEditionFormat string
 
 // MusicEditionLyrics Which of a censored and an uncensored release the automatic pick
 // prefers, read from the release's MusicBrainz disambiguation (`clean`,
-// `edited` or `censored` marks a censored one). `uncensored`, the
+// `cleaned`, `edited` or `censored` marks a censored one). `uncensored`, the
 // default, ranks a censored release after every other; `censored` ranks
 // it first; `any` ranks both alike. It ranks before the formats and
 // countries.
 type MusicEditionLyrics string
+
+// MusicEditionTrack defines model for MusicEditionTrack.
+type MusicEditionTrack struct {
+	Disc uint8 `json:"disc"`
+
+	// Duration Length in seconds, 0 when unknown.
+	Duration uint32 `json:"duration"`
+
+	// Number Position on the disc.
+	Number uint16 `json:"number"`
+	Title  string `json:"title"`
+
+	// TrackId The album's own track of this song, which takes this place with the file it holds when
+	// the album follows the edition. Absent for a song the album does not have.
+	TrackId *uint32 `json:"track_id,omitempty"`
+}
 
 // MusicEditionsConfig The editions an album follows when nobody picked one
 // (`library.music_editions`): a sung release before one without its
@@ -8724,12 +8783,48 @@ type MusicEditionsConfig struct {
 
 	// Lyrics Which of a censored and an uncensored release the automatic pick
 	// prefers, read from the release's MusicBrainz disambiguation (`clean`,
-	// `edited` or `censored` marks a censored one). `uncensored`, the
+	// `cleaned`, `edited` or `censored` marks a censored one). `uncensored`, the
 	// default, ranks a censored release after every other; `censored` ranks
 	// it first; `any` ranks both alike. It ranks before the formats and
 	// countries.
 	Lyrics *MusicEditionLyrics `json:"lyrics,omitempty"`
 }
+
+// MusicFollowedEdition The release the album's tracks come from; its label is the album's
+// `label`. Omitted until the album is hydrated from one.
+type MusicFollowedEdition struct {
+	// Country Two-letter release country, `XW` for worldwide and `XE` for Europe; empty when unknown.
+	Country string `json:"country"`
+
+	// Date The release's own date as MusicBrainz writes it (`YYYY`, `YYYY-MM` or `YYYY-MM-DD`), empty when unknown.
+	Date string `json:"date"`
+
+	// Disambiguation What MusicBrainz tells the release apart by, for example "explicit".
+	Disambiguation *string `json:"disambiguation,omitempty"`
+
+	// Formats MusicBrainz medium formats of its audio discs, for example `CD` or
+	// `Digital Media`. Empty when unknown, or until a refresh reads them.
+	Formats []string `json:"formats"`
+	Mbid    string   `json:"mbid"`
+
+	// Pick Why the album follows it. chosen: it is pinned on the album, by a
+	// person or by a change of `library.music_editions` while the album
+	// held files. The others are the automatic pick, by what those
+	// settings say of the release: first_format (its format is listed
+	// first), format (listed further down), country (its country is
+	// listed), earliest (none of them, so its date decided). Omitted
+	// until a refresh reads the formats of an edition nobody pinned.
+	Pick *MusicFollowedEditionPick `json:"pick,omitempty"`
+}
+
+// MusicFollowedEditionPick Why the album follows it. chosen: it is pinned on the album, by a
+// person or by a change of `library.music_editions` while the album
+// held files. The others are the automatic pick, by what those
+// settings say of the release: first_format (its format is listed
+// first), format (listed further down), country (its country is
+// listed), earliest (none of them, so its date decided). Omitted
+// until a refresh reads the formats of an edition nobody pinned.
+type MusicFollowedEditionPick string
 
 // MusicGenreCount defines model for MusicGenreCount.
 type MusicGenreCount struct {

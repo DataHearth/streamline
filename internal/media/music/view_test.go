@@ -22,6 +22,18 @@ var _ = Describe("Views", Label("unit", "music"), func() {
 		return &ent.Album{Status: status, Monitored: monitored, ReleaseDate: date}
 	}
 
+	It("gives no reason for an edition whose formats are not fetched", func() {
+		(&env{}).setConfig(map[string]any{})
+		a := &ent.Album{ReleaseMbid: "rel-1", EditionDate: "2018-04-06"}
+		Expect(editionView(a).Pick).To(BeEmpty())
+
+		a.EditionFormats = new("Digital Media")
+		Expect(editionView(a).Pick).To(Equal(metadata.EditionEarliest))
+
+		a.EditionFormats, a.EditionMbid = nil, "rel-1"
+		Expect(editionView(a).Pick).To(Equal(metadata.EditionChosen))
+	})
+
 	Describe("albumStatusAt", func() {
 		DescribeTable(
 			"derives upcoming from wanted and a future date",

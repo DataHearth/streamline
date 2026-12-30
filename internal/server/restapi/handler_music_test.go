@@ -61,6 +61,58 @@ var _ = Describe("Handler: Music", Label("unit", "server", "music"), func() {
 		return send(http.MethodGet, path, app.memberKey, "")
 	}
 
+	Describe("GET /music/albums/{id}/editions", func() {
+		const path = "/api/v1/music/albums/7/editions"
+
+		It(
+			"lists each edition with its tracks and the album's own beside them",
+			func() {
+				app.music.EXPECT().AlbumEditions(mock.Anything, uint32(7)).Return(
+					&ent.Album{ID: 7, ReleaseMbid: "rel-1"},
+					[]music.AlbumEdition{{
+						MBID: "rel-1", Title: "Nevermind", Label: "DGC",
+						FrontCover: true, Tracks: 2, Discs: 1,
+						TrackList: []metadata.EditionTrack{
+							{
+								Title:    "Breed",
+								Disc:     1,
+								Position: 1,
+								Duration: 183,
+							},
+							{Title: "Polly", Disc: 1, Position: 2},
+						},
+						TrackIDs: []uint32{12, 0},
+					}}, nil,
+				).Once()
+
+				resp := send(http.MethodGet, path, app.adminKey, "")
+				defer resp.Body.Close()
+				Expect(resp.StatusCode).To(Equal(http.StatusOK))
+				var got MusicAlbumEditions
+				Expect(json.NewDecoder(resp.Body).Decode(&got)).To(Succeed())
+
+				Expect(got.Current).To(Equal("rel-1"))
+				Expect(got.Editions).To(HaveLen(1))
+				e := got.Editions[0]
+				Expect(e.Cover).To(BeTrue())
+				Expect(e.Label).To(HaveValue(Equal("DGC")))
+				Expect(e.Disambiguation).To(BeNil())
+				Expect(e.Tracklist).To(HaveLen(2))
+				Expect(e.Tracklist[0].TrackId).To(HaveValue(BeEquivalentTo(12)))
+				Expect(e.Tracklist[1].TrackId).To(BeNil())
+			},
+		)
+
+		It("says the provider is unavailable when MusicBrainz fails", func() {
+			app.music.EXPECT().AlbumEditions(mock.Anything, uint32(7)).
+				Return(nil, nil, metadata.ErrUnavailable).Once()
+
+			resp := send(http.MethodGet, path, app.adminKey, "")
+			defer resp.Body.Close()
+			Expect(resp.StatusCode).To(Equal(http.StatusBadGateway))
+		})
+	})
+
 	decodeInto := func(resp *http.Response, out any) {
 		GinkgoHelper()
 		defer resp.Body.Close()

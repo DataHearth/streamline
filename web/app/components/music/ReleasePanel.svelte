@@ -7,12 +7,14 @@
 	import MonitorToggle from "@components/shared/MonitorToggle.svelte";
 	import DownloadLink, { downloadsRelease } from "@components/shared/DownloadLink.svelte";
 	import LabelPill from "@components/shared/LabelPill.svelte";
-	import AlbumEditionPicker from "./AlbumEditionPicker.svelte";
 	import ReleaseCover from "./ReleaseCover.svelte";
 	import Tracklist from "./Tracklist.svelte";
 	import ReleaseCredits from "./ReleaseCredits.svelte";
+	import ReleaseEdition from "./ReleaseEdition.svelte";
 	import { peopleList, qualityNote, releaseFacts, releasePill, releaseTypeLabel, releaseYear, sharedWith, type Release, type Track } from "@lib/music-books";
+	import { pendingChangesQuery, unlistedTracks } from "@lib/metadata-changes";
 	import { albumPosterUrl } from "@lib/posters";
+	import { heldImportQuery } from "@lib/release-queue";
 	import { m as i18n } from "@lib/paraglide/messages.js";
 
 	// The selected release, right of the list from md. Two searches, as on every
@@ -62,16 +64,23 @@
 
 	let up = $derived(r.status === "upcoming");
 	let failed = $derived(r.status === "failed");
-	let pill = $derived(releasePill(r));
-	let facts = $derived(releaseFacts(r));
+	const heldImport = heldImportQuery(() => r, () => artistId);
+	let held = $derived(heldImport());
+	const changes = pendingChangesQuery();
+	let unlisted = $derived(unlistedTracks(changes.data?.items, r.id));
+	// The facts count what is there and the bands below say what waits, so the
+	// pill is for what neither says.
+	let pill = $derived(held || r.status === "available" || (r.status === "wanted" && r.tracks_have > 0) ? null : releasePill(r));
+	let facts = $derived(releaseFacts(r, unlisted.size));
 	let shared = $derived(sharedWith(r, artistId));
 	const caps = "eyebrow text-[11px] text-fg-muted";
 </script>
 
 <section aria-labelledby="release-title" class="min-w-0">
 	<ChangeBanners type="album" id={r.id} class="mb-3" />
-	<div class="flex items-start gap-4 rounded-lg border border-border bg-bg-elevated/70 p-4 lg:gap-5">
-		<div class="w-[88px] shrink-0 lg:w-[112px]">
+	<div class="overflow-hidden rounded-lg border border-border bg-bg-elevated/70">
+	<div class="flex items-start gap-4 p-4 lg:gap-6 lg:p-5">
+		<div class="w-[112px] shrink-0 lg:w-[148px]">
 			<ReleaseCover src={albumPosterUrl(r.id)} dim={up} dashed={up} />
 		</div>
 		<!-- A container, so Manual search can drop its label where this column
@@ -89,19 +98,15 @@
 					<span class="text-fg-faint" aria-hidden="true">·</span>
 					<span class={caps}>{releaseYear(r)}</span>
 				{/if}
-				{#if r.label}
-					<span class="text-fg-faint" aria-hidden="true">·</span>
-					<span class={caps}>{r.label}</span>
-				{/if}
 			</div>
-			<h2 id="release-title" class="mt-2 text-xl font-bold tracking-tight text-fg lg:text-2xl">{r.title}</h2>
+			<h2 id="release-title" class="mt-2.5 text-2xl font-bold leading-[1.15] tracking-tight text-fg lg:text-[32px]">{r.title}</h2>
 			{#if shared.length}
 				<p class="mt-1 text-[13px] text-fg-muted">{i18n.music_shared_with({ names: peopleList(shared) })}</p>
 			{/if}
-			<div class="mt-1.5 flex flex-wrap items-center gap-2 font-mono text-xs text-fg-muted">
+			<div class="mt-2.5 flex flex-wrap items-center gap-2 text-sm text-fg-muted">
 				{#each facts as f, i (i)}
 					{#if i > 0}<span class="text-fg-faint" aria-hidden="true">·</span>{/if}
-					<span>{f}</span>
+					<span class={i === 0 ? "font-medium text-fg" : undefined}>{f}</span>
 				{/each}
 			</div>
 			{#if failed}
@@ -110,13 +115,6 @@
 						<p class="font-mono text-xs text-status-failed">{r.failure_reason}</p>
 					{/if}
 					<p class="mt-1 text-fg-muted">{i18n.music_import_failed()}</p>
-				</div>
-			{/if}
-			{#if canEdit && !r.tracks_pending}
-				<div class="mt-2 max-w-md">
-					{#key r.id}
-						<AlbumEditionPicker albumId={r.id} />
-					{/key}
 				</div>
 			{/if}
 			{#if canEdit}
@@ -159,6 +157,10 @@
 			{/if}
 		</div>
 	</div>
+	{#key r.id}
+		<ReleaseEdition release={r} {canEdit} {held} {unlisted} />
+	{/key}
+	</div>
 
 	<div class="mt-4">
 		{#if r.tracks?.length}
@@ -167,7 +169,8 @@
 				release={r}
 				{artistId}
 				qualityNote={qualityNote(r)}
-				markMissing={r.status === "wanted" && r.tracks_have > 0}
+				markMissing={(r.status === "wanted" || !!held) && r.tracks_have > 0}
+				{unlisted}
 				{canEdit}
 				onManualSearch={onManualSearchTrack ? () => onManualSearchTrack() : undefined}
 				onDeleteFile={onDeleteTrack}

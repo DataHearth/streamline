@@ -119,7 +119,7 @@ An album with more files to place, and a discography whose folders do not all na
 - **Place a file** by picking it on the right, then *Place here* on its track. The cross takes a file off its track. On a phone, tap a track or a file and choose from the list.
 - **Two files for one track** are listed first: *Take this one* swaps them.
 - **A track that already has a file** keeps it. *Replace* imports the new one in its place, and the old file is deleted once the new one is there.
-- **Change edition** picks another release of the album when the tracks are not the ones you downloaded, then lays the files out again.
+- **Change edition** compares the album's other releases when the tracks are not the ones you downloaded, those with as many tracks as the download first, then lays the files out again.
 
 *Import* takes the files on the left and nothing else: a file left aside is not imported, and a track you leave empty stays wanted. Nothing is saved until then, so leaving the page asks first when you have moved something.
 
@@ -247,7 +247,7 @@ Every metadata refresh, scheduled or asked for on a title's page, updates your l
 - **Movies** — TMDB no longer knows the movie.
 - **Books** — Hardcover no longer knows the book, or no longer has the edition a format you have a file for follows.
 
-Each change shows what you have next to what the provider says now, and offers **Follow** (apply it), **Keep as is** (leave the item as it is; you are not asked about that change again, only if the provider changes the same thing differently), and where it applies **Pick another edition…**, **Find it again…** (point a movie or series at another TMDB/TVDB entry) or **Remove from library…** (a removed movie, series, artist or book, and an album MusicBrainz removed or merged into another). Following never deletes a file on its own: tracks and episodes it removes leave their files on disk, untracked. For tracks an edition no longer lists, **Follow** asks first, and ticking **Also delete files from disk** removes those tracks' files as well (`?delete_files=true` on the API); the album keeps its status, since it lacks nothing more without them.
+Each change shows what you have next to what the provider says now, and offers **Follow** (apply it), **Keep as is** (leave the item as it is; you are not asked about that change again, only if the provider changes the same thing differently), and where it applies **Pick another edition…** (an album's own card asks about its edition, with **Compare** to see what following would change for your files), **Find it again…** (point a movie or series at another TMDB/TVDB entry) or **Remove from library…** (a removed movie, series, artist or book, and an album MusicBrainz removed or merged into another). Following never deletes a file on its own: tracks and episodes it removes leave their files on disk, untracked. For tracks an edition no longer lists, **Follow** asks first, and ticking **Also delete files from disk** removes those tracks' files as well (`?delete_files=true` on the API); the album keeps its status, since it lacks nothing more without them.
 
 When MusicBrainz merges an album into one your library already holds with files, there is nothing to follow: you have the album twice. **Remove from library…** on the merged one takes it out, with its files if you tick the box, and leaves the other untouched. A duplicate that holds no files is not asked about: the refresh removes it on its own, and the album you use stays.
 

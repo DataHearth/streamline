@@ -41,6 +41,16 @@ func (Album) Fields() []ent.Field {
 		// a year-only date into the first of January.
 		field.String("original_date").Optional(),
 		field.String("edition_date").Optional(),
+		// What names the followed release to a person, beside its date and
+		// label. edition_formats are its MusicBrainz medium formats,
+		// comma-joined like media; NULL is an album hydrated before they were
+		// stored, which the details backfill fetches again, and hydration
+		// always writes a value. edition_country is the release's country as
+		// MusicBrainz has it, XW (worldwide) and XE (Europe) included, which
+		// country leaves out.
+		field.String("edition_formats").Optional().Nillable(),
+		field.String("edition_country").Optional(),
+		field.String("edition_disambiguation").Optional(),
 		// genres are the release group's top genres by vote. NULL is an album
 		// hydrated before genres were fetched, which the hydration worker
 		// backfills; hydration always writes a list, empty when MusicBrainz

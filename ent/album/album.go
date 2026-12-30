@@ -37,6 +37,12 @@ const (
 	FieldOriginalDate = "original_date"
 	// FieldEditionDate holds the string denoting the edition_date field in the database.
 	FieldEditionDate = "edition_date"
+	// FieldEditionFormats holds the string denoting the edition_formats field in the database.
+	FieldEditionFormats = "edition_formats"
+	// FieldEditionCountry holds the string denoting the edition_country field in the database.
+	FieldEditionCountry = "edition_country"
+	// FieldEditionDisambiguation holds the string denoting the edition_disambiguation field in the database.
+	FieldEditionDisambiguation = "edition_disambiguation"
 	// FieldGenres holds the string denoting the genres field in the database.
 	FieldGenres = "genres"
 	// FieldAliases holds the string denoting the aliases field in the database.
@@ -163,6 +169,9 @@ var Columns = []string{
 	FieldReleaseDate,
 	FieldOriginalDate,
 	FieldEditionDate,
+	FieldEditionFormats,
+	FieldEditionCountry,
+	FieldEditionDisambiguation,
 	FieldGenres,
 	FieldAliases,
 	FieldMonitored,
@@ -361,6 +370,21 @@ func ByOriginalDate(opts ...sql.OrderTermOption) OrderOption {
 // ByEditionDate orders the results by the edition_date field.
 func ByEditionDate(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldEditionDate, opts...).ToFunc()
+}
+
+// ByEditionFormats orders the results by the edition_formats field.
+func ByEditionFormats(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldEditionFormats, opts...).ToFunc()
+}
+
+// ByEditionCountry orders the results by the edition_country field.
+func ByEditionCountry(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldEditionCountry, opts...).ToFunc()
+}
+
+// ByEditionDisambiguation orders the results by the edition_disambiguation field.
+func ByEditionDisambiguation(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldEditionDisambiguation, opts...).ToFunc()
 }
 
 // ByMonitored orders the results by the monitored field.

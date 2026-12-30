@@ -8,7 +8,7 @@ import { formatDate, formatDateShort } from "./dates";
 import { formatBytes } from "./format";
 import { authorPosterUrl, artistPosterUrl } from "./posters";
 import { spellLatin } from "./text";
-import type { HoldReason } from "./types";
+import type { HoldReason, MusicFollowedEdition } from "./types";
 
 export type MediaState = "available" | "wanted" | "downloading";
 
@@ -95,6 +95,8 @@ export type Release = {
 	// ISO 3166-1 alpha-2.
 	country?: string;
 	media?: MediumFormat[];
+	// Absent until the album is fetched from one.
+	edition?: MusicFollowedEdition;
 	studio?: string;
 	credits?: Credit[];
 	personnel?: Performer[];
@@ -391,14 +393,23 @@ export function releasePill(r: Release): { token: string; label: string; live?: 
 	return { token: "available", label: i18n.status_available() };
 }
 
-export function releaseFacts(r: Release): string[] {
+// unlisted counts the tracks the followed edition does not list, which a file
+// keeps in the album (metadata-changes' unlistedTracks): no part of either
+// figure.
+export function releaseFacts(r: Release, unlisted = 0): string[] {
 	if (r.status === "upcoming")
 		return [
 			i18n.music_out_on({ date: formatDate(r.release_date) }),
 			i18n.music_tracks_announced({ count: n(r.track_count) }),
 		];
-	const p: string[] = r.tracks_pending ? [] : [tracksCount(r.track_count)];
-	if (r.duration && !r.tracks_pending) p.push(i18n.music_minutes({ count: n(Math.round(r.duration / 60)) }));
+	const have = Math.max(r.tracks_have - unlisted, 0);
+	const total = r.track_count - unlisted;
+	const p: string[] = [];
+	if (!r.tracks_pending) {
+		if (have === 0) p.push(tracksCount(total));
+		else if (have === 1) p.push(i18n.music_tracks_have_one({ total: n(total) }));
+		else p.push(i18n.music_tracks_have_of({ have: n(have), total: n(total) }));
+	}
 	if (r.quality && r.tracks_have > 0) p.push(qualityLabel(r.quality));
 	if (r.size) p.push(formatBytes(r.size, ""));
 	return p.filter(Boolean);

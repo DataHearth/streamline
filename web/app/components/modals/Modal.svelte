@@ -26,9 +26,12 @@
 		footer?: Snippet;
 		// Below sm the dialog takes the whole screen.
 		fullOnPhone?: boolean;
+		// The body has no padding and does not scroll: its content lays out
+		// scrolling parts of its own, and its height.
+		flush?: boolean;
 	};
 
-	let { open, title, subtitle, size = "lg", onClose, children, footer, fullOnPhone = false }: Props = $props();
+	let { open, title, subtitle, size = "lg", onClose, children, footer, fullOnPhone = false, flush = false }: Props = $props();
 
 	closeOnBack(() => open, () => onClose());
 
@@ -153,7 +156,7 @@
 						<X size={16} aria-hidden="true" />
 					</Button>
 				</header>
-				<div class="flex-1 overflow-y-auto px-5 py-4">
+				<div class={flush ? "min-h-0 flex-1 overflow-hidden" : "flex-1 overflow-y-auto px-5 py-4"}>
 					{@render children()}
 				</div>
 				{#if footer}

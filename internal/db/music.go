@@ -143,21 +143,26 @@ type ArtistDetailsParams struct {
 // Performers are written only when CreditsComplete: a light fallback has no
 // relationships and must not erase what an earlier heavy call stored.
 type HydrationParams struct {
-	ReleaseMBID     string
-	OriginalDate    string
-	EditionDate     string
-	Genres          []string
-	Aliases         []string
-	Barcode         string
-	Label           string
-	CatalogNumber   string
-	Country         string
-	Media           []string
-	Studio          string
-	Tracks          []TrackSeed
-	Credits         []MusicCreditSeed
-	Performers      []PerformerSeed
-	CreditsComplete bool
+	ReleaseMBID   string
+	OriginalDate  string
+	EditionDate   string
+	Genres        []string
+	Aliases       []string
+	Barcode       string
+	Label         string
+	CatalogNumber string
+	Country       string
+	Media         []string
+	// EditionFormats, EditionCountry and EditionDisambiguation name the
+	// followed release (see the Album schema).
+	EditionFormats        []string
+	EditionCountry        string
+	EditionDisambiguation string
+	Studio                string
+	Tracks                []TrackSeed
+	Credits               []MusicCreditSeed
+	Performers            []PerformerSeed
+	CreditsComplete       bool
 }
 
 func joinCSV(s []string) string { return strings.Join(s, ",") }
@@ -1701,6 +1706,10 @@ func (db *DB) SetAlbumHydration(
 		SetCountry(p.Country).
 		SetMedia(joinCSV(p.Media)).
 		SetEditionDate(p.EditionDate).
+		// Never NULL once hydrated, like the genres below.
+		SetEditionFormats(joinCSV(p.EditionFormats)).
+		SetEditionCountry(p.EditionCountry).
+		SetEditionDisambiguation(p.EditionDisambiguation).
 		// Never NULL once hydrated: NULL is the marker the backfill reads.
 		SetGenres(append([]string{}, p.Genres...)).
 		SetAliases(append([]string{}, p.Aliases...)).
@@ -1732,7 +1741,7 @@ func (db *DB) SetAlbumHydration(
 		tx.Rollback()
 		return err
 	}
-	rows, unmatched := matchStoredTracks(existing, p.Tracks)
+	rows, unmatched := MatchStoredTracks(existing, p.Tracks)
 	for i, t := range p.Tracks {
 		var id uint32
 		if cur := rows[i]; cur != nil {
@@ -2079,7 +2088,7 @@ func (db *DB) ListAlbumsAwaitingCredits(
 		All(ctx)
 }
 
-// matchStoredTracks pairs each listed track with the stored row it updates, nil
+// MatchStoredTracks pairs each listed track with the stored row it updates, nil
 // for one that needs a new row, and returns the rows left over. A recording
 // keeps its row wherever the edition places it, since the row carries its file,
 // marks and overrides. A position alone only names whatever song an edition puts
@@ -2095,7 +2104,7 @@ func (db *DB) ListAlbumsAwaitingCredits(
 // Results May Vary's digital edition inserts Take It Home at 9 and credits the
 // six songs after it to other recordings, and their files stayed on six rows
 // the release no longer listed beside six empty twins one place further.
-func matchStoredTracks(
+func MatchStoredTracks(
 	stored []*ent.Track,
 	listed []TrackSeed,
 ) ([]*ent.Track, []*ent.Track) {
@@ -2158,7 +2167,8 @@ func matchStoredTracks(
 // part of hydration), credits stored under an older layout than
 // library.MusicCreditsVersion, or tracks carrying no credited artist
 // (hydrated before those were stored; listed at any size, once its retry is
-// due). Albums without files wait for their import, except a monitored one
+// due), or no formats of the followed release, which is what its panel names
+// the edition by. Albums without files wait for their import, except a monitored one
 // whose aliases were never fetched: the searches compare release names with
 // them, so it is listed with or without files.
 //
@@ -2179,6 +2189,7 @@ func (db *DB) ListAlbumsAwaitingDetails(
 			album.Or(album.And(album.AliasesIsNil(), album.Monitored(true)), album.And(
 				album.Or(
 					album.GenresIsNil(),
+					album.EditionFormatsIsNil(),
 					album.And(
 						album.CreditsFetchedAtNotNil(),
 						album.CreditsVersionLT(library.MusicCreditsVersion),
