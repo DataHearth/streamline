@@ -4,7 +4,7 @@
 >
 > **Covers** — routing and layout conventions, data/forms/toast/icon stack, the two settings save models, server-side pagination and the facets that were dropped for it, accent-folded search, bulk actions, the PWA surface, and the bundling pipeline.
 >
-> **Not here** — REST shapes the SPA consumes (`../../CLAUDE.md` → API conventions), quality/profile UI semantics (`quality-scoring.md`).
+> **Not here** — REST shapes the SPA consumes (`http-api.md`), quality/profile UI semantics (`quality-scoring.md`).
 
 ## Frontend
 - Svelte 5 SPA in `web/app/` (TypeScript everywhere — `<script lang="ts">`, `.ts` lib files).

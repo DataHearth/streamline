@@ -93,10 +93,12 @@
   Its row is replaced like any other since `setAside` already skips an absent file, and an import finding the row already taken by the wait's end carries on (`unlessGone`).
   A manual pack grab keeps an episode whose file is missing in its selection (`packEpisodes`) without marking it, so it stays `available`.
   The manual transcode scan leaves these rows out, and a delete with files does not report one as "not deleted" (`library.RemoveTrackedFile`).
+  The SPA marks such a title "missing from disk", and the word is "missing" everywhere.
   The marks read `missing_confirmed_at` only, and `db.AllConfirmedMissing` keeps a title with a present file beside a stale row unmarked.
   **A confirmed row whose owner holds another file goes at the end of every sweep, whatever the wait says** (`ListReplacedMissingFiles`, one read, an audiobook left out since its slot is a folder and the rest of the book replaces nothing): no status moves and nothing downloads, so there is nothing to wait for, and under `off` it would never go.
   Reverts leave a title on its way in alone (`revertMovieStatus` and its episode twin skip `downloading`, `importing` and `paused`), since the record's outcome moves it.
   A path migration re-points a missing row too, or a file returning under the new root could not heal.
+  `POST /library/missing-files/forget` gives a file up by hand.
   **`ForgetMediaFile`** removes a row and unmonitors (an episode and an album pinned too, a book only that slot), sharing its status statements with the `DeleteMediaFileAndRevert*` functions and keeping the status of an owner still holding a file; its `file_removed` event is not suppressed, since it is the title's history.
   `ForgetMissing` refuses an offline root with `*roothealth.OfflineError`, because under one every file reads as gone.
 - **A root that looks gone costs nothing** (`internal/library/roothealth`, registered in `wire.go` like `events.Register`; unregistered, every root is online).
@@ -107,7 +109,8 @@
   `drift-check` computes the offline roots once at sweep start and leaves their rows out in SQL, so no clock starts and no revert happens.
   A clock can still be old, because an outage that began mid-sweep started it and offline ticks never clear it, so the past-grace branch asks again before it reverts; a mount dying mid-sweep starts clocks at most, and they clear when the file is seen again.
   Every file job, the importer, automatic grabs and by-hand changes ask the same question.
-  The two exits are path migration and `hygiene.AcceptMissing`, which removes only not-found rows, with the drift reverts and events, ignoring grace.
+  `GET /system/info` names the offline roots in `library_offline`, which the SPA's status pill and the banner in Settings → Library read.
+  The two exits are path migration, which moves files for movies and series and only re-points the other roots (`canMove`), and `POST /library/roots/{root}/accept-missing` (`hygiene.AcceptMissing`), which removes only not-found rows, with the drift reverts and events, ignoring grace.
   It runs one walk at a time, from its response's `Visit` so it can clear the listener's `WriteTimeout`, and outlives a client that gave up.
   By-hand refusals on books go by the roots that book or series actually holds (`db.BookFileRoots`), and a book import commit by its rows' slots, so an ebook outage never holds an audiobook back.
   User docs: "A library root is offline" in `docs/wiki/Troubleshooting.md`.
@@ -344,7 +347,7 @@ Adding a column to one of those queries takes it out of the index.
   The request answers once that is committed; `removal.Service.Start` runs a pass in the background at once, at boot, and the `title-removals` system job runs one every minute.
   A nil `FileStat` is a delete that keeps the files and records nothing.
   - **It never deletes a file that is not the one recorded, and in doubt it keeps the file.**
-    The row holds the size and mtime (ns) the file had at the delete.
+    The row holds the path, its library root (an enum), and the size and mtime (ns) the file had at the delete.
     An inode is not part of it: network and union filesystems renumber after a remount.
     A path that measures anything else, a file that was missing when the title was deleted, and a path a `media_files` row holds now (the title added and imported again) settle the row with a WARN and nothing deleted.
   - **The file is renamed aside (`.streamline-<id>.removing`, same folder) before it is deleted, and the claim is checked again after the rename.**
