@@ -36,6 +36,9 @@ without reading why it is shaped that way.**
   `CLAUDE.md` itself is kept.
 - Keep the `CLAUDE.md` stub true. It states the shape and the load-bearing invariants; if a
   change moves those, the stub moves with it.
+- One sentence per line in `CLAUDE.md` and in these files, however long the bullet: two PRs
+  that edit different sentences then merge without a conflict. A sentence with several
+  asides is better as two. A file that is hard-wrapped keeps its wrapping.
 - New page = new row above **and** a stub in `CLAUDE.md`. A file nothing points at is a
   file nobody reads.
 - Same bar as `CLAUDE.md`: record the ruling and why the obvious alternative is wrong.
