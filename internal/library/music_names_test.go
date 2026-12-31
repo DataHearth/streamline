@@ -110,6 +110,39 @@ var _ = Describe("music names", Label("unit", "library"), func() {
 			"The King's Horses", false),
 	)
 
+	DescribeTable("one title in two spellings",
+		func(a, b string, match bool) {
+			Expect(TrackTitlesMatch(a, b)).To(Equal(match))
+			Expect(TrackTitlesMatch(b, a)).To(Equal(match))
+			Expect(TrackTitleAgrees(&ent.Track{Title: a}, b)).To(Equal(match))
+			Expect(TrackTitleAgrees(&ent.Track{Title: b}, a)).To(Equal(match))
+		},
+		Entry("an umlaut typed out", "Hörst du den Regen",
+			"Hoerst du den Regen", true),
+		Entry("an umlaut left out", "Hörst du den Regen",
+			"Horst du den Regen", true),
+		Entry("a decomposed umlaut", "Ho\u0308rst du den Regen",
+			"Hoerst du den Regen", true),
+		Entry("a number in figures", "Three Rivers", "3 Rivers", true),
+		Entry("a number of two figures", "Twelve Rivers", "12 Rivers", true),
+		Entry("a multiplication sign", "3 × 5", "3 x 5", true),
+		Entry("beside a contraction", "You Are Number One",
+			"You're Number 1", true),
+		Entry("another number", "Three Rivers", "4 Rivers", false),
+		Entry("a number another one starts with", "One", "Ten Rivers", false),
+		Entry("a figure inside a longer number", "Three Rivers",
+			"30 Rivers", false),
+	)
+
+	It("sets an opening (Intro) aside only to compare with a given track", func() {
+		harbour := &ent.Track{Title: "Harbour"}
+		Expect(TrackTitleAgrees(harbour, "(Intro) Harbour")).To(BeTrue())
+		Expect(TrackTitleAgrees(harbour, "[intro] Harbour")).To(BeTrue())
+		Expect(TrackTitleAgrees(harbour, "(Intro) Lighthouse")).To(BeFalse())
+		Expect(TrackTitleAgrees(harbour, "(Intro)")).To(BeFalse())
+		Expect(TrackTitleIs(harbour, "(Intro) Harbour")).To(BeFalse())
+	})
+
 	DescribeTable("the closest title to offer for a file",
 		func(title string, want uint32) {
 			tracks := []*ent.Track{

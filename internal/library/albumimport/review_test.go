@@ -60,7 +60,7 @@ var _ = Describe("Review", Label("unit", "albumimport"), func() {
 		}, Rules{}))).To(Equal(map[string]row{
 			"1": {Track: 2, Match: MatchTitle},
 			"2": {Track: 3, Match: MatchTitle},
-			"3": {Track: 4, Match: MatchNear},
+			"3": {Track: 4, Match: MatchTitle},
 			"4": {Track: 1, Match: MatchNear},
 		}))
 	})

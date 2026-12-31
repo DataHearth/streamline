@@ -470,7 +470,9 @@ The missing searches and RSS make no automatic grab for that root (a book pass d
   These used to be dropped or imported on a guess with a log line.
   A waved hold skips these checks: the first file wins and a release matching nothing fails `ErrNoAlbumTracks`.
   The cost is a hold of too many on a small spelling difference (`Pt. 1`, a typo), one click and never a wrong import.
-  An English contraction is no such difference: `You're` agrees with `You Are` (`contractionsAlso`, `internal/library/music_names.go`; `'d` and a possessive `'s` stand for more than one thing and are left alone).
+  An English contraction is no such difference: `You're` agrees with `You Are` (`spellingsAlso`, `internal/library/music_names.go`; `'d` and a possessive `'s` stand for more than one thing and are left alone).
+  Neither is another spelling (`spellAlike`): a German umlaut typed out (`Hoerst`), a number up to twelve in figures (`3 Rivers`), an `x` for `×`.
+  An `(Intro)` opening the file's title is set aside for this check only, never to find a track (`TrackTitleAgrees`).
   An edition suffix on the album tag (`Doomsday Machine (Japan 2011)`) is deliberately still an `album` hold.
 - **Replace modes on an album record:** `none` leaves every track that holds a file alone (and fails `ErrDestExists` when nothing else matched), `all` (a grab with `replace_existing`) takes every track the release covers and deletes the old `MediaFile` after the new one is placed, `upgrades` (the RSS arm) takes a covered track only when `MusicProfile.Replaces` says the incoming tier beats the worst file the track holds.
   A cut track is left out of the plan before any mode is read (above), so on a grabbed record none of them replaces its file, and `ListUpgradeCandidateAlbums` loads only monitored tracks, so a cut track's file is never what makes an album an upgrade target.
