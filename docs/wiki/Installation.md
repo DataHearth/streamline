@@ -317,7 +317,7 @@ helm install streamline oci://ghcr.io/datahearth/charts/streamline \
 
 Pin a chart version with `--version X.Y.Z`.
 
-**`image.tag` is required** (chart 2.0.0+, see [Upgrading](Upgrading#helm-chart-200)): the chart never picks a Streamline version for you — you choose the app release to deploy and bump it yourself to upgrade. Installing without it fails with `image.tag is required`. App releases are tagged `vX.Y.Z` (the image tag is `X.Y.Z`), chart releases `chart-vX.Y.Z`.
+**`image.tag` is required** (chart 2.0.0+, see [Upgrading](Upgrading#helm-chart-200)): the chart never picks a Streamline version for you — you choose the app release to deploy and bump it yourself to upgrade. Installing without it fails with `image.tag is required`. App releases are tagged `vX.Y.Z` (the image tag is `X.Y.Z`), chart releases `chart-vX.Y.Z`. To pin the exact image, append its digest: `image.tag=X.Y.Z@sha256:<digest>`.
 
 The chart is versioned **independently** of Streamline itself: a chart fix ships without an app release and vice versa. `--version` selects the chart; `image.tag` selects the app.
 

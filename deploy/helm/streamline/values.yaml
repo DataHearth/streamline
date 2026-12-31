@@ -1,6 +1,7 @@
 # Container image for streamline.
 image:
   repository: ghcr.io/datahearth/streamline
+  # X.Y.Z, or X.Y.Z@sha256:<digest> to pin the exact image.
   tag: "" # required — set to the release you want to deploy (upgrades are your call, not the chart's)
   pullPolicy: IfNotPresent
 imagePullSecrets: []
