@@ -2,6 +2,7 @@ package albumimport
 
 import (
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -9,6 +10,7 @@ import (
 	"github.com/datahearth/streamline/ent/schema"
 	"github.com/datahearth/streamline/internal/config"
 	"github.com/datahearth/streamline/internal/library"
+	"github.com/datahearth/streamline/internal/metadata"
 )
 
 // Doubts lists what the files' tags give a person to answer before anything is
@@ -22,6 +24,43 @@ func (p Plan) Doubts(ask bool) []schema.HoldReason {
 	}
 	out = append(out, p.unplacedDoubts()...)
 	return append(out, missingDoubts(placed, p.album)...)
+}
+
+// EditionDoubts reports doubts another edition of the album could settle: they
+// are about its tracks. Files tagged as another album stay in doubt whatever
+// edition it follows, and an album with cut tracks keeps the edition the wanted
+// ones were picked on.
+func (p Plan) EditionDoubts() bool {
+	if slices.ContainsFunc(p.album.Edges.Tracks, func(t *ent.Track) bool {
+		return Cut(p.album, t)
+	}) {
+		return false
+	}
+	doubts := p.Doubts(true)
+	return len(doubts) > 0 &&
+		!slices.ContainsFunc(doubts, func(r schema.HoldReason) bool {
+			return r.Check == "album"
+		})
+}
+
+// Fits reports whether the plan's files are exactly an edition's tracks:
+// following it would leave no doubt. Every file has to state a title, since a
+// number alone fits any edition long enough.
+func (p Plan) Fits(edition []metadata.EditionTrack) bool {
+	alb := &ent.Album{Title: p.album.Title, Aliases: p.album.Aliases}
+	for i, t := range edition {
+		alb.Edges.Tracks = append(alb.Edges.Tracks, &ent.Track{
+			ID: uint32(i + 1), Title: t.Title, Disc: t.Disc, Position: t.Position,
+		})
+	}
+	files := make([]File, 0, len(p.Files))
+	for _, d := range p.Files {
+		if !library.TitleComparable(d.Info.Title) {
+			return false
+		}
+		files = append(files, d.File)
+	}
+	return len(New(alb, files, Rules{}).Doubts(true)) == 0
 }
 
 // unplacedDoubts names the files left out for pointing at no track or losing

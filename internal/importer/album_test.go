@@ -25,6 +25,7 @@ import (
 	"github.com/datahearth/streamline/internal/library/audiotags"
 	musicmocks "github.com/datahearth/streamline/internal/media/music/mocks"
 	msmocks "github.com/datahearth/streamline/internal/mediaserver/mocks"
+	"github.com/datahearth/streamline/internal/metadata"
 	"github.com/datahearth/streamline/internal/testutil/configtest"
 )
 
@@ -456,6 +457,91 @@ var _ = Describe("Worker album import", Label("unit", "importer"), func() {
 			schema.HoldReason{File: c, Check: "track", Actual: "Not On The Album"},
 			schema.HoldReason{Check: "missing", Expected: "3", Actual: "1"},
 		))
+	})
+
+	Describe("files of another edition", func() {
+		var hydrator *musicmocks.MockAlbumHydrator
+
+		// Two of the album's three tracks: the shorter edition's.
+		BeforeEach(func() {
+			hydrator = musicmocks.NewMockAlbumHydrator(GinkgoT())
+			w.albums = hydrator
+			fetched := time.Now()
+			alb.MetadataFetchedAt, alb.Genres = &fetched, []string{}
+			alb.CreditsVersion = library.MusicCreditsVersion
+			for _, t := range albumTracks[:2] {
+				seedTrackFile(
+					dlDir, t.title+".mp3", "tagged.mp3", t.position, t.title,
+				)
+			}
+		})
+
+		expectHold := func(rec *ent.DownloadRecord) {
+			storeMk.EXPECT().
+				HoldDownloadRecord(mock.Anything, rec.ID, []schema.HoldReason{
+					{Check: "missing", Expected: "3", Actual: "2"},
+				}).
+				Return(nil).Once()
+		}
+
+		It("imports them once the album follows it", func() {
+			rec := fixtureAlbumRecord(dlDir, alb)
+			expectFind(rec)
+			shorter := fixtureAlbum()
+			shorter.Edges.Tracks = shorter.Edges.Tracks[:2]
+			hydrator.EXPECT().
+				FollowFittingEdition(mock.Anything, alb.ID, mock.Anything).
+				RunAndReturn(func(
+					_ context.Context, _ uint32,
+					fits func([]metadata.EditionTrack) bool,
+				) (bool, error) {
+					tracks := make([]metadata.EditionTrack, 0, len(albumTracks))
+					for _, t := range albumTracks {
+						tracks = append(tracks, metadata.EditionTrack{
+							Disc: 1, Position: t.position, Title: t.title,
+						})
+					}
+					Expect(fits(tracks)).To(BeFalse())
+					return fits(tracks[:2]), nil
+				}).Once()
+			storeMk.EXPECT().FindAlbumByID(mock.Anything, alb.ID).
+				Return(shorter, nil).Once()
+			storeMk.EXPECT().
+				RecordAlbumImportSuccess(mock.Anything, mock.MatchedBy(
+					func(p db.RecordAlbumImportSuccessParams) bool {
+						return len(p.Files) == 2
+					},
+				)).Return(nil).Once()
+			msMk.EXPECT().
+				RefreshAll(mock.Anything, "music", musicDir, mock.Anything).
+				Return(nil).Once()
+
+			Expect(w.runImport(context.Background(), 1)).To(Succeed())
+		})
+
+		DescribeTable("holds them",
+			func(err error) {
+				rec := fixtureAlbumRecord(dlDir, alb)
+				expectFind(rec)
+				hydrator.EXPECT().
+					FollowFittingEdition(mock.Anything, alb.ID, mock.Anything).
+					Return(false, err).Once()
+				expectHold(rec)
+
+				Expect(w.runImport(context.Background(), 1)).To(MatchError(errHeld))
+			},
+			Entry("when no edition fits", nil),
+			Entry("when MusicBrainz does not answer", metadata.ErrUnavailable),
+		)
+
+		It("does not look for one for an upload", func() {
+			rec := fixtureAlbumRecord(dlDir, alb)
+			rec.Uploaded = true
+			expectFind(rec)
+			expectHold(rec)
+
+			Expect(w.runImport(context.Background(), 1)).To(MatchError(errHeld))
+		})
 	})
 
 	It("holds a clean album when always_ask is on", func() {

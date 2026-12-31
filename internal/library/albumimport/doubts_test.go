@@ -7,6 +7,7 @@ import (
 	"github.com/datahearth/streamline/ent"
 	"github.com/datahearth/streamline/ent/schema"
 	"github.com/datahearth/streamline/internal/library/audiotags"
+	"github.com/datahearth/streamline/internal/metadata"
 )
 
 func newFile(path string, info audiotags.Info) File {
@@ -179,3 +180,89 @@ var _ = Describe("missingDoubts", Label("unit", "albumimport"), func() {
 		))
 	})
 })
+
+var _ = Describe(
+	"the edition the files are of",
+	Label("unit", "albumimport"),
+	func() {
+		album := func(titles ...string) *ent.Album {
+			alb := &ent.Album{Title: "Low Tide"}
+			for i, title := range titles {
+				alb.Edges.Tracks = append(alb.Edges.Tracks, &ent.Track{
+					ID: uint32(
+						i + 1,
+					),
+					Disc:     1,
+					Position: uint16(i + 1),
+					Title:    title,
+				})
+			}
+			return alb
+		}
+		edition := func(titles ...string) []metadata.EditionTrack {
+			out := make([]metadata.EditionTrack, 0, len(titles))
+			for i, title := range titles {
+				out = append(out, metadata.EditionTrack{
+					Disc: 1, Position: uint16(i + 1), Title: title,
+				})
+			}
+			return out
+		}
+		files := func(titles ...string) []File {
+			out := make([]File, 0, len(titles))
+			for i, title := range titles {
+				out = append(out, newFile("/dl/"+title+".flac", audiotags.Info{
+					Disc: 1, Track: uint16(i + 1), Title: title,
+				}))
+			}
+			return out
+		}
+		deluxe := album("Harbour", "Lantern", "Causeway", "Harbour (Demo)")
+
+		DescribeTable("fits when each file has its track and no track is empty",
+			func(tracks []metadata.EditionTrack, fits bool) {
+				plan := New(deluxe, files("Harbour", "Lantern", "Causeway"), Rules{})
+				Expect(plan.EditionDoubts()).To(BeTrue())
+				Expect(plan.Fits(tracks)).To(Equal(fits))
+			},
+			Entry("the same songs", edition("Harbour", "Lantern", "Causeway"), true),
+			Entry("the same songs in another order",
+				edition("Causeway", "Harbour", "Lantern"), true),
+			Entry("a track more",
+				edition("Harbour", "Lantern", "Causeway", "Breakwater"), false),
+			Entry("a track fewer", edition("Harbour", "Lantern"), false),
+			Entry("as many tracks, another song",
+				edition("Harbour", "Lantern", "Breakwater"), false),
+			Entry("no track", nil, false),
+		)
+
+		It("takes no edition from files that state no title", func() {
+			plan := New(deluxe, files("", "", ""), Rules{})
+			Expect(
+				plan.Fits(edition("Harbour", "Lantern", "Causeway")),
+			).To(BeFalse())
+		})
+
+		It(
+			"has nothing to settle without a doubt, or for another album's files",
+			func() {
+				same := files("Harbour", "Lantern")
+				Expect(
+					New(album("Harbour", "Lantern"), same, Rules{}).EditionDoubts(),
+				).
+					To(BeFalse())
+				same[0].Info.Album = "High Water"
+				Expect(New(deluxe, same, Rules{}).EditionDoubts()).To(BeFalse())
+			},
+		)
+
+		It("keeps the edition an album's wanted tracks were picked on", func() {
+			picked := album("Harbour", "Lantern", "Harbour (Demo)")
+			picked.Monitored = true
+			picked.Edges.Tracks[2].Monitored = true
+			plan := New(picked, files("Harbour", "Lantern"), Rules{})
+			Expect(plan.Doubts(true)).NotTo(BeEmpty())
+			Expect(plan.EditionDoubts()).To(BeFalse())
+		})
+	},
+)

@@ -245,6 +245,36 @@ func (w *Worker) hydratedAlbum(
 	return w.db.FindAlbumByID(ctx, alb.ID)
 }
 
+// followFittingEdition makes the album follow the edition the files are of when
+// the one it follows leaves doubts, and returns it with that edition's tracks;
+// nil when it keeps its edition. MusicBrainz failing is logged only: the doubts
+// then hold the import.
+func (w *Worker) followFittingEdition(
+	ctx context.Context,
+	alb *ent.Album,
+	plan albumimport.Plan,
+) (*ent.Album, error) {
+	if w.albums == nil || !plan.EditionDoubts() {
+		return nil, nil
+	}
+	moved, err := w.albums.FollowFittingEdition(ctx, alb.ID, plan.Fits)
+	if err != nil {
+		slog.WarnContext(ctx, "album import: looking for the files' edition failed",
+			"album.id", alb.ID, "error", err)
+		return nil, nil
+	}
+	if !moved {
+		return nil, nil
+	}
+	followed, err := w.db.FindAlbumByID(ctx, alb.ID)
+	if err != nil {
+		return nil, fmt.Errorf("reload album %d: %w", alb.ID, err)
+	}
+	slog.InfoContext(ctx, "album import: followed the edition the files are of",
+		"album.id", alb.ID, "release.mbid", followed.EditionMbid)
+	return followed, nil
+}
+
 // importAlbumFiles places the given source files into one album. pack is set
 // when the album is one of a discography pack's: the record is then left for
 // the caller to complete, and the torrent is not cleaned up here. held reports
@@ -298,6 +328,20 @@ func (w *Worker) importAlbumFiles(
 	// A person can answer for a single album, in the resolve prompt. A pack has
 	// no per-file prompt, so it keeps asking only when most titles agree.
 	ask := !pack && !rec.VerificationBypassed && !chosen
+	// A file whose tags could not be read is in no plan: the others may then
+	// fit a shorter edition. An upload was reviewed against the edition shown.
+	// Files of a refused quality are held on any edition, and may never land.
+	if ask && !rec.Uploaded && len(plan.Files) == len(files) &&
+		(!haveProfile || len(plan.TierDoubts(profile)) == 0) {
+		followed, err := w.followFittingEdition(ctx, alb, plan)
+		if err != nil {
+			return nil, false, otelx.RecordSpanError(span, err)
+		}
+		if followed != nil {
+			alb = followed
+			plan = w.planAlbumImport(ctx, rec, alb, files, profile)
+		}
+	}
 	if plan.Nothing(ask) {
 		if plan.Has(albumimport.Covered) {
 			return nil, false, otelx.RecordSpanError(span, ErrTracksHeld)

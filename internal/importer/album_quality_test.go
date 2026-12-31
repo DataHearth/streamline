@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"time"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -18,6 +19,7 @@ import (
 	"github.com/datahearth/streamline/internal/ffmpeg"
 	mockffmpeg "github.com/datahearth/streamline/internal/ffmpeg/mocks"
 	"github.com/datahearth/streamline/internal/library"
+	musicmocks "github.com/datahearth/streamline/internal/media/music/mocks"
 	msmocks "github.com/datahearth/streamline/internal/mediaserver/mocks"
 	"github.com/datahearth/streamline/internal/testutil/configtest"
 )
@@ -103,6 +105,30 @@ var _ = Describe(
 				Expect(musicDir).NotTo(BeADirectory())
 			},
 		)
+
+		It("keeps the album's edition when a measured tier is not ticked", func() {
+			// The mock fails the test on any FollowFittingEdition call.
+			w.albums = musicmocks.NewMockAlbumHydrator(GinkgoT())
+			fetched := time.Now()
+			alb.MetadataFetchedAt, alb.Genres = &fetched, []string{}
+			alb.CreditsVersion = library.MusicCreditsVersion
+			seedTrackFile(dlDir, "a.flac", "tagged.flac", 1, albumTracks[0].title)
+			rec := fixtureAlbumRecord(dlDir, alb)
+			storeMk.EXPECT().
+				FindImportingDownloadRecordByID(mock.Anything, rec.ID).
+				Return(rec, nil).Once()
+			prober.EXPECT().ProbeAudio(mock.Anything, mock.Anything).
+				Return(&ffmpeg.AudioInfo{Codec: "mp3", BitrateKbps: 128}, nil).Once()
+			storeMk.EXPECT().
+				HoldDownloadRecord(mock.Anything, rec.ID, mock.MatchedBy(
+					func(rs []schema.HoldReason) bool {
+						return len(rs) == 2 && rs[0].Check == "missing" &&
+							rs[1].Check == "tier"
+					},
+				)).Return(nil).Once()
+
+			Expect(w.runImport(context.Background(), rec.ID)).To(MatchError(errHeld))
+		})
 
 		It(
 			"parks the record held when a file's title contradicts its track",
