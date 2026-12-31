@@ -10891,6 +10891,7 @@ components:
           type: number
           format: float
           nullable: true
+          description: TMDB's vote average, 0 to 10. Absent when TMDB has none for the series.
         genres:
           type: array
           nullable: true

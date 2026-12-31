@@ -1,6 +1,7 @@
 package tvshow
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -1144,7 +1145,8 @@ func (s *Service) RefreshOne(ctx context.Context, id uint32) (*ent.TVShow, error
 		Creator:       d.Creator,
 		SeriesStatus:  d.Status,
 		Runtime:       d.Runtime,
-		Rating:        float64(d.Rating),
+		// Zero is also what an unreachable TMDB gives: the stored rating stays.
+		Rating:        cmp.Or(float64(d.Rating), show.Rating),
 		Genres:        d.Genres,
 		Aliases:       d.Aliases,
 		Certification: d.Certification,

@@ -636,30 +636,39 @@ var _ = Describe("TVShow service", Label("unit", "series"), func() {
 		Expect(removals.started).To(BeZero())
 	})
 
-	It("RefreshOne re-pulls metadata and stamps refreshed_at", func() {
-		storeMk.FindTVShowByID(mock.Anything, uint32(7)).
-			Return(&ent.TVShow{ID: 7, TvdbID: 123}, nil).Twice()
-		metaMk.GetSeries(mock.Anything, uint32(123)).
-			Return(&metadata.TVDetails{TVDBID: 123, Title: "X"}, nil).
-			Once()
-		metaMk.GetSeriesCredits(mock.Anything, uint32(123)).Return(nil, nil).Once()
-		storeMk.UpdateTVShowMetadata(mock.Anything, uint32(7), mock.Anything).
-			Return(nil).
-			Once()
-		storeMk.ClearChange(mock.Anything, show7, metadatachange.KindSeriesRemoved).
-			Return(nil).Once()
-		storeMk.ReconcileEpisodes(mock.Anything, uint32(7), mock.Anything, true).
-			Return(nil, nil).
-			Once()
-		storeMk.ClearChange(mock.Anything, show7, metadatachange.KindEpisodesUnlisted).
-			Return(nil).
-			Once()
-		storeMk.SetTVShowRefreshedAt(mock.Anything, uint32(7), mock.Anything).
-			Return(nil).
-			Once()
-		_, err := svc.RefreshOne(ctx, 7)
-		Expect(err).NotTo(HaveOccurred())
-	})
+	It(
+		"RefreshOne re-pulls metadata and keeps the rating when it gets none",
+		func() {
+			storeMk.FindTVShowByID(mock.Anything, uint32(7)).
+				Return(&ent.TVShow{ID: 7, TvdbID: 123, Rating: 8.5}, nil).Twice()
+			metaMk.GetSeries(mock.Anything, uint32(123)).
+				Return(&metadata.TVDetails{TVDBID: 123, Title: "X"}, nil).
+				Once()
+			metaMk.GetSeriesCredits(mock.Anything, uint32(123)).
+				Return(nil, nil).
+				Once()
+			storeMk.UpdateTVShowMetadata(mock.Anything, uint32(7),
+				mock.MatchedBy(func(p db.UpdateTVShowMetadataParams) bool {
+					return p.Rating == 8.5
+				})).
+				Return(nil).
+				Once()
+			storeMk.ClearChange(mock.Anything, show7, metadatachange.KindSeriesRemoved).
+				Return(nil).
+				Once()
+			storeMk.ReconcileEpisodes(mock.Anything, uint32(7), mock.Anything, true).
+				Return(nil, nil).
+				Once()
+			storeMk.ClearChange(mock.Anything, show7, metadatachange.KindEpisodesUnlisted).
+				Return(nil).
+				Once()
+			storeMk.SetTVShowRefreshedAt(mock.Anything, uint32(7), mock.Anything).
+				Return(nil).
+				Once()
+			_, err := svc.RefreshOne(ctx, 7)
+			Expect(err).NotTo(HaveOccurred())
+		},
+	)
 
 	It(
 		"RefreshOne records episodes holding files the provider no longer lists",
