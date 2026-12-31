@@ -61,6 +61,7 @@ export function pillStatus(
 	status:
 		| "downloading"
 		| "stalled"
+		| "queued"
 		| "importing"
 		| "paused"
 		| "error"
@@ -73,6 +74,8 @@ export function pillStatus(
 			return "held";
 		case "stalled":
 			return "stalled";
+		case "queued":
+			return "queued";
 		case "importing":
 			return "importing";
 		case "error":

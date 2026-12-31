@@ -14818,6 +14818,13 @@ components:
             below what the engine holds removes the excess in that same order
             once the restart applies it; torrents not imported yet stay, and
             grabs are refused until the count is back under. Restart required.
+        max_active_downloads:
+          type: integer
+          minimum: 0
+          description: >-
+            Torrents that download at once. 0 or absent = the engine's default
+            (20). The others are `queued` and start as slots free up, first
+            added first. Restart required.
         seed_ratio:
           type: number
           format: double
@@ -14905,6 +14912,13 @@ components:
             below what the engine holds removes the excess in that same order
             once the restart applies it; torrents not imported yet stay, and
             grabs are refused until the count is back under. Restart required.
+        max_active_downloads:
+          type: integer
+          minimum: 0
+          description: >-
+            Torrents that download at once. 0 or absent = the engine's default
+            (20). The others are `queued` and start as slots free up, first
+            added first. Restart required.
         seed_ratio:
           type: number
           format: double
@@ -14949,12 +14963,13 @@ components:
             `checking` means the engine is hashing data already on disk, which
             it does for every unfinished file after a restart; nothing is
             requested from peers meanwhile and `download_speed` is 0.
+            `queued` waits for one of the `max_active_downloads` slots.
             `restoring` is a torrent listed while the engine re-adds its
             torrents after a start (see `TorrentList.restoring`): the row comes
             from what was stored about it, so `size`, `ratio`, the speeds and
             the peer counts are 0 and `progress` is 1 or 0. Only the list
             reports it.
-          enum: [downloading, seeding, completed, paused, fetching, stalled, checking, restoring]
+          enum: [downloading, seeding, completed, paused, fetching, stalled, checking, queued, restoring]
         progress:
           type: number
           format: double
@@ -18306,8 +18321,9 @@ components:
             and is waiting on a decision (POST /downloads/{id}/resolve).
             "stalled" means the download is not moving: its client says so,
             or it has received nothing for ten minutes while its client was
-            trying.
-          enum: [downloading, stalled, importing, paused, error, held]
+            trying. "queued" means the built-in client holds it back until one
+            of its `max_active_downloads` slots is free.
+          enum: [downloading, stalled, queued, importing, paused, error, held]
         title: { type: string }
         quality: { type: string }
         release_group: { type: string }

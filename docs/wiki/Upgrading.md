@@ -8,6 +8,7 @@ Migrations only run forward: an older release does not start on a database a new
 
 | Release | What needs your attention |
 | --- | --- |
+| [Unreleased](#unreleased) | The built-in client downloads at most 20 torrents at once |
 | [4.3.0](#430) | Selective file download is on by default. Stalled downloads can be replaced on their own, off until you turn it on. `skipped` is gone from the API's `EpisodeStatus`; grant `music_requests` to the Subsonic extension before updating it |
 | [4.2.0](#420) | Held downloads are checked again on the first start, and those that now pass are imported |
 | [4.0.0](#400) | OPDS and Subsonic are extensions to add back at new addresses, music and book roots default to `/media`, an empty or short session secret stops the start |
@@ -18,6 +19,25 @@ Migrations only run forward: an older release does not start on a database a new
 | [Helm chart 2.0.0](#helm-chart-200) | `image.tag` is required |
 
 The Helm chart is versioned separately from Streamline; its own changes are [at the end](#helm-chart). The full list of changes for each release is in the [changelog](https://github.com/datahearth/streamline/blob/main/CHANGELOG.md).
+
+---
+
+## Unreleased
+
+### The built-in client downloads at most 20 torrents at once
+
+Nothing limited it before. The other torrents now wait as **Queued** and start by themselves as slots free up. A torrent that only seeds takes no slot, and external clients keep their own limits.
+
+To let more run at once, raise **Settings → Download clients → Built-in client → Downloads at once**, or set the key on the client's entry, then restart. More downloads at once take more memory.
+
+```yaml
+download_clients:
+  - name: builtin
+    client_type: builtin
+    max_active_downloads: 50
+```
+
+In the REST API, the `status` of a torrent and of a queue entry can now be `queued`. If you generate a client from the OpenAPI document, regenerate it.
 
 ---
 

@@ -91,7 +91,8 @@ func (e *Engine) registerEngineGauges(ctx context.Context) {
 				down += l.downloadSpeed
 				up += l.uploadSpeed
 				if l.progress < 1 && l.activePeers == 0 &&
-					l.status != download.StatusChecking {
+					l.status != download.StatusChecking &&
+					l.status != download.StatusQueued {
 					stalledCount++
 				}
 			}

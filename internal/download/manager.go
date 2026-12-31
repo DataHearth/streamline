@@ -732,7 +732,7 @@ func (d *download) queueTorrent(
 // downloading record, the only ones an unread client's entry carries over.
 func liveQueueEntry(status string) bool {
 	switch status {
-	case "downloading", "stalled", "paused", "error":
+	case "downloading", "stalled", "queued", "paused", "error":
 		return true
 	}
 	return false
@@ -740,15 +740,19 @@ func liveQueueEntry(status string) bool {
 
 // sortQueue orders the queue by how close an entry is to the library: an
 // import first, then what waits on a person (held, error), then downloads
-// that are moving, then stalled ones, then paused ones. Within a rank the
+// that are moving, then stalled, queued and paused ones. Within a rank the
 // furthest along comes first, then the newest. Newest first alone left a
 // download about to finish anywhere in the list; sharing a rank with the
-// active downloads scattered stalled rows between them by progress.
+// active downloads scattered stalled rows between them by progress. Queued
+// ones go oldest first whatever their progress: that is the order they start.
 func sortQueue(entries []QueueEntry) {
 	sort.SliceStable(entries, func(a, b int) bool {
 		ea, eb := entries[a], entries[b]
 		if ra, rb := queueRank(ea.Status), queueRank(eb.Status); ra != rb {
 			return ra < rb
+		}
+		if ea.Status == "queued" {
+			return ea.CreatedAt.Before(eb.CreatedAt)
 		}
 		if ea.Progress != eb.Progress {
 			return ea.Progress > eb.Progress
@@ -769,8 +773,10 @@ func queueRank(status string) int {
 		return 3
 	case "stalled":
 		return 4
-	default:
+	case "queued":
 		return 5
+	default:
+		return 6
 	}
 }
 
@@ -828,6 +834,8 @@ func liveQueueStatus(s TorrentStatus) string {
 		return "paused"
 	case StatusStalled:
 		return "stalled"
+	case StatusQueued:
+		return "queued"
 	case StatusError:
 		return "error"
 	default:

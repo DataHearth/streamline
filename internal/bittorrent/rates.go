@@ -223,7 +223,9 @@ func (e *Engine) record(
 }
 
 // shownRates is what a torrent in this status shows of its rates. A paused
-// one shows nothing, before the next tick has reset its monitor. One
+// one shows nothing, before the next tick has reset its monitor. A queued
+// one fetches nothing, so it shows no download speed and no ETA while its
+// monitor still decays. One
 // re-hashing what it found on disk shows no download speed and no ETA, as
 // the queue shows it at 0 B/s: the check holds back every piece it covers,
 // so what a peer sends meanwhile says nothing about when it will be done.
@@ -234,7 +236,7 @@ func shownRates(
 	switch status {
 	case download.StatusPaused:
 		return 0, 0, 0
-	case download.StatusChecking:
+	case download.StatusChecking, download.StatusQueued:
 		return 0, up, 0
 	default:
 		return down, up, eta

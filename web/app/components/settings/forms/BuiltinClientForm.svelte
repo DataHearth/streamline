@@ -15,6 +15,7 @@
 		max_peers_per_torrent: number;
 		max_unverified_mb: number;
 		max_torrents: number;
+		max_active_downloads: number;
 		seed_ratio: number;
 		seed_time: string;
 		disable_dht: boolean;
@@ -225,7 +226,18 @@
 				>{i18n.builtin_resource_limits()}</span
 			>
 		</div>
-		<div class="grid gap-3 sm:grid-cols-3">
+		<div class="grid gap-3 sm:grid-cols-2">
+			<form.Field name="max_active_downloads">
+				{#snippet children(field)}
+					<TextField
+						{field}
+						label={i18n.builtin_max_active()}
+						type="number"
+						min={0}
+						help={i18n.builtin_max_active_help()}
+					/>
+				{/snippet}
+			</form.Field>
 			<form.Field name="max_peers_per_torrent">
 				{#snippet children(field)}
 					<TextField

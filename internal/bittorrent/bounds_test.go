@@ -79,6 +79,7 @@ var _ = Describe("resolveBounds", Label("unit", "bittorrent"), func() {
 			knownPeers:      100,
 			unverifiedBytes: 16 << 20,
 			torrents:        500,
+			activeDownloads: 20,
 		}))
 	})
 
@@ -87,11 +88,13 @@ var _ = Describe("resolveBounds", Label("unit", "bittorrent"), func() {
 			MaxPeersPerTorrent: 60,
 			MaxUnverifiedMB:    128,
 			MaxTorrents:        2000,
+			MaxActiveDownloads: 12,
 		})
 
 		Expect(b.peersPerTorrent).To(Equal(60))
 		Expect(b.unverifiedBytes).To(Equal(int64(128 << 20)))
 		Expect(b.torrents).To(Equal(2000))
+		Expect(b.activeDownloads).To(Equal(12))
 	})
 
 	It("saturates a derived bound that would overflow", func() {

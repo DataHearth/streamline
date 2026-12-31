@@ -51,6 +51,7 @@
 			t.status === "seeding" ||
 			t.status === "fetching" ||
 			t.status === "stalled" ||
+			t.status === "queued" ||
 			t.status === "checking";
 		const toggle = paused ? onResume : pausable ? onPause : undefined;
 		return {

@@ -22,8 +22,8 @@ import (
 // The default* values below are what an unset (or 0) builtin entry key
 // resolves to (resolveBounds), so an install that sets nothing keeps the
 // 256 MB envelope. A host with memory to spare can raise them through
-// max_peers_per_torrent, max_unverified_mb and max_torrents, none of which
-// has an upper limit: the admin sizes them for the host. Raising the peer
+// max_peers_per_torrent, max_unverified_mb, max_torrents and
+// max_active_downloads, none of which has an upper limit: the admin sizes them for the host. Raising the peer
 // count is the one that costs process memory — about 160 KB per established
 // connection, up to ~420 KB while seeding.
 const (
@@ -79,6 +79,12 @@ const (
 	// cap (addRotating), the excess of an engine over it
 	// (TrimOverLimitTorrents).
 	defaultMaxTorrents = 500
+	// defaultMaxActiveDownloads caps how many torrents fetch data at once; the
+	// others wait their turn (assignSlots). It bounds what the peer ceiling
+	// does not: every downloading connection holds a kernel receive buffer,
+	// which grows to several MiB when the disk is slower than the network.
+	// The memory cgroup charges it and GOMEMLIMIT does not see it.
+	defaultMaxActiveDownloads = 20
 )
 
 // peerBounds is the engine's resolved peer-pool and torrent limits.
@@ -88,6 +94,7 @@ type peerBounds struct {
 	knownPeers      int
 	unverifiedBytes int64
 	torrents        int
+	activeDownloads int
 }
 
 // resolveBounds reads the builtin entry's limits, each falling back to its
@@ -110,6 +117,9 @@ func resolveBounds(entry config.DownloadClientEntry) peerBounds {
 		knownPeers:      max(minKnownPeersPerTorrent, scale(peers, 20)),
 		unverifiedBytes: unverified,
 		torrents:        orDefault(entry.MaxTorrents, defaultMaxTorrents),
+		activeDownloads: orDefault(
+			entry.MaxActiveDownloads, defaultMaxActiveDownloads,
+		),
 	}
 }
 

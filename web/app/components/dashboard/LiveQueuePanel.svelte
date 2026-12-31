@@ -29,6 +29,7 @@
 	// a line of its own for it.
 	const STATE_WORD: Partial<Record<QueueEntry["status"], string>> = {
 		importing: i18n.activity_importing(),
+		queued: i18n.status_queued(),
 		paused: i18n.status_paused(),
 		error: i18n.status_failed(),
 	};

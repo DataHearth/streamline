@@ -10,12 +10,14 @@ const (
 	StatusPaused      TorrentStatus = "paused"
 	StatusCompleted   TorrentStatus = "completed"
 	// StatusFetching (magnet metadata not yet resolved), StatusStalled
-	// (downloading with no connected peers) and StatusChecking (hashing data
-	// already on disk) are only emitted by the builtin bittorrent engine;
+	// (downloading with no connected peers), StatusChecking (hashing data
+	// already on disk) and StatusQueued (waiting for a download slot,
+	// max_active_downloads) are only emitted by the builtin bittorrent engine;
 	// external clients map their equivalents to StatusDownloading.
 	StatusFetching TorrentStatus = "fetching"
 	StatusStalled  TorrentStatus = "stalled"
 	StatusChecking TorrentStatus = "checking"
+	StatusQueued   TorrentStatus = "queued"
 	StatusError    TorrentStatus = "error"
 )
 

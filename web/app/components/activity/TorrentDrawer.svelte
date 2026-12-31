@@ -120,7 +120,7 @@
 
 	let fetching = $derived(torrent?.status === "fetching");
 	let canPause = $derived(
-		torrent && (torrent.status === "downloading" || torrent.status === "seeding" || torrent.status === "fetching" || torrent.status === "stalled" || torrent.status === "checking"),
+		torrent && (torrent.status === "downloading" || torrent.status === "seeding" || torrent.status === "fetching" || torrent.status === "stalled" || torrent.status === "queued" || torrent.status === "checking"),
 	);
 	let active = $derived(
 		torrent !== null && (torrent.status === "downloading" || torrent.status === "seeding" || torrent.status === "fetching"),

@@ -750,7 +750,8 @@ func (w *Worker) seeding(
 	}
 	live := status == download.StatusDownloading ||
 		status == download.StatusSeeding ||
-		status == download.StatusChecking
+		status == download.StatusChecking ||
+		status == download.StatusQueued
 	return status, live
 }
 

@@ -77,11 +77,11 @@ var _ = Describe("Download client CRUD", Label("unit", "config"), func() {
 		Expect(config.AddDownloadClient(ctx, config.DownloadClientEntry{
 			Name: "embedded", ClientType: "builtin", DownloadDir: "/downloads",
 		})).To(Succeed())
-		peers, unverified, torrents := 60, 128, 2000
+		peers, unverified, torrents, active := 60, 128, 2000, 5
 		Expect(
 			config.UpdateDownloadClient(ctx, "embedded", config.DownloadClientPatch{
 				MaxPeersPerTorrent: &peers, MaxUnverifiedMB: &unverified,
-				MaxTorrents: &torrents,
+				MaxTorrents: &torrents, MaxActiveDownloads: &active,
 			}),
 		).To(Succeed())
 		e, ok := config.FindDownloadClient("embedded")
@@ -89,6 +89,7 @@ var _ = Describe("Download client CRUD", Label("unit", "config"), func() {
 		Expect(e.MaxPeersPerTorrent).To(Equal(60))
 		Expect(e.MaxUnverifiedMB).To(Equal(128))
 		Expect(e.MaxTorrents).To(Equal(2000))
+		Expect(e.MaxActiveDownloads).To(Equal(5))
 
 		negative := -1
 		Expect(

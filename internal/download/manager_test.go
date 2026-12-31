@@ -825,17 +825,23 @@ var _ = Describe("Manager", Label("unit", "downloads"), func() {
 				{RecordID: 7, Status: "error", Progress: 0.1, CreatedAt: now},
 				{RecordID: 8, Status: "stalled", Progress: 0.5, CreatedAt: now},
 				{RecordID: 9, Status: "stalled", Progress: 0.9, CreatedAt: now},
+				{RecordID: 10, Status: "queued", Progress: 0.6, CreatedAt: now},
+				{RecordID: 11, Status: "queued", CreatedAt: now.Add(-time.Hour)},
 			}
 			sortQueue(entries)
 			ids := make([]uint32, 0, len(entries))
 			for _, e := range entries {
 				ids = append(ids, e.RecordID)
 			}
-			Expect(ids).To(Equal([]uint32{4, 5, 7, 3, 6, 1, 9, 8, 2}))
+			Expect(ids).To(Equal([]uint32{4, 5, 7, 3, 6, 1, 9, 8, 11, 10, 2}))
 		})
 
 		It("keeps a stalled torrent stalled rather than downloading", func() {
 			Expect(liveQueueStatus(StatusStalled)).To(Equal("stalled"))
+		})
+
+		It("tells a torrent waiting for a slot from one downloading", func() {
+			Expect(liveQueueStatus(StatusQueued)).To(Equal("queued"))
 		})
 
 		It("lists a pack's albums in id order", func() {

@@ -3005,6 +3005,7 @@ const (
 	QueueEntryStatusHeld        QueueEntryStatus = "held"
 	QueueEntryStatusImporting   QueueEntryStatus = "importing"
 	QueueEntryStatusPaused      QueueEntryStatus = "paused"
+	QueueEntryStatusQueued      QueueEntryStatus = "queued"
 	QueueEntryStatusStalled     QueueEntryStatus = "stalled"
 )
 
@@ -3020,6 +3021,8 @@ func (e QueueEntryStatus) Valid() bool {
 	case QueueEntryStatusImporting:
 		return true
 	case QueueEntryStatusPaused:
+		return true
+	case QueueEntryStatusQueued:
 		return true
 	case QueueEntryStatusStalled:
 		return true
@@ -3287,6 +3290,7 @@ const (
 	TorrentDetailsStatusDownloading TorrentDetailsStatus = "downloading"
 	TorrentDetailsStatusFetching    TorrentDetailsStatus = "fetching"
 	TorrentDetailsStatusPaused      TorrentDetailsStatus = "paused"
+	TorrentDetailsStatusQueued      TorrentDetailsStatus = "queued"
 	TorrentDetailsStatusRestoring   TorrentDetailsStatus = "restoring"
 	TorrentDetailsStatusSeeding     TorrentDetailsStatus = "seeding"
 	TorrentDetailsStatusStalled     TorrentDetailsStatus = "stalled"
@@ -3304,6 +3308,8 @@ func (e TorrentDetailsStatus) Valid() bool {
 	case TorrentDetailsStatusFetching:
 		return true
 	case TorrentDetailsStatusPaused:
+		return true
+	case TorrentDetailsStatusQueued:
 		return true
 	case TorrentDetailsStatusRestoring:
 		return true
@@ -3365,6 +3371,7 @@ const (
 	TorrentInfoStatusDownloading TorrentInfoStatus = "downloading"
 	TorrentInfoStatusFetching    TorrentInfoStatus = "fetching"
 	TorrentInfoStatusPaused      TorrentInfoStatus = "paused"
+	TorrentInfoStatusQueued      TorrentInfoStatus = "queued"
 	TorrentInfoStatusRestoring   TorrentInfoStatus = "restoring"
 	TorrentInfoStatusSeeding     TorrentInfoStatus = "seeding"
 	TorrentInfoStatusStalled     TorrentInfoStatus = "stalled"
@@ -3382,6 +3389,8 @@ func (e TorrentInfoStatus) Valid() bool {
 	case TorrentInfoStatusFetching:
 		return true
 	case TorrentInfoStatusPaused:
+		return true
+	case TorrentInfoStatusQueued:
 		return true
 	case TorrentInfoStatusRestoring:
 		return true
@@ -6206,7 +6215,10 @@ type DownloadClient struct {
 
 	// ListenPortOverride Present on the builtin entry only, and only when the top-level `torrent_listen_port` is set — normally by STREAMLINE_TORRENT_LISTEN_PORT, since the value is authored by a VPN tunnel. It wins over `listen_port`, so a client showing this must present `listen_port` as having no effect rather than as the port in force.
 	ListenPortOverride *uint16 `json:"listen_port_override,omitempty"`
-	MaxDownloadKbps    *int    `json:"max_download_kbps,omitempty"`
+
+	// MaxActiveDownloads Torrents that download at once. 0 or absent = the engine's default (20). The others are `queued` and start as slots free up, first added first. Restart required.
+	MaxActiveDownloads *int `json:"max_active_downloads,omitempty"`
+	MaxDownloadKbps    *int `json:"max_download_kbps,omitempty"`
 
 	// MaxPeersPerTorrent Established peer connections per torrent. 0 or absent = the engine's default (15). Each connection costs about 160 KB of memory, up to about 420 KB while seeding. Restart required.
 	MaxPeersPerTorrent *int `json:"max_peers_per_torrent,omitempty"`
@@ -6245,14 +6257,17 @@ type DownloadClientCreate struct {
 	AuthMethod *DownloadClientCreateAuthMethod `json:"auth_method,omitempty"`
 
 	// BindInterface Interface name (e.g. wg0) or IP the engine binds to. Empty = all interfaces.
-	BindInterface   *string                        `json:"bind_interface,omitempty"`
-	ClientType      DownloadClientCreateClientType `json:"client_type"`
-	DisableDht      *bool                          `json:"disable_dht,omitempty"`
-	DownloadDir     *string                        `json:"download_dir,omitempty"`
-	Enabled         *bool                          `json:"enabled,omitempty"`
-	Host            *string                        `json:"host,omitempty"`
-	ListenPort      *uint16                        `json:"listen_port,omitempty"`
-	MaxDownloadKbps *int                           `json:"max_download_kbps,omitempty"`
+	BindInterface *string                        `json:"bind_interface,omitempty"`
+	ClientType    DownloadClientCreateClientType `json:"client_type"`
+	DisableDht    *bool                          `json:"disable_dht,omitempty"`
+	DownloadDir   *string                        `json:"download_dir,omitempty"`
+	Enabled       *bool                          `json:"enabled,omitempty"`
+	Host          *string                        `json:"host,omitempty"`
+	ListenPort    *uint16                        `json:"listen_port,omitempty"`
+
+	// MaxActiveDownloads Torrents that download at once. 0 or absent = the engine's default (20). The others are `queued` and start as slots free up, first added first. Restart required.
+	MaxActiveDownloads *int `json:"max_active_downloads,omitempty"`
+	MaxDownloadKbps    *int `json:"max_download_kbps,omitempty"`
 
 	// MaxPeersPerTorrent Established peer connections per torrent. 0 or absent = the engine's default (15). Each connection costs about 160 KB of memory, up to about 420 KB while seeding. Restart required.
 	MaxPeersPerTorrent *int `json:"max_peers_per_torrent,omitempty"`
@@ -9830,7 +9845,8 @@ type QueueEntry struct {
 	// and is waiting on a decision (POST /downloads/{id}/resolve).
 	// "stalled" means the download is not moving: its client says so,
 	// or it has received nothing for ten minutes while its client was
-	// trying.
+	// trying. "queued" means the built-in client holds it back until one
+	// of its `max_active_downloads` slots is free.
 	Status QueueEntryStatus `json:"status"`
 	Title  string           `json:"title"`
 
@@ -9873,7 +9889,8 @@ type QueueEntrySelectionState string
 // and is waiting on a decision (POST /downloads/{id}/resolve).
 // "stalled" means the download is not moving: its client says so,
 // or it has received nothing for ten minutes while its client was
-// trying.
+// trying. "queued" means the built-in client holds it back until one
+// of its `max_active_downloads` slots is free.
 type QueueEntryStatus string
 
 // ReidentifyResult defines model for ReidentifyResult.
@@ -10967,6 +10984,7 @@ type TorrentDetails struct {
 	// Status `checking` means the engine is hashing data already on disk, which
 	// it does for every unfinished file after a restart; nothing is
 	// requested from peers meanwhile and `download_speed` is 0.
+	// `queued` waits for one of the `max_active_downloads` slots.
 	// `restoring` is a torrent listed while the engine re-adds its
 	// torrents after a start (see `TorrentList.restoring`): the row comes
 	// from what was stored about it, so `size`, `ratio`, the speeds and
@@ -10986,6 +11004,7 @@ type TorrentDetails struct {
 // TorrentDetailsStatus `checking` means the engine is hashing data already on disk, which
 // it does for every unfinished file after a restart; nothing is
 // requested from peers meanwhile and `download_speed` is 0.
+// `queued` waits for one of the `max_active_downloads` slots.
 // `restoring` is a torrent listed while the engine re-adds its
 // torrents after a start (see `TorrentList.restoring`): the row comes
 // from what was stored about it, so `size`, `ratio`, the speeds and
@@ -11071,6 +11090,7 @@ type TorrentInfo struct {
 	// Status `checking` means the engine is hashing data already on disk, which
 	// it does for every unfinished file after a restart; nothing is
 	// requested from peers meanwhile and `download_speed` is 0.
+	// `queued` waits for one of the `max_active_downloads` slots.
 	// `restoring` is a torrent listed while the engine re-adds its
 	// torrents after a start (see `TorrentList.restoring`): the row comes
 	// from what was stored about it, so `size`, `ratio`, the speeds and
@@ -11089,6 +11109,7 @@ type TorrentInfo struct {
 // TorrentInfoStatus `checking` means the engine is hashing data already on disk, which
 // it does for every unfinished file after a restart; nothing is
 // requested from peers meanwhile and `download_speed` is 0.
+// `queued` waits for one of the `max_active_downloads` slots.
 // `restoring` is a torrent listed while the engine re-adds its
 // torrents after a start (see `TorrentList.restoring`): the row comes
 // from what was stored about it, so `size`, `ratio`, the speeds and

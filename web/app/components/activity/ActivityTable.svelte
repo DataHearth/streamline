@@ -147,9 +147,10 @@
 		failed: 1,
 		downloading: 2,
 		stalled: 3,
-		importing: 4,
-		paused: 5,
-		completed: 6,
+		queued: 4,
+		importing: 5,
+		paused: 6,
+		completed: 7,
 	};
 
 	function sortValue(
@@ -198,7 +199,8 @@
 			if (va !== vb) return (va - vb) * dir;
 			// Within one queue status the furthest along leads, whichever way
 			// the statuses run — the API's own order, without depending on it.
-			if (key === "status" && view === "queue")
+			// Queued ones keep the API's: the order they will start in.
+			if (key === "status" && view === "queue" && a.status !== "queued")
 				return (sortValue(b, "progress") as number) - (sortValue(a, "progress") as number);
 			return 0;
 		});

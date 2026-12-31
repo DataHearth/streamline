@@ -128,7 +128,7 @@ Beyond those, the series worth building alerts on:
 | --- | --- |
 | `streamline.scheduler.job.last_success_unixtime` | "Has this background job stopped running?" A job that silently dies produces no errors to count — only a timestamp that stops advancing. Only jobs on an interval report it; a [job that runs once](Scheduled-Jobs#jobs-that-run-once) does not. |
 | `streamline.download.client_reachable` | Whether each download client answered its last call. `0` for more than a few minutes means the client is down. |
-| `streamline.bittorrent.stalled_torrents` | Incomplete torrents with no peers, not counting one that is checking its data. |
+| `streamline.bittorrent.stalled_torrents` | Incomplete torrents with no peers, not counting one that is checking its data or waiting for a download slot. |
 | `streamline.bittorrent.pending_data_removals` | Removed torrents whose files could not be deleted yet. Retried every minute; a value that stays up is a permission or storage problem. |
 | `streamline.library.pending_file_removals` · `streamline.download.pending_torrent_removals` | Files and torrents of titles deleted with their files that are not gone yet. Retried every minute; a value that stays up is a permission problem, an offline library folder or a download client that is down. The log names each file and the reason. |
 | `streamline.transcoding.running` vs `.max_concurrent` | Saturated or stalled. Queue depth is `streamline_transcode_jobs_by_status{status="queued"}`. |

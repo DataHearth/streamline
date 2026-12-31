@@ -35,6 +35,7 @@ type DownloadClientPatch struct {
 	MaxPeersPerTorrent *int
 	MaxUnverifiedMB    *int
 	MaxTorrents        *int
+	MaxActiveDownloads *int
 	SeedRatio          *float64
 	SeedTime           *string
 	DisableDHT         *bool
@@ -127,6 +128,9 @@ func UpdateDownloadClient(
 		}
 		if p.MaxTorrents != nil {
 			e.MaxTorrents = *p.MaxTorrents
+		}
+		if p.MaxActiveDownloads != nil {
+			e.MaxActiveDownloads = *p.MaxActiveDownloads
 		}
 		if p.SeedRatio != nil {
 			e.SeedRatio = *p.SeedRatio

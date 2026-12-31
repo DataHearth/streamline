@@ -263,7 +263,11 @@ export function queueMeta(item: QueueEntry): MetaLine {
 	return {
 		color: item.status === "stalled" ? "var(--status-stalled)" : undefined,
 		text: joinDot([
-			item.status === "stalled" ? stalledLabel(item) : formatSpeed(item.download_speed),
+			item.status === "stalled"
+				? stalledLabel(item)
+				: item.status === "queued"
+					? i18n.lc_queued()
+					: formatSpeed(item.download_speed),
 			eta ? i18n.queue_time_left({ eta }) : "",
 			total > 0
 				? i18n.queue_of_total({
@@ -363,6 +367,9 @@ export function torrentMeta(t: Torrent): MetaLine {
 			color: "var(--status-checking)",
 		};
 	}
+	if (t.status === "queued") {
+		return { text: joinDot([i18n.lc_queued(), pct(t.progress), formatBytes(t.size, "")]) };
+	}
 	if (t.status === "paused") {
 		return { text: joinDot([i18n.queue_paused_at({ pct: pct(t.progress) }), formatBytes(t.size, "")]) };
 	}
@@ -414,9 +421,10 @@ export const TORRENT_STATUS_RANK: Record<string, number> = {
 	downloading: 0,
 	checking: 1,
 	stalled: 2,
-	paused: 3,
-	seeding: 4,
-	completed: 5,
+	queued: 3,
+	paused: 4,
+	seeding: 5,
+	completed: 6,
 };
 
 // Every key ends on the hash, so no two distinct torrents ever compare equal.

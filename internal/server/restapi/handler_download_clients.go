@@ -111,6 +111,9 @@ func (s *Server) CreateDownloadClient(
 	if request.Body.MaxTorrents != nil {
 		e.MaxTorrents = *request.Body.MaxTorrents
 	}
+	if request.Body.MaxActiveDownloads != nil {
+		e.MaxActiveDownloads = *request.Body.MaxActiveDownloads
+	}
 	if request.Body.SeedRatio != nil {
 		e.SeedRatio = *request.Body.SeedRatio
 	}
@@ -171,6 +174,7 @@ func (s *Server) UpdateDownloadClient(
 		MaxPeersPerTorrent: request.Body.MaxPeersPerTorrent,
 		MaxUnverifiedMB:    request.Body.MaxUnverifiedMb,
 		MaxTorrents:        request.Body.MaxTorrents,
+		MaxActiveDownloads: request.Body.MaxActiveDownloads,
 		SeedRatio:          request.Body.SeedRatio,
 		SeedTime:           request.Body.SeedTime,
 		DisableDHT:         request.Body.DisableDht,
