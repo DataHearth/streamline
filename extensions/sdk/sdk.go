@@ -582,6 +582,38 @@ func MusicAdd(c MusicAddCall) (MusicAddResult, error) {
 	return res, nil
 }
 
+// MusicStateCall asks what the library makes of an artist, an album (a release
+// group) or both, by MusicBrainz id. One of the two is required.
+type MusicStateCall struct {
+	UserID     uint32 `json:"user_id"`
+	ArtistMBID string `json:"artist_mbid,omitempty"`
+	AlbumMBID  string `json:"album_mbid,omitempty"`
+}
+
+// MusicStateResult answers MusicState: a state for each id asked about, the
+// other left empty, or Error and Code.
+type MusicStateResult struct {
+	Artist string `json:"artist,omitempty"`
+	Album  string `json:"album,omitempty"`
+	Error  string `json:"error,omitempty"`
+	Code   string `json:"code,omitempty"`
+}
+
+// MusicState tells what the library makes of an artist, an album or both, in
+// the states MusicSearch gives its hits: an id Streamline does not know is
+// MusicStateNone. It reads Streamline's database and never asks MusicBrainz.
+// It needs the music_requests service.
+func MusicState(c MusicStateCall) (MusicStateResult, error) {
+	var res MusicStateResult
+	if err := musicCall(hostMusicState, c, &res); err != nil {
+		return MusicStateResult{}, err
+	}
+	if res.Code != "" {
+		return MusicStateResult{}, &MusicError{Code: res.Code, Message: res.Error}
+	}
+	return res, nil
+}
+
 func musicCall(fn func(uint64) uint64, in, out any) error {
 	b, err := json.Marshal(in)
 	if err != nil {

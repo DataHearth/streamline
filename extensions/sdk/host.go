@@ -26,3 +26,6 @@ func hostMusicSearch(offset uint64) uint64
 
 //go:wasmimport extism:host/user music_add
 func hostMusicAdd(offset uint64) uint64
+
+//go:wasmimport extism:host/user music_state
+func hostMusicState(offset uint64) uint64

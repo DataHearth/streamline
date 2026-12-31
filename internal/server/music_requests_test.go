@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"strings"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -605,6 +606,109 @@ var _ = Describe("musicRequests", Label("integration", "server", "music"), func(
 				))
 				Expect(client.Artist.Query().CountX(ctx)).To(BeZero())
 			},
+		)
+	})
+
+	// The music provider mock expects nothing here, so any call to MusicBrainz
+	// fails the spec.
+	Describe("State", func() {
+		BeforeEach(func() {
+			_, err := store.CreateArtist(ctx, db.CreateArtistParams{
+				MBID: testMBID(1), Name: "Held", Monitor: entartist.MonitorAll,
+				Albums: []db.AlbumSeed{
+					{MBID: testMBID(10), Title: "Available", Type: "album"},
+					{
+						MBID: testMBID(11), Title: "Monitored", Type: "album",
+						Monitored: true,
+					},
+					{MBID: testMBID(12), Title: "Stub", Type: "album"},
+				},
+			})
+			Expect(err).NotTo(HaveOccurred())
+			client.Album.Update().Where(album.Mbid(testMBID(10))).
+				SetStatus(album.StatusAvailable).ExecX(ctx)
+			_, err = store.CreateArtist(ctx, db.CreateArtistParams{
+				MBID: testMBID(2), Name: "Manual", Monitor: entartist.MonitorManual,
+			})
+			Expect(err).NotTo(HaveOccurred())
+			for _, r := range []db.CreateRequestParams{
+				{MediaType: "artist", MediaMBID: testMBID(3), Title: "Asked"},
+				{
+					MediaType: "album", MediaMBID: testMBID(13), Title: "Asked",
+					ArtistMBID: testMBID(3), ArtistName: "Asked",
+				},
+			} {
+				r.RequesterID = requestOnly
+				_, err := store.CreateRequest(ctx, r)
+				Expect(err).NotTo(HaveOccurred())
+			}
+		})
+
+		DescribeTable("answers for the ids given and no other",
+			func(artistMBID, albumMBID string, want extension.MusicStateResult) {
+				before := client.Request.Query().CountX(ctx)
+
+				res, err := m.State(ctx, extension.MusicStateCall{
+					UserID: member, ArtistMBID: artistMBID, AlbumMBID: albumMBID,
+				})
+
+				Expect(err).NotTo(HaveOccurred())
+				Expect(res).To(Equal(want))
+				Expect(client.Request.Query().CountX(ctx)).To(Equal(before))
+			},
+			Entry("an artist held whole", testMBID(1), "",
+				extension.MusicStateResult{Artist: "library"}),
+			Entry("an artist held as manual", testMBID(2), "",
+				extension.MusicStateResult{Artist: "none"}),
+			Entry("an artist asked for", testMBID(3), "",
+				extension.MusicStateResult{Artist: "requested"}),
+			Entry("an artist Streamline does not know", testMBID(4), "",
+				extension.MusicStateResult{Artist: "none"}),
+			Entry("an album available", "", testMBID(10),
+				extension.MusicStateResult{Album: "library"}),
+			Entry("an album monitored", "", testMBID(11),
+				extension.MusicStateResult{Album: "requested"}),
+			Entry("an album neither monitored nor available", "", testMBID(12),
+				extension.MusicStateResult{Album: "none"}),
+			Entry("an album asked for", "", testMBID(13),
+				extension.MusicStateResult{Album: "requested"}),
+			Entry("an album Streamline does not know", "", testMBID(14),
+				extension.MusicStateResult{Album: "none"}),
+			Entry("both at once", testMBID(3), testMBID(10),
+				extension.MusicStateResult{Artist: "requested", Album: "library"}),
+		)
+
+		It("takes an id in capitals", func() {
+			const id = "abcdef00-0000-4000-8000-000000000001"
+			_, err := store.CreateArtist(ctx, db.CreateArtistParams{
+				MBID: id, Name: "Capitals", Monitor: entartist.MonitorAll,
+			})
+			Expect(err).NotTo(HaveOccurred())
+
+			Expect(m.State(ctx, extension.MusicStateCall{
+				UserID: member, ArtistMBID: strings.ToUpper(id),
+			})).To(Equal(extension.MusicStateResult{Artist: "library"}))
+		})
+
+		DescribeTable("refuses an ask that does not hold",
+			func(who func() uint32, artistMBID, albumMBID, code string) {
+				_, err := m.State(ctx, extension.MusicStateCall{
+					UserID: who(), ArtistMBID: artistMBID, AlbumMBID: albumMBID,
+				})
+				Expect(codeOf(err)).To(Equal(code))
+			},
+			Entry("no id", func() uint32 { return member }, "", "",
+				extension.MusicCodeInvalid),
+			Entry("an artist id that is not a UUID",
+				func() uint32 { return member }, "abc", testMBID(10),
+				extension.MusicCodeInvalid),
+			Entry("an album id that is not a UUID",
+				func() uint32 { return member }, testMBID(1), "abc",
+				extension.MusicCodeInvalid),
+			Entry("a locked account", func() uint32 { return locked },
+				testMBID(1), "", extension.MusicCodeLocked),
+			Entry("an account that does not exist", func() uint32 { return 999 },
+				testMBID(1), "", extension.MusicCodeUnknownUser),
 		)
 	})
 

@@ -222,6 +222,17 @@ func handle() int32 {
 			}
 			b, _ := json.Marshal(res)
 			return sdk.Response{Status: 200, Body: b}
+		case "/music/state":
+			var call sdk.MusicStateCall
+			if err := json.Unmarshal(r.Body, &call); err != nil {
+				return sdk.Response{Status: 400, Body: []byte(err.Error())}
+			}
+			res, err := sdk.MusicState(call)
+			if err != nil {
+				return musicFailure(err)
+			}
+			b, _ := json.Marshal(res)
+			return sdk.Response{Status: 200, Body: b}
 		case "/fetch":
 			q, _ := url.ParseQuery(r.Query)
 			res, err := sdk.Fetch(sdk.FetchRequest{
