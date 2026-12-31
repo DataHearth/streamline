@@ -6,6 +6,8 @@ import (
 	"strings"
 	"unicode"
 
+	"golang.org/x/text/unicode/norm"
+
 	"github.com/datahearth/streamline/ent"
 )
 
@@ -47,11 +49,13 @@ func TrackTitleIs(t *ent.Track, title string) bool {
 }
 
 // TrackTitleAgrees is TitlePrefixMatches against any of the track's titles,
-// a guest credit in either set aside and contractions spelled out as
-// TrackTitlesMatch does.
+// a guest credit in either set aside and both spelled alike as
+// TrackTitlesMatch does. An "(Intro)" opening either title is set aside too:
+// it says what the track is, not which one, so it never finds a track.
 func TrackTitleAgrees(t *ent.Track, title string) bool {
+	title = stripIntro(title)
 	return slices.ContainsFunc(TrackTitles(t), func(own string) bool {
-		return contractionsAlso(own, title, func(own, title string) bool {
+		return spellingsAlso(stripIntro(own), title, func(own, title string) bool {
 			return TitlePrefixMatches(own, title) ||
 				TitlePrefixMatches(StripFeaturing(own), StripFeaturing(title))
 		})
@@ -64,9 +68,10 @@ func TrackTitleAgrees(t *ent.Track, title string) bool {
 // a tagger writes it into the title ("One Step Closer (feat. Jonathan Davis)
 // (Live Projekt Revolution 2004)" against "One Step Closer (live Projekt
 // Revolution 2004)"). An English contraction equals the words it stands for
-// ("You're Fighting" and "You Are Fighting").
+// ("You're Fighting" and "You Are Fighting"), and a title equals its other
+// spelling (spellAlike).
 func TrackTitlesMatch(a, b string) bool {
-	return contractionsAlso(a, b, func(a, b string) bool {
+	return spellingsAlso(a, b, func(a, b string) bool {
 		if TitleMatchesStrict(a, b) {
 			return true
 		}
@@ -117,15 +122,47 @@ func spellContractions(s string) string {
 	return s
 }
 
-// contractionsAlso answers match for the two titles as they are, then with
-// their contractions spelled out. The plain comparison comes first and stays:
-// it is what matches a "Dont" written without its apostrophe.
-func contractionsAlso(a, b string, match func(a, b string) bool) bool {
+// spellingsAlso answers match for the two titles as they are, then with their
+// contractions spelled out, then in one spelling (spellAlike). The plain
+// comparison comes first and stays: it is what matches a "Dont" written
+// without its apostrophe.
+func spellingsAlso(a, b string, match func(a, b string) bool) bool {
 	if match(a, b) {
 		return true
 	}
-	sa, sb := spellContractions(a), spellContractions(b)
-	return (sa != a || sb != b) && match(sa, sb)
+	ca, cb := spellContractions(a), spellContractions(b)
+	if (ca != a || cb != b) && match(ca, cb) {
+		return true
+	}
+	sa, sb := spellAlike(ca), spellAlike(cb)
+	return (sa != ca || sb != cb) && match(sa, sb)
+}
+
+// typedLetters is how a German umlaut and a multiplication sign are typed
+// without their key. The umlaut read as its bare letter ("Hörst", "Horst") is
+// the plain comparison's.
+var typedLetters = strings.NewReplacer(
+	"ä", "ae", "ö", "oe", "ü", "ue", "Ä", "Ae", "Ö", "Oe", "Ü", "Ue", "×", "x",
+)
+
+// spellAlike writes a title's typedLetters out and its numbers up to twelve in
+// words: in figures "One" would be a prefix of "Ten".
+func spellAlike(s string) string {
+	s = typedLetters.Replace(norm.NFC.String(s))
+	return numberFigure.ReplaceAllStringFunc(s, func(n string) string {
+		return numberNames[n]
+	})
+}
+
+// introLabel is the "(Intro)" a release writes before a title.
+var introLabel = regexp.MustCompile(`(?i)^\s*[\[(]\s*intro\s*[\])]\s*`)
+
+// stripIntro is title without its introLabel, else title as it is.
+func stripIntro(title string) string {
+	if bare := introLabel.ReplaceAllString(title, ""); bare != "" {
+		return bare
+	}
+	return title
 }
 
 // ClosestTrack is the track whose title is a small spelling difference away
@@ -189,7 +226,8 @@ func titleDistance(a, b string) (int, bool) {
 	return d, 5*d <= max(len(ra), len(rb))
 }
 
-// numberWord is the English numbers a title spells out or writes as a digit.
+// numberWord and numberFigure are the English numbers a title spells out or
+// writes as a digit.
 var (
 	numberWord = regexp.MustCompile(
 		`(?i)\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b`,
@@ -199,6 +237,14 @@ var (
 		"six": "6", "seven": "7", "eight": "8", "nine": "9", "ten": "10",
 		"eleven": "11", "twelve": "12",
 	}
+	numberFigure = regexp.MustCompile(`\b(?:[1-9]|1[0-2])\b`)
+	numberNames  = func() map[string]string {
+		names := make(map[string]string, len(wordNumbers))
+		for name, figure := range wordNumbers {
+			names[figure] = name
+		}
+		return names
+	}()
 )
 
 func digitWords(s string) string {
