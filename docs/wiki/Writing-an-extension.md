@@ -191,15 +191,19 @@ err = sdk.StartScan()       // returns once it is started; one already running i
 
 ## Adding music
 
-The `music_requests` service searches MusicBrainz and asks Streamline for music in the name of an account you name. Streamline takes your word for who is asking, so check the person yourself first.
+The `music_requests` service searches MusicBrainz (and ListenBrainz, for a genre) and asks Streamline for music in the name of an account you name. Streamline takes your word for who is asking, so check the person yourself first.
 
 ```go
+info, err := sdk.MusicInfo()                         // info.GenreSearch
 res, err := sdk.MusicSearch(userID, "badbadnotgood") // res.Artists, res.Albums, res.Tracks, res.Failed
+res, err = sdk.MusicSearchGenre(userID, "Hip Hop")   // res.Albums only
 out, err := sdk.MusicAdd(sdk.MusicAddCall{
 	UserID: userID, Kind: "album", MBID: releaseGroup, Title: "IV",
 	ArtistMBID: artist, ArtistName: "BADBADNOTGOOD",
 })                                                   // out.Outcome: "added" or "requested"
 ```
+
+`MusicSearchGenre` lists studio albums and soundtracks of a genre that the library does not hold: at most 30, two per artist. They come from a random sample of the genre's more listened recordings on [ListenBrainz](https://listenbrainz.org), the albums with the most listeners first, so a very popular album can be missing. A genre is a MusicBrainz genre name, in upper or lower case, as the `genres` view gives it. One nobody uses answers an empty list, and Streamline remembers a genre's albums for a day, then draws a new sample. It needs a ListenBrainz token in Streamline's config (`metadata.listenbrainz_token`): without one it answers `unavailable`, and `MusicInfo` says so beforehand in `GenreSearch`. `MusicInfo` names no account and asks nobody else, so call it before you offer genres.
 
 Every hit has a `State`: `none`, `requested` or `library`; only `none` can be asked for. "Various Artists" is never offered. An admin's or a member's ask is added at once, a request-only account's waits for an admin; something already asked for answers what it is now rather than an error. A refusal is an `*sdk.MusicError` whose `Code` says why (`errors.As`): `denied`, `unavailable`, `invalid`, `unknown_user`, `locked`, `failed`, and `busy` when two of your searches are already running, in which case try again shortly. A search can take several seconds: MusicBrainz is asked one request a second.
 
@@ -331,7 +335,7 @@ The API groups views in bundles for the admin (`music`, `books`, `video`); your 
 | Module size | 32 MiB |
 | Cache folder | 1 GiB, oldest files deleted past it (hourly) |
 | ffmpeg runs at once | 8 per extension |
-| `sdk.MusicSearch` calls at once | 2 per extension |
+| `sdk.MusicSearch` and `sdk.MusicSearchGenre` calls at once | 2 per extension, together |
 | `sdk.FFmpeg` output | 16 MiB of stdout, the last 64 KiB of stderr |
 
 ## What a guest cannot do

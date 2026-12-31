@@ -377,6 +377,16 @@ auth:
 				Expect(err).To(HaveOccurred())
 			})
 
+			It("rejects setting both listenbrainz token and file", func() {
+				path := filepath.Join(GinkgoT().TempDir(), "listenbrainz")
+				Expect(os.WriteFile(path, []byte("t"), 0o600)).To(Succeed())
+				_, err := Load(writeCfg(
+					"metadata:\n  listenbrainz_token: inline\n" +
+						"  listenbrainz_token_file: " + path + "\n",
+				))
+				Expect(err).To(HaveOccurred())
+			})
+
 			It("rejects setting both inline and file for one secret", func() {
 				cfgFile := writeCfg(
 					"metadata:\n  tmdb_api_key: inline\n  tmdb_api_key_file: /x\n")

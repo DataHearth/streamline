@@ -2082,4 +2082,94 @@ var _ = Describe("MusicBrainz provider", Label("unit", "metadata"), func() {
 			))
 		})
 	})
+
+	Describe("StudioAlbumsOfGenre", func() {
+		search := func(genre, body string) ([]ReleaseGroupSearchResult, url.Values) {
+			GinkgoHelper()
+			var got url.Values
+			mb.client.Transport = mbRoundTripper(
+				func(r *http.Request) (*http.Response, error) {
+					Expect(r.URL.Path).To(Equal("/ws/2/release-group"))
+					got = r.URL.Query()
+					return jsonResponse(200, body), nil
+				},
+			)
+			res, err := mb.StudioAlbumsOfGenre(ctx, genre, []string{"rg-1", "rg-2"})
+			Expect(err).NotTo(HaveOccurred())
+			return res, got
+		}
+		titles := func(res []ReleaseGroupSearchResult) []string {
+			out := make([]string, len(res))
+			for i, r := range res {
+				out[i] = r.Title
+			}
+			return out
+		}
+
+		It("asks for the studio albums among the ids in one search", func() {
+			res, got := search("Ambient", `{"release-groups":[{"id":"rg-1",
+				"title":"Ambient 1","primary-type":"Album","score":100,
+				"secondary-types":["Soundtrack"],"first-release-date":"1978-03",
+				"artist-credit":[{"artist":{"id":"a-1","name":"Brian Eno"}}],
+				"tags":[{"name":"ambient","count":2}]}]}`)
+
+			Expect(got.Get("limit")).To(Equal("100"))
+			Expect(got.Get("query")).To(Equal(
+				`rgid:(rg-1 OR rg-2) AND tag:"Ambient" AND primarytype:album` +
+					` AND NOT secondarytype:(Compilation OR Live OR Remix` +
+					` OR "DJ-mix" OR "Mixtape/Street" OR Demo)`,
+			))
+			released := time.Date(1978, 3, 1, 0, 0, 0, 0, time.UTC)
+			Expect(res).To(Equal([]ReleaseGroupSearchResult{{
+				MBID: "rg-1", Title: "Ambient 1", Type: AlbumTypeAlbum,
+				ReleaseDate: &released, OriginalDate: "1978-03",
+				ArtistMBID: "a-1", ArtistName: "Brian Eno", Score: 100,
+			}}))
+		})
+
+		It("keeps a genre's own syntax inside the quotes", func() {
+			_, got := search(`a" OR tag:b`, `{"release-groups":[]}`)
+			Expect(got.Get("query")).
+				To(ContainSubstring(` AND tag:"a\" OR tag:b" AND primarytype:album`))
+		})
+
+		It("drops the albums the genre is only a secondary tag of", func() {
+			res, _ := search("Ambient", `{"release-groups":[
+				{"id":"1","title":"half","tags":[{"name":"rock","count":4},{"name":"ambient","count":2}]},
+				{"id":"2","title":"under half","tags":[{"name":"rock","count":5},{"name":"ambient","count":2}]},
+				{"id":"3","title":"voted down","tags":[{"name":"ambient","count":0}]},
+				{"id":"4","title":"untagged"}]}`)
+			Expect(titles(res)).To(Equal([]string{"half"}))
+		})
+
+		It("reads a hyphen in a tag as a space", func() {
+			body := `{"release-groups":[
+				{"id":"1","title":"hyphen","tags":[{"name":"Hip-Hop","count":3}]},
+				{"id":"2","title":"space","tags":[{"name":"hip hop","count":3}]}]}`
+			for _, genre := range []string{"Hip Hop", "hip-hop"} {
+				res, _ := search(genre, body)
+				Expect(titles(res)).To(Equal([]string{"hyphen", "space"}), genre)
+			}
+		})
+
+		It("sends nothing for no ids", func() {
+			mb.client.Transport = mbRoundTripper(
+				func(*http.Request) (*http.Response, error) {
+					Fail("no request expected")
+					return nil, nil
+				},
+			)
+			Expect(mb.StudioAlbumsOfGenre(ctx, "Ambient", nil)).To(BeEmpty())
+		})
+
+		It("passes a failure through", func() {
+			mb.client.Transport = mbRoundTripper(
+				func(*http.Request) (*http.Response, error) {
+					return jsonResponse(500, `{}`), nil
+				},
+			)
+			_, err := mb.StudioAlbumsOfGenre(ctx, "Ambient", []string{"rg-1"})
+			Expect(err).To(HaveOccurred())
+		})
+	})
 })

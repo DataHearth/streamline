@@ -37,11 +37,12 @@ func testMBID(
 
 var _ = Describe("musicRequests", Label("integration", "server", "music"), func() {
 	var (
-		ctx    context.Context
-		client *ent.Client
-		store  db.Store
-		mb     *metamocks.MockMusicProvider
-		m      musicRequests
+		ctx     context.Context
+		client  *ent.Client
+		store   db.Store
+		mb      *metamocks.MockMusicProvider
+		popular *metamocks.MockGenrePopularityProvider
+		m       musicRequests
 
 		admin, member, requestOnly, locked uint32
 	)
@@ -92,6 +93,7 @@ var _ = Describe("musicRequests", Label("integration", "server", "music"), func(
 		DeferCleanup(func() { client.Close() })
 		store = db.New(client)
 		mb = metamocks.NewMockMusicProvider(GinkgoT())
+		popular = metamocks.NewMockGenrePopularityProvider(GinkgoT())
 		covers := postersmocks.NewMockManager(GinkgoT())
 		covers.EXPECT().Path(mock.Anything, mock.Anything).
 			Return(filepath.Join(root, "no-cover")).Maybe()
@@ -100,7 +102,7 @@ var _ = Describe("musicRequests", Label("integration", "server", "music"), func(
 			Fetch(mock.Anything, mock.Anything, mock.Anything, mock.Anything).
 			Return(errors.New("no cover")).Maybe()
 		svc := music.NewService(
-			store, mb, covers, nil, nil, nil, nil, nil, nil, nil, nil, nil,
+			store, mb, covers, nil, nil, nil, nil, nil, nil, popular, nil, nil, nil,
 		)
 		// Registered after client.Close, so it runs first: an add's
 		// background hydration stops while the database stands.
@@ -959,6 +961,173 @@ var _ = Describe("musicRequests", Label("integration", "server", "music"), func(
 		It("refuses a locked account before searching", func() {
 			_, err := m.Search(ctx, locked, "q")
 			Expect(codeOf(err)).To(Equal(extension.MusicCodeLocked))
+		})
+	})
+
+	Describe("SearchGenre", func() {
+		// known has the providers answer the albums, most listened first; each
+		// is a release group and the artist it is by.
+		known := func(albums ...[2]string) {
+			ranked := make([]metadata.PopularReleaseGroup, len(albums))
+			found := make([]metadata.ReleaseGroupSearchResult, len(albums))
+			for i, a := range albums {
+				ranked[i].MBID = a[0]
+				found[i] = metadata.ReleaseGroupSearchResult{
+					MBID: a[0], Title: "T", Type: metadata.AlbumTypeAlbum,
+					ArtistMBID: a[1], ArtistName: "N",
+				}
+			}
+			popular.EXPECT().PopularReleaseGroups(mock.Anything, "jazz").
+				Return(ranked, nil).Once()
+			mb.EXPECT().StudioAlbumsOfGenre(mock.Anything, "jazz", mock.Anything).
+				Return(found, nil).Once()
+		}
+		// hold puts albums of one artist in the library, available.
+		hold := func(artistMBID string, mbids ...string) {
+			GinkgoHelper()
+			p := db.CreateArtistParams{
+				MBID: artistMBID, Name: "N", Monitor: entartist.MonitorManual,
+			}
+			for _, id := range mbids {
+				p.Albums = append(p.Albums, db.AlbumSeed{
+					MBID: id, Title: "T", Type: "album",
+				})
+			}
+			_, err := store.CreateArtist(ctx, p)
+			Expect(err).NotTo(HaveOccurred())
+			client.Album.Update().Where(album.MbidIn(mbids...)).
+				SetStatus(album.StatusAvailable).ExecX(ctx)
+		}
+		search := func() []string {
+			GinkgoHelper()
+			res, err := m.SearchGenre(ctx, requestOnly, "jazz")
+			Expect(err).NotTo(HaveOccurred())
+			out := make([]string, len(res.Albums))
+			for i, a := range res.Albums {
+				out[i] = a.MBID
+			}
+			return out
+		}
+
+		It("keeps the listener order and two albums of an artist", func() {
+			known(
+				[2]string{testMBID(10), testMBID(1)},
+				[2]string{testMBID(11), testMBID(2)},
+				[2]string{testMBID(12), testMBID(1)},
+				[2]string{testMBID(13), testMBID(1)},
+				[2]string{testMBID(14), testMBID(3)},
+			)
+			Expect(search()).To(Equal([]string{
+				testMBID(10), testMBID(11), testMBID(12), testMBID(14),
+			}))
+		})
+
+		It("leaves held albums out before counting an artist's two", func() {
+			hold(testMBID(1), testMBID(10), testMBID(11))
+			known(
+				[2]string{testMBID(10), testMBID(1)},
+				[2]string{testMBID(11), testMBID(1)},
+				[2]string{testMBID(12), testMBID(1)},
+				[2]string{testMBID(13), testMBID(1)},
+			)
+			Expect(search()).To(Equal([]string{testMBID(12), testMBID(13)}))
+		})
+
+		It("reads the library on every call, not once a day", func() {
+			known(
+				[2]string{testMBID(10), testMBID(1)},
+				[2]string{testMBID(11), testMBID(2)},
+			)
+			Expect(search()).To(Equal([]string{testMBID(10), testMBID(11)}))
+			hold(testMBID(1), testMBID(10))
+			Expect(search()).To(Equal([]string{testMBID(11)}))
+		})
+
+		It("answers at most thirty albums", func() {
+			albums := make([][2]string, 31)
+			for i := range albums {
+				albums[i] = [2]string{testMBID(100 + i), testMBID(i + 1)}
+			}
+			known(albums...)
+			got := search()
+			Expect(got).To(HaveLen(30))
+			Expect(got[29]).To(Equal(testMBID(129)))
+		})
+
+		It("leaves Various Artists out and keeps a requested album", func() {
+			_, err := store.CreateRequest(ctx, db.CreateRequestParams{
+				MediaType: "album", MediaMBID: testMBID(11), Title: "T",
+				ArtistMBID: testMBID(1), ArtistName: "N", RequesterID: member,
+			})
+			Expect(err).NotTo(HaveOccurred())
+			known(
+				[2]string{testMBID(10), library.VariousArtistsMBID},
+				[2]string{testMBID(11), testMBID(1)},
+			)
+
+			res, err := m.SearchGenre(ctx, requestOnly, "jazz")
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(res).To(Equal(extension.MusicSearchResult{
+				Artists: []extension.MusicArtistHit{},
+				Albums: []extension.MusicAlbumHit{{
+					MBID: testMBID(11), Title: "T", Type: "album",
+					State: extension.MusicStateRequested,
+					Artist: extension.MusicArtistRef{
+						MBID: testMBID(
+							1,
+						),
+						Name:  "N",
+						State: extension.MusicStateNone,
+					},
+				}},
+				Tracks: []extension.MusicTrackHit{},
+			}))
+		})
+
+		It("answers three empty lists for a genre nobody listens to", func() {
+			known()
+			Expect(m.SearchGenre(ctx, member, "jazz")).
+				To(Equal(extension.MusicSearchResult{
+					Artists: []extension.MusicArtistHit{},
+					Albums:  []extension.MusicAlbumHit{},
+					Tracks:  []extension.MusicTrackHit{},
+				}))
+		})
+
+		It("fails when the genre cannot be looked up", func() {
+			popular.EXPECT().PopularReleaseGroups(mock.Anything, "jazz").
+				Return(nil, errors.New("connection refused")).Once()
+
+			_, err := m.SearchGenre(ctx, member, "jazz")
+
+			Expect(codeOf(err)).To(Equal(extension.MusicCodeFailed))
+			Expect(err).To(MatchError(ContainSubstring("connection refused")))
+		})
+
+		It(
+			"is unavailable on a server that cannot rank a genre, and says so",
+			func() {
+				Expect(m.Info(ctx)).
+					To(Equal(extension.MusicInfoResult{GenreSearch: true}))
+				m.music = music.NewService(
+					store, mb, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
+				)
+
+				Expect(m.Info(ctx)).To(Equal(extension.MusicInfoResult{}))
+				_, err := m.SearchGenre(ctx, member, "jazz")
+				Expect(codeOf(err)).To(Equal(extension.MusicCodeUnavailable))
+				Expect(err).To(MatchError(
+					ContainSubstring("metadata.listenbrainz_token"),
+				))
+			},
+		)
+
+		It("refuses a locked and an unknown account before searching", func() {
+			_, err := m.SearchGenre(ctx, locked, "jazz")
+			Expect(codeOf(err)).To(Equal(extension.MusicCodeLocked))
+			_, err = m.SearchGenre(ctx, 999, "jazz")
+			Expect(codeOf(err)).To(Equal(extension.MusicCodeUnknownUser))
 		})
 	})
 })

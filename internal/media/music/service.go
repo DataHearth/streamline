@@ -42,6 +42,10 @@ const (
 
 	detailsTTL        = 10 * time.Minute
 	detailsCacheLimit = 32
+
+	genreAlbumsTTL        = 24 * time.Hour
+	genreAlbumsCacheLimit = 128
+	genreAlbumsTimeout    = 30 * time.Second
 )
 
 var (
@@ -207,6 +211,7 @@ type Service struct {
 	overviews metadata.OverviewProvider
 	photos    metadata.ArtistPhotoProvider
 	links     metadata.ArtistLinkProvider
+	popular   metadata.GenrePopularityProvider
 	ms        mediaserver.Refresher
 	prober    ffmpeg.Prober
 	removals  removal.Starter
@@ -215,6 +220,8 @@ type Service struct {
 	lookups           *memo[*lookupBody]
 	releaseSearches   *memo[[]metadata.ReleaseGroupSearchResult]
 	recordingSearches *memo[[]metadata.RecordingSearchResult]
+	genreAlbums       *memo[[]metadata.ReleaseGroupSearchResult]
+	genreDraws        *memo[[]metadata.PopularReleaseGroup]
 	hydrate           hydrator
 	seeding           seedingCache
 	background        background.Group
@@ -223,7 +230,8 @@ type Service struct {
 // NewService wires the music service. overviews and photos may be nil, which
 // turns the Wikipedia and Deezer steps of an add off; links may be nil, which
 // leaves the photo step unable to tell namesakes sharing a Deezer page apart;
-// prober may be nil, which leaves WAV releases rejected.
+// popular may be nil, which turns the genre search off; prober may be nil, which
+// leaves WAV releases rejected.
 func NewService(
 	store db.Store,
 	meta metadata.MusicProvider,
@@ -234,6 +242,7 @@ func NewService(
 	overviews metadata.OverviewProvider,
 	photos metadata.ArtistPhotoProvider,
 	links metadata.ArtistLinkProvider,
+	popular metadata.GenrePopularityProvider,
 	ms mediaserver.Refresher,
 	prober ffmpeg.Prober,
 	removals removal.Starter,
@@ -241,7 +250,7 @@ func NewService(
 	return &Service{
 		db: store, metadata: meta, posters: p, covers: covers,
 		indexer: idx, download: dl, overviews: overviews, photos: photos,
-		links: links, ms: ms, prober: prober, removals: removals,
+		links: links, popular: popular, ms: ms, prober: prober, removals: removals,
 		details: newMemo[*metadata.ArtistDetails](detailsTTL, detailsCacheLimit),
 		lookups: newMemo[*lookupBody](detailsTTL, detailsCacheLimit),
 		releaseSearches: newMemo[[]metadata.ReleaseGroupSearchResult](
@@ -249,6 +258,12 @@ func NewService(
 		),
 		recordingSearches: newMemo[[]metadata.RecordingSearchResult](
 			detailsTTL, detailsCacheLimit,
+		),
+		genreAlbums: newMemo[[]metadata.ReleaseGroupSearchResult](
+			genreAlbumsTTL, genreAlbumsCacheLimit,
+		),
+		genreDraws: newMemo[[]metadata.PopularReleaseGroup](
+			genreAlbumsTTL, genreAlbumsCacheLimit,
 		),
 	}
 }

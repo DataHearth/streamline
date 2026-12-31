@@ -12,7 +12,7 @@ import (
 	extism "github.com/extism/go-sdk"
 )
 
-// The query bounds of Streamline's own release search.
+// The query bounds of Streamline's own release search, which a genre shares.
 const (
 	musicQueryMin = 2
 	musicQueryMax = 200
@@ -34,6 +34,14 @@ var (
 	errMusicQuery = &MusicError{
 		Code:    MusicCodeInvalid,
 		Message: "the query must be 2 to 200 characters",
+	}
+	errMusicGenre = &MusicError{
+		Code:    MusicCodeInvalid,
+		Message: "the genre must be 2 to 200 characters",
+	}
+	errMusicBoth = &MusicError{
+		Code:    MusicCodeInvalid,
+		Message: "a search takes a query or a genre, not both",
 	}
 )
 
@@ -62,9 +70,15 @@ func (r *Running) musicSearch(
 			Code: MusicCodeInvalid, Message: err.Error(),
 		}
 	}
-	query := strings.TrimSpace(call.Query)
-	if n := utf8.RuneCountInString(query); n < musicQueryMin || n > musicQueryMax {
-		return MusicSearchResult{}, errMusicQuery
+	text, search, errLength := strings.TrimSpace(call.Query), m.Search, errMusicQuery
+	if genre := strings.TrimSpace(call.Genre); genre != "" {
+		if text != "" {
+			return MusicSearchResult{}, errMusicBoth
+		}
+		text, search, errLength = genre, m.SearchGenre, errMusicGenre
+	}
+	if n := utf8.RuneCountInString(text); n < musicQueryMin || n > musicQueryMax {
+		return MusicSearchResult{}, errLength
 	}
 	select {
 	case r.musicSlots <- struct{}{}:
@@ -72,7 +86,7 @@ func (r *Running) musicSearch(
 		return MusicSearchResult{}, errMusicBusy
 	}
 	defer func() { <-r.musicSlots }()
-	return m.Search(ctx, call.UserID, query)
+	return search(ctx, call.UserID, text)
 }
 
 func musicSearchHost(ctx context.Context, p *extism.CurrentPlugin, stack []uint64) {
@@ -90,6 +104,23 @@ func musicSearchHost(ctx context.Context, p *extism.CurrentPlugin, stack []uint6
 				Artists: []MusicArtistHit{}, Albums: []MusicAlbumHit{},
 				Tracks: []MusicTrackHit{}, Error: msg, Code: code,
 			}
+		}
+		return res
+	})
+}
+
+func musicInfoHost(ctx context.Context, p *extism.CurrentPlugin, stack []uint64) {
+	stack[0] = musicReply(ctx, p, stack[0], func(r *Running, _ []byte) any {
+		res, err := func() (MusicInfoResult, error) {
+			m, err := r.musicRequests(ctx)
+			if err != nil {
+				return MusicInfoResult{}, err
+			}
+			return m.Info(ctx)
+		}()
+		if err != nil {
+			code, msg := musicCode(err)
+			return MusicInfoResult{Error: msg, Code: code}
 		}
 		return res
 	})

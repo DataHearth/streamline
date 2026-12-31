@@ -36,6 +36,12 @@ const (
 	musicSearchTracks  = 10
 )
 
+// The most albums a genre's music_search answers, in all and per artist.
+const (
+	musicGenreAlbums    = 30
+	musicGenrePerArtist = 2
+)
+
 const (
 	musicTitleMax      = 500
 	musicArtistNameMax = 200
@@ -46,7 +52,7 @@ var musicMBIDRe = regexp.MustCompile(
 )
 
 // musicRequests is what an extension holding music_requests reaches: the
-// MusicBrainz searches and the request flow, in the name of an account the
+// music searches and the request flow, in the name of an account the
 // extension names.
 type musicRequests struct {
 	client   *ent.Client
@@ -141,13 +147,7 @@ func (m musicRequests) Search(
 		if rg.ArtistMBID == library.VariousArtistsMBID {
 			continue
 		}
-		res.Albums = append(res.Albums, extension.MusicAlbumHit{
-			MBID: rg.MBID, Title: rg.Title, Type: string(rg.Type),
-			Year: releaseYear(rg.ReleaseDate),
-			Artist: extension.MusicArtistRef{
-				MBID: rg.ArtistMBID, Name: rg.ArtistName,
-			},
-		})
+		res.Albums = append(res.Albums, albumHit(rg.ReleaseGroupSearchResult))
 	}
 	for _, rec := range recordings {
 		if len(res.Tracks) == musicSearchTracks {
@@ -158,6 +158,74 @@ func (m musicRequests) Search(
 		}
 	}
 	return res, m.fillStates(ctx, &res)
+}
+
+func (m musicRequests) Info(context.Context) (extension.MusicInfoResult, error) {
+	return extension.MusicInfoResult{GenreSearch: m.music.GenreSearch()}, nil
+}
+
+func (m musicRequests) SearchGenre(
+	ctx context.Context,
+	userID uint32,
+	genre string,
+) (extension.MusicSearchResult, error) {
+	if _, err := m.user(ctx, userID); err != nil {
+		return extension.MusicSearchResult{}, err
+	}
+	albums, err := m.music.AlbumsByGenre(ctx, genre)
+	if errors.Is(err, music.ErrGenreSearchOff) {
+		return extension.MusicSearchResult{}, &extension.MusicError{
+			Code: extension.MusicCodeUnavailable, Message: err.Error(),
+		}
+	}
+	if err != nil {
+		slog.WarnContext(ctx, "music search failed",
+			"search", "genre", "error", err)
+		return extension.MusicSearchResult{}, &extension.MusicError{
+			Code:    extension.MusicCodeFailed,
+			Message: "the genre could not be looked up: " + err.Error(),
+		}
+	}
+	found := extension.MusicSearchResult{}
+	for _, rg := range albums {
+		if rg.ArtistMBID != library.VariousArtistsMBID {
+			found.Albums = append(found.Albums, albumHit(rg))
+		}
+	}
+	if err := m.fillStates(ctx, &found); err != nil {
+		return extension.MusicSearchResult{}, err
+	}
+
+	res := extension.MusicSearchResult{
+		Artists: []extension.MusicArtistHit{},
+		Albums:  []extension.MusicAlbumHit{},
+		Tracks:  []extension.MusicTrackHit{},
+	}
+	perArtist := map[string]int{}
+	for _, a := range found.Albums {
+		if len(res.Albums) == musicGenreAlbums {
+			break
+		}
+		// Held albums go before the count, or they would use up their artist's
+		// places.
+		if a.State == extension.MusicStateLibrary ||
+			perArtist[a.Artist.MBID] == musicGenrePerArtist {
+			continue
+		}
+		perArtist[a.Artist.MBID]++
+		res.Albums = append(res.Albums, a)
+	}
+	return res, nil
+}
+
+func albumHit(rg metadata.ReleaseGroupSearchResult) extension.MusicAlbumHit {
+	return extension.MusicAlbumHit{
+		MBID: rg.MBID, Title: rg.Title, Type: string(rg.Type),
+		Year: releaseYear(rg.ReleaseDate),
+		Artist: extension.MusicArtistRef{
+			MBID: rg.ArtistMBID, Name: rg.ArtistName,
+		},
+	}
 }
 
 func releaseYear(t *time.Time) uint16 {
