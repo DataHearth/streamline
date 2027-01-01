@@ -3741,6 +3741,7 @@
 	"replace_finished": "Ce téléchargement est terminé. Rien n'a changé.",
 	"replace_not_possible": "Ce téléchargement ne peut plus être remplacé.",
 	"activity_replaced_by": "Remplacé par",
+	"activity_replaced_by_hand": "remplacé à la main",
 	"activity_no_data_for": "Rien reçu pendant {time}",
 	"activity_no_data_replaced": "rien reçu pendant {time}, remplacé",
 	"activity_no_data_refused": "rien reçu pendant {time}, supprimé",

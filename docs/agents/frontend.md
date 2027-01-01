@@ -66,7 +66,7 @@
   **Blocked** (`BlockedList.svelte`) lists `GET /activity/blocklist`; block, allow, cancel and remove all go through the one `DownloadConfirmDialog`, whose *Block this release* box starts ticked only for a stalled download.
   A blocked release in a manual search carries its mark in place of the grabbed-before one and is never the recommended pick (`lib/release-facts.ts`).
   Between `md` and `lg` an expanded row's buttons sit under its details.
-  A stalled queue entry says how long it has received nothing (`stalledLabel`, `formatIdle`) and what comes next (`nextStep`, from `next_step`), and offers **Replace** when `can_replace`.
+  A stalled queue entry says how long it has received nothing (`stalledLabel`, `formatIdle`) and what comes next (`nextStep`, from `next_step`), and **Replace** is offered on any downloading, stalled or paused entry with `can_replace`.
   A release blocked as `stalled` is worded from `idle_seconds` and `replaced_by` (`failureText`), never from the server's English `failure_reason`.
 - **Torrents, transcoding, metadata changes and imports are top-level routes** (`/torrents`, `/transcoding`, `/metadata-changes`, `/imports`), not `/activity/*` and `/library/*`.
   The Activity nav group therefore cannot rely on a recursive `isActive("/activity")` for its highlight — `activityGroupActive` (`lib/activity-nav.ts`) names its four routes (`ACTIVITY_ROUTES`: `/activity` and the first three).

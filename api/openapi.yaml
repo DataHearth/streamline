@@ -18768,7 +18768,7 @@ components:
           enum: [held, by_hand, unusable, stalled]
         replaced_by:
           type: string
-          description: The release that took over from this one when it stalled.
+          description: The release that took over from this one.
         idle_seconds:
           type: integer
           format: int64

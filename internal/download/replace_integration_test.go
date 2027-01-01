@@ -469,6 +469,17 @@ var _ = Describe("Replacing a stalled download",
 				Expect(err).NotTo(HaveOccurred())
 				Expect(created.Automatic).To(BeTrue())
 				Expect(created.Replacements).To(BeZero())
+
+				By("not calling it stalled in the history")
+				old := get(rec.ID)
+				Expect(old.Status).To(Equal(downloadrecord.StatusFailed))
+				Expect(old.Rejected).To(BeTrue())
+				Expect(
+					old.RejectedReason,
+				).To(Equal(downloadrecord.RejectedReasonByHand))
+				Expect(old.FailureReason).To(Equal("replaced by hand"))
+				Expect(old.ReplacedBy).To(Equal("New"))
+				Expect(old.IdleSeconds).To(BeZero())
 			})
 
 			DescribeTable("never adds a release that could cost another its files",

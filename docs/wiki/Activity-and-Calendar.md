@@ -42,7 +42,7 @@ The **Events** view of the Queue & History page, and `GET /api/v1/activity` behi
 | `download_failed` | That download failed |
 | `download_cancelled` | You cancelled or removed the download — of a movie, episode, album, book or discography pack — and the title went back to wanted at once (or to available, when it already had its files and the grab was an upgrade) |
 | `grab_widened` | More episodes, tracks or albums were added to a torrent already downloading or seeding |
-| `download_replaced` | A stalled download gave way to another release |
+| `download_replaced` | A download gave way to another release, because it stalled or because you pressed **Replace** |
 | `imported` | A file landed in the library |
 | `import_failed` | A bulk-import entry failed (a movie, series, album or book entry) |
 | `import_held_for_review` | Import verification failed and the download is parked, waiting on your decision |
@@ -165,7 +165,7 @@ Time the download spends paused, queued, being checked, or while your client can
 
 **When nothing is replaced any more**, look at your download client. After a replacement that receives nothing either, Streamline suspects the client (a VPN that is down, a closed port) rather than the releases, and holds every other automatic replacement there so that it does not block good releases one after the other. **Next step** then says so and names the silent replacement. It goes on by itself once any download on that client receives data. If your client is fine and that one release is just dead, **Cancel** or **Replace** it.
 
-**By hand.** An admin can press **Replace** on any stalled download of those kinds, whoever picked it. It does the same at once. If there is no other release, you are told and nothing changes.
+**By hand.** An admin can press **Replace** on any download of those kinds that has not finished, stalled or not, whoever picked it. It does the same at once. If there is no other release, you are told and nothing changes. When you already have the movie, only a release your quality profile would replace your file with is taken; a book you already have gets no replacement, so **Cancel** the download instead.
 
 > [!NOTE]
 > In **qBittorrent** and **Transmission**, a torrent that lost its `streamline` category or label is taken as yours: nothing replaces or removes it on its own. **Replace** still works on it, since it is you asking, and removes it like **Cancel** does. Transmission before 4.0 does not take the label when Streamline adds a torrent, so there nothing is replaced on its own; the entry's **Next step** says so. Deluge has no such mark, and Streamline goes by the downloads it started itself.
@@ -178,7 +178,7 @@ Time the download spends paused, queued, being checked, or while your client can
 
 | Reason | How it got there |
 | --- | --- |
-| **Blocked by hand** | You chose **Block this release** on a history entry, or ticked it while cancelling a download |
+| **Blocked by hand** | You chose **Block this release** on a history entry, or ticked it while cancelling a download, or pressed **Replace** on one that had gone less than ten minutes without data |
 | **Rejected at review** | You deleted a held download, with or without searching for another |
 | **No data for …** | Its download [stalled](#stalled-downloads) and was replaced or removed |
 | **Cannot be imported** | Streamline refused the download itself, such as an album that is one disc image with a CUE sheet |
