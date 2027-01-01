@@ -405,7 +405,7 @@
 
 	let queueItems = $derived<QueueEntry[]>(queue.data?.items ?? []);
 	let heldItem = $derived(
-		queueItems.find((q) => q.id === resolveId) ?? null,
+		queueItems.find((q) => q.id === resolveId && !holdNeedsPage(q)) ?? null,
 	);
 	let loadedHistory = $derived<HistoryEntry[]>(
 		(history.data?.pages ?? []).flatMap((p) => p.items),

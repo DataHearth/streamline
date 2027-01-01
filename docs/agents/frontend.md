@@ -266,13 +266,13 @@
   A layer that is a destination of its own belongs in a route like this one; a layer over a page (a sheet) uses `closeOnBack` below.
   Neither fakes a history entry: a `pushState` behind Routify's back has to bypass its patched `history` (`useRoutify: false`) and is rewritten by every list page's own `replaceState` of its query, so Back reverted the filters picked in a filter sheet.
 - **A held download is reviewed on a page or in a window, and `holdNeedsPage` (`lib/hold-resolve.ts`) says which.**
-  An album with more than two files in doubt and a discography with a folder in doubt take `/activity/held/[id]`; the rest (films, episodes, books, one or two files, a hold with nothing to place) opens `HoldWindow` over Activity.
-  Both read one `HoldReview` (`lib/hold-review.svelte.ts`): the server's plan plus what the reviewer changed, read back as rows, groups and counts, a track and its file or a discography's album and its folder being the same `Slot` and `Piece`.
+  An album, whatever holds it, and a discography with a folder in doubt take `/activity/held/[id]`; the rest (films, episodes, books, files that cannot be found) opens `HoldWindow` over Activity.
+  The page reads one `HoldReview` (`lib/hold-review.svelte.ts`): the server's plan plus what the reviewer changed, read back as rows, groups and counts, a track and its file or a discography's album and its folder being the same `Slot` and `Piece`.
   The rules of what is sure, in doubt or left aside are the server's (`docs/agents/downloads-and-imports.md`); this side only words them.
   Settling goes through `resolveHold`, and a refused import stays on the page as a banner beside untouched choices.
   The page takes 404 and 409 on its plan as "settled elsewhere".
 - **An album's edition is shown and changed in one place** (`components/music/ReleaseEdition.svelte`, in the album panel and, `compact`, in the phone's accordion): the edition and why it is followed, the held import that waits on it, and what MusicBrainz asks about it.
-  `EditionCompare` is the one dialog that changes it, shared with both hold surfaces, a modal from `md` and a sheet below.
+  `EditionCompare` is the one dialog that changes it, shared with the hold page, a modal from `md` and a sheet below.
   It opens at once on what the album already stores of its edition, since the other ones cost a MusicBrainz request, and keeps that row when the request fails or the edition is gone.
   What an edition changes (`lib/album-editions.ts`) compares songs by the server's `track_id`, by folded title only for a song the album has no row for.
   A held import's reason was written against the edition of its day: `importReason` says to check again when the album's list no longer matches it.
