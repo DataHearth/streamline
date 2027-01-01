@@ -135,7 +135,7 @@ RUN mkdir -p /out/data /out/config
 # `group_add`, the chart's hwAccel.supplementalGroups), gid from
 # `stat -c %g /dev/dri/renderD128`. This is why the stage sits ABOVE the
 # distroless one: a plain `docker build` must still produce the hardened image.
-FROM ghcr.io/linuxserver/ffmpeg:9.1-cli-ls96@sha256:03edd818f750c2b144872eac9de11396efec9502fecebe4ad3491c84382dd07d AS vaapi
+FROM docker.io/linuxserver/ffmpeg:9.1-cli-ls96@sha256:03edd818f750c2b144872eac9de11396efec9502fecebe4ad3491c84382dd07d AS vaapi
 
 # linuxserver's own ENTRYPOINT is an s6 wrapper (`/ffmpegwrapper.sh`) built for
 # running ffmpeg as the container's job; streamline is a long-running server,
