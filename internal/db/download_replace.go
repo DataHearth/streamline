@@ -27,11 +27,12 @@ var (
 )
 
 // StalledRecord is the refusal of a download that received nothing for too
-// long.
+// long, or that a person replaced while it still received data (Alive).
 type StalledRecord struct {
 	ID          uint32
 	Reason      string
 	IdleSeconds uint32
+	Alive       bool
 }
 
 // ReplaceDownloadRecord files the release that takes over from a stalled one:
@@ -95,6 +96,10 @@ func replaceDownloadRecord(
 	if err != nil {
 		return nil, fmt.Errorf("create the replacement record: %w", err)
 	}
+	rejected := downloadrecord.RejectedReasonStalled
+	if old.Alive {
+		rejected = downloadrecord.RejectedReasonByHand
+	}
 	if err := c.DownloadRecord.UpdateOneID(old.ID).
 		SetStatus(downloadrecord.StatusFailed).
 		SetFailureReason(old.Reason).
@@ -102,7 +107,7 @@ func replaceDownloadRecord(
 		SetReplacedBy(rec.Title).
 		SetRejected(true).
 		SetRejectedAt(time.Now()).
-		SetRejectedReason(downloadrecord.RejectedReasonStalled).
+		SetRejectedReason(rejected).
 		// Its files go with its torrent, so no later retry may look for them.
 		ClearSavePath().
 		Exec(ctx); err != nil {

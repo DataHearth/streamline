@@ -3741,6 +3741,7 @@
 	"replace_finished": "This download has finished. Nothing changed.",
 	"replace_not_possible": "This download can no longer be replaced.",
 	"activity_replaced_by": "Replaced by",
+	"activity_replaced_by_hand": "replaced by hand",
 	"activity_no_data_for": "No data for {time}",
 	"activity_no_data_replaced": "no data for {time}, replaced",
 	"activity_no_data_refused": "no data for {time}, removed",

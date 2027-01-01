@@ -635,9 +635,14 @@ func (d *download) fileReplacementRecord(
 	if !rep.byHand {
 		p.Replacements = rep.rec.Replacements + 1
 	}
+	old := d.stalledRecord(rep.rec, "replaced")
+	if rep.byHand && d.idle.get(rep.rec) < stalledAfter {
+		old = db.StalledRecord{
+			ID: rep.rec.ID, Reason: "replaced by hand", Alive: true,
+		}
+	}
 	return d.db.ReplaceDownloadRecord(
-		events.SuppressDownloadStatus(ctx),
-		d.stalledRecord(rep.rec, "replaced"), p, rep.byHand,
+		events.SuppressDownloadStatus(ctx), old, p, rep.byHand,
 	)
 }
 

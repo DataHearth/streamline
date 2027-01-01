@@ -6807,7 +6807,7 @@ type HistoryEntry struct {
 	Quality      *string    `json:"quality,omitempty"`
 	ReleaseGroup *string    `json:"release_group,omitempty"`
 
-	// ReplacedBy The release that took over from this one when it stalled.
+	// ReplacedBy The release that took over from this one.
 	ReplacedBy *string `json:"replaced_by,omitempty"`
 
 	// Retryable Whether POST /activity/history/{id}/retry would run: the import

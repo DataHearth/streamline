@@ -182,6 +182,32 @@ var _ = Describe("rejected releases", Label("integration", "rss"), func() {
 			Expect(titles(got)).To(Equal([]string{good}))
 		})
 
+		It("is only what would replace the file of a movie that has one", func() {
+			m := dbClient.Movie.Create().SetTitle("Fight Club").
+				SetOriginalTitle("Fight Club").SetYear(1999).SetTmdbID(550).
+				SaveX(ctx)
+			dbClient.MediaFile.Create().SetMovie(m).SetPath("/m/f.mkv").SetSize(1).
+				SetQuality("1080p").
+				SetFormat("mkv").ExecX(ctx)
+			live, err := store.CreateDownloadRecord(
+				ctx,
+				db.CreateDownloadRecordParams{
+					Title: "Upgrade", TorrentHash: "x", MovieID: m.ID,
+					Status: downloadrecord.StatusDownloading,
+				},
+			)
+			Expect(err).NotTo(HaveOccurred())
+			indexerM := mocks.NewMockIndexerSearcher(GinkgoT())
+			indexerM.EXPECT().
+				SearchMovie(mock.Anything, mock.Anything, mock.Anything, uint32(550), mock.Anything).
+				Return(results("good"), nil).Once()
+
+			got, err := newTestSearcher(dbClient, indexerM, nil).
+				ReplacementReleases(ctx, record(live.ID))
+			Expect(err).NotTo(HaveOccurred())
+			Expect(got).To(BeEmpty())
+		})
+
 		Describe("for a series", func() {
 			var (
 				ids      []uint32

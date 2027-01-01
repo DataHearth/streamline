@@ -3,16 +3,22 @@ package rss
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/datahearth/streamline/ent"
 	"github.com/datahearth/streamline/ent/downloadrecord"
 	"github.com/datahearth/streamline/internal/config"
+	"github.com/datahearth/streamline/internal/db"
 	"github.com/datahearth/streamline/internal/indexer"
+	"github.com/datahearth/streamline/internal/quality"
+	"github.com/datahearth/streamline/internal/quality/qualityctx"
 )
 
 // ReplacementReleases returns the releases of the movie rec is for that may
-// take over from rec, best first: what the missing search would pick from. The
-// error of a search no indexer answered is returned as it is.
+// take over from rec, best first: what the missing search would pick from, and
+// for a movie that has a file only what the profile would replace it with: the
+// import compares nothing more. The error of a search no indexer answered is
+// returned as it is.
 func (s *MissingSearcher) ReplacementReleases(
 	ctx context.Context,
 	rec *ent.DownloadRecord,
@@ -25,20 +31,36 @@ func (s *MissingSearcher) ReplacementReleases(
 	if err != nil {
 		return nil, fmt.Errorf("read the blocked releases: %w", err)
 	}
+	files, err := s.db.ListMediaFilesByMovieID(ctx, m.ID)
+	if err != nil {
+		return nil, fmt.Errorf("list the files of %q: %w", m.Title, err)
+	}
 	results, err := s.indexers.SearchMovie(
 		ctx, []string{m.Title, m.OriginalTitle}, m.Aliases, m.TmdbID, m.ImdbID,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("indexer search %q: %w", m.Title, err)
 	}
-	return rankAccepted(
-		qualityFor(ctx, config.MediaMovie, m.QualityProfile),
+	profile := qualityFor(ctx, config.MediaMovie, m.QualityProfile)
+	found := rankAccepted(
+		profile,
 		dropOtherYears(
 			dropRejected(ctx, results, blocklist.Movie, m.ID),
 			m.Year, m.Title, m.OriginalTitle,
 		),
 		singleRelease,
-	), nil
+	)
+	if held := db.PresentFiles(files); len(held) > 0 {
+		file := qualityctx.ContextFromRow(held[0])
+		found = slices.DeleteFunc(found, func(r indexer.SearchResult) bool {
+			return !quality.ReplacesFile(
+				profile, file, qualityctx.ContextFromRelease(
+					r.Title, r.Size, r.Seeders, r.HasSeeders, singleRelease,
+				),
+			)
+		})
+	}
+	return found, nil
 }
 
 // ReplacementReleases returns the releases that may take over from rec, best

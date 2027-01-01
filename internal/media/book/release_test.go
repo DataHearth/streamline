@@ -476,6 +476,19 @@ var _ = Describe("Book releases", Label("unit", "integration", "books"), func() 
 			}
 		})
 
+		It("offers nothing for a slot that has a file", func() {
+			b := f.addBook(1, "Elantris", "both")
+			f.client.MediaFile.Create().SetPath("/books/elantris.epub").SetSize(1).
+				SetQuality("EPUB").SetFormat("epub").
+				SetBookID(b.ID).SetBookKind(mediafile.BookKindEbook).ExecX(f.ctx)
+			rec := &ent.DownloadRecord{BookKind: "ebook"}
+			rec.Edges.Book = b
+
+			got, err := f.svc.ReplacementReleases(f.ctx, rec)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(got).To(BeEmpty())
+		})
+
 		It("grabs the best accepted release of every wanted slot", func() {
 			b := f.addBook(1, "Elantris", "both")
 			f.idx.EXPECT().

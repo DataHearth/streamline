@@ -124,10 +124,14 @@ export function canBlockRelease(
 export const stalledReason = (item: HistoryEntry): string =>
 	i18n.activity_no_data_for({ time: formatIdle(item.idle_seconds ?? 0) });
 
-export const failureText = (item: QueueEntry | HistoryEntry): string =>
-	"blocked_reason" in item && item.blocked_reason === "stalled"
-		? stalledReason(item)
-		: (item.failure_reason ?? "");
+export function failureText(item: QueueEntry | HistoryEntry): string {
+	if ("blocked_reason" in item) {
+		if (item.blocked_reason === "stalled") return stalledReason(item);
+	}
+	// The server's own words for it (fileReplacementRecord).
+	if (item.failure_reason === "replaced by hand") return i18n.activity_replaced_by_hand();
+	return item.failure_reason ?? "";
+}
 
 export function blockedReason(item: HistoryEntry): string {
 	switch (item.blocked_reason) {
@@ -320,13 +324,15 @@ export function nextStep(item: QueueEntry, now = Date.now()): string {
 }
 
 export const canReplace = (view: "queue" | "history", item: QueueEntry | HistoryEntry) =>
-	view === "queue" && item.status === "stalled" && !!(item as QueueEntry).can_replace;
+	view === "queue" &&
+	["downloading", "stalled", "paused"].includes(item.status) &&
+	!!(item as QueueEntry).can_replace;
 
 export function historyMeta(item: HistoryEntry): MetaLine {
 	const when = formatRelative(item.updated_at);
 	if (item.status === "failed") {
 		return {
-			text: joinDot([when, stalledOutcome(item) || item.failure_reason || i18n.lc_failed(), item.uploaded ? i18n.activity_upload() : item.indexer]),
+			text: joinDot([when, stalledOutcome(item) || failureText(item) || i18n.lc_failed(), item.uploaded ? i18n.activity_upload() : item.indexer]),
 			color: "var(--status-failed)",
 		};
 	}
