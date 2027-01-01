@@ -189,6 +189,7 @@
 			open={!!item && step === "edition"}
 			albumId={shown.album.id}
 			files={plan.data.files.length}
+			downloadName={shown.uploaded ? undefined : shown.title}
 			note={i18n.hold_edition_sub()}
 			onChanged={() => {
 				step = "review";

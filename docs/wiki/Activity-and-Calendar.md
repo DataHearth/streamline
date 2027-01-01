@@ -119,7 +119,7 @@ An album with more files to place, and a discography whose folders do not all na
 - **Place a file** by picking it on the right, then *Place here* on its track. The cross takes a file off its track. On a phone, tap a track or a file and choose from the list.
 - **Two files for one track** are listed first: *Take this one* swaps them.
 - **A track that already has a file** keeps it. *Replace* imports the new one in its place, and the old file is deleted once the new one is there.
-- **Change edition** compares the album's other releases when the tracks are not the ones you downloaded, those with as many tracks as the download first, then lays the files out again.
+- **Change edition** compares the album's other releases when the tracks are not the ones you downloaded, those with as many tracks as the download first, under the name of the release you downloaded, then lays the files out again.
 
 *Import* takes the files on the left and nothing else: a file left aside is not imported, and a track you leave empty stays wanted. Nothing is saved until then, so leaving the page asks first when you have moved something.
 

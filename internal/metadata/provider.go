@@ -363,8 +363,10 @@ type ReleaseEdition struct {
 	Discs          int
 	// Censored is a release whose disambiguation says so (censoredRe).
 	Censored bool
-	// Label, FrontCover and TrackList come from ReleaseGroupEditions only.
-	Label string
+	// Label, CatalogNumber, FrontCover and TrackList come from
+	// ReleaseGroupEditions only.
+	Label         string
+	CatalogNumber string
 	// FrontCover is a release the Cover Art Archive holds a front cover of.
 	FrontCover bool
 	TrackList  []EditionTrack

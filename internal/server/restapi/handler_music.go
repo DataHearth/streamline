@@ -1213,6 +1213,7 @@ func (s *Server) ListMusicAlbumEditions(
 			Cover:          e.FrontCover,
 			Disambiguation: optString(e.Disambiguation),
 			Label:          optString(e.Label),
+			CatalogNumber:  optString(e.CatalogNumber),
 			Tracklist:      make([]MusicEditionTrack, len(e.TrackList)),
 		}
 		if row.Formats == nil {

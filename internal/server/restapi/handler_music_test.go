@@ -71,7 +71,8 @@ var _ = Describe("Handler: Music", Label("unit", "server", "music"), func() {
 					&ent.Album{ID: 7, ReleaseMbid: "rel-1"},
 					[]music.AlbumEdition{{
 						MBID: "rel-1", Title: "Nevermind", Label: "DGC",
-						FrontCover: true, Tracks: 2, Discs: 1,
+						CatalogNumber: "DGCD-24425",
+						FrontCover:    true, Tracks: 2, Discs: 1,
 						TrackList: []metadata.EditionTrack{
 							{
 								Title:    "Breed",
@@ -96,6 +97,7 @@ var _ = Describe("Handler: Music", Label("unit", "server", "music"), func() {
 				e := got.Editions[0]
 				Expect(e.Cover).To(BeTrue())
 				Expect(e.Label).To(HaveValue(Equal("DGC")))
+				Expect(e.CatalogNumber).To(HaveValue(Equal("DGCD-24425")))
 				Expect(e.Disambiguation).To(BeNil())
 				Expect(e.Tracklist).To(HaveLen(2))
 				Expect(e.Tracklist[0].TrackId).To(HaveValue(BeEquivalentTo(12)))

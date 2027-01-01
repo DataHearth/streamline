@@ -18555,6 +18555,8 @@ components:
           type: string
         label:
           type: string
+        catalog_number:
+          type: string
         date:
           type: string
         country:

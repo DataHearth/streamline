@@ -863,7 +863,7 @@ var _ = Describe("MusicBrainz provider", Label("unit", "metadata"), func() {
 						`{"release-count":3,"releases":[
 						{"id":"rel-2","title":"Nevermind","disambiguation":"clean","status":"Official","date":"1992",
 						 "country":"US","cover-art-archive":{"front":true},
-						 "label-info":[{"label":{"name":"DGC"}}],
+						 "label-info":[{"catalog-number":"DGCD-24425","label":{"name":"DGC"}}],
 						 "media":[
 						 {"position":1,"format":"CD","track-count":1,"tracks":[
 						  {"id":"t-1","position":1,"title":"Breed","length":183400,"recording":{"id":"rec-1"}}]},
@@ -901,6 +901,7 @@ var _ = Describe("MusicBrainz provider", Label("unit", "metadata"), func() {
 					Discs:          2,
 					Censored:       true,
 					Label:          "DGC",
+					CatalogNumber:  "DGCD-24425",
 					FrontCover:     true,
 					TrackList: []EditionTrack{
 						{
