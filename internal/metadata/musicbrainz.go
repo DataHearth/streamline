@@ -1438,8 +1438,15 @@ func (m *MusicBrainz) ReleaseGroupEditions(
 			continue
 		}
 		e.FrontCover = r.Art.Front
-		if len(r.LabelInfo) > 0 && r.LabelInfo[0].Label != nil {
-			e.Label = r.LabelInfo[0].Label.Name
+		if len(r.LabelInfo) > 0 {
+			li := r.LabelInfo[0]
+			if li.Label != nil {
+				e.Label = li.Label.Name
+			}
+			// MusicBrainz's word for a release known to have none.
+			if li.CatalogNumber != "[none]" {
+				e.CatalogNumber = li.CatalogNumber
+			}
 		}
 		for _, md := range r.Media {
 			if isVideoMedium(md) {

@@ -8301,6 +8301,8 @@ type MusicAlbum struct {
 
 // MusicAlbumEdition defines model for MusicAlbumEdition.
 type MusicAlbumEdition struct {
+	CatalogNumber *string `json:"catalog_number,omitempty"`
+
 	// Censored Its disambiguation says it is a clean, edited or censored release.
 	Censored bool `json:"censored"`
 

@@ -803,6 +803,7 @@ export type MusicAlbumEdition = {
 	// Its disambiguation says it is a clean, edited or censored release.
 	censored: boolean;
 	label?: string;
+	catalog_number?: string;
 	// The Cover Art Archive holds its front cover.
 	cover: boolean;
 	formats: string[];

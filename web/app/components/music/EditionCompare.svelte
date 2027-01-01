@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { ArrowUpDown, Check, Plus, Search } from "@lucide/svelte";
+	import { ArrowUpDown, Check, CircleAlert, Plus, Search } from "@lucide/svelte";
 	import { createQuery } from "@tanstack/svelte-query";
 	import Modal from "@components/modals/Modal.svelte";
 	import BottomSheet from "@components/shared/BottomSheet.svelte";
@@ -39,6 +39,7 @@
 		release,
 		pick,
 		files,
+		downloadName,
 		note,
 		onChanged,
 		onClose,
@@ -52,6 +53,8 @@
 		// The files a held download of the album has: an edition with as many
 		// tracks comes first and starts picked.
 		files?: number;
+		// That download's release, whose name often says which edition it is.
+		downloadName?: string;
 		// What changing costs where the dialog was opened.
 		note?: string;
 		onChanged?: () => void;
@@ -91,6 +94,8 @@
 			...e,
 			title: album.title,
 			label: album.label,
+			// MusicBrainz's word for a release known to have none.
+			catalog_number: album.catalog_number === "[none]" ? undefined : album.catalog_number,
 			official: true,
 			censored: false,
 			cover: false,
@@ -142,7 +147,8 @@
 			album && e.title && fold(e.title) !== fold(album.title) ? e.title : "",
 			editionNote(e.disambiguation),
 			e.official ? "" : i18n.edition_unofficial(),
-			files !== undefined && e.tracks === files ? i18n.hold_edition_same() : "",
+			// Release names often carry the catalog number.
+			[e.label, e.catalog_number].filter(Boolean).join(" "),
 		].filter(Boolean);
 	const editionsCount = $derived(
 		all.length === 1 ? i18n.edition_count_one() : i18n.edition_count_other({ count: all.length }),
@@ -173,10 +179,15 @@
 					.join(", ")
 			: (album?.title ?? ""),
 	);
-	const filesLine = (c: Comparison) =>
-		c.files === 0 && files !== undefined
-			? i18n.edition_download_holds({ files: NOUN_FILE.count(files) })
-			: keptLine(c);
+	// The download has more files than the edition has tracks, or fewer.
+	const differs = (c: Comparison) => c.files === 0 && files !== undefined && files !== c.rows.length;
+	const filesLine = (c: Comparison) => {
+		if (c.files > 0 || files === undefined) return keptLine(c);
+		const held = { files: NOUN_FILE.count(files) };
+		return differs(c)
+			? i18n.edition_download_differs({ ...held, tracks: editionTracks(c.rows.length) })
+			: i18n.edition_download_holds(held);
+	};
 
 	// Opens on the picked row even when it is far down the list.
 	const reveal = (on: boolean) => (el: HTMLElement) => {
@@ -186,6 +197,20 @@
 	const accentPill = `${pill} border-accent-line bg-accent-soft text-accent-text`;
 	const wantedPill = `${pill} border-status-wanted/30 bg-status-wanted/15 text-status-wanted`;
 </script>
+
+{#snippet downloaded(klass: string)}
+	{#if downloadName}
+		<p class={["font-mono text-xs leading-snug text-fg-muted [overflow-wrap:anywhere]", klass]}>{downloadName}</p>
+	{/if}
+{/snippet}
+
+{#snippet mark(c: Comparison)}
+	{#if differs(c)}
+		<CircleAlert size={18} class="shrink-0 text-status-wanted" aria-hidden="true" />
+	{:else}
+		<Check size={18} class="shrink-0 text-status-available" aria-hidden="true" />
+	{/if}
+{/snippet}
 
 {#snippet cover(e: MusicAlbumEdition, size: string, radius: string)}
 	<span class={["block shrink-0", size]}>
@@ -198,7 +223,7 @@
 
 {#snippet row(e: MusicAlbumEdition, isCurrent: boolean)}
 	{const on = $derived(e.mbid === selected)}
-	{const sub = $derived([...details(e), e.label].filter(Boolean).join(" · "))}
+	{const sub = $derived(details(e).join(" · "))}
 	<button
 		type="button"
 		onclick={() => (chosen = e.mbid)}
@@ -315,13 +340,13 @@
 			{@render cover(e, "w-12", "rounded-lg")}
 			<span class="min-w-0 flex-1">
 				<span class="block text-[15px] font-medium text-fg">{name(e)}</span>
-				<span class="block truncate text-[13px] text-fg-subtle">{sub}</span>
+				<span class="line-clamp-2 text-[13px] leading-snug text-fg-subtle">{sub}</span>
 			</span>
 			<span class="whitespace-nowrap pr-1 text-[13px] text-fg-muted">{editionTracks(c.rows.length)}</span>
 		</button>
 		{#if on}
 			<ul class="flex flex-col gap-2 px-3 pb-3.5 pt-1 text-sm leading-snug text-fg">
-				<li class="flex gap-2.5"><Check size={18} class="shrink-0 text-status-available" aria-hidden="true" />{filesLine(c)}</li>
+				<li class="flex gap-2.5">{@render mark(c)}{filesLine(c)}</li>
 				{#if c.added.length}
 					<li class="flex gap-2.5"><Plus size={18} class="shrink-0 text-accent-text" aria-hidden="true" />{extraLine(c)}</li>
 				{/if}
@@ -343,6 +368,7 @@
 				<div class="min-w-0">
 					<h2 class="text-[17px] font-semibold tracking-tight text-fg">{i18n.music_edition_change()}</h2>
 					<p class="truncate text-[13px] text-fg-subtle">{sheetSubtitle}</p>
+					{@render downloaded("pt-1.5")}
 				</div>
 			{/snippet}
 			{#if note}<p class="px-2 pb-2 text-[13px] text-fg-subtle">{note}</p>{/if}
@@ -361,6 +387,7 @@
 	<Modal {open} title={i18n.music_edition_change()} {subtitle} size="4xl" flush {onClose}>
 		<div class="flex h-[min(690px,calc(85vh-8.5rem))]">
 			<div class="w-[320px] shrink-0 overflow-y-auto overscroll-contain border-r border-border px-3 pb-4 lg:w-[420px]">
+				{@render downloaded("sticky top-0 z-10 border-b border-border bg-bg-elevated px-2.5 py-3")}
 				{#if note}<p class="px-2.5 pt-3 text-[13px] text-fg-subtle">{note}</p>{/if}
 				{@render list()}
 			</div>
@@ -372,7 +399,7 @@
 							<h3 class="text-xl font-semibold leading-snug tracking-tight text-fg">
 								{[name(shown.edition), editionPlace(shown.edition.country)].filter(Boolean).join(" · ")}
 							</h3>
-							<p class="text-sm text-fg-muted">{filesLine(shown.comparison)}</p>
+							<p class="flex gap-2 text-sm text-fg-muted">{#if files !== undefined && shown.comparison.files === 0}{@render mark(shown.comparison)}{/if}{filesLine(shown.comparison)}</p>
 							{#if shown.comparison.files > 0}
 								<p class={["text-[13px]", shown.comparison.toFind ? "text-status-wanted" : "text-status-available"]}>
 									{toFindLine(shown.comparison)}

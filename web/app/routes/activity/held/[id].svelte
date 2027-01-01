@@ -421,6 +421,7 @@
 		open={dialog === "edition"}
 		albumId={item.album.id}
 		files={tracks.files.length}
+		downloadName={item.uploaded ? undefined : item.title}
 		note={i18n.hold_edition_sub()}
 		onChanged={() => {
 			dialog = null;
