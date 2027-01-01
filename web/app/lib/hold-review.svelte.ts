@@ -1,7 +1,7 @@
 // The review of a held music download: which file goes on which track, or, for
 // a discography, which folder on which album. The server proposes a placement;
 // this class holds what the reviewer changes about it and reads both back as
-// rows, groups and counts, for the page and for the small window alike.
+// rows, groups and counts.
 
 import { formatBytes } from "./format";
 import { m as i18n } from "./paraglide/messages.js";
@@ -89,6 +89,8 @@ export class HoldReview {
 	#names = $state.raw<ReadonlyMap<string, number>>(new Map());
 	// The piece picked in the aside list, waiting for its slot.
 	picked = $state<string | null>(null);
+	// The slot tapped in the list, waiting for its piece.
+	choosing = $state<number | null>(null);
 
 	constructor(folders: boolean, slots: Slot[], pieces: Piece[], artist: string, profile?: TrackPlan["profile"]) {
 		this.folders = folders;
@@ -201,9 +203,6 @@ export class HoldReview {
 		const [album, n] = [...counts].sort((a, b) => b[1] - a[1])[0] ?? ["", 0];
 		return n * 2 > this.pieces.length ? album : "";
 	});
-	get taggedAlbum(): string {
-		return this.#tagged;
-	}
 	// How the files placed by their number are told apart from the rest: said
 	// once above the list when there are many, on each row otherwise.
 	#byNumber = $derived.by(() => {
@@ -454,11 +453,13 @@ export class HoldReview {
 		// Placing a file on a track that holds one is asking for it to be replaced.
 		this.#replace = new Set(this.#replace).add(slot);
 		this.picked = null;
+		this.choosing = null;
 	}
 	remove(slot: number) {
 		const on = new Map(this.#on);
 		on.delete(slot);
 		this.#on = on;
+		this.choosing = null;
 	}
 	replaceHeld(slot: number) {
 		this.#replace = new Set(this.#replace).add(slot);

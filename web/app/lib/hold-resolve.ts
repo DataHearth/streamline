@@ -47,10 +47,9 @@ export const holdUnlocated = (item: QueueEntry) => reasonsOf(item, "location").l
 export const holdRechecks = (item: QueueEntry) =>
 	(item.hold_reasons ?? []).some((r) => r.check !== "location" && r.check !== "always_ask");
 
-// More than two files to place takes the page; the rest is a small window.
-const WINDOW_FILES = 2;
+// An album and a discography are laid out track by track, or album by album, on
+// their page; any other hold has nothing to place and takes the window.
 export const holdNeedsPage = (item: QueueEntry) =>
-	!holdUnlocated(item) &&
-	(holdOfFolders(item) || (holdOfAlbum(item) && reasonsOf(item, "track").length > WINDOW_FILES));
+	!holdUnlocated(item) && (holdOfFolders(item) || holdOfAlbum(item));
 
 export const holdHref = (id: number) => `/activity/held/${id}`;

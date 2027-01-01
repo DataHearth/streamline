@@ -111,9 +111,9 @@ See [Configuration Reference](Configuration-Reference#import-verification) for t
 
 ### Reviewing a held download
 
-A film, a season pack, a book, or an album with one or two files in doubt opens in a small window: each file with what the release announced beside what Streamline measured.
+A film, a season pack or a book opens in a small window: each file with what the release announced beside what Streamline measured.
 
-An album with more files to place, and a discography whose folders do not all name an album, open on a page of their own. On the left, the album track by track, each with the file that would fill it; on the right, the files left aside. On a phone they are two tabs.
+An album, and a discography whose folders do not all name an album, open on a page of their own. On the left, the album track by track, each with the file that would fill it; on the right, the files left aside. On a phone they are two tabs.
 
 - **A green tick** is a file whose title is the track's. **An orange mark** is one to check: a close title, a file placed by its number, two files for one track, or a quality your profile does not accept.
 - **Place a file** by picking it on the right, then *Place here* on its track. The cross takes a file off its track. On a phone, tap a track or a file and choose from the list.

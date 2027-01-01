@@ -56,17 +56,12 @@ var _ = Describe("Held download", Label("e2e"), func() {
 		march := seed("b.flac", "Savage")
 		seed("c.flac", "Livin Aint No Crime")
 		seed("d.flac", "Dont Run for Cover")
-		reason := func(name string) schema.HoldReason {
-			return schema.HoldReason{
-				File: filepath.Join(dir, name), Check: "track",
-			}
-		}
 		rec := app.DB.DownloadRecord.Create().
 			SetTitle("Helloween - Keeper [FLAC]").SetSavePath(dir).
 			SetAlbum(album).SetStatus(downloadrecord.StatusHeld).
-			SetHoldReasons([]schema.HoldReason{
-				reason("b.flac"), reason("c.flac"), reason("d.flac"),
-			}).SaveX(ctx)
+			SetHoldReasons([]schema.HoldReason{{
+				File: filepath.Join(dir, "b.flac"), Check: "track",
+			}}).SaveX(ctx)
 		DeferCleanup(func() {
 			app.DB.DownloadRecord.DeleteOne(rec).ExecX(ctx)
 			app.DB.MediaFile.Delete().
@@ -92,6 +87,19 @@ var _ = Describe("Held download", Label("e2e"), func() {
 		}
 		page.MustElement(slot(0) + `[data-state="sure"]`)
 		page.MustElement(slot(1) + `[data-state="empty"]`)
+
+		By("choosing a track's file on a phone")
+		page.MustSetViewport(390, 844, 1, true)
+		choose := func(file string) {
+			page.MustElement(slot(1) + ` button[aria-haspopup]`).MustClick()
+			page.MustElementR("[role=dialog]", "Which file for March of Time").
+				MustElementR("button", file).MustClick()
+		}
+		choose("b.flac")
+		page.MustElementR(slot(1), "b.flac")
+		choose("No file")
+		page.MustElement(slot(1) + `[data-state="empty"]`)
+		page.MustSetViewport(1440, 900, 1, false)
 
 		page.MustElement(`[data-hold-aside="b.flac"] button`).MustClick()
 		page.MustElement(slot(1)).MustElementR("button", "Place here").MustClick()

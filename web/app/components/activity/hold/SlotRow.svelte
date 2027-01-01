@@ -5,8 +5,8 @@
 	import { m as i18n } from "@lib/paraglide/messages.js";
 
 	// One track (or album) and what is on it. `compact` is the phone and tablet
-	// row, where a picked file asks for its track in a sheet; the desktop row is
-	// itself where the file is dropped.
+	// row, whose tap asks for its file in a sheet; the desktop row is itself where
+	// a picked file is dropped.
 	let { review, row, compact }: { review: HoldReview; row: SlotRow; compact: boolean } = $props();
 
 	const icon = $derived(compact ? 18 : 16);
@@ -80,11 +80,18 @@
 		{row.slot.number}
 	</span>
 	{#if compact}
-		{@render status()}
-		<span class="min-w-0 flex-1">
-			<span class="block truncate text-sm font-medium text-fg" title={row.slot.title}>{row.slot.title}</span>
-			{@render file()}
-		</span>
+		<button
+			type="button"
+			aria-haspopup="dialog"
+			onclick={() => (review.choosing = row.slot.id)}
+			class="flex min-h-11 min-w-0 flex-1 items-center gap-3 text-left active:opacity-70"
+		>
+			{@render status()}
+			<span class="min-w-0 flex-1">
+				<span class="block truncate text-sm font-medium text-fg" title={row.slot.title}>{row.slot.title}</span>
+				{@render file()}
+			</span>
+		</button>
 	{:else}
 		<span
 			class={["shrink-0 truncate text-sm font-medium text-fg", review.folders ? "w-52 xl:w-[300px]" : "w-44 xl:w-[250px]"]}

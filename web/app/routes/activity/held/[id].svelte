@@ -7,6 +7,7 @@
 	import AsideList from "@components/activity/hold/AsideList.svelte";
 	import Banner from "@components/activity/hold/Banner.svelte";
 	import EditionCompare from "@components/music/EditionCompare.svelte";
+	import FileSheet from "@components/activity/hold/FileSheet.svelte";
 	import HoldLayer from "@components/activity/hold/HoldLayer.svelte";
 	import RefuseDialog from "@components/activity/hold/RefuseDialog.svelte";
 	import SlotList from "@components/activity/hold/SlotList.svelte";
@@ -17,10 +18,9 @@
 	import { ApiError, api, errorText } from "@lib/api";
 	import {
 		holdHref,
-		holdOfAlbum,
+		holdNeedsPage,
 		holdOfFolders,
 		holdRechecks,
-		holdUnlocated,
 		resolveHold,
 	} from "@lib/hold-resolve";
 	import { HoldReview } from "@lib/hold-review.svelte";
@@ -79,7 +79,7 @@
 
 	// The page only lays out albums and folders; any other hold has its window.
 	const folders = $derived(!!item && holdOfFolders(item));
-	const reviewable = $derived(!!item && !holdUnlocated(item) && (folders || holdOfAlbum(item)));
+	const reviewable = $derived(!!item && holdNeedsPage(item));
 	$effect(() => {
 		if (live && !reviewable) navigate("/activity", {}, { mode: "replace" });
 	});
@@ -114,6 +114,12 @@
 		else if (data.folders) review = HoldReview.ofFolders(data.folders, artist);
 		else if (data.tracks) review = HoldReview.ofTracks(data.tracks);
 	});
+	const choosing = $derived(review?.slots.find((s) => s.id === review?.choosing));
+	// Held for approval alone: the list has nothing to look for.
+	const clean = $derived(
+		!!item?.hold_reasons?.every((r) => r.check === "always_ask") &&
+			!!review?.rows.every((r) => ["sure", "cut", "kept"].includes(r.state)),
+	);
 	const loading = $derived(!settled && !plan.isError && !review);
 
 	const title = $derived(
@@ -382,6 +388,7 @@
 			action={{ label: i18n.common_retry(), run: send, busy: resolve.isPending }}
 		/>
 	{/if}
+	{#if clean}<Banner ok title={i18n.hold_nothing()} body={i18n.hold_nothing_body()} />{/if}
 	{#each review?.banners ?? [] as b (b.title)}
 		<Banner
 			title={b.title}
@@ -415,6 +422,9 @@
 
 {#if review?.picked && compact}
 	<SlotSheet {review} file={review.picked} />
+{/if}
+{#if review && choosing && compact}
+	<FileSheet {review} slot={choosing} />
 {/if}
 {#if item?.album && tracks}
 	<EditionCompare
