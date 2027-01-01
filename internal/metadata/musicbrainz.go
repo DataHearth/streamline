@@ -2,6 +2,7 @@ package metadata
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -1065,46 +1066,14 @@ func canonicalRelease(
 	releases []mbRelease,
 	prefs config.MusicEditionsConfig,
 ) string {
-	type rank struct {
-		variant, format, country int
-		date                     string
-		tracks, discs            int
-	}
-	less := func(a, b rank) bool {
-		switch {
-		case a.variant != b.variant:
-			return a.variant < b.variant
-		case a.format != b.format:
-			return a.format < b.format
-		case a.country != b.country:
-			return a.country < b.country
-		case a.date != b.date:
-			return a.date < b.date
-		case a.tracks != b.tracks:
-			return a.tracks < b.tracks
-		}
-		return a.discs < b.discs
-	}
 	best := ""
-	var bestRank rank
+	var bestRank editionRank
 	for _, r := range releases {
 		if r.Status != "Official" {
 			continue
 		}
-		tracks, discs := audioSize(r.Media)
-		if tracks == 0 {
-			// Nothing counted is no information, not the smallest edition.
-			tracks = math.MaxInt
-		}
-		rk := rank{
-			variant: releaseVariant(r.Disambig, prefs.Lyrics),
-			format:  preferenceRank(prefs.Formats, releaseFamily(r.Media)),
-			country: preferenceRank(prefs.Countries, r.Country),
-			date:    releaseSortDate(r.Date),
-			tracks:  tracks,
-			discs:   discs,
-		}
-		if best == "" || less(rk, bestRank) {
+		rk := rankEdition(toEdition(r), releaseFamily(r.Media), prefs)
+		if best == "" || rk.compare(bestRank) < 0 {
 			best, bestRank = r.ID, rk
 		}
 	}
@@ -1112,6 +1081,56 @@ func canonicalRelease(
 		return releases[0].ID
 	}
 	return best
+}
+
+// PreferredEdition is the one of editions, at least one and all official, that
+// canonicalRelease's order puts first.
+func PreferredEdition(
+	editions []ReleaseEdition,
+	prefs config.MusicEditionsConfig,
+) ReleaseEdition {
+	return slices.MinFunc(editions, func(a, b ReleaseEdition) int {
+		return rankEdition(a, formatsFamily(a.Formats), prefs).
+			compare(rankEdition(b, formatsFamily(b.Formats), prefs))
+	})
+}
+
+// editionRank is an edition's place in canonicalRelease's order, lower first.
+type editionRank struct {
+	variant, format, country int
+	date                     string
+	tracks, discs            int
+}
+
+func rankEdition(
+	e ReleaseEdition,
+	family string,
+	prefs config.MusicEditionsConfig,
+) editionRank {
+	tracks := e.Tracks
+	if tracks == 0 {
+		// Nothing counted is no information, not the smallest edition.
+		tracks = math.MaxInt
+	}
+	return editionRank{
+		variant: releaseVariant(e.Disambiguation, prefs.Lyrics),
+		format:  preferenceRank(prefs.Formats, family),
+		country: preferenceRank(prefs.Countries, e.Country),
+		date:    releaseSortDate(e.Date),
+		tracks:  tracks,
+		discs:   e.Discs,
+	}
+}
+
+func (r editionRank) compare(o editionRank) int {
+	return cmp.Or(
+		cmp.Compare(r.variant, o.variant),
+		cmp.Compare(r.format, o.format),
+		cmp.Compare(r.country, o.country),
+		cmp.Compare(r.date, o.date),
+		cmp.Compare(r.tracks, o.tracks),
+		cmp.Compare(r.discs, o.discs),
+	)
 }
 
 // Words of a release's MusicBrainz disambiguation, matched whole and case

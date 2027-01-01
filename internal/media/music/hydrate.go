@@ -16,6 +16,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/datahearth/streamline/ent"
+	"github.com/datahearth/streamline/internal/config"
 	"github.com/datahearth/streamline/internal/db"
 	"github.com/datahearth/streamline/internal/library"
 	"github.com/datahearth/streamline/internal/metadata"
@@ -343,6 +344,16 @@ type AlbumHydrator interface {
 	// best effort: that failing is logged, never returned, since the caller
 	// has the tracks it needs. Otherwise it is a no-op.
 	HydrateAlbum(ctx context.Context, albumID uint32) error
+	// FollowFittingEdition makes the album follow the official edition whose
+	// tracks fits accepts, the one the automatic pick prefers when there are
+	// several, and fetches its tracks. It reports false, changing nothing,
+	// when none fits, and for an album holding a file or whose edition is
+	// pinned.
+	FollowFittingEdition(
+		ctx context.Context,
+		albumID uint32,
+		fits func([]metadata.EditionTrack) bool,
+	) (bool, error)
 }
 
 var _ AlbumHydrator = (*Service)(nil)
@@ -591,22 +602,58 @@ func (s *Service) SetAlbumEdition(
 		}) {
 		return ErrEditionNotFound
 	}
-	if err := s.db.SetAlbumEdition(ctx, albumID, releaseMBID); err != nil {
+	return s.followEdition(ctx, a, releaseMBID)
+}
+
+// followEdition is SetAlbumEdition for a release known to be one of the
+// album's.
+func (s *Service) followEdition(
+	ctx context.Context,
+	a *ent.Album,
+	releaseMBID string,
+) error {
+	if err := s.db.SetAlbumEdition(ctx, a.ID, releaseMBID); err != nil {
 		return err
 	}
-	s.hydrate.remove(albumID)
-	if _, err := s.hydrateAlbum(ctx, albumID, hydrateFollow); err != nil {
+	s.hydrate.remove(a.ID)
+	if _, err := s.hydrateAlbum(ctx, a.ID, hydrateFollow); err != nil {
 		if restore := s.db.SetAlbumEdition(
 			ctx,
-			albumID,
+			a.ID,
 			a.EditionMbid,
 		); restore != nil {
 			slog.WarnContext(ctx, "restoring an album's edition failed",
-				"album.id", albumID, "error", restore)
+				"album.id", a.ID, "error", restore)
 		}
 		return err
 	}
 	return nil
+}
+
+func (s *Service) FollowFittingEdition(
+	ctx context.Context,
+	albumID uint32,
+	fits func([]metadata.EditionTrack) bool,
+) (bool, error) {
+	a, err := s.db.FindAlbumByID(ctx, albumID)
+	if err != nil {
+		return false, err
+	}
+	if a.EditionMbid != "" || countFiles(a) > 0 {
+		return false, nil
+	}
+	editions, err := s.metadata.ReleaseGroupEditions(ctx, a.Mbid)
+	if err != nil {
+		return false, err
+	}
+	editions = slices.DeleteFunc(editions, func(e metadata.ReleaseEdition) bool {
+		return !e.Official || !fits(e.TrackList)
+	})
+	if len(editions) == 0 {
+		return false, nil
+	}
+	best := metadata.PreferredEdition(editions, config.Get().Library.MusicEditions)
+	return true, s.followEdition(ctx, a, best.MBID)
 }
 
 // FollowEditionHolding makes an album nobody follows yet, one unmonitored, with

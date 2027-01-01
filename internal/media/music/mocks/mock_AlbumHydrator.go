@@ -7,6 +7,7 @@ package mocks
 import (
 	"context"
 
+	"github.com/datahearth/streamline/internal/metadata"
 	mock "github.com/stretchr/testify/mock"
 )
 
@@ -44,6 +45,78 @@ type MockAlbumHydrator_Expecter struct {
 
 func (_m *MockAlbumHydrator) EXPECT() *MockAlbumHydrator_Expecter {
 	return &MockAlbumHydrator_Expecter{mock: &_m.Mock}
+}
+
+// FollowFittingEdition provides a mock function for the type MockAlbumHydrator
+func (_mock *MockAlbumHydrator) FollowFittingEdition(ctx context.Context, albumID uint32, fits func([]metadata.EditionTrack) bool) (bool, error) {
+	ret := _mock.Called(ctx, albumID, fits)
+
+	if len(ret) == 0 {
+		panic("no return value specified for FollowFittingEdition")
+	}
+
+	var r0 bool
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32, func([]metadata.EditionTrack) bool) (bool, error)); ok {
+		return returnFunc(ctx, albumID, fits)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uint32, func([]metadata.EditionTrack) bool) bool); ok {
+		r0 = returnFunc(ctx, albumID, fits)
+	} else {
+		r0 = ret.Get(0).(bool)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, uint32, func([]metadata.EditionTrack) bool) error); ok {
+		r1 = returnFunc(ctx, albumID, fits)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockAlbumHydrator_FollowFittingEdition_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'FollowFittingEdition'
+type MockAlbumHydrator_FollowFittingEdition_Call struct {
+	*mock.Call
+}
+
+// FollowFittingEdition is a helper method to define mock.On call
+//   - ctx context.Context
+//   - albumID uint32
+//   - fits func([]metadata.EditionTrack) bool
+func (_e *MockAlbumHydrator_Expecter) FollowFittingEdition(ctx any, albumID any, fits any) *MockAlbumHydrator_FollowFittingEdition_Call {
+	return &MockAlbumHydrator_FollowFittingEdition_Call{Call: _e.mock.On("FollowFittingEdition", ctx, albumID, fits)}
+}
+
+func (_c *MockAlbumHydrator_FollowFittingEdition_Call) Run(run func(ctx context.Context, albumID uint32, fits func([]metadata.EditionTrack) bool)) *MockAlbumHydrator_FollowFittingEdition_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 uint32
+		if args[1] != nil {
+			arg1 = args[1].(uint32)
+		}
+		var arg2 func([]metadata.EditionTrack) bool
+		if args[2] != nil {
+			arg2 = args[2].(func([]metadata.EditionTrack) bool)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockAlbumHydrator_FollowFittingEdition_Call) Return(b bool, err error) *MockAlbumHydrator_FollowFittingEdition_Call {
+	_c.Call.Return(b, err)
+	return _c
+}
+
+func (_c *MockAlbumHydrator_FollowFittingEdition_Call) RunAndReturn(run func(ctx context.Context, albumID uint32, fits func([]metadata.EditionTrack) bool) (bool, error)) *MockAlbumHydrator_FollowFittingEdition_Call {
+	_c.Call.Return(run)
+	return _c
 }
 
 // HydrateAlbum provides a mock function for the type MockAlbumHydrator

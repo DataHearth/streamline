@@ -1739,6 +1739,23 @@ var _ = Describe("MusicBrainz provider", Label("unit", "metadata"), func() {
 				})).To(Equal("xw-digital"))
 			})
 
+			It("picks the same release among the official editions", func() {
+				editions := make([]ReleaseEdition, 0, len(releases))
+				for _, r := range releases {
+					if e := toEdition(r); e.Official {
+						editions = append(editions, e)
+					}
+				}
+				for _, prefs := range []config.MusicEditionsConfig{
+					{},
+					{Formats: []string{"vinyl", "cd"}},
+					{Formats: []string{"digital"}, Countries: []string{"XW", "XE"}},
+				} {
+					Expect(PreferredEdition(editions, prefs).MBID).
+						To(Equal(canonicalRelease(releases, prefs)))
+				}
+			})
+
 			It("ranks a country alone when no format is preferred", func() {
 				Expect(canonicalRelease(releases, config.MusicEditionsConfig{
 					Countries: []string{"XW"},

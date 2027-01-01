@@ -175,6 +175,68 @@ var _ = Describe("Album hydration", Label("unit", "integration", "music"), func(
 		})
 	})
 
+	Describe("FollowFittingEdition", func() {
+		short := func(tracks []metadata.EditionTrack) bool { return len(tracks) == 1 }
+		tracks := []metadata.EditionTrack{{MBID: "rec", Title: "Lantern"}}
+		seed := func() *ent.Album {
+			_, albums := e.seedArtist("The Pilots", albumSeed{
+				mbid:   "rg-1",
+				title:  "Low Tide",
+				tracks: []string{"Lantern", "Harbour"},
+			})
+			return albums[0]
+		}
+
+		It("follows the preferred one of the official editions that fit", func() {
+			a := seed()
+			e.provider.EXPECT().ReleaseGroupEditions(mock.Anything, "rg-1").
+				Return([]metadata.ReleaseEdition{
+					{MBID: "bootleg", Date: "1999", TrackList: tracks},
+					{MBID: "long", Date: "2000", Official: true},
+					{MBID: "later", Date: "2003", Official: true, TrackList: tracks},
+					{MBID: "first", Date: "2001", Official: true, TrackList: tracks},
+				}, nil).Once()
+			e.provider.EXPECT().
+				GetReleaseGroupEdition(mock.Anything, "rg-1", "first").
+				Return(hydrated("rg-1", "Lantern"), nil).Once()
+
+			moved, err := e.svc.FollowFittingEdition(e.ctx, a.ID, short)
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(moved).To(BeTrue())
+			Expect(e.client.Album.GetX(e.ctx, a.ID).EditionMbid).To(Equal("first"))
+			Expect(tracksOf(e, a.ID)).To(ConsistOf(HaveField("Title", "Lantern")))
+		})
+
+		It("changes nothing when none fits", func() {
+			a := seed()
+			e.provider.EXPECT().ReleaseGroupEditions(mock.Anything, "rg-1").
+				Return([]metadata.ReleaseEdition{{MBID: "long", Official: true}}, nil).
+				Once()
+
+			moved, err := e.svc.FollowFittingEdition(e.ctx, a.ID, short)
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(moved).To(BeFalse())
+			Expect(e.client.Album.GetX(e.ctx, a.ID).EditionMbid).To(BeEmpty())
+		})
+
+		It(
+			"asks nothing for an album holding a file or whose edition is pinned",
+			func() {
+				a := seed()
+				e.client.Album.UpdateOneID(a.ID).
+					SetEditionMbid("pinned").
+					ExecX(e.ctx)
+				Expect(e.svc.FollowFittingEdition(e.ctx, a.ID, short)).To(BeFalse())
+
+				e.client.Album.UpdateOneID(a.ID).SetEditionMbid("").ExecX(e.ctx)
+				e.addFile(tracksOf(e, a.ID)[0], "/music/lantern.flac", "lossless")
+				Expect(e.svc.FollowFittingEdition(e.ctx, a.ID, short)).To(BeFalse())
+			},
+		)
+	})
+
 	Describe("AlbumEditions", func() {
 		It("pairs each track with the one that would take its place", func() {
 			_, albums := e.seedArtist("Nirvana", albumSeed{
