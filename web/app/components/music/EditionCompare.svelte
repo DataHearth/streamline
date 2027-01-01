@@ -31,8 +31,8 @@
 
 	// Which edition an album follows, compared before changing it: the editions
 	// by identical track list, and what the picked one does to the album's
-	// tracks and files. Listing them asks MusicBrainz, so it waits for the
-	// dialog, which opens on what the album already knows of its own edition.
+	// tracks and files. Listing them asks MusicBrainz: until it answers,
+	// the dialog shows what the album already knows of its own edition.
 	let {
 		open,
 		albumId,
@@ -67,7 +67,8 @@
 	const editions = createQuery<MusicAlbumEditions>(() => ({
 		queryKey: ["album-editions", albumId],
 		queryFn: () => api<MusicAlbumEditions>(`/music/albums/${albumId}/editions`),
-		enabled: open,
+		// A held download's review asks before the dialog opens.
+		enabled: open || files !== undefined,
 		retry: false,
 		refetchOnWindowFocus: false,
 	}));

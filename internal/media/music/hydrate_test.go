@@ -12,6 +12,7 @@ import (
 
 	"github.com/datahearth/streamline/ent"
 	"github.com/datahearth/streamline/ent/album"
+	"github.com/datahearth/streamline/ent/downloadrecord"
 	"github.com/datahearth/streamline/ent/musiccredit"
 	"github.com/datahearth/streamline/internal/config"
 	"github.com/datahearth/streamline/internal/library"
@@ -198,6 +199,73 @@ var _ = Describe("Album hydration", Label("unit", "integration", "music"), func(
 			Expect(editions).To(HaveLen(1))
 			Expect(editions[0].TrackIDs).
 				To(Equal([]uint32{stored[1].ID, 0, stored[0].ID}))
+		})
+
+		It(
+			"asks MusicBrainz once for the prefetch, the list and the choice",
+			func() {
+				_, albums := e.seedArtist("Nirvana",
+					albumSeed{mbid: "rg-1", title: "Nevermind"})
+				e.provider.EXPECT().ReleaseGroupEditions(mock.Anything, "rg-1").
+					Return([]metadata.ReleaseEdition{{MBID: "rel-2"}}, nil).Once()
+				e.provider.EXPECT().
+					GetReleaseGroupEdition(mock.Anything, "rg-1", "rel-2").
+					Return(hydrated("rg-1", "Drain You"), nil).
+					Once()
+
+				e.svc.PrefetchEditions(e.ctx, albums[0].ID)
+				_, editions, err := e.svc.AlbumEditions(e.ctx, albums[0].ID)
+				Expect(err).NotTo(HaveOccurred())
+				Expect(editions).To(HaveLen(1))
+				Expect(
+					e.svc.SetAlbumEdition(e.ctx, albums[0].ID, "rel-2"),
+				).To(Succeed())
+			},
+		)
+
+		It("lists a held album again at startup, and no other", func() {
+			_, albums := e.seedArtist(
+				"Nirvana",
+				albumSeed{
+					mbid:   "rg-1",
+					title:  "Nevermind",
+					tracks: []string{"Breed"},
+				},
+				albumSeed{mbid: "rg-2", title: "Bleach", tracks: []string{"Blew"}},
+			)
+			e.client.DownloadRecord.Create().SetTitle("t").
+				SetStatus(downloadrecord.StatusHeld).
+				SetAlbumID(albums[0].ID).ExecX(e.ctx)
+			e.provider.EXPECT().GetReleaseGroup(mock.Anything, mock.Anything).
+				Return(nil, metadata.ErrNotFound).Maybe()
+			e.provider.EXPECT().ReleaseGroupEditions(mock.Anything, "rg-1").
+				Return([]metadata.ReleaseEdition{{MBID: "rel-2"}}, nil).Once()
+
+			e.svc.ResumeHydration(e.ctx)
+
+			Eventually(func() bool {
+				_, ok := e.svc.editions.get("rg-1")
+				return ok
+			}).Should(BeTrue())
+			_, editions, err := e.svc.AlbumEditions(e.ctx, albums[0].ID)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(editions).To(HaveLen(1))
+		})
+
+		It("asks again after a failure", func() {
+			_, albums := e.seedArtist("Nirvana",
+				albumSeed{mbid: "rg-1", title: "Nevermind"})
+			boom := errors.New("musicbrainz down")
+			e.provider.EXPECT().ReleaseGroupEditions(mock.Anything, "rg-1").
+				Return(nil, boom).Once()
+			_, _, err := e.svc.AlbumEditions(e.ctx, albums[0].ID)
+			Expect(err).To(MatchError(boom))
+
+			e.provider.EXPECT().ReleaseGroupEditions(mock.Anything, "rg-1").
+				Return([]metadata.ReleaseEdition{{MBID: "rel-2"}}, nil).Once()
+			_, editions, err := e.svc.AlbumEditions(e.ctx, albums[0].ID)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(editions).To(HaveLen(1))
 		})
 
 		It("is empty for a group MusicBrainz no longer has", func() {

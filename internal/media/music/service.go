@@ -43,6 +43,12 @@ const (
 	detailsTTL        = 10 * time.Minute
 	detailsCacheLimit = 32
 
+	// refreshHeldEditions runs with the daily refresh: a list outlives one
+	// failed pass.
+	editionsTTL        = 48 * time.Hour
+	editionsCacheLimit = 128
+	heldEditionsLimit  = 100
+
 	genreAlbumsTTL        = 24 * time.Hour
 	genreAlbumsCacheLimit = 128
 	genreAlbumsTimeout    = 30 * time.Second
@@ -222,6 +228,8 @@ type Service struct {
 	recordingSearches *memo[[]metadata.RecordingSearchResult]
 	genreAlbums       *memo[[]metadata.ReleaseGroupSearchResult]
 	genreDraws        *memo[[]metadata.PopularReleaseGroup]
+	editions          *memo[[]metadata.ReleaseEdition]
+	prefetching       sync.Mutex
 	hydrate           hydrator
 	seeding           seedingCache
 	background        background.Group
@@ -264,6 +272,9 @@ func NewService(
 		),
 		genreDraws: newMemo[[]metadata.PopularReleaseGroup](
 			genreAlbumsTTL, genreAlbumsCacheLimit,
+		),
+		editions: newMemo[[]metadata.ReleaseEdition](
+			editionsTTL, editionsCacheLimit,
 		),
 	}
 }

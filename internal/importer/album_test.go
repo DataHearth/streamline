@@ -434,6 +434,14 @@ var _ = Describe("Worker album import", Label("unit", "importer"), func() {
 	})
 
 	It("holds the files that lost a track or matched none", func() {
+		hydrator := musicmocks.NewMockAlbumHydrator(GinkgoT())
+		w.albums = hydrator
+		hydrator.EXPECT().HydrateAlbum(mock.Anything, alb.ID).Return(nil).Maybe()
+		storeMk.EXPECT().
+			FindAlbumByID(mock.Anything, alb.ID).
+			Return(alb, nil).
+			Maybe()
+		hydrator.EXPECT().PrefetchEditions(mock.Anything, alb.ID).Once()
 		seedTrackFile(dlDir, "a.mp3", "tagged.mp3", 1, albumTracks[0].title)
 		b := seedTrackFile(dlDir, "b.mp3", "tagged.mp3", 1, albumTracks[0].title)
 		c := seedTrackFile(dlDir, "c.mp3", "tagged.mp3", 9, "Not On The Album")
