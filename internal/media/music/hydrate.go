@@ -343,6 +343,9 @@ type AlbumHydrator interface {
 	// best effort: that failing is logged, never returned, since the caller
 	// has the tracks it needs. Otherwise it is a no-op.
 	HydrateAlbum(ctx context.Context, albumID uint32) error
+	// PrefetchEditions lists the album's editions in the background, so that
+	// AlbumEditions and SetAlbumEdition answer without waiting for them.
+	PrefetchEditions(ctx context.Context, albumID uint32)
 }
 
 var _ AlbumHydrator = (*Service)(nil)
@@ -567,11 +570,65 @@ func (s *Service) listEditions(
 	if err != nil {
 		return nil, nil, err
 	}
-	editions, err := s.metadata.ReleaseGroupEditions(ctx, a.Mbid)
+	editions, err := s.editions.do(
+		a.Mbid,
+		func() ([]metadata.ReleaseEdition, error) {
+			// Every caller waiting on this album gets this load's outcome, so
+			// the first one leaving must not cancel it.
+			return s.metadata.ReleaseGroupEditions(
+				context.WithoutCancel(ctx), a.Mbid,
+			)
+		},
+	)
 	if err != nil && !errors.Is(err, metadata.ErrNotFound) {
 		return nil, nil, err
 	}
 	return a, editions, nil
+}
+
+func (s *Service) PrefetchEditions(ctx context.Context, albumID uint32) {
+	s.background.Start(
+		metadata.Background(context.WithoutCancel(ctx)),
+		func(bg context.Context) {
+			defer observability.RecoverPanic(bg, "music.prefetch_editions", nil)
+			// One at a time, queued before the shared call: a person opening
+			// an album asks at once.
+			s.prefetching.Lock()
+			defer s.prefetching.Unlock()
+			if _, _, err := s.listEditions(bg, albumID); err != nil {
+				slog.WarnContext(bg, "listing an album's editions ahead failed",
+					"album.id", albumID, "error", err)
+			}
+		},
+	)
+}
+
+// refreshHeldEditions lists the editions of every album a download is held
+// for, so that they stay at hand until it is resolved.
+func (s *Service) refreshHeldEditions(ctx context.Context) {
+	s.background.Start(
+		metadata.Background(context.WithoutCancel(ctx)),
+		func(bg context.Context) {
+			defer observability.RecoverPanic(bg, "music.held_editions", nil)
+			albums, err := s.db.ListHeldAlbums(bg, heldEditionsLimit)
+			if err != nil {
+				slog.WarnContext(bg, "listing the held albums failed", "error", err)
+				return
+			}
+			for _, a := range albums {
+				editions, err := s.metadata.ReleaseGroupEditions(bg, a.Mbid)
+				if err == nil {
+					s.editions.put(a.Mbid, editions)
+					continue
+				}
+				slog.WarnContext(bg, "listing a held album's editions failed",
+					"album.id", a.ID, "error", err)
+				if errors.Is(err, metadata.ErrRateLimited) || bg.Err() != nil {
+					return
+				}
+			}
+		},
+	)
 }
 
 // SetAlbumEdition makes the album follow a release, empty for the canonical
@@ -805,11 +862,12 @@ func performerSeeds(in []metadata.PerformerInfo) []db.PerformerSeed {
 	return out
 }
 
-// ResumeHydration queues the albums left unfinished by a previous run, so a
-// restart does not wait for the next metadata refresh to carry on. It returns
-// at once; the worker does the fetching.
+// ResumeHydration queues the albums left unfinished by a previous run and
+// lists the editions of the held ones again, so a restart does not wait for
+// the next metadata refresh to carry on. It returns at once.
 func (s *Service) ResumeHydration(ctx context.Context) {
 	s.sweepHydration(ctx)
+	s.refreshHeldEditions(ctx)
 }
 
 // sweepHydration queues the albums the database says are unfinished: those

@@ -208,6 +208,8 @@ type Store interface {
 		staleBefore, releasedBefore time.Time,
 		limit int,
 	) ([]*ent.Album, error)
+	// ListHeldAlbums returns up to limit albums a held download is for.
+	ListHeldAlbums(ctx context.Context, limit int) ([]*ent.Album, error)
 	// ArtistMemberMBIDs returns the MusicBrainz ids of the artist's members.
 	ArtistMemberMBIDs(ctx context.Context, artistID uint32) ([]string, error)
 	// AlbumHasLiveRecord reports whether a download for the album, single or

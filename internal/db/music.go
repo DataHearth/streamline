@@ -2238,6 +2238,20 @@ func (db *DB) ListAlbumsTrackless(
 		All(ctx)
 }
 
+// ListHeldAlbums returns up to limit albums a held download is for.
+func (db *DB) ListHeldAlbums(
+	ctx context.Context,
+	limit int,
+) ([]*ent.Album, error) {
+	return db.client.Album.Query().
+		Where(album.HasDownloadRecordsWith(
+			downloadrecord.StatusEQ(downloadrecord.StatusHeld),
+		)).
+		Order(ent.Asc(album.FieldID)).
+		Limit(limit).
+		All(ctx)
+}
+
 func (db *DB) ListUpcomingAlbums(
 	ctx context.Context,
 	from, to time.Time,

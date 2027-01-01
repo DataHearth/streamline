@@ -102,3 +102,49 @@ func (_c *MockAlbumHydrator_HydrateAlbum_Call) RunAndReturn(run func(ctx context
 	_c.Call.Return(run)
 	return _c
 }
+
+// PrefetchEditions provides a mock function for the type MockAlbumHydrator
+func (_mock *MockAlbumHydrator) PrefetchEditions(ctx context.Context, albumID uint32) {
+	_mock.Called(ctx, albumID)
+	return
+}
+
+// MockAlbumHydrator_PrefetchEditions_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'PrefetchEditions'
+type MockAlbumHydrator_PrefetchEditions_Call struct {
+	*mock.Call
+}
+
+// PrefetchEditions is a helper method to define mock.On call
+//   - ctx context.Context
+//   - albumID uint32
+func (_e *MockAlbumHydrator_Expecter) PrefetchEditions(ctx any, albumID any) *MockAlbumHydrator_PrefetchEditions_Call {
+	return &MockAlbumHydrator_PrefetchEditions_Call{Call: _e.mock.On("PrefetchEditions", ctx, albumID)}
+}
+
+func (_c *MockAlbumHydrator_PrefetchEditions_Call) Run(run func(ctx context.Context, albumID uint32)) *MockAlbumHydrator_PrefetchEditions_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 uint32
+		if args[1] != nil {
+			arg1 = args[1].(uint32)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockAlbumHydrator_PrefetchEditions_Call) Return() *MockAlbumHydrator_PrefetchEditions_Call {
+	_c.Call.Return()
+	return _c
+}
+
+func (_c *MockAlbumHydrator_PrefetchEditions_Call) RunAndReturn(run func(ctx context.Context, albumID uint32)) *MockAlbumHydrator_PrefetchEditions_Call {
+	_c.Run(run)
+	return _c
+}

@@ -44,6 +44,7 @@ func (s *Service) RefreshStale(ctx context.Context) error {
 	// The hydration sweep rides this job: it queues unfinished albums for the
 	// background worker and returns, so it costs the run nothing.
 	s.sweepHydration(ctx)
+	s.refreshHeldEditions(ctx)
 
 	refreshed, skipped := 0, 0
 	for i, a := range rows {

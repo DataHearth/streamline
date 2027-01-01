@@ -310,6 +310,10 @@ func (w *Worker) importAlbumFiles(
 		var reasons []schema.HoldReason
 		if !chosen {
 			reasons = plan.Doubts(ask)
+			// Another edition is the usual answer to these.
+			if len(reasons) > 0 && w.albums != nil {
+				w.albums.PrefetchEditions(ctx, alb.ID)
+			}
 		}
 		if haveProfile {
 			reasons = append(reasons, plan.TierDoubts(profile)...)

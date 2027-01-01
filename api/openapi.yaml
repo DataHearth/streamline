@@ -1772,7 +1772,7 @@ paths:
       description: |
         Every release of the album's release group that has audio, oldest first, each with its
          track list; empty when MusicBrainz no longer knows the album. One MusicBrainz call, a few
-         more for a group of many tracks, so only on a person's tap.
+         more for a group of many tracks, unless the list was read within two days.
          `current` is the release the tracks came from and
          `chosen` the one pinned on the album, empty when Streamline picks.
       tags: [music]
